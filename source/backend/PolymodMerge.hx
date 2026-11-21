@@ -27,6 +27,9 @@ class PolymodMerge
 	// File they change (in lowercase) -> the files, "_append" ones first for each mod
 	static var index:Map<String, Array<{path:String, append:Bool}>> = null;
 
+	// The enabled mods that have files of those folders
+	static var changingMods:Array<String> = [];
+
 	/**
 	 * To be called when the mods that are turned on could have changed.
 	 */
@@ -39,14 +42,33 @@ class PolymodMerge
 	{
 		// (only put in place once it's whole: the loading threads read files too)
 		var found:Map<String, Array<{path:String, append:Bool}>> = [];
+		var changing:Array<String> = [];
 		for (mod in Mods.parseList().enabled)
 		{
 			if(!PolymodCompat.isPolymod(mod)) continue;
 
 			scan(found, Paths.mods('$mod/_append'), '', true);
 			scan(found, Paths.mods('$mod/_merge'), '', false);
+			if(hasFiles(Paths.mods('$mod/_merge')) || hasFiles(Paths.mods('$mod/_append'))) changing.push(mod);
 		}
+		changingMods = changing;
 		index = found;
+	}
+
+	static function hasFiles(folder:String):Bool
+	{
+		return FileSystem.exists(folder) && FileSystem.isDirectory(folder) && FileSystem.readDirectory(folder).length > 0;
+	}
+
+	/**
+	 * The enabled V-Slice mods that change files of the game or of other mods with "_merge" and "_append" files. On V-Slice the
+	 * files of every mod are there at once, so what such a file adds can be on one of that mod's images (SKYREBORN gives the
+	 * base game's Boyfriend an animation that's on an atlas of its own): see `PolymodCompat.findInChangingMods()`.
+	 */
+	public static function getChangingMods():Array<String>
+	{
+		getIndex();
+		return changingMods;
 	}
 
 	static function scan(index:Map<String, Array<{path:String, append:Bool}>>, folder:String, key:String, append:Bool):Void

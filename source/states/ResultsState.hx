@@ -197,7 +197,7 @@ class ResultsState extends MusicBeatState
 	/**
 	 * Puts everything in the order of its layer again.
 	 */
-	public function refresh():Void
+	override public function refresh():Void
 	{
 		var order:Map<FlxBasic, Int> = [];
 		for (num => member in members)

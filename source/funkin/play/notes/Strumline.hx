@@ -474,12 +474,41 @@ class Strumline
 	function get_isDownscroll():Bool return ClientPrefs.data.downScroll;
 
 	// (V-Slice has one for each side, Psych a single one for the song)
+	// A side given a speed of its own keeps it: its notes go that fast and the other side's stay at the song's (YOURSELF slows down
+	// only the opponent's, which made the player's notes slow too when this was the song's speed). Each of its notes has the side's
+	// part of it in `multSpeed`, on top of the one the note had
 	public var scrollSpeed(get, set):Float;
-	function get_scrollSpeed():Float return (game != null) ? game.songSpeed : 1;
+	var ownSpeed:Null<Float> = null;
+	function get_scrollSpeed():Float return (ownSpeed != null) ? ownSpeed : ((game != null) ? game.songSpeed : 1);
 	function set_scrollSpeed(value:Float):Float
 	{
-		if(game != null) game.songSpeed = value;
+		ownSpeed = value;
+		applyOwnSpeed();
 		return value;
+	}
+
+	/**
+	 * Gives this side's notes its own speed again (after the song's speed changed).
+	 */
+	public function applyOwnSpeed():Void
+	{
+		if(game == null || ownSpeed == null || game.songSpeed <= 0) return;
+		var ratio:Float = ownSpeed / game.songSpeed;
+		var group:FlxTypedGroup<StrumNote> = strumlineNotes;
+		function apply(note:objects.Note):Void
+		{
+			if(note == null || note.strumOwner != null || (note.mustPress ? game.playerStrums : game.opponentStrums) != group) return;
+			var base:Dynamic = note.extraData.get('sideSpeedBase');
+			if(base == null)
+			{
+				base = note.multSpeed;
+				note.extraData.set('sideSpeedBase', base);
+			}
+			var wanted:Float = base * ratio;
+			if(note.multSpeed != wanted) note.multSpeed = wanted;
+		}
+		if(game.notes != null) for (note in game.notes.members) apply(note);
+		if(game.unspawnNotes != null) for (note in game.unspawnNotes) apply(note);
 	}
 
 	/**
@@ -525,8 +554,60 @@ class Strumline
 	{
 		customCameras = value;
 		for (strum in strums)
-			if(strum != null) strum.cameras = value;
+			if(strum != null)
+			{
+				strum.cameras = value;
+				strum.notesFollowView = (value != null); //(on V-Slice the notes are inside of the strumline, they go where it goes)
+			}
 		return value;
+	}
+
+	/**
+	 * How much the receptors (and their notes) move with the camera, like on V-Slice, where the strumline is a group of sprites:
+	 * `scrollFactor.set(1, 1)` on a camera that follows the stage (YOURSELF's opponent side, on the stage behind the characters).
+	 */
+	public var scrollFactor(get, never):flixel.math.FlxPoint;
+	var _scrollFactor:flixel.math.FlxPoint.FlxCallbackPoint = null;
+	function get_scrollFactor():flixel.math.FlxPoint
+	{
+		if(_scrollFactor == null)
+		{
+			var first:StrumNote = (strums.length > 0) ? strums[0] : null;
+			var ready:Bool = false;
+			_scrollFactor = new flixel.math.FlxPoint.FlxCallbackPoint(function(point:flixel.math.FlxPoint)
+			{
+				if(ready) for (strum in strums)
+					if(strum != null)
+					{
+						strum.scrollFactor.copyFrom(point);
+						strum.notesFollowView = true;
+					}
+			});
+			if(first != null) _scrollFactor.set(first.scrollFactor.x, first.scrollFactor.y);
+			ready = true;
+		}
+		return _scrollFactor;
+	}
+
+	/**
+	 * The size of the receptors, like V-Slice's group: what's set here is each receptor's scale.
+	 */
+	public var scale(get, never):flixel.math.FlxPoint;
+	var _scale:flixel.math.FlxPoint.FlxCallbackPoint = null;
+	function get_scale():flixel.math.FlxPoint
+	{
+		if(_scale == null)
+		{
+			var ready:Bool = false;
+			_scale = new flixel.math.FlxPoint.FlxCallbackPoint(function(point:flixel.math.FlxPoint)
+			{
+				if(ready) for (strum in strums)
+					if(strum != null) strum.scale.copyFrom(point);
+			});
+			_scale.set(1, 1);
+			ready = true;
+		}
+		return _scale;
 	}
 
 	public var zIndex:Int = 0;

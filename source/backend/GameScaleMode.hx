@@ -248,7 +248,9 @@ class GameScaleMode extends RatioScaleMode
 		if(true) return false; //(drawing the whole screen again for them is too much for a phone's graphics card: the bars stay black there)
 		#end
 		var game = FlxG.game;
-		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 0.5 && game.y < 0.5)) return false;
+		// (a pixel or two isn't a bar: fullscreen on Windows has the window a pixel past the monitor above and under it, see
+		// Native.keepFullscreenCapturable(), and the game 1 pixel down in it)
+		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 2 && game.y < 2)) return false;
 		if(menuCamera != null && FlxG.cameras.list.contains(menuCamera)) return false; //(a menu made for wider screens fills them)
 		var camera:FlxCamera = wideCamera;
 		return !(camera != null && FlxG.cameras.list.contains(camera) && (padX > 0 || padY > 0)); //(a song's own camera fills them)

@@ -505,8 +505,28 @@ class LoadingState extends MusicBeatState
 		if(item.png != null) bitmap = backend.PngDecoder.toBitmapData(item.png);
 		else if(item.bytes != null) bitmap = BitmapData.fromBytes(item.bytes);
 		else bitmap = OpenFlAssets.getBitmapData(item.file, false);
-		if (bitmap == null || Paths.cacheBitmap(item.key, bitmap) == null)
+		var graphic:FlxGraphic = (bitmap != null) ? Paths.cacheBitmap(item.key, null, bitmap, true, item.file) : null;
+		if (graphic == null)
 			trace('failed to cache image ${item.file}');
+		else
+			uploadToGPU(graphic.bitmap);
+	}
+
+	// The image goes to the graphics card now, on the loading screen (like V-Slice's preloading): otherwise it goes the first time it's
+	// drawn, which on a phone can stop the song for a moment, when a character changes or a part of the stage shows up. Its copy in the
+	// RAM stays (the pixels can still be read), and it takes the same memory of the graphics card it takes once it's drawn anyway.
+	// (With GPU Caching or Texture Quality the image is there already)
+	@:access(openfl.display.BitmapData)
+	static function uploadToGPU(bitmap:BitmapData):Void
+	{
+		if(bitmap == null || !bitmap.readable || bitmap.image == null || bitmap.__texture != null) return;
+		var context = FlxG.stage.context3D;
+		if(context == null) return;
+		try
+		{
+			bitmap.getTexture(context);
+		}
+		catch(e:Dynamic) {}
 	}
 
 	static function finishSound(item:ReadFile):Void

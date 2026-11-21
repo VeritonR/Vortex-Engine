@@ -123,6 +123,17 @@ class PreferencesMenu extends FlxTypedGroup<FlxBasic>
 	public var onExit:FlxSignal = new FlxSignal();
 	public var enabled:Bool = true;
 
+	/**
+	 * What V-Slice's page is made of, which scripts that build a page of their own empty and fill in: its lines (`items`), what's
+	 * drawn next to each (`preferenceItems`), each one's description (`preferenceDesc`) and the text and box it's shown on. The engine
+	 * shows the options in its own menu: these are only there for those scripts.
+	 */
+	public var items:OptionsMenuItems = new OptionsMenuItems();
+	public var preferenceItems:flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<flixel.FlxSprite> = new flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<flixel.FlxSprite>();
+	public var preferenceDesc:Array<String> = [];
+	public var itemDesc:flixel.text.FlxText = new flixel.text.FlxText(0, 0, 1180, null, 32);
+	public var itemDescBox:flixel.FlxSprite = new flixel.FlxSprite();
+
 	public function new()
 	{
 		super();
@@ -237,7 +248,21 @@ class OptionsMenuItems
 	public var length(get, never):Int;
 	function get_length():Int return members.length;
 
+	/**
+	 * The line that's selected, from 0.
+	 */
+	public var selectedIndex:Int = 0;
+	public var selectedItem(get, never):OptionsMenuItem;
+	function get_selectedItem():OptionsMenuItem return members[selectedIndex];
+
 	public function new() {}
+
+	public function clear():Void
+	{
+		members = [];
+		byName.clear();
+		selectedIndex = 0;
+	}
 
 	public function createItem(x:Float = 0, y:Float = 0, name:String, ?font:String, ?callback:Dynamic, ?fireInstantly:Bool = false):OptionsMenuItem
 	{
@@ -291,6 +316,12 @@ class OptionsMenuItem extends flixel.FlxSprite
 
 class ControlsMenu extends FlxTypedGroup<FlxBasic>
 {
+	// (where V-Slice's page puts its lines, which scripts that add their own controls lay them out by)
+	public static inline final COLUMNS:Int = 2;
+	public static final CONTROL_BASE_X:Int = 50;
+	public static final CONTROL_MARGIN_X:Int = 700;
+	public static final CONTROL_SPACING_X:Int = 300;
+
 	public var onExit:FlxSignal = new FlxSignal();
 	public var enabled:Bool = true;
 

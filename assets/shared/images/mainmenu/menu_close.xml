@@ -1,15 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <TextureAtlas imagePath="menu_close.png">
-	<SubTexture name="close idle0000" x="0" y="0" width="102" height="102"/>
-	<SubTexture name="close idle0001" x="0" y="102" width="102" height="102"/>
-	<SubTexture name="close idle0002" x="0" y="204" width="102" height="102"/>
-	<SubTexture name="close idle0003" x="0" y="306" width="102" height="102"/>
-	<SubTexture name="close idle0004" x="0" y="408" width="102" height="102"/>
-	<SubTexture name="close idle0005" x="0" y="510" width="102" height="102"/>
-	<SubTexture name="close idle0006" x="0" y="612" width="102" height="102"/>
-	<SubTexture name="close idle0007" x="0" y="714" width="102" height="102"/>
-	<SubTexture name="close idle0008" x="0" y="816" width="102" height="102"/>
-	<SubTexture name="close selected0000" x="0" y="918" width="112" height="112"/>
-	<SubTexture name="close selected0001" x="0" y="1030" width="112" height="112"/>
-	<SubTexture name="close selected0002" x="0" y="1142" width="112" height="112"/>
+<SubTexture name="close selected0000" x="0" y="0" width="107" height="108" frameX="0" frameY="0" frameWidth="101" frameHeight="102" />
+<SubTexture name="close selected0001" x="0" y="108" width="102" height="103" frameX="0" frameY="0" frameWidth="96" frameHeight="97" />
+<SubTexture name="close selected0002" x="107" y="0" width="106" height="104" frameX="0" frameY="0" frameWidth="100" frameHeight="98" />
+<SubTexture name="close idle0000" x="213" y="90" width="89" height="89" frameX="0" frameY="0" frameWidth="83" frameHeight="83" />
+<SubTexture name="close idle0001" x="213" y="90" width="89" height="89" frameX="0" frameY="0" frameWidth="83" frameHeight="83" />
+<SubTexture name="close idle0002" x="213" y="90" width="89" height="89" frameX="0" frameY="0" frameWidth="83" frameHeight="83" />
+<SubTexture name="close idle0003" x="213" y="0" width="91" height="90" frameX="0" frameY="0" frameWidth="85" frameHeight="84" />
+<SubTexture name="close idle0004" x="213" y="0" width="91" height="90" frameX="0" frameY="0" frameWidth="85" frameHeight="84" />
+<SubTexture name="close idle0005" x="213" y="0" width="91" height="90" frameX="0" frameY="0" frameWidth="85" frameHeight="84" />
+<SubTexture name="close idle0006" x="102" y="108" width="92" height="91" frameX="0" frameY="0" frameWidth="86" frameHeight="85" />
+<SubTexture name="close idle0007" x="102" y="108" width="92" height="91" frameX="0" frameY="0" frameWidth="86" frameHeight="85" />
+<SubTexture name="close idle0008" x="102" y="108" width="92" height="91" frameX="0" frameY="0" frameWidth="86" frameHeight="85" />
 </TextureAtlas>

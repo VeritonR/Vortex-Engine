@@ -21,6 +21,48 @@ class HealthIcon extends FlxSprite
 	 */
 	public static var vsliceIcons:Map<String, {isPixel:Bool, scale:Float}> = [];
 
+	// (V-Slice's: the most health there can be, which scripts subtract the health from for the other side's icon, and where the icons
+	// start to look like they're winning or losing)
+	public static final MAXIMUM_HEALTH:Float = 2;
+	public static final WINNING_THRESHOLD:Float = 0.8 * 2;
+	public static final LOSING_THRESHOLD:Float = 0.2 * 2;
+	public static final HEALTH_ICON_SIZE:Int = 150;
+
+	/**
+	 * Steps between each time the icon bops on the song (V-Slice's: 4 is every beat, 0 never). A script that makes the icons bounce its
+	 * own way sets 0: the song stops making it bigger, and stops bringing it back to its size too.
+	 */
+	public var bopEvery:Int = 4;
+
+	/**
+	 * The icon's size, times its usual one (V-Slice's: 1 is 150 pixels). It's given to the icon by `snapToTargetSize()`, and the song
+	 * brings the icon back to it after each bop.
+	 */
+	public var size:FlxPoint = FlxPoint.get(1, 1);
+
+	/**
+	 * The scale the icon rests at: its own (`baseScale`) times `size`.
+	 */
+	public var targetScale(get, never):Float;
+	function get_targetScale():Float return baseScale * ((size != null) ? size.x : 1);
+
+	/**
+	 * Gives the icon its size right away, without the song bringing it there little by little (V-Slice's).
+	 */
+	public function snapToTargetSize():Void
+	{
+		var sx:Float = baseScale * ((size != null) ? size.x : 1);
+		var sy:Float = baseScale * ((size != null) ? size.y : 1);
+		scale.set(sx, sy);
+		updateHitbox();
+	}
+
+	override function destroy()
+	{
+		size = flixel.util.FlxDestroyUtil.put(size);
+		super.destroy();
+	}
+
 	public static function useVSliceSize(icon:String, isPixel:Bool, scale:Float):Void
 	{
 		if(icon == null) return;
@@ -84,10 +126,12 @@ class HealthIcon extends FlxSprite
 				if(char.endsWith('-pixel')) antialiasing = false;
 				else antialiasing = ClientPrefs.data.antialiasing;
 			}
-			else if(vsliceIcons.exists(char) && graphic.height > 0)
+			// (a V-Slice pixel icon, 32x32 frames, also where no character said so: the online song list, Freeplay, a script's. Psych's
+			// are 150 pixels tall, and at their own size these were tiny)
+			else if((vsliceIcons.exists(char) || (graphic.height > 0 && graphic.height <= 32 && graphic.width % graphic.height == 0)) && graphic.height > 0)
 			{
 				// V-Slice's size (see `vsliceIcons`): square frames side by side, the whole icon 150 pixels wide times its scale
-				var vslice = vsliceIcons.get(char);
+				var vslice = vsliceIcons.exists(char) ? vsliceIcons.get(char) : {isPixel: true, scale: 1.0};
 				var frameSize:Int = graphic.height;
 				loadGraphic(graphic, true, frameSize, frameSize);
 				baseScale = 150 * vslice.scale / frameSize;

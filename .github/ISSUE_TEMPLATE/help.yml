@@ -1,0 +1,41 @@
+name: Help me!
+description: You need help using the engine or making a mod for it.
+labels: [help wanted]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [website](https://veritonr.github.io/Vortex-Engine/) has the Lua API and a modding guide, and the Discord is the quickest place to ask.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What do you need help with?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: modding
+    attributes:
+      label: What are you using?
+      options:
+        - Just playing
+        - Lua
+        - HScript
+        - V-Slice scripts (.hxc)
+        - The source code
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where are you playing?
+      options:
+        - Windows
+        - Android
+        - Linux
+        - Mac
+        - A build I made from the source code
+    validations:
+      required: true

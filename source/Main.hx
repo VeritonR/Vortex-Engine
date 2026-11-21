@@ -181,6 +181,7 @@ class Main extends Sprite
 		backend.TouchControls.init(); //(the menus taken by touching, see backend.TouchMenus)
 		backend.SoundLoader.guardDestroyedSounds();
 		backend.MobileGraphics.apply(); //(phones: the resolution the game is drawn at)
+		backend.MobileGraphics.keepVSyncOff(); //(phones: VSync stays off, as the project asks)
 		backend.RotatedCameras.install();
 		backend.WindowFocus.install();
 		backend.CustomCursor.init(); //(images/cursor.png, if there's one)
@@ -196,9 +197,7 @@ class Main extends Sprite
 		Lib.current.stage.align = "tl";
 		Lib.current.stage.scaleMode = StageScaleMode.NO_SCALE;
 		#end
-		if(fpsVar != null) {
-			fpsVar.visible = ClientPrefs.data.showFPS;
-		}
+		ClientPrefs.applyFPSCounter();
 
 		#if (linux || mac) // fix the app icon not showing up on the Linux Panel / Mac Dock
 		var icon = Image.fromFile(backend.MobileStorage.forLime("icon.png"));

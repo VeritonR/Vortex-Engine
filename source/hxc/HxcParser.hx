@@ -42,6 +42,78 @@ class HxcParser extends Parser
 	// over `keyValueIterator()` (what Haxe does with it too)
 	var keyValueLoops:Int = 0;
 
+	// Anonymous structure types, with the optional fields the library doesn't read (`?script:Bool`, in YOURSELF's typedef of a
+	// character change); the rest of the types are the library's
+	override function parseType():CType
+	{
+		var open = token();
+		if(open != TBrOpen)
+		{
+			push(open);
+			return super.parseType();
+		}
+
+		var fields:Array<Dynamic> = [];
+		var tps:Array<Dynamic> = [];
+		var meta:Array<Dynamic> = null;
+		while(true)
+		{
+			var t = token();
+			var optional:Bool = false;
+			if(t == TQuestion)
+			{
+				optional = true;
+				t = token();
+			}
+			switch(t)
+			{
+				case TBrClose:
+					break;
+				case TId('var') | TId('final'):
+					if(maybe(TQuestion)) optional = true;
+					var name = getIdent();
+					ensure(TDoubleDot);
+					var type = parseType();
+					fields.push({name: name, t: optional ? CTOpt(type) : type, meta: meta});
+					meta = null;
+					ensure(TSemicolon);
+				case TId(name):
+					ensure(TDoubleDot);
+					var type = parseType();
+					fields.push({name: name, t: optional ? CTOpt(type) : type, meta: meta});
+					meta = null;
+					var next = token();
+					switch(next)
+					{
+						case TComma | TSemicolon:
+						case TBrClose: break;
+						default: unexpected(next);
+					}
+				case TMeta(name):
+					if(meta == null) meta = [];
+					meta.push({name: name, params: parseMetaArgs()});
+				case TOp('>'):
+					var tp = parseType();
+					switch(tp)
+					{
+						case CTPath(path): tps.push(path);
+						default: unexpected(t);
+					}
+					var next = token();
+					switch(next)
+					{
+						case TComma:
+						case TBrClose: break;
+						default: unexpected(next);
+					}
+				default:
+					unexpected(t);
+					break;
+			}
+		}
+		return parseTypeNext(tps.length == 0 ? CTAnon(cast fields) : CTExtend(cast tps, cast fields));
+	}
+
 	override function parseStructure(id:String)
 	{
 		// `cast(value, Type)` and `cast value`, which the library doesn't know (it's a variable to it): the value itself, the type is only read

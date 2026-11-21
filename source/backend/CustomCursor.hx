@@ -21,6 +21,11 @@ class CustomCursor
 	{
 		if(started) return;
 		started = true;
+		#if mobile
+		// (phones: never drawn. A touch is a click where the finger is, and the cursor's picture stayed there after it; the screens
+		// still turn FlxG.mouse.visible on and off as they do on computers, which keeps it working for them)
+		if(FlxG.mouse.cursorContainer != null) FlxG.mouse.cursorContainer.alpha = 0;
+		#end
 		FlxG.signals.postStateSwitch.add(refresh);
 		refresh();
 	}

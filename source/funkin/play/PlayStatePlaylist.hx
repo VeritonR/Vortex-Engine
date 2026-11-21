@@ -52,6 +52,7 @@ class PlayStatePlaylist
 	public static var campaignTitle(get, never):String;
 	static function get_campaignTitle():String
 	{
+		if(states.PlayState.campaignTitle != null && states.PlayState.campaignTitle.length > 0) return states.PlayState.campaignTitle;
 		var week:backend.WeekData = backend.WeekData.getCurrentWeek();
 		return (week != null && week.storyName != null) ? week.storyName : 'UNKNOWN';
 	}

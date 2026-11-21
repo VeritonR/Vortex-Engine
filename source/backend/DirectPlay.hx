@@ -20,6 +20,8 @@ import sys.io.File;
  * --botplay            The notes are hit by themselves.
  * --practice           Practice mode: the player can't die, to get to the end of a song without the notes being hit for it.
  * --opponent           Plays the opponent's side ("Play as Opponent"). Without it that modifier is off for the run, whatever is saved.
+ * --onlysick --randomchart --scrollswap --notefadein --notefadeout --randomspeed --hiddennotes --speedmiss --instakill
+ *                    --healthdrain=0.5   Gameplay changers on for this run (off unless given, whatever is saved).
  * --rate=2             How fast the song is played, like the option of the gameplay changers.
  * --time=SECONDS       Starts the song from that point.
  * --charting           Plays it the way the chart editor does to test a chart, which is how V-Slice scripts know to skip their cutscenes.
@@ -37,11 +39,16 @@ import sys.io.File;
  * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor" (and "freeplay", "boot", "options").
  * --menufirst=SECONDS  Opens the Freeplay menu first and the song from there after that long, like someone picking it: the mods' menu
  *                      scripts get to run, and the song is loaded over a menu instead of over the title screen.
+ * --nomenuscripts      The menus don't run the modules of the V-Slice mods (to see what they leave behind).
+ * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
+ * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
+ *                      "vslicefreeplay"), to find what a menu leaves behind for the song.
  * --skipdialogue       Goes through a V-Slice dialogue by itself: skips it a second and a half after it shows up.
  * --menu=boot          Opens the game the usual way (the warnings, the title screen...), with the pictures and --quit counted from then.
  * --keys=3:13,6.5:40   Keys pressed by themselves: seconds, a colon and the key's code (13 is ENTER, 27 ESCAPE, 37 to 40 the arrows);
  *                      another colon and seconds holds it down for that long (5:16:2 is SHIFT held from 5 to 7 seconds).
  * --maxtexture=4096   The biggest texture the graphics card takes, smaller for this run (a cheap phone's): bigger images are shrunk.
+ * --fullscreenat=SECONDS  The window goes fullscreen then, like with ALT+ENTER; --windowedat=SECONDS leaves it (and writes the size it's left with).
  * --scriptlog         Every message of the Lua scripts is written on the output, the ones hidden without "luaDebugMode" too.
  * --luatest          A bare Lua state runs a line when the game opens, each step written to last_steps.txt (finds where Lua breaks).
  * --crashat=SECONDS   Makes the game crash that long after the song (or menu) is opened, to try the crash screen.
@@ -53,6 +60,7 @@ import sys.io.File;
  *                      number of seconds to get there little by little), "down"/"up" (left button), "rdown"/"rup" (right),
  *                      "mdown"/"mup" (middle), "wheel:N" (up is positive). With "--song", "--menu=charteditor" opens the chart
  *                      editor with that song instead of playing it.
+ * --updatelocal=1.0   Checks for updates as if this build were that version (test runs don't check otherwise).
  * --savefolder=NAME    A save folder of its own for this run (options, scores, key binds): a new name is the game as someone who never opened it has it.
  * --log=FILE           Writes down what every character is doing on each frame of the song: the song's time, and for each one its
  *                      animation, the frame it's on, if it's over, if it can't be interrupted and if the character is visible.
@@ -74,6 +82,24 @@ class DirectPlay
 	static var leftSongAt:Float = -1;
 	static var gameOverAt:Float = -1;
 	static var keepingFocus:Bool = false; //(Auto Pause kept off for a test, see start()) //(for --quitonend: when the game over screen came up)
+
+	/**
+	 * If the game was opened with options of this tool: nothing is asked on the internet for a test.
+	 */
+	public static function isTestRun():Bool
+	{
+		read();
+		return options.keys().hasNext();
+	}
+
+	/**
+	 * "--updatelocal=1.0": the update check goes on as if this build were that version.
+	 */
+	public static function pretendVersion():String
+	{
+		read();
+		return options.get('updatelocal');
+	}
 
 	static function read():Void
 	{
@@ -109,6 +135,21 @@ class DirectPlay
 	 * With "--scriptlog", every message of a Lua script is written on the output, the ones only shown with "luaDebugMode" on too
 	 * (to find what scripts of a mod fail on: most of their errors aren't shown while playing).
 	 */
+	/**
+	 * "--nomenuscripts": the menus don't run the V-Slice mods' modules, to see what they cost.
+	 */
+	public static function has(option:String):Bool
+	{
+		read();
+		return options.exists(option);
+	}
+
+	public static function option(name:String):String
+	{
+		read();
+		return options.get(name);
+	}
+
 	public static var scriptLog(get, never):Bool;
 	static function get_scriptLog():Bool
 	{
@@ -298,6 +339,12 @@ class DirectPlay
 			case 'weekeditor': () -> new states.editors.WeekEditorState();
 			case 'dialogueeditor': () -> new states.editors.DialogueEditorState();
 			case 'splasheditor': () -> new states.editors.NoteSplashEditorState();
+			// ("--menu=script:GalleryMenuState": a menu a mod's V-Slice scripts make)
+			case name if(name != null && name.startsWith('script:')):
+				function() {
+					var made:flixel.FlxState = funkin.modding.base.ScriptedClasses.make(backend.MusicBeatState, [name.substr('script:'.length)]);
+					return (made != null) ? made : new states.MainMenuState();
+				};
 			default: null;
 		}
 		if(!started && otherMenu != null)
@@ -378,8 +425,18 @@ class DirectPlay
 			if(options.exists('volume')) FlxG.sound.volume = FlxMath.bound(number('volume', 1), 0, 1);
 			if(FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
 
-			if(ClientPrefs.data.freeplayStyle == 'V-Slice') MusicBeatState.switchState(new states.FreeplayStateVslice());
-			else MusicBeatState.switchState(new states.FreeplayState());
+			switch(options.exists('firstmenu') ? options.get('firstmenu') : '')
+			{
+				case 'main': MusicBeatState.switchState(new states.MainMenuState());
+				case 'story': MusicBeatState.switchState(new states.StoryMenuState());
+				case 'credits': MusicBeatState.switchState(new states.CreditsState());
+				case 'options': MusicBeatState.switchState(new options.OptionsState());
+				case 'psychfreeplay': MusicBeatState.switchState(new states.FreeplayState());
+				case 'vslicefreeplay': MusicBeatState.switchState(new states.FreeplayStateVslice());
+				default:
+					if(ClientPrefs.data.freeplayStyle == 'V-Slice') MusicBeatState.switchState(new states.FreeplayStateVslice());
+					else MusicBeatState.switchState(new states.FreeplayState());
+			}
 			FlxG.stage.addEventListener(Event.ENTER_FRAME, onMenuFrame);
 			return true;
 		}
@@ -394,8 +451,9 @@ class DirectPlay
 			// (the newer changers: off unless the run asks, like the others the user may have on)
 			ClientPrefs.data.gameplaySettings.set('onlysick', options.exists('onlysick'));
 			ClientPrefs.data.gameplaySettings.set('randomchart', options.exists('randomchart'));
-			for (name in ['scrollswap', 'notefadein', 'notefadeout', 'randomspeed'])
+			for (name in ['scrollswap', 'notefadein', 'notefadeout', 'randomspeed', 'hiddennotes', 'speedmiss', 'instakill'])
 				ClientPrefs.data.gameplaySettings.set(name, options.exists(name));
+			ClientPrefs.data.gameplaySettings.set('healthdrain', options.exists('healthdrain') ? number('healthdrain', 0.5) : 0.0);
 			if(options.exists('rate')) ClientPrefs.data.gameplaySettings.set('songspeed', FlxMath.bound(number('rate', 1), 0.5, 4));
 			if(options.exists('volume')) FlxG.sound.volume = FlxMath.bound(number('volume', 1), 0, 1);
 
@@ -653,7 +711,51 @@ class DirectPlay
 			}
 			mouseActions.sort((a, b) -> Reflect.compare(a.time, b.time));
 		}
-		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
+		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
+
+		// "--gcprobe=SECONDS": that long after what was asked for is open, how long a full garbage collection takes (three of them) and
+		// the memory it keeps, written on the output: what the song stops for every time one runs while it plays
+		if(options.exists('gcprobe'))
+		{
+			var probeAt:Float = haxe.Timer.stamp() + number('gcprobe', 10);
+			var probed:Bool = false;
+			FlxG.stage.addEventListener(Event.ENTER_FRAME, function(_)
+			{
+				if(probed || haxe.Timer.stamp() < probeAt) return;
+				probed = true;
+				#if cpp
+				function measure(step:String):Void
+				{
+					cpp.vm.Gc.run(true);
+					var times:Array<Int> = [];
+					for (i in 0...3)
+					{
+						var start:Float = haxe.Timer.stamp();
+						cpp.vm.Gc.run(true);
+						times.push(Math.round((haxe.Timer.stamp() - start) * 1000));
+					}
+					Sys.println('GCPROBE ' + Type.getClassName(Type.getClass(FlxG.state)) + ' ($step): full collection ' + times.join('/') + ' ms | memory '
+						+ Math.round(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE) / 1048576) + ' MB');
+				}
+				measure('as it is');
+				// ("--gcprobe" with "--gcstopsounds": then again without the music, and without any sound, to see what makes it longer)
+				if(options.exists('gcstopsounds'))
+				{
+					if(FlxG.sound.music != null)
+					{
+						Sys.println('GCPROBE music: ' + FlxG.sound.music.length + ' ms long, playing ' + FlxG.sound.music.playing);
+						FlxG.sound.music.stop();
+						FlxG.sound.music.destroy();
+						FlxG.sound.music = null;
+					}
+					measure('music gone');
+					for (sound in FlxG.sound.list.members.copy()) if(sound != null) { sound.stop(); sound.destroy(); }
+					FlxG.sound.list.clear();
+					measure('all sounds gone');
+				}
+				#end
+			});
+		}
 
 		// what the current state is doing, once a second (a menu that stopped updating, a substate over it...)
 		if(options.exists('stateinfo'))
@@ -848,11 +950,14 @@ class DirectPlay
 			Reflect.setField(ClientPrefs.data, name, value);
 
 			// (shown or hidden right away, like when it's changed on the options)
-			if(name == 'showFPS' && Main.fpsVar != null) Main.fpsVar.visible = ClientPrefs.data.showFPS;
+			if(name == 'showFPS') ClientPrefs.data.fpsCounter = ClientPrefs.data.showFPS ? 'Detailed' : 'Off';
+			if(name == 'showFPS' || name == 'fpsCounter') ClientPrefs.applyFPSCounter();
 			// (the phone's resolution too)
 			if(name == 'renderResolution') MobileGraphics.apply();
 			// (the texts and images of that language, like when it's picked on the options)
 			if(name == 'language') Language.reloadPhrases();
+			// (the window goes fullscreen or back, like when it's picked on the options)
+			if(name == 'windowMode') ClientPrefs.applyWindowMode(ClientPrefs.data.windowMode);
 
 			// (the game goes at that speed right away, like when it's changed on the options)
 			if(name == 'framerate')
@@ -941,6 +1046,8 @@ class DirectPlay
 				var line:String = '$index: ' + Type.getClassName(Type.getClass(member)) + (member.visible ? '' : ' hidden') + (member.exists ? '' : ' gone');
 				var sprite:FlxSprite = Std.downcast(member, FlxSprite);
 				if(sprite != null) line += ' a=' + FlxMath.roundDecimal(sprite.alpha, 2) + ' c=' + StringTools.hex(sprite.color & 0xFFFFFF, 6) + ' size ' + Math.round(sprite.width) + 'x' + Math.round(sprite.height) + ' at ' + Math.round(sprite.x) + ',' + Math.round(sprite.y);
+				var funkinSprite:funkin.graphics.FunkinSprite = Std.downcast(member, funkin.graphics.FunkinSprite);
+				@:privateAccess if(funkinSprite != null && funkinSprite.atlas != null) line += ' atlas[' + funkinSprite.atlas.describe() + ' playing ' + funkinSprite.getCurrentAnimation() + ' offset ' + Math.round(funkinSprite.atlas.offset.x) + ',' + Math.round(funkinSprite.atlas.offset.y) + ' stageMatrix=' + funkinSprite.atlas.applyStageMatrix + ']';
 				var cams:Array<String> = [for (camera in member.cameras) (FlxG.cameras.list.indexOf(camera) + '')];
 				line += ' cams=' + cams.join('/');
 				lines.push(line);
@@ -951,12 +1058,14 @@ class DirectPlay
 				for (char in [game.dad, game.gf, game.boyfriend])
 				{
 					if(char == null) continue;
+					if(char.scale == null) { lines.push('character ' + char.curCharacter + ': destroyed'); continue; }
 					var middle = char.getGraphicMidpoint();
 					lines.push('character ' + char.curCharacter + ': at ' + Math.round(char.x) + ',' + Math.round(char.y) + ' size ' + Math.round(char.width) + 'x' + Math.round(char.height)
 						+ ' frame ' + char.frameWidth + 'x' + char.frameHeight + ' scale ' + FlxMath.roundDecimal(char.scale.x, 3) + ' middle ' + Math.round(middle.x) + ',' + Math.round(middle.y)
 						+ ' playing "' + char.getAnimationName() + '" atlas=' + char.isAnimateAtlas);
 					middle.put();
 				}
+			if(game != null && game.camGame != null) lines.push('camGame scroll ' + Math.round(game.camGame.scroll.x) + ',' + Math.round(game.camGame.scroll.y) + ' zoom ' + FlxMath.roundDecimal(game.camGame.zoom, 3));
 			trace('MEMBERS at ' + elapsed + 's (cameras: ' + [for (i => c in FlxG.cameras.list) '$i a=' + c.alpha + (c.visible ? '' : ' hidden')].join(', ') + ')\n' + lines.join('\n'));
 		}
 		// "--fullscreenat=SECONDS": the window goes fullscreen then, like with ALT+ENTER (not through the game's option)
@@ -965,6 +1074,17 @@ class DirectPlay
 			wentFullscreen = true;
 			FlxG.stage.window.fullscreen = true;
 			Sys.println('DIRECTPLAY: the window went fullscreen');
+		}
+
+		// "--windowedat=SECONDS": back to a window then, like with ALT+ENTER again (the size it's left with is written down)
+		if(options.exists('windowedat') && !wentWindowed && elapsed >= number('windowedat', 0))
+		{
+			wentWindowed = true;
+			FlxG.stage.window.fullscreen = false;
+			haxe.Timer.delay(function() {
+				var window = FlxG.stage.window;
+				Sys.println('DIRECTPLAY: the window left fullscreen: ' + window.x + ',' + window.y + ' ' + window.width + 'x' + window.height);
+			}, 1000);
 		}
 
 		// "--freezeatlas=SECONDS": every texture atlas on the screen stops on the first frame of what it's playing then
@@ -1063,6 +1183,7 @@ class DirectPlay
 	}
 
 	static var wentFullscreen:Bool = false;
+	static var wentWindowed:Bool = false;
 	static var mouseActions:Array<{time:Float, action:String, values:Array<Float>}> = [];
 	static var mouseX:Float = 640;
 	static var mouseY:Float = 360;
@@ -1138,7 +1259,8 @@ class DirectPlay
 		var line:String = Std.string(Math.round(elapsed * 100) / 100) + 's song ' + Math.round(Conductor.songPosition) + ':'
 			+ ' music ' + ((FlxG.sound.music != null) ? Std.string(Math.round(FlxG.sound.music.time)) : '-')
 			+ ' heard ' + ((PlayState.instance != null) ? Std.string(Math.round(PlayState.instance.musicTime())) : '-')
-			+ ' clock ' + Math.round(haxe.Timer.stamp() * 1000) + ' |';
+			+ ' clock ' + Math.round(haxe.Timer.stamp() * 1000) + ' zoom ' + FlxMath.roundDecimal(FlxG.camera.zoom, 3)
+			#if cpp + ' gcmem ' + Math.round(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE) / 1048576) #end + ' |';
 		if(logLines.length < 1 && game.vocals != null && game.opponentVocals != null)
 			line += ' | voices: player ' + Math.round(game.vocals.length) + ' ms, opponent ' + Math.round(game.opponentVocals.length) + ' ms';
 		// what plays and what the player sees: the vocal tracks (P = player's, O = opponent's), the HUD, and how many of the receptors
@@ -1167,6 +1289,14 @@ class DirectPlay
 				if(strum != null && strum.animation.curAnim != null && strum.animation.curAnim.name != 'static') lit++;
 			line += ' | played receptors ' + shown + '/' + game.playableStrums.length + ' notes ' + notesShown + '/' + notes + ' lit ' + lit;
 		}
+		// (a V-Slice dialogue being shown: which line, who says it, and its music)
+		if(game.conversation != null)
+		{
+			@:privateAccess var talk = game.conversation;
+			@:privateAccess var music = talk.music;
+			line += ' | talk ' + talk.currentDialogueEntry + ' ' + ((talk.currentSpeaker != null) ? talk.currentSpeaker.id : '-') + ' ' + talk.state
+				+ ' music ' + ((music != null) ? (music.playing ? 'playing ' : 'paused ') + FlxMath.roundDecimal(music.volume, 2) : '-');
+		}
 		var everyone:Array<objects.Character> = [game.boyfriend, game.dad, game.gf];
 		#if HSCRIPT_ALLOWED
 		everyone = backend.VSliceScripts.stageCharacters();
@@ -1174,6 +1304,7 @@ class DirectPlay
 		for (char in everyone)
 		{
 			if(char == null) continue;
+			if(char.animation == null || char.scale == null) { line += ' | ' + char.curCharacter + ' destroyed'; continue; }
 
 			var frame:Int = -1;
 			try

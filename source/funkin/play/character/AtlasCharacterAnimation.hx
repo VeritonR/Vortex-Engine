@@ -168,4 +168,48 @@ class AtlasCharacterAnimationState
 	{
 		if(isCurrent()) character.finishAnimation();
 	}
+
+	// The rest of flixel's: a missing one reads as nothing, without an error, and the script quietly does the wrong thing
+
+	public var frameRate(get, set):Float;
+	function get_frameRate():Float return (character.atlas != null && character.atlas.anim != null) ? character.atlas.anim.framerate : 0;
+	function set_frameRate(value:Float):Float
+	{
+		if(value > 0 && character.atlas != null && character.atlas.anim != null) character.atlas.anim.framerate = value;
+		return value;
+	}
+
+	public var frameDuration(get, set):Float;
+	function get_frameDuration():Float return (frameRate > 0) ? 1 / frameRate : 0;
+	function set_frameDuration(value:Float):Float
+	{
+		if(value > 0) frameRate = 1 / value;
+		return value;
+	}
+
+	public var delay(get, set):Float;
+	function get_delay():Float return frameDuration;
+	function set_delay(value:Float):Float return frameDuration = value;
+
+	public var frames(get, never):Int;
+	function get_frames():Int return numFrames;
+
+	public var curIndex(get, set):Int;
+	function get_curIndex():Int return curFrame;
+	function set_curIndex(value:Int):Int return curFrame = value;
+
+	public var looped(get, never):Bool;
+	function get_looped():Bool return isCurrent() && character.atlas != null && character.atlas.anim != null && character.atlas.anim.loopType == flxanimate.data.AnimationData.Loop.Loop;
+
+	public var reversed(default, null):Bool = false;
+	public var loopPoint:Int = 0;
+	public var flipX:Bool = false;
+	public var flipY:Bool = false;
+
+	public function reset():Void
+	{
+		if(!isCurrent()) return;
+		curFrame = 0;
+		pause();
+	}
 }

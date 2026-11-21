@@ -17,6 +17,12 @@ class FunkinSound extends FlxSound
 		FlxG.sound.list.add(this);
 	}
 
+	/**
+	 * A sound that has to play even when every sound channel is taken (32 at once): one of the others is stopped to make room for it,
+	 * like V-Slice makes a channel for it. For the song's voices and what has to be heard.
+	 */
+	public var important:Bool = false;
+
 	public var isPlaying(get, never):Bool;
 	function get_isPlaying():Bool return playing;
 
@@ -113,7 +119,7 @@ class FunkinSound extends FlxSound
 	}
 
 	public static function load(asset:Dynamic, volume:Float = 1, looped:Bool = false, autoDestroy:Bool = false, autoPlay:Bool = false, persist:Bool = false,
-			?onComplete:Void->Void, ?onLoad:Void->Void):FunkinSound
+			?onComplete:Void->Void, ?onLoad:Void->Void, important:Bool = false):FunkinSound
 	{
 		var sound:Sound = resolve(asset);
 		if(sound == null) return null;
@@ -123,6 +129,7 @@ class FunkinSound extends FlxSound
 		result.loadEmbedded(sound, looped, autoDestroy, onComplete);
 		result.volume = volume;
 		result.persist = persist;
+		result.important = important;
 		if(autoPlay) result.play();
 		if(onLoad != null) onLoad();
 		return result;
@@ -164,7 +171,22 @@ class FunkinSound extends FlxSound
 	override public function play(ForceRestart:Bool = false, StartTime:Float = 0.0, ?EndTime:Float):FlxSound
 	{
 		if(!exists) return this;
+		if(important) makeRoom();
 		return super.play(ForceRestart, StartTime, EndTime);
+	}
+
+	// (every channel taken: the sound that's been playing the longest of the ones that aren't the music nor important stops)
+	@:access(openfl.media.SoundMixer)
+	static function makeRoom():Void
+	{
+		if(openfl.media.SoundMixer.__soundChannels.length < openfl.media.SoundMixer.MAX_ACTIVE_CHANNELS) return;
+		for (sound in FlxG.sound.list.members)
+		{
+			if(sound == null || !sound.playing || sound == FlxG.sound.music) continue;
+			if(Std.isOfType(sound, FunkinSound) && cast(sound, FunkinSound).important) continue;
+			sound.stop();
+			return;
+		}
 	}
 
 	override public function resume():FlxSound
@@ -186,10 +208,14 @@ class FunkinSound extends FlxSound
 		super.updateTransform();
 	}
 
-	public static function stopAllAudio(musicToo:Bool = false):Void
+	public static function stopAllAudio(musicToo:Bool = false, persistToo:Bool = false):Void
 	{
 		for (sound in FlxG.sound.list.members)
-			if(sound != null) sound.stop();
+		{
+			if(sound == null || sound == FlxG.sound.music) continue;
+			if(!persistToo && sound.persist) continue;
+			sound.stop();
+		}
 		if(musicToo && FlxG.sound.music != null) FlxG.sound.music.stop();
 	}
 }

@@ -60,11 +60,12 @@ class PauseSubState extends MusicBeatSubstate
 	/**
 	 * The options, each with its text and what picks it (`entry.callback(pauseMenu)`).
 	 */
-	public var currentMenuEntries(get, never):Array<Dynamic>;
+	public var currentMenuEntries(get, set):Array<Dynamic>;
 	var _entriesOf:Array<String> = null;
 	var _entries:Array<Dynamic> = [];
 	function get_currentMenuEntries():Array<Dynamic>
 	{
+		if(scriptEntries != null && menuItems == scriptItems) return scriptEntries;
 		if(_entriesOf != menuItems || _entries.length != menuItems.length)
 		{
 			_entriesOf = menuItems;
@@ -74,6 +75,58 @@ class PauseSubState extends MusicBeatSubstate
 			}];
 		}
 		return _entries;
+	}
+
+	/**
+	 * Options a script gives the menu (`currentMenuEntries = [{text: 'Skip Cutscene', callback: skip}]`, then
+	 * `clearAndAddMenuEntries()`), like V-Slice's: each one's callback is given the menu when it's picked.
+	 */
+	function set_currentMenuEntries(value:Array<Dynamic>):Array<Dynamic>
+	{
+		if(value == null) return value;
+		scriptEntries = value;
+		scriptItems = [for (entry in value) (entry != null && entry.text != null) ? Std.string(entry.text) : ''];
+		menuItems = scriptItems;
+		return value;
+	}
+	var scriptEntries:Array<Dynamic> = null;
+	var scriptItems:Array<String> = null;
+
+	/**
+	 * Back to the menu's own options (V-Slice's: the ones of the mode it's in).
+	 */
+	public function chooseMenuEntries():Void
+	{
+		scriptEntries = null;
+		menuItems = menuItemsOG;
+	}
+
+	/**
+	 * Makes the options' texts again, after the options were changed.
+	 */
+	public function clearAndAddMenuEntries():Void
+	{
+		regenMenu();
+	}
+
+	/**
+	 * Goes back to the first option.
+	 */
+	public function resetSelection():Void
+	{
+		curSelected = 0;
+		if(grpMenuShit != null && grpMenuShit.length > 0) changeSelection();
+	}
+
+	/**
+	 * Shows the options of a mode (V-Slice's `PauseMode`: `Difficulty` lists the difficulties, the others the usual options).
+	 */
+	public function regenerateMenu(?targetMode:Dynamic):Void
+	{
+		scriptEntries = null;
+		menuItems = (targetMode != null && Std.string(targetMode) == 'Difficulty') ? difficultyChoices : menuItemsOG;
+		deleteSkipTimeText();
+		regenMenu();
 	}
 
 	// An option picked by a script, done on the next update like ENTER would be
@@ -272,7 +325,7 @@ class PauseSubState extends MusicBeatSubstate
 	}
 
 	// Resuming: online it's counted down on both screens first
-	function resume():Void
+	public function resume():Void
 	{
 		if(backend.NetworkManager.connected)
 		{
@@ -368,6 +421,14 @@ class PauseSubState extends MusicBeatSubstate
 
 		var accepted:Bool = pickedByScript || (allowInput && controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode));
 		pickedByScript = false;
+		if (accepted && scriptEntries != null && menuItems == scriptItems)
+		{
+			// (an option a script gave the menu: its callback gets the menu)
+			var entry:Dynamic = scriptEntries[curSelected];
+			if(entry != null && entry.callback != null && Reflect.isFunction(entry.callback))
+				Reflect.callMethod(null, entry.callback, [this]);
+			return;
+		}
 		if (accepted)
 		{
 			if (menuItems == difficultyChoices)
@@ -469,28 +530,64 @@ class PauseSubState extends MusicBeatSubstate
 					}
 					OptionsState.onPlayState = true;
 				case "Exit to menu":
-					#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
-					PlayState.deathCounter = 0;
-					PlayState.seenCutscene = false;
-
-					PlayState.instance.canResync = false;
-					backend.StickerTransition.prepare();
-					Mods.loadTopMod();
-					if(PlayState.isStoryMode)
-						backend.StickerTransition.switchState(new StoryMenuState());
-					else 
-						if (ClientPrefs.data.freeplayStyle == 'V-Slice') {
-							backend.StickerTransition.switchState(new FreeplayStateVslice());
-						} else {
-							backend.StickerTransition.switchState(new FreeplayState());
-						}
-
-					FlxG.sound.playMusic(Paths.music('freakyMenu'));
-					PlayState.changedDifficulty = false;
-					PlayState.chartingMode = false;
-					FlxG.camera.followLerp = 0;
+					exitToMenu();
 			}
 		}
+	}
+
+	/**
+	 * Leaves the song for the menu it was picked on (Story Mode or Freeplay).
+	 */
+	public function exitToMenu():Void
+	{
+		#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
+		PlayState.deathCounter = 0;
+		PlayState.seenCutscene = false;
+
+		PlayState.instance.canResync = false;
+		backend.StickerTransition.prepare();
+		Mods.loadTopMod();
+		if(PlayState.isStoryMode)
+			backend.StickerTransition.switchState(new StoryMenuState());
+		else 
+			if (ClientPrefs.data.freeplayStyle == 'V-Slice') {
+				backend.StickerTransition.switchState(new FreeplayStateVslice());
+			} else {
+				backend.StickerTransition.switchState(new FreeplayState());
+			}
+
+		FlxG.sound.playMusic(Paths.music('freakyMenu'));
+		PlayState.changedDifficulty = false;
+		PlayState.chartingMode = false;
+		FlxG.camera.followLerp = 0;
+	}
+
+	/**
+	 * Plays the song again on another difficulty (one of `Difficulty.list`), like the menu's "Change Difficulty".
+	 */
+	public function changeDifficultyTo(difficulty:String):Bool
+	{
+		var index:Int = -1;
+		for (num => name in Difficulty.list)
+			if(name.toLowerCase() == Std.string(difficulty).toLowerCase()) index = num;
+		if(index < 0) return false;
+
+		var songLowercase:String = Paths.formatToSongPath(PlayState.SONG.song);
+		try
+		{
+			Song.loadFromJson(Highscore.formatSong(songLowercase, index), songLowercase);
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not change the difficulty to $difficulty: $e');
+			return false;
+		}
+		PlayState.storyDifficulty = index;
+		MusicBeatState.resetState();
+		FlxG.sound.music.volume = 0;
+		PlayState.changedDifficulty = true;
+		PlayState.chartingMode = false;
+		return true;
 	}
 
 	function deleteSkipTimeText()

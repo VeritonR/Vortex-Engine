@@ -54,6 +54,11 @@ class StrumNote extends FlxSprite
 	 */
 	public var scrollBlend:Float = Math.NaN;
 	public var sustainReduce:Bool = true;
+	/**
+	 * Its notes are drawn on its cameras and with its scroll factor (set when a V-Slice script gives its strumline cameras of its own,
+	 * where the notes go with the receptors as they're inside it: YOURSELF's opponent side, behind the stage)
+	 */
+	public var notesFollowView:Bool = false;
 	private var player:Int;
 	
 	public var texture(default, set):String = null;
@@ -351,5 +356,30 @@ class StrumNote extends FlxSprite
 			centerOrigin();
 		}
 		if(useRGBShader) rgbShader.enabled = (animation.curAnim != null && animation.curAnim.name != 'static');
+	}
+
+	// V-Slice's names for what a receptor does (its StrumlineNote's), which its scripts call: YOURSELF's long notes light up the
+	// receptors with `playConfirm()` on every step. Its "press" and "confirm-hold" are "pressed" and "confirm" here
+	public function playAnimation(name:String = 'static', force:Bool = false, reversed:Bool = false, startFrame:Int = 0):Void
+	{
+		playAnim(switch(name) { case 'press': 'pressed'; case 'confirm-hold': 'confirm'; default: name; }, force);
+	}
+
+	public function playStatic():Void playAnim('static', true);
+
+	public function playPress():Void playAnim('pressed', true);
+
+	public function playConfirm():Void
+	{
+		playAnim('confirm', true);
+		// (the opponent's go back by themselves, like after the opponent's hits)
+		if(player != 1 || states.PlayState.instance == null || states.PlayState.instance.cpuControlled) resetAnim = Conductor.stepCrochet * 1.25 / 1000;
+	}
+
+	public function isConfirm():Bool return animation.curAnim != null && animation.curAnim.name.startsWith('confirm');
+
+	public function holdConfirm():Void
+	{
+		if(!isConfirm()) playAnim('confirm', false);
 	}
 }

@@ -106,6 +106,15 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 		return null;
 	}
 
+	/**
+	 * What a texture atlas character's file says about its atlas ("atlasSettings": `swfMode`, `cacheOnLoad`...), V-Slice's.
+	 */
+	public function getAtlasSettings():Dynamic
+	{
+		var settings:Dynamic = (data() != null) ? data().atlasSettings : null;
+		return (settings != null) ? settings : {};
+	}
+
 	public function getDeathCameraZoom():Float
 	{
 		var death:Dynamic = (data() != null) ? data().death : null;

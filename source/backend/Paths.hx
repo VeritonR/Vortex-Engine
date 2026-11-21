@@ -56,6 +56,38 @@ class Paths
 	// define the locally tracked assets
 	public static var localTrackedAssets:Array<String> = [];
 
+	// Each asset once on that list: images are asked for on every note hit, and it grew by thousands in a song
+	static var trackedKeys:Map<String, Bool> = [];
+	static var trackedList:Array<String> = null;
+	static var trackedCount:Int = 0;
+
+	static function trackLocal(key:String):Void
+	{
+		if(trackedList != localTrackedAssets || trackedCount > localTrackedAssets.length) forgetTracked();
+		while(trackedCount < localTrackedAssets.length) trackedKeys.set(localTrackedAssets[trackedCount++], true); //(what others put there)
+		if(trackedKeys.exists(key)) return;
+
+		localTrackedAssets.push(key);
+		trackedKeys.set(key, true);
+		trackedCount++;
+	}
+
+	static function forgetTracked():Void
+	{
+		trackedList = localTrackedAssets;
+		trackedCount = 0;
+		trackedKeys.clear();
+	}
+
+	/**
+	 * Takes an asset off the list of the ones in use.
+	 */
+	public static function untrackLocal(key:String):Void
+	{
+		localTrackedAssets.remove(key);
+		forgetTracked();
+	}
+
 	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
 	public static function clearStoredMemory()
 	{
@@ -161,7 +193,105 @@ class Paths
 		// free some gpu memory
 		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
 			graphic.bitmap.__texture.dispose();
+		if (graphic != null && graphic.key != null) forgetGPUImage(graphic.key);
 		FlxG.bitmap.remove(graphic);
+	}
+
+	/**
+	 * Images whose pixels are only on the graphics card (GPU Caching, or Texture Quality's smaller copy): their key and the file they
+	 * came from (null when it isn't known). Nothing can read them there, so the file is read again when something asks for their
+	 * colors, and when the phone throws away what was on its graphics card (leaving the app and coming back, on some phones).
+	 */
+	static var gpuImages:Map<String, String> = [];
+	static var readableCopies:Map<String, BitmapData> = [];
+	static var watchingContext:Bool = false;
+
+	static function keepOnGPU(key:String, file:String):Void
+	{
+		gpuImages.set(key, file);
+		if (watchingContext || FlxG.stage == null || FlxG.stage.window == null) return;
+		watchingContext = true;
+		FlxG.stage.window.onRenderContextRestored.add(function(_) restoreGPUImages());
+	}
+
+	static function forgetGPUImage(key:String):Void
+	{
+		gpuImages.remove(key);
+		var copy:BitmapData = readableCopies.get(key);
+		if (copy != null)
+		{
+			readableCopies.remove(key);
+			copy.dispose();
+		}
+	}
+
+	static function readImageFile(file:String):lime.graphics.Image
+	{
+		if (file == null) return null;
+		try
+		{
+			#if MODS_ALLOWED
+			if (FileSystem.exists(file)) return lime.graphics.Image.fromFile(backend.MobileStorage.forLime(file));
+			#end
+			if (OpenFlAssets.exists(file, IMAGE))
+			{
+				var bitmap:BitmapData = OpenFlAssets.getBitmapData(file, false);
+				if (bitmap != null && bitmap.image != null) return bitmap.image.clone();
+			}
+		}
+		catch (e:Dynamic) {}
+		return null;
+	}
+
+	/**
+	 * The pixels of an image that can be read (for its colors): the image itself, or, if it's only on the graphics card, a copy read
+	 * again from its file (kept until the image is let go). The image itself when there's no file to read it from.
+	 */
+	public static function readablePixels(graphic:FlxGraphic):BitmapData
+	{
+		if (graphic == null || graphic.bitmap == null) return null;
+		var bitmap:BitmapData = graphic.bitmap;
+		if (bitmap.image != null || graphic.key == null || gpuImages.get(graphic.key) == null) return bitmap;
+
+		var copy:BitmapData = readableCopies.get(graphic.key);
+		if (copy == null)
+		{
+			var image = readImageFile(gpuImages.get(graphic.key));
+			if (image == null) return bitmap;
+			copy = BitmapData.fromImage(image);
+			readableCopies.set(graphic.key, copy);
+		}
+		return copy;
+	}
+
+	/**
+	 * Sends the images that were only on the graphics card to it again, from their files: after the phone threw away what was on it,
+	 * they would be black or not there at all.
+	 */
+	public static function restoreGPUImages():Void
+	{
+		var restored:Int = 0;
+		for (key in [for (key in gpuImages.keys()) key])
+		{
+			var graphic:FlxGraphic = FlxG.bitmap.get(key);
+			if (graphic == null || graphic.bitmap == null)
+			{
+				gpuImages.remove(key);
+				continue;
+			}
+			var bitmap:BitmapData = graphic.bitmap;
+			var image = readImageFile(gpuImages.get(key));
+			if (image == null) continue;
+
+			bitmap.__texture = null;
+			bitmap.__textureContext = null;
+			bitmap.__textureVersion = -1;
+			bitmap.image = image;
+			// (smaller again if Texture Quality had made it so; otherwise it's sent as it is the next time it's drawn, and let go of then)
+			if (!backend.TextureQuality.lighten(bitmap) && bitmap.image != null) bitmap.image.premultiplied = true;
+			restored++;
+		}
+		trace('Images sent to the graphics card again: $restored');
 	}
 
 	static public var currentLevel:String;
@@ -352,7 +482,7 @@ class Paths
 		var bitmap:BitmapData = null;
 		if (currentTrackedAssets.exists(key))
 		{
-			localTrackedAssets.push(key);
+			trackLocal(key);
 			return currentTrackedAssets.get(key);
 		}
 		return cacheBitmap(key, parentFolder, bitmap, allowGPU);
@@ -384,11 +514,12 @@ class Paths
 	}
 	#end
 
-	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true):FlxGraphic
+	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true, ?sourceFile:String):FlxGraphic
 	{
+		var file:String = sourceFile; //(the file a bitmap given here was read from, when it's known)
 		if (bitmap == null)
 		{
-			var file:String = getPath(key, IMAGE, parentFolder, true);
+			file = getPath(key, IMAGE, parentFolder, true);
 			#if MODS_ALLOWED
 			if (FileSystem.exists(file))
 				bitmap = BitmapData.fromFile(backend.MobileStorage.forLime(file));
@@ -406,6 +537,7 @@ class Paths
 		}
 
 		// (Texture Quality: a big image goes to the GPU at half its size, its copy in the RAM let go)
+		// (true when its pixels are only on the graphics card from now on)
 		var lightened:Bool = allowGPU && backend.TextureQuality.lighten(bitmap);
 		if (!lightened && allowGPU && ClientPrefs.data.cacheOnGPU && bitmap.image != null)
 		{
@@ -419,15 +551,17 @@ class Paths
 			bitmap.disposeImage();
 			bitmap.image.data = null;
 			bitmap.image = null;
-			bitmap.readable = true;
+			bitmap.readable = false;
+			lightened = true;
 		}
+		if (lightened) keepOnGPU(key, (file != null) ? file : getPath(key, IMAGE, parentFolder, true));
 
 		var graph:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, key);
 		graph.persist = true;
 		graph.destroyOnNoUse = false;
 
 		currentTrackedAssets.set(key, graph);
-		localTrackedAssets.push(key);
+		trackLocal(key);
 		return graph;
 	}
 
@@ -661,7 +795,7 @@ class Paths
 				return FlxAssets.getSound('flixel/sounds/beep');
 			}
 		}
-		localTrackedAssets.push(file);
+		trackLocal(file);
 		return currentTrackedSounds.get(file);
 	}
 
@@ -751,6 +885,15 @@ class Paths
 				fileToCheck = PolymodCompat.findInBorrowedMods(key);
 				if(fileToCheck != null) return fileToCheck;
 			}
+		}
+
+		// Last, an image or a sound of a V-Slice mod that changes data of the game or of other mods ("_merge"), which can be on the
+		// mod's own files: on V-Slice every mod's files are there at once. Only when nothing has it, so it never takes another's place
+		if((key.startsWith('images/') || key.startsWith('sounds/') || key.startsWith('music/'))
+			&& !FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
+		{
+			var fileToCheck:String = PolymodCompat.findInChangingMods(key);
+			if(fileToCheck != null) return fileToCheck;
 		}
 		return 'mods/' + key;
 	}

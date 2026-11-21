@@ -143,6 +143,16 @@ class NetworkManager {
     public static function joinServer(ip:String) {
         #if sys
         if (busy || connected) return;
+        // "address:port": a tunnel's (Pinggy, bore, ngrok...) that sends its port to the host's 8888. Just an IP goes to PORT
+        var port:Int = PORT;
+        var colon:Int = ip.lastIndexOf(':');
+        if (colon > 0 && ip.indexOf(':') == colon) {
+            var typedPort:Null<Int> = Std.parseInt(ip.substr(colon + 1));
+            if (typedPort != null && typedPort > 0 && typedPort < 65536) {
+                port = typedPort;
+                ip = ip.substr(0, colon);
+            }
+        }
         busy = true;
         hosting = false;
         startPinging();
@@ -153,7 +163,7 @@ class NetworkManager {
             var attempt:Socket = new Socket();
             connecting = attempt;
             try {
-                attempt.connect(new Host(ip), PORT);
+                attempt.connect(new Host(ip), port); //(a name, like a tunnel's, is looked up here too)
                 connecting = null;
                 if (mySession != session) { closeQuietly(attempt); return; } // cancelado enquanto conectava
 
@@ -166,7 +176,7 @@ class NetworkManager {
                 connecting = null;
                 closeQuietly(attempt);
                 busy = false;
-                if (mySession == session) statusString = Language.getPhrase('online_status_join_error', "Couldn't connect to that IP.");
+                if (mySession == session) statusString = Language.getPhrase('online_status_join_error', "Couldn't connect to that address.");
             }
         });
         #end
@@ -256,6 +266,22 @@ class NetworkManager {
     #if sys
     // On the thread of the connection, with the connection itself: a newer one never gets read by this one
     static function listenToSocket(client:Socket, mySession:Int) {
+        // Test runs with `testDelay`: what comes is handed over that much later by another thread, while this one goes on reading.
+        // (Waiting here instead held every message after it too: a few in a row, and they all came seconds late)
+        var delayed:sys.thread.Deque<DelayedMessage> = null;
+        if (testDelay > 0) {
+            delayed = new sys.thread.Deque();
+            Thread.create(function() {
+                while (true) {
+                    var item:DelayedMessage = delayed.pop(true);
+                    if (item.msg == null) break;
+                    var wait:Float = item.at - haxe.Timer.stamp();
+                    if (wait > 0) Sys.sleep(wait);
+                    if (mySession == session) handleMessage(item.msg, item.bin, mySession);
+                }
+            });
+        }
+
         while (mySession == session) {
             var msg:String = null;
             try {
@@ -270,85 +296,101 @@ class NetworkManager {
             if (msg == null || mySession != session) continue;
             msg = StringTools.replace(msg, "\r", "");
 
-            if (testDelay > 0) {
+            // a block of a mod's file comes right after its line: read here, with the connection
+            var bin:haxe.io.Bytes = null;
+            if (msg.startsWith("MOD_BIN|")) {
+                var length:Null<Int> = Std.parseInt(msg.substr(8));
+                if (length == null || length < 0 || length > 16 * 1024 * 1024) break; //(not one of ours: the connection can't be read anymore)
+                if (delayed != null) bin = haxe.io.Bytes.alloc(length); //(kept until it's handed over: a buffer of its own)
+                else {
+                    if (modBuffer == null || modBuffer.length < length) modBuffer = haxe.io.Bytes.alloc(length);
+                    bin = modBuffer;
+                }
+                try {
+                    client.input.readFullBytes(bin, 0, length);
+                } catch(e:Dynamic) {
+                    if (mySession == session) {
+                        connected = false;
+                        statusString = Language.getPhrase('online_status_lost', "Connection lost.");
+                    }
+                    break;
+                }
+            }
+
+            if (delayed != null) {
                 // (in order, like a real connection: one late message doesn't get passed by the next one)
                 var deliverAt:Float = haxe.Timer.stamp() + (testDelay + Math.random() * testJitter) / 1000;
                 if (deliverAt < lastDelivery) deliverAt = lastDelivery;
                 lastDelivery = deliverAt;
-                var wait:Float = deliverAt - haxe.Timer.stamp();
-                if (wait > 0) Sys.sleep(wait);
+                delayed.add({at: deliverAt, msg: msg, bin: bin});
+                continue;
             }
+            if (!handleMessage(msg, bin, mySession)) break;
+        }
+        if (delayed != null) delayed.add({at: 0, msg: null, bin: null});
+        closeQuietly(client);
+    }
 
-            // what's answered right here, or kept for whichever screen asks for it
-            var name:String = msg.split("|")[0];
-            switch (name) {
-                case "PING":
-                    sendNow("PONG|" + msg.substr(5));
-                case "PONG":
-                    var sent:Float = Std.parseFloat(msg.substr(5));
-                    if (!Math.isNaN(sent)) {
-                        // the lowest of the last few: a ping that came late because a game was busy (loading...) isn't the network
-                        recentPings.push(Math.max(0, (haxe.Timer.stamp() * 1000 - sent) / 2));
-                        if (recentPings.length > 5) recentPings.shift();
-                        var lowest:Float = recentPings[0];
-                        for (ping in recentPings) if (ping < lowest) lowest = ping;
-                        latency = lowest;
-                    }
-                case "NICK_EXCHANGE":
-                    var nick:String = msg.substr(name.length + 1);
-                    if (nick.length > 0) opponentNickname = nick;
-                case "PREFS":
-                    var prefs:Map<String, String> = new Map();
-                    for (pair in msg.substr(name.length + 1).split("|")) {
-                        var equals:Int = pair.indexOf("=");
-                        if (equals > 0) prefs.set(pair.substr(0, equals), pair.substr(equals + 1));
-                    }
-                    opponentPrefs = prefs; //(a new map, never one being changed: the game reads it on its own thread)
-                case "SYNC_TIME":
-                    // where the host's song was, and when that got here (the game reads it a frame later, or more)
-                    var hostTime:Float = Std.parseFloat(msg.substr(10));
-                    if (!Math.isNaN(hostTime)) {
-                        mutex.acquire();
-                        timeSamples.push({time: hostTime, arrival: haxe.Timer.stamp()});
-                        if (timeSamples.length > 16) timeSamples.shift();
-                        mutex.release();
-                    }
-                case "CHAT":
-                    OnlineChat.receive(msg.substr(5));
-                // a mod being sent by the host (see ModTransfer): its files are written here, as they come
-                case "MOD_FILE":
-                    var parts:Array<String> = msg.split("|");
-                    ModTransfer.beginFile(parts.length > 1 ? parts[1] : null);
-                case "MOD_BIN":
-                    var length:Null<Int> = Std.parseInt(msg.substr(8));
-                    if (length == null || length < 0 || length > 16 * 1024 * 1024) break; //(not one of ours: the connection can't be read anymore)
-                    if (modBuffer == null || modBuffer.length < length) modBuffer = haxe.io.Bytes.alloc(length);
-                    try {
-                        client.input.readFullBytes(modBuffer, 0, length);
-                    } catch(e:Dynamic) {
-                        if (mySession == session) {
-                            connected = false;
-                            statusString = Language.getPhrase('online_status_lost', "Connection lost.");
-                        }
-                        break;
-                    }
-                    ModTransfer.writeBlock(modBuffer, length);
-                case "MOD_FILE_END":
-                    ModTransfer.closeFile();
-                case "LOADSONG":
-                    pendingLoadSong = msg;
-                    log('received ' + msg);
-                case "BYE":
+    // What came from the other player: answered right here, or kept for whichever screen asks for it. False once nothing more is read
+    static function handleMessage(msg:String, bin:haxe.io.Bytes, mySession:Int):Bool {
+        var name:String = msg.split("|")[0];
+        switch (name) {
+            case "PING":
+                sendNow("PONG|" + msg.substr(5));
+            case "PONG":
+                var sent:Float = Std.parseFloat(msg.substr(5));
+                if (!Math.isNaN(sent)) {
+                    // the lowest of the last few: a ping that came late because a game was busy (loading...) isn't the network
+                    recentPings.push(Math.max(0, (haxe.Timer.stamp() * 1000 - sent) / 2));
+                    if (recentPings.length > 5) recentPings.shift();
+                    var lowest:Float = recentPings[0];
+                    for (ping in recentPings) if (ping < lowest) lowest = ping;
+                    latency = lowest;
+                }
+            case "NICK_EXCHANGE":
+                var nick:String = msg.substr(name.length + 1);
+                if (nick.length > 0) opponentNickname = nick;
+            case "PREFS":
+                var prefs:Map<String, String> = new Map();
+                for (pair in msg.substr(name.length + 1).split("|")) {
+                    var equals:Int = pair.indexOf("=");
+                    if (equals > 0) prefs.set(pair.substr(0, equals), pair.substr(equals + 1));
+                }
+                opponentPrefs = prefs; //(a new map, never one being changed: the game reads it on its own thread)
+            case "SYNC_TIME":
+                // where the host's song was, and when that got here (the game reads it a frame later, or more)
+                var hostTime:Float = Std.parseFloat(msg.substr(10));
+                if (!Math.isNaN(hostTime)) {
+                    mutex.acquire();
+                    timeSamples.push({time: hostTime, arrival: haxe.Timer.stamp()});
+                    if (timeSamples.length > 16) timeSamples.shift();
+                    mutex.release();
+                }
+            case "CHAT":
+                OnlineChat.receive(msg.substr(5));
+            // a mod being sent by the host (see ModTransfer): its files are written here, as they come
+            case "MOD_FILE":
+                var parts:Array<String> = msg.split("|");
+                ModTransfer.beginFile(parts.length > 1 ? parts[1] : null);
+            case "MOD_BIN":
+                if (bin != null) ModTransfer.writeBlock(bin, Std.parseInt(msg.substr(8)));
+            case "MOD_FILE_END":
+                ModTransfer.closeFile();
+            case "LOADSONG":
+                pendingLoadSong = msg;
+                log('received ' + msg);
+            case "BYE":
+                if (mySession == session) {
                     connected = false;
                     statusString = Language.getPhrase('online_status_left', "The other player left.");
-                    break;
-                default:
-                    mutex.acquire();
-                    incomingMessages.push(msg); // Guarda a mensagem para o jogo ler no Update()
-                    mutex.release();
-            }
+                }
+                return false;
+            default:
+                mutex.acquire();
+                incomingMessages.push(msg); // Guarda a mensagem para o jogo ler no Update()
+                mutex.release();
         }
-        closeQuietly(client);
+        return true;
     }
     #end
 
@@ -599,3 +641,7 @@ class NetworkManager {
         ClientPrefs.saveSettings();
     }
 }
+
+
+// A message of a test run with `testDelay`, kept until it's handed over (see NetworkManager.listenToSocket())
+private typedef DelayedMessage = {at:Float, msg:String, bin:haxe.io.Bytes};

@@ -29,3 +29,16 @@ it, with or without the other two, and on none of the plays with it):
 
 3. **The buffers are kept on a list while they play.** Nothing held the ones that were playing, so the collector kept trying to
    delete them (OpenAL refused each time: "Deleting in-use buffer", hundreds of them over a video).
+
+## openfl-9.3.3
+
+`openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter
+than a computer's (NVIDIA's above all, which most mods were made on), and a shader that didn't compile left what had it invisible:
+the characters on V-Slice's Erect stages (their drop shadow uses `fwidth`), and most shaders of some mods.
+
+One change: when a shader doesn't compile, it's tried again written by those rules (`shaders.GLSLCompat`, in the game's own code),
+first with the small changes only, then with all of them. What compiles the first time is never changed, and if it doesn't compile
+the second time either, the first error is the one given, as before. Measured with Khronos' `glslangValidator` on 141 shaders of mods
+and of the game: 28 didn't compile by GLSL ES's rules and 19 of them do with it (and one of the game's own, `pixel.frag`, was fixed by hand). Of the
+other 8, two are pieces the game completes before using them, five have errors a strict computer finds too, and one uses arrays
+the way only newer GLSL does.

@@ -6,6 +6,11 @@ import backend.PsychCamera;
 class MusicBeatState extends FlxState
 {
 	/**
+	 * Sorts what's on the state by `zIndex` again (V-Slice's), for scripts that give their things a layer.
+	 */
+	public function refresh():Void backend.MusicBeatState.ZIndexSort.refresh(this);
+
+	/**
 	 * V-Slice's: the conductor this state goes by (the game's own unless a script gives it another). Scripts of states made by
 	 * mods use it, some through its getter (`get_conductorInUse().update()`, SKYREBORN's gallery).
 	 */
@@ -15,6 +20,25 @@ class MusicBeatState extends FlxState
 		return (_conductorInUse != null) ? _conductorInUse : funkin.Conductor.instance;
 	@:keep public function set_conductorInUse(value:funkin.Conductor):funkin.Conductor
 		return _conductorInUse = value;
+
+	// V-Slice's touch controls of its states (scripts and its classes for phones use them): see funkin.mobile.ui.StateTouchParts
+	public var hitbox:Null<funkin.mobile.ui.FunkinHitbox>;
+	public var backButton:Null<funkin.mobile.ui.FunkinBackButton>;
+	public var camControls:Null<funkin.graphics.FunkinCamera>;
+
+	public function addHitbox(visible:Bool = true, initInput:Bool = true, ?schemeOverride:String, ?directionsOverride:Array<Int>,
+			?colorsOverride:Array<flixel.util.FlxColor>):Void
+	{
+		camControls = funkin.mobile.ui.StateTouchParts.camera(camControls);
+		hitbox = funkin.mobile.ui.StateTouchParts.hitbox(this, hitbox, camControls, visible, initInput, schemeOverride, directionsOverride, colorsOverride);
+	}
+
+	public function addBackButton(?xPos:Float = 0, ?yPos:Float = 0, ?color:flixel.util.FlxColor = flixel.util.FlxColor.WHITE,
+			?confirmCallback:Void->Void = null, ?restOpacity:Float = 0.3, ?instant:Bool = false):Void
+	{
+		camControls = funkin.mobile.ui.StateTouchParts.camera(camControls);
+		backButton = funkin.mobile.ui.StateTouchParts.backButton(this, backButton, camControls, xPos, yPos, color, confirmCallback, restOpacity, instant);
+	}
 
 	private var curSection:Int = 0;
 	private var stepsToDo:Int = 0;
@@ -79,13 +103,18 @@ class MusicBeatState extends FlxState
 			|| Std.isOfType(this, states.CharacterSelectState) || Std.isOfType(this, options.OptionsState);
 	}
 
+	#end
+
 	override function destroy()
 	{
+		#if HSCRIPT_ALLOWED
 		if(_menuScripts >= 1) backend.VSliceScripts.endMenu(this);
 		_menuScripts = -1;
+		#end
 		super.destroy();
+		funkin.mobile.ui.StateTouchParts.removeCamera(camControls);
+		camControls = null;
 	}
-	#end
 
 	public static var timePassedOnState:Float = 0;
 	override function update(elapsed:Float)
@@ -322,5 +351,43 @@ class MusicBeatState extends FlxState
 		var val:Null<Float> = 4;
 		if(PlayState.SONG != null && PlayState.SONG.notes[curSection] != null) val = PlayState.SONG.notes[curSection].sectionBeats;
 		return val == null ? 4 : val;
+	}
+}
+
+/**
+ * V-Slice's `refresh()` of its states: what's on one sorted by `zIndex` (0 for what has none), keeping the order things were added in
+ * among the ones with the same one. Scripts call it after giving their things a layer.
+ */
+class ZIndexSort
+{
+	public static function refresh(group:flixel.group.FlxGroup):Void
+	{
+		if(group == null || group.members == null || group.members.length < 2) return;
+
+		var order:Array<flixel.FlxBasic> = group.members.copy();
+		var layers:haxe.ds.ObjectMap<flixel.FlxBasic, Float> = new haxe.ds.ObjectMap();
+		for (member in order) if(member != null) layers.set(member, layerOf(member));
+		haxe.ds.ArraySort.sort(order, function(a:flixel.FlxBasic, b:flixel.FlxBasic):Int
+		{
+			var layerA:Float = (a != null) ? layers.get(a) : 0;
+			var layerB:Float = (b != null) ? layers.get(b) : 0;
+			return (layerA < layerB) ? -1 : ((layerA > layerB) ? 1 : 0);
+		});
+		for (i in 0...order.length) group.members[i] = order[i];
+	}
+
+	static function layerOf(object:flixel.FlxBasic):Float
+	{
+		var value:Dynamic = null;
+		try
+		{
+			#if HSCRIPT_ALLOWED
+			value = hxc.HxcRuntime.getValue(object, 'zIndex');
+			#else
+			value = Reflect.getProperty(object, 'zIndex');
+			#end
+		}
+		catch(e:Dynamic) {}
+		return (Std.isOfType(value, Float) || Std.isOfType(value, Int)) ? value : 0;
 	}
 }

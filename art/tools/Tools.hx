@@ -24,7 +24,7 @@ class Tools
 			if (up == null || up == dir) break;
 			dir = up;
 		}
-		fail('Run it from the engine\'s folder (the one with Project.xml), for example: haxe art/export_clean_build.hxml');
+		fail('Run it from the engine\'s folder (the one with Project.xml), for example: haxe art/buildScripts/export_clean_build.hxml');
 		return null;
 	}
 

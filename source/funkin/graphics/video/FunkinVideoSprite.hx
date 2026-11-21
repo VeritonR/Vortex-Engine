@@ -9,6 +9,11 @@ import hxvlc.flixel.FlxVideoSprite;
  */
 class FunkinVideoSprite extends FlxVideoSprite
 {
+	/**
+	 * Its layer (V-Slice's sprites have one), for states that sort what they have by it.
+	 */
+	public var zIndex:Int = 0;
+
 	public function new(x:Float = 0, y:Float = 0)
 	{
 		super(x, y);

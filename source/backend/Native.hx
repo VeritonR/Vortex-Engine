@@ -83,6 +83,43 @@ class Native
 		#end
 	}
 
+	/**
+	 * Keeps the game seen by Windows' screenshots (Print Screen, Win+Shift+S, the Snipping Tool, recorders that capture the screen)
+	 * when it's fullscreen. Fullscreen is a window exactly the size of the monitor, and the graphics card then puts what the game draws
+	 * on the screen by itself, past Windows' compositor: screenshots get the compositor's old picture of the window instead (black,
+	 * or the game as it was in a window before going fullscreen, small in a corner). The window is made a pixel taller above and
+	 * under the monitor, which keeps it going through the compositor; the game is drawn 1 pixel down in it, right on the monitor.
+	 * Checked on every frame: when Windows or the game puts the window back to the monitor's size, it's done again.
+	 */
+	public static function keepFullscreenCapturable():Void
+	{
+		#if (cpp && windows)
+		var window = Application.current.window;
+		if(window == null || !window.fullscreen || window.minimized || window.display == null)
+		{
+			fullscreenTries = 0;
+			return;
+		}
+		var bounds = window.display.bounds;
+		if(window.width != Std.int(bounds.width) || window.height != Std.int(bounds.height)) return;
+
+		// (a few times at most each time it goes fullscreen: if something keeps putting it back, it's left alone)
+		if(fullscreenTries >= 3) return;
+		fullscreenTries++;
+
+		var x:Int = Std.int(bounds.x);
+		var y:Int = Std.int(bounds.y) - 1;
+		var width:Int = Std.int(bounds.width);
+		var height:Int = Std.int(bounds.height) + 2;
+		untyped __cpp__('
+			getHandle();
+			if (curHandle != (HWND)0) SetWindowPos(curHandle, NULL, {0}, {1}, {2}, {3}, SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE)
+		', x, y, width, height);
+		#end
+	}
+
+	static var fullscreenTries:Int = 0;
+
 	private static var fixedScaling:Bool = false;
 	public static function fixScaling():Void
 	{

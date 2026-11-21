@@ -55,9 +55,10 @@ class MenuCharacter extends FlxSprite
 				if (!Assets.exists(path))
 				#end
 				{
-					path = Paths.getSharedPath('characters/' + DEFAULT_CHARACTER + '.json'); //If a character couldn't be found, change him to BF just to prevent a crash
-					color = FlxColor.BLACK;
-					alpha = 0.6;
+					// (a character the week names that isn't there isn't shown: the last week's one would stay instead, from another mod too)
+					trace('Menu character "$character" not found');
+					visible = false;
+					return;
 				}
 
 				var charFile:MenuCharacterFile = null;
@@ -74,7 +75,13 @@ class MenuCharacter extends FlxSprite
 					trace('Error loading menu character file of "$character": $e');
 				}
 
-				frames = Paths.getSparrowAtlas('menucharacters/' + charFile.image);
+				var atlas = (charFile != null) ? Paths.getSparrowAtlas('menucharacters/' + charFile.image) : null;
+				if (atlas == null)
+				{
+					visible = false;
+					return;
+				}
+				frames = atlas;
 				animation.addByPrefix('idle', charFile.idle_anim, 24);
 
 				var confirmAnim:String = charFile.confirm_anim;

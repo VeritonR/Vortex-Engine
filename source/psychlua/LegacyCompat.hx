@@ -85,8 +85,17 @@ class LegacyCompat
 		'substates.Prompt' => 'states.editors.content.Prompt',
 		// (flixel's own, moved by flixel 5.3)
 		'flixel.system.FlxSound' => 'flixel.sound.FlxSound',
-		'flixel.system.FlxSoundGroup' => 'flixel.sound.FlxSoundGroup'
+		'flixel.system.FlxSoundGroup' => 'flixel.sound.FlxSoundGroup',
+		// (the video players of older versions, hxCodec's: objects.LegacyVideo is them on hxvlc)
+		'hxcodec.flixel.FlxVideo' => 'objects.LegacyVideo',
+		'hxcodec.VideoHandler' => 'objects.LegacyVideo',
+		'vlc.MP4Handler' => 'objects.LegacyVideo',
+		'MP4Handler' => 'objects.LegacyVideo',
+		'VideoHandler' => 'objects.LegacyVideo'
 	];
+
+	// (so that it's in the game: nothing else names it)
+	#if hxvlc static var legacyVideo:Class<Dynamic> = objects.LegacyVideo; #end
 
 	/**
 	 * A class by its name, the old ones too. Null if there's none.

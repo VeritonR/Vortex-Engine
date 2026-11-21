@@ -16,6 +16,12 @@ class NoteStyle
 
 	var data:Dynamic;
 
+	/**
+	 * The style's file, as it's written (V-Slice's `_data`, which scripts read things of the style from).
+	 */
+	public var _data(get, never):Dynamic;
+	inline function get__data():Dynamic return data;
+
 	public function new(id:String, data:Dynamic)
 	{
 		this.id = id;
@@ -253,6 +259,34 @@ class NoteStyle
 	}
 
 	/**
+	 * The library of an asset's path ("shared:images/...": "shared"), null if it has none.
+	 */
+	public function getAssetLibrary(?id:String):Null<String>
+	{
+		var parts:Array<String> = (id != null) ? id.split(':') : [];
+		return (parts.length <= 1) ? null : parts[0];
+	}
+
+	/**
+	 * The animations of one of the strumline's arrows ("static", "press", "confirm", "confirm-hold"), to add with
+	 * `FlxAnimationUtil.addAtlasAnimations()`.
+	 */
+	public function getStrumlineAnimationData(dir:Int):Array<Dynamic>
+	{
+		var side:String = DIRECTION_NAMES[((dir % 4) + 4) % 4];
+		var result:Array<Dynamic> = [];
+		for (pair in [['Static', 'static'], ['Press', 'press'], ['Confirm', 'confirm'], ['ConfirmHold', 'confirm-hold']])
+		{
+			var anim:Dynamic = partAnimation('noteStrumline', side + pair[0]);
+			if(anim == null) continue;
+			var named:Dynamic = Reflect.copy(anim);
+			named.name = pair[1];
+			result.push(named);
+		}
+		return result;
+	}
+
+	/**
 	 * If one of the style's parts is drawn the way the engine draws it anyway: the base game's style has the same picture for it
 	 * ("funkin", or "pixel" on the pixel stages). Those keep the engine's own look, with the colors and skins of its options.
 	 */
@@ -276,6 +310,40 @@ class NoteStyle
 	{
 		var scale:Dynamic = partValue(name, 'scale');
 		return (scale != null) ? scale : 1.0;
+	}
+
+	/**
+	 * A style of V-Slice before 0.5.1 ("version" under 1.1.0). Back then its notes were made as wide as a receptor's place (104 pixels)
+	 * whatever the size of their picture, its receptors that times their scale, and its long notes 0.7 of their picture times their
+	 * scale (NoteSprite, StrumlineNote and SustainTrail of then): their pictures are the old base game's size, with a scale of 1
+	 * (Twinsomnia's). Since 0.5.1 the scale is the size the picture is drawn at.
+	 */
+	public function isSizedByWidth():Bool
+	{
+		var parts:Array<String> = (data.version != null) ? Std.string(data.version).split('.') : [];
+		var major:Null<Int> = (parts.length > 1) ? Std.parseInt(parts[0]) : null;
+		var minor:Null<Int> = (parts.length > 1) ? Std.parseInt(parts[1]) : null;
+		if(major == null || minor == null) return false;
+		return major < 1 || (major == 1 && minor < 1);
+	}
+
+	// If a part of the style is sized the old way: by the style its picture comes from (this one or a fallback)
+	function partSizedByWidth(name:String):Bool
+	{
+		var assets:Dynamic = data.assets;
+		var found:Dynamic = (assets != null) ? Reflect.field(assets, name) : null;
+		if(found != null && found.assetPath != null) return isSizedByWidth();
+		return (fallback != null) ? fallback.partSizedByWidth(name) : false;
+	}
+
+	// The scale a style's notes or receptors are drawn at. The old way, it's what makes the first picture of their spritesheet (what
+	// the sprite had when it was sized) as wide as a receptor's place times the scale
+	function sheetScale(name:String, firstWidth:Float):Float
+	{
+		var scale:Float = partScale(name);
+		if(!partSizedByWidth(name) || firstWidth <= 0) return scale;
+		var wide:Int = (name == 'note') ? funkin.play.notes.Strumline.STRUMLINE_SIZE : Std.int(funkin.play.notes.Strumline.STRUMLINE_SIZE * scale);
+		return wide / firstWidth;
 	}
 
 	// (a song has thousands of notes, each of them would read the spritesheet's file again)
@@ -368,7 +436,7 @@ class NoteStyle
 			if(added != null && added.frames.length > 1) note.animation.add(name, [added.frames[0]], 0, false);
 		}
 
-		var scale:Float = partScale('note');
+		var scale:Float = sheetScale('note', frames.frames[0].sourceSize.x);
 		note.scale.set(scale, scale);
 		note.animation.play(name, true);
 		note.updateHitbox();
@@ -428,7 +496,7 @@ class NoteStyle
 		note.animation.play(color + (isEnd ? 'holdend' : 'hold'), true);
 
 		// the pieces keep the length they were given for the song's speed, the end keeps the style's size
-		var scale:Float = partScale('holdNote');
+		var scale:Float = partScale('holdNote') * (partSizedByWidth('holdNote') ? 0.7 : 1);
 		note.scale.x = scale;
 		note.scale.y = isEnd ? scale : oldHeight / note.frameHeight;
 		note.updateHitbox();
@@ -460,7 +528,7 @@ class NoteStyle
 
 		var built:Array<{name:String, data:Dynamic}> = [for (anim in animations) if(anim.data != null) anim];
 		strum.takeLook(frames, function(sprite:FlxSprite) for (anim in built) addAnimation(sprite, anim.name, anim.data),
-			partScale('noteStrumline'), isPartPixel('noteStrumline'), getStrumlineSize());
+			sheetScale('noteStrumline', frames.frames[0].sourceSize.x), isPartPixel('noteStrumline'), getStrumlineSize());
 		return true;
 	}
 
@@ -721,7 +789,7 @@ class NoteStyle
 				var height:Null<Float> = Std.parseFloat(frame.exists('frameHeight') ? frame.get('frameHeight') : frame.get('height'));
 				if(Math.isNaN(width) || Math.isNaN(height)) return null;
 
-				var scale:Float = getStrumlineScale();
+				var scale:Float = isSizedByWidth() ? Std.int(funkin.play.notes.Strumline.STRUMLINE_SIZE * getStrumlineScale()) / width : getStrumlineScale();
 				return FlxPoint.get(width * scale, height * scale);
 			}
 		}

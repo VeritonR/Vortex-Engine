@@ -20,8 +20,13 @@ enum MainMenuColumn {
 class MainMenuState extends MusicBeatState
 {
 	public static var psychEngineVersion:String = '1.0.4';
-	public static var vortexEngineVersion:String = '1.5'; // This is also used for Discord RPC
+	public static var vortexEngineVersion:String = '1.6'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
+
+	// (V-Slice's name for it: the option the menu opens on)
+	public static var rememberedSelectedIndex(get, set):Int;
+	static function get_rememberedSelectedIndex():Int return curSelected;
+	static function set_rememberedSelectedIndex(value:Int):Int return curSelected = value;
 	public static var curColumn:MainMenuColumn = CENTER;
 
 	var allowMouse:Bool = true; //Turn this off to block mouse movement in menus
@@ -103,6 +108,7 @@ class MainMenuState extends MusicBeatState
 		#end
 
 		persistentUpdate = persistentDraw = true;
+		backend.UpdateChecker.start();
 
 		// (the menu's music, if something stopped it: a mod's button that fades it out on its way to its own menu, left halfway)
 		if (FlxG.sound.music == null || !FlxG.sound.music.playing)
@@ -111,9 +117,6 @@ class MainMenuState extends MusicBeatState
 		// (the Widescreen option: the menu covers the whole window, its things placed on the camera's size, see screenWidth)
 		var wide:Bool = backend.GameScaleMode.widenMenu(FlxG.camera);
 
-		var count:Int = optionShit.length;
-		bgScroll = Math.max(0.25 - (0.05 * (count - 4)), 0.1);
-		itemsScroll = (count < 5) ? 0 : (count - 4) * 0.135;
 
 		// (V-Slice's two backgrounds, for its scripts: the engine's are menuBG and menuFlash. With a picture of their own, since
 		// scripts look at it: Spooky Mix reads `magenta.graphic.key` on every frame, which failing every frame left phones at 3 FPS)
@@ -132,36 +135,29 @@ class MainMenuState extends MusicBeatState
 		add(menuFlash);
 		bgBaseY = menuBG.y;
 
-		menuItems = new MainMenuItemList();
+		menuItems = new MainMenuItemList(this);
 		add(menuItems);
 
 		// Uncomment this if you want the gallery to unlock only after the player finishes Week 1.
 		//galleryUnlocked = (Highscore.getWeekScore('week1', 0) > 0 || Highscore.getWeekScore('week1', 1) > 0 || Highscore.getWeekScore('week1', 2) > 0);
 
-		var top:Float = (screenHeight - FlxG.height) / 2;
-		var offset:Float = 108 - (Math.max(count, 4) - 4) * 80;
-		for (num => option in optionShit)
-		{
-			var item:FlxSprite = createMenuItem(option, 0, top + (num * 140) + offset);
-			item.ID = num;
-			item.x = (screenWidth - item.width) / 2;
-			itemsBaseY.push(item.y);
-			menuItems.add(item);
-		}
+		for (option in optionShit)
+			menuItems.add(makeOptionSprite(option, 0, 0));
+		layoutOptions();
 
 		var cornerY:Float = screenHeight - 300;
 		if (leftOption != null)
 		{
-			leftItem = createMenuItem(leftOption, 60, cornerY);
+			leftItem = makeOptionSprite(leftOption, 60, cornerY);
 			add(leftItem);
 		}
 		if (rightOption != null)
 		{
-			rightItem = createMenuItem(rightOption, 0, cornerY);
+			rightItem = makeOptionSprite(rightOption, 0, cornerY);
 			rightItem.x = screenWidth - 60 - rightItem.width;
 			add(rightItem);
 		}
-		closeItem = createMenuItem('close', 0, 20);
+		closeItem = makeOptionSprite('close', 0, 20);
 		closeItem.x = screenWidth - 20 - closeItem.width;
 		add(closeItem);
 
@@ -226,7 +222,7 @@ class MainMenuState extends MusicBeatState
 		return version;
 	}
 
-	function createMenuItem(name:String, x:Float, y:Float):FlxSprite
+	function makeOptionSprite(name:String, x:Float, y:Float):FlxSprite
 	{
 		var menuItem:FlxSprite = new FlxSprite(x, y);
 		menuItem.frames = Paths.getSparrowAtlas('mainmenu/menu_$name');
@@ -267,10 +263,17 @@ class MainMenuState extends MusicBeatState
 	var timeNotMoving:Float = 0;
 	override function update(elapsed:Float)
 	{
-		if (FlxG.sound.music.volume < 0.8)
+		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 
-		if (!selectedSomethin && subState == null)
+		// a new version came out (the menu waits under the message, which puts this back when it's closed)
+		if (!selectedSomethin && subState == null && backend.UpdateChecker.shouldWarn())
+		{
+			persistentUpdate = false;
+			openSubState(new substates.OutdatedSubState());
+		}
+
+		if (!selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy)
 		{
 			if (controls.UI_UP_P)
 			{
@@ -285,7 +288,7 @@ class MainMenuState extends MusicBeatState
 			}
 
 			var allowMouse:Bool = allowMouse;
-			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 && FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
+			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
 			{
 				allowMouse = false;
 				FlxG.mouse.visible = true;
@@ -360,7 +363,8 @@ class MainMenuState extends MusicBeatState
 				MusicBeatState.switchState(new TitleState());
 			}
 
-			if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse))
+			// (not on the frame BACK already left the menu)
+			if (!selectedSomethin && (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse)))
 				selectOption();
 
 			#if desktop
@@ -393,6 +397,13 @@ class MainMenuState extends MusicBeatState
 			case CENTER:
 				option = optionShit[curSelected];
 				item = menuItems.members[curSelected];
+				// (one a mod added, or one of the engine's a mod gave something else to do: it does what its script says)
+				var given:Dynamic = engineCallbacks.get(engineOptionName(curSelected));
+				if (option.startsWith(SCRIPT_OPTION) || given != null)
+				{
+					pickScriptOption(item, given);
+					return;
+				}
 			case LEFT:
 				option = leftOption;
 				item = leftItem;
@@ -510,7 +521,7 @@ class MainMenuState extends MusicBeatState
 		for (i in 0...optionShit.length)
 		{
 			var item:FlxSprite = menuItems.members[i];
-			if (item == null) continue;
+			if (item == null || i >= itemsBaseY.length) continue;
 			item.x = (screenWidth - item.width) / 2;
 			item.y = itemsBaseY[i] - menuScroll * itemsScroll;
 		}
@@ -560,20 +571,242 @@ class MainMenuState extends MusicBeatState
 		}
 		selectedItem.animation.play('selected');
 		selectedItem.centerOffsets();
+		if (menuItems != null) menuItems.onChange.dispatch(selectedItem);
 	}
+
+	// ------------------------------------------------------------------------------------------
+	// Options V-Slice mods add (`menuItems.addItem('gallery', item)`, `createMenuItem()`): they go on the list after the engine's,
+	// and do what their scripts say when they're picked (`callback`), like on V-Slice. On phones they're touched like the others
+	// ------------------------------------------------------------------------------------------
+
+	static inline final SCRIPT_OPTION:String = 'mod:';
+
+	/**
+	 * Puts an option a mod made on the list (or in the place of the one of that name it added before).
+	 */
+	public function addScriptOption(name:String, item:FlxSprite):Void
+	{
+		if (name == null || item == null || menuItems == null) return;
+
+		var key:String = SCRIPT_OPTION + name;
+		item.scrollFactor.set();
+		item.antialiasing = ClientPrefs.data.antialiasing;
+		if (item.animation.curAnim == null && item.animation.exists('idle')) item.animation.play('idle');
+		item.updateHitbox();
+
+		var index:Int = optionShit.indexOf(key);
+		if (index > -1)
+		{
+			var old:FlxSprite = menuItems.members[index];
+			menuItems.members[index] = item;
+			if (old != null && old != item) old.destroy();
+		}
+		else
+		{
+			optionShit.push(key);
+			menuItems.add(item);
+		}
+		layoutOptions();
+		for (num => memb in menuItems.members)
+		{
+			if (memb == null) continue;
+			memb.animation.play((curColumn == CENTER && num == curSelected) ? 'selected' : 'idle');
+			memb.centerOffsets();
+		}
+		placeScrolled();
+	}
+
+	// Where each option of the list goes, for how many there are (the list scrolls once they don't fit)
+	function layoutOptions():Void
+	{
+		var count:Int = optionShit.length;
+		bgScroll = Math.max(0.25 - (0.05 * (count - 4)), 0.1);
+		itemsScroll = (count < 5) ? 0 : (count - 4) * 0.135;
+
+		var top:Float = (screenHeight - FlxG.height) / 2;
+		var offset:Float = 108 - (Math.max(count, 4) - 4) * 80;
+		itemsBaseY = [];
+		for (num in 0...count)
+		{
+			var item:FlxSprite = menuItems.members[num];
+			if (item != null) item.ID = num;
+			itemsBaseY.push(top + (num * 140) + offset);
+		}
+	}
+
+	// An option of a mod was picked: it flickers and then does what its script says, right away if it's `fireInstantly`
+	function pickScriptOption(item:FlxSprite, ?given:Dynamic):Void
+	{
+		if (item == null || Reflect.field(item, 'available') == false) return;
+
+		var callback:Dynamic = (given != null) ? given : Reflect.field(item, 'callback');
+		menuItems.onAcceptPress.dispatch(item);
+		FlxG.sound.play(Paths.sound('confirmMenu'));
+		if (Reflect.field(item, 'fireInstantly') == true)
+		{
+			callScriptOption(callback);
+			return;
+		}
+
+		menuItems.busy = true;
+		if (ClientPrefs.data.flashing) FlxFlicker.flicker(menuFlash, 1.1, 0.15, false);
+		FlxFlicker.flicker(item, 1, 0.06, true, false, function(_)
+		{
+			menuItems.busy = false;
+			callScriptOption(callback);
+		});
+	}
+
+	function callScriptOption(callback:Dynamic):Void
+	{
+		if (callback == null || !Reflect.isFunction(callback)) return;
+		try
+		{
+			Reflect.callMethod(null, callback, []);
+		}
+		catch (e:Dynamic)
+		{
+			trace('A main menu option of a mod failed: $e');
+		}
+	}
+
+	/**
+	 * V-Slice's: makes an option out of the "(name) idle" and "(name) selected" frames of a sprite sheet and adds it to the list.
+	 */
+	public function createMenuItem(name:String, atlas:String, callback:Void->Void, fireInstantly:Bool = false):Void
+	{
+		var item:funkin.ui.AtlasMenuItem = new funkin.ui.AtlasMenuItem(0, 0, name, Paths.getSparrowAtlas(atlas), callback);
+		item.fireInstantly = fireInstantly;
+		menuItems.addItem(name, item);
+	}
+
+	/**
+	 * If the menu takes keys and touches now (V-Slice's).
+	 */
+	public var canInteract(get, never):Bool;
+	function get_canInteract():Bool return !selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy;
+
+	// (V-Slice's names of the engine's options, for the scripts that look them up: `menuItems.getItem('credits')`)
+	public function engineOptionName(index:Int):String
+	{
+		var option:String = optionShit[index];
+		if (option == null) return null;
+		if (option.startsWith(SCRIPT_OPTION)) return option.substr(SCRIPT_OPTION.length);
+		return (option == 'story_mode') ? 'storymode' : option;
+	}
+
+	public function selectCenter(index:Int):Void
+	{
+		if (index < 0 || index >= optionShit.length) return;
+		curColumn = CENTER;
+		curSelected = index;
+		changeItem();
+	}
+
+	public function acceptFromScript():Void
+	{
+		if (!selectedSomethin && subState == null) selectOption();
+	}
+
+	/**
+	 * What scripts gave the engine's options to do instead of their own (`menuItems.resetItem('credits', 'credits', callback)`), by
+	 * V-Slice's name of the option.
+	 */
+	public var engineCallbacks(default, null):Map<String, Dynamic> = [];
+
+	public var centerIndex(get, never):Int;
+	function get_centerIndex():Int return curSelected;
+	public var optionCount(get, never):Int;
+	function get_optionCount():Int return optionShit.length;
 }
 
 /**
- * The list of the main menu's options. V-Slice's mods add their own to V-Slice's (`menuItems.addItem('gallery', item)`): this menu is
- * the engine's, with its own options, theirs are kept here for their scripts instead of being shown.
+ * The list of the main menu's options, with what V-Slice's has (`MenuTypedList`) for its mods' scripts: they add options to it
+ * (`addItem()`), look them up by name, select and pick them, and turn the list off while they show something of their own.
  */
 class MainMenuItemList extends FlxTypedGroup<FlxSprite>
 {
+	var state:MainMenuState;
+
+	/**
+	 * The options mods added, by their names.
+	 */
 	public var scriptItems(default, null):Map<String, FlxSprite> = [];
+
+	/** False: the menu doesn't take keys or touches (a script is showing something of its own). */
+	public var enabled:Bool = true;
+	/** While an option that was picked flickers. */
+	public var busy:Bool = false;
+	public var wrapMode:Dynamic = null;
+
+	public var onChange(default, null):flixel.util.FlxSignal.FlxTypedSignal<FlxSprite->Void> = new flixel.util.FlxSignal.FlxTypedSignal<FlxSprite->Void>();
+	public var onAcceptPress(default, null):flixel.util.FlxSignal.FlxTypedSignal<FlxSprite->Void> = new flixel.util.FlxSignal.FlxTypedSignal<FlxSprite->Void>();
+
+	public function new(state:MainMenuState)
+	{
+		super();
+		this.state = state;
+	}
 
 	public function addItem(name:String, item:FlxSprite):FlxSprite
 	{
-		if (name != null && item != null) scriptItems.set(name, item);
+		if (name == null || item == null) return item;
+		scriptItems.set(name, item);
+		state.addScriptOption(name, item);
 		return item;
 	}
+
+	/**
+	 * Every option by its name: the engine's with V-Slice's names ("storymode", "freeplay", "mods", "credits"...) and the mods' ones.
+	 */
+	public var byName(get, never):Map<String, FlxSprite>;
+	function get_byName():Map<String, FlxSprite>
+	{
+		var found:Map<String, FlxSprite> = [];
+		for (num => item in members)
+		{
+			var name:String = state.engineOptionName(num);
+			if (name != null && item != null) found.set(name, item);
+		}
+		return found;
+	}
+
+	public function has(name:String):Bool return byName.exists(name);
+	public function getItem(name:String):FlxSprite return byName.get(name);
+
+	/**
+	 * Another name and what it does for a mod's option (V-Slice's).
+	 */
+	public function resetItem(oldName:String, newName:String, ?callback:Void->Void):FlxSprite
+	{
+		var item:FlxSprite = scriptItems.get(oldName);
+		if (item == null)
+		{
+			// (one of the engine's: it keeps its look, and does what the script says from now on)
+			item = byName.get(oldName);
+			if (item != null && callback != null) state.engineCallbacks.set(oldName, callback);
+			return item;
+		}
+		scriptItems.remove(oldName);
+		scriptItems.set(newName, item);
+		Reflect.setField(item, 'name', newName);
+		if (callback != null) Reflect.setField(item, 'callback', callback);
+		return item;
+	}
+
+	public var selectedIndex(get, set):Int;
+	function get_selectedIndex():Int return state.centerIndex;
+	function set_selectedIndex(value:Int):Int
+	{
+		state.selectCenter(value);
+		return value;
+	}
+
+	public var selectedItem(get, never):FlxSprite;
+	function get_selectedItem():FlxSprite return members[state.centerIndex];
+
+	public function selectItem(index:Int):Void state.selectCenter(index);
+
+	/** Picks the selected option, as ENTER does. */
+	public function accept():Void state.acceptFromScript();
 }

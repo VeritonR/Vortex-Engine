@@ -249,6 +249,7 @@ class FreeplayState extends MusicBeatState
 
 	function weekIsLocked(name:String):Bool
 	{
+		if(ClientPrefs.data.showLockedSongs) return false; //(the "Show Locked Songs" option: every week's songs are here)
 		var leWeek:WeekData = WeekData.weeksLoaded.get(name);
 		return (!leWeek.startUnlocked && leWeek.weekBefore.length > 0 && (!StoryMenuState.weekCompleted.exists(leWeek.weekBefore) || !StoryMenuState.weekCompleted.get(leWeek.weekBefore)));
 	}

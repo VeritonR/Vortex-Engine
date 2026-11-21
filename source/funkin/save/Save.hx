@@ -166,6 +166,30 @@ class Save
 	public var charactersSeen(get, never):Dynamic;
 	function get_charactersSeen():Dynamic return {value: seenCharacters()};
 
+	/**
+	 * If Character Select's introduction was seen already (V-Slice's "unlocks.oldChar"): `oldChar.value`.
+	 */
+	public var oldChar(get, never):SaveProperty<Bool>;
+	var _oldChar:SaveProperty<Bool> = null;
+	function get_oldChar():SaveProperty<Bool>
+	{
+		if(_oldChar == null)
+			_oldChar = new SaveProperty<Bool>(false, () -> FlxG.save.data.vsliceOldChar == true, (value:Bool) -> FlxG.save.data.vsliceOldChar = value);
+		return _oldChar;
+	}
+
+	/**
+	 * V-Slice erases its whole save here. The engine's save (scores, options, controls) isn't a mod's to erase: only what V-Slice's
+	 * mods kept in it goes (their options and what Character Select has seen).
+	 */
+	public static function clearData():Void
+	{
+		if(_instance != null) _instance._modOptions = new Map<String, Dynamic>();
+		for (field in ['vsliceModOptions', 'vsliceCharactersSeen', 'vsliceOldChar'])
+			Reflect.deleteField(FlxG.save.data, field);
+		FlxG.save.flush();
+	}
+
 	public function addCharacterSeen(character:String):Void
 	{
 		var seen:Array<String> = seenCharacters();

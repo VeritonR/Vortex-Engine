@@ -1,0 +1,18 @@
+name: Feature request
+description: An idea for something the engine could have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the engine to have?
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it be used for?
+      description: Who would use it (players, mod makers, phone players...) and how it would help them. If another engine has it, which one.
+    validations:
+      required: true

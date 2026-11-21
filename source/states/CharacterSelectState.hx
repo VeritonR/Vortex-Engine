@@ -48,6 +48,21 @@ class CharacterSelectState extends MusicBeatState
 	var curPreview:FlxSprite;
 	var curGF:FlxSprite;
 
+	/**
+	 * V-Slice's names: the id of the player that's selected ("locked" on a locked one, "" on an empty slot) and Girlfriend on the side,
+	 * whose `danceEvery` scripts change (how many beats between her bops, 2 by default).
+	 */
+	public var curChar(get, never):String;
+	function get_curChar():String
+	{
+		if(curSlot < 0 || curSlot >= slots.length || slots[curSlot] == null) return '';
+		var player:PlayableCharacter = slots[curSlot];
+		return player.unlocked ? player.id : 'locked';
+	}
+
+	public var gfChill(default, null):CharSelectGFProxy = null;
+	var gfDanceEvery:Int = 2;
+
 	// Interface
 	var barthing:FlxAnimate;
 	var dipshitBlur:FlxSprite;
@@ -72,6 +87,8 @@ class CharacterSelectState extends MusicBeatState
 	{
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
+
+		gfChill = new CharSelectGFProxy(this);
 
 		// done here instead of on super.create(), otherwise the camera that's following things would get replaced
 		initPsychCamera();
@@ -751,10 +768,10 @@ class CharacterSelectState extends MusicBeatState
 			var atlas:CharSelectSprite = Std.isOfType(sprite, CharSelectSprite) ? cast sprite : null;
 			if(atlas != null)
 			{
-				if(atlas.curAnim == 'idle' && atlas.animFinished && (sprite != curGF || curBeat % 2 == 0))
+				if(atlas.curAnim == 'idle' && atlas.animFinished && (sprite != curGF || curBeat % Std.int(Math.max(1, gfDanceEvery)) == 0))
 					atlas.playAnim('idle');
 			}
-			else if(sprite == curGF && curBeat % 2 == 0)
+			else if(sprite == curGF && curBeat % Std.int(Math.max(1, gfDanceEvery)) == 0)
 				sprite.animation.play('idle', true);
 		}
 	}
@@ -1022,5 +1039,42 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 		}
 		animFinished = true;
 		if(onFinish != null) onFinish(this, curAnim);
+	}
+}
+
+/**
+ * Character Select's Girlfriend as V-Slice scripts know her (`gfChill`): how often she dances, and the sprite that's shown.
+ */
+@:access(states.CharacterSelectState)
+class CharSelectGFProxy
+{
+	var state:CharacterSelectState;
+
+	public function new(state:CharacterSelectState)
+	{
+		this.state = state;
+	}
+
+	public var danceEvery(get, set):Int;
+	function get_danceEvery():Int return state.gfDanceEvery;
+	function set_danceEvery(value:Int):Int return state.gfDanceEvery = value;
+
+	public var sprite(get, never):FlxSprite;
+	function get_sprite():FlxSprite return state.curGF;
+
+	public var visible(get, set):Bool;
+	function get_visible():Bool return state.curGF != null && state.curGF.visible;
+	function set_visible(value:Bool):Bool
+	{
+		if(state.curGF != null) state.curGF.visible = value;
+		return value;
+	}
+
+	public var alpha(get, set):Float;
+	function get_alpha():Float return (state.curGF != null) ? state.curGF.alpha : 1;
+	function set_alpha(value:Float):Float
+	{
+		if(state.curGF != null) state.curGF.alpha = value;
+		return value;
 	}
 }

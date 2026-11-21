@@ -1,12 +1,12 @@
 package funkin.ui;
 
 /**
- * The buttons of a `Prompt`.
+ * The buttons of a `Prompt` (V-Slice's, in its own module here so scripts find it by `funkin.ui.ButtonStyle` too).
  */
-class ButtonStyle
+enum ButtonStyle
 {
-	public static var Ok:String = 'Ok';
-	public static var Yes_No:String = 'Yes_No';
-	public static var Custom:String = 'Custom';
-	public static var None:String = 'None';
+	Ok;
+	Yes_No;
+	Custom(yes:String, no:Null<String>);
+	None;
 }

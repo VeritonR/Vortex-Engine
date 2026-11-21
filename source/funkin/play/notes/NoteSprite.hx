@@ -19,7 +19,8 @@ class NoteSprite
 	 */
 	public var note(default, null):Note;
 
-	public var noteData(default, null):SongNoteData;
+	public var noteData(default, set):SongNoteData;
+	function set_noteData(value:SongNoteData):SongNoteData return noteData = value;
 
 	/**
 	 * Set by scripts to tell the note's miss was already dealt with.
@@ -43,9 +44,11 @@ class NoteSprite
 	/**
 	 * Gives the note the look of a note style (V-Slice's mods change the style of the notes on the screen with it).
 	 */
-	public function setupNoteGraphic(noteStyle:funkin.play.notes.notestyle.NoteStyle):Void
+	public function setupNoteGraphic(noteStyle:funkin.play.notes.notestyle.NoteStyle):Void setupNoteGraphicOf(note, noteStyle);
+
+	static function setupNoteGraphicOf(note:Note, noteStyle:funkin.play.notes.notestyle.NoteStyle):Void
 	{
-		if(noteStyle == null) return;
+		if(noteStyle == null || note == null) return;
 		if(noteStyle.usesEngineLook('note')) note.restoreEngineLook();
 		else noteStyle.applyToNote(note);
 	}
@@ -73,8 +76,18 @@ class NoteSprite
 		return sprite;
 	}
 
-	function new(note:Note)
+	/**
+	 * Scripts make their own too, like on V-Slice (`new NoteSprite(noteStyle, direction)`: YOURSELF's held notes send a hit of one every
+	 * step): one around a note of the engine's of its own, which isn't on the song.
+	 */
+	public function new(noteOrStyle:Dynamic, ?direction:Int)
 	{
+		var note:Note = Std.downcast(noteOrStyle, Note);
+		if(note == null)
+		{
+			note = new Note(0, (direction != null) ? direction : 0, null, false, true);
+			if(Std.isOfType(noteOrStyle, funkin.play.notes.notestyle.NoteStyle)) setupNoteGraphicOf(note, noteOrStyle);
+		}
 		this.note = note;
 		noteData = new SongNoteData(note.strumTime, note.noteData + (note.mustPress ? 0 : 4), note.sustainLength, (note.noteType != null) ? note.noteType : '');
 
@@ -111,8 +124,9 @@ class NoteSprite
 		return noteData.kind = value;
 	}
 
-	public var direction(get, never):Int;
+	public var direction(get, set):Int;
 	function get_direction():Int return note.noteData;
+	function set_direction(value:Int):Int return note.noteData = value;
 
 	public var strumTime(get, never):Float;
 	function get_strumTime():Float return note.strumTime;

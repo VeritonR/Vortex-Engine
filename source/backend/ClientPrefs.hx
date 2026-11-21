@@ -18,12 +18,16 @@ import states.TitleState;
 	public var subtitles:Bool = true; //the lines of V-Slice songs' and cutscenes' subtitle files (.srt)
 	public var songCredits:Bool = false; //the card with the song's name, composer and charter when a song starts
 	public var tutorialButton:Bool = true; //the "Tutorial" button on the screens that have one (see backend.Tutorial)
-	public var keystrokes:String = 'Off'; //the keys being pressed shown during songs: 'Off', 'WASD' or 'DFJK' (see objects.Keystrokes)
+	public var msOffsetDisplay:Bool = false; //Under the rating of a hit: how early or late it was ("+12ms Late"), like Kade Engine
+	public var showLockedSongs:Bool = false; //Freeplay shows the songs of the weeks that are still locked ("startUnlocked": false)
+	public var keystrokes:String = 'Off'; //the keys being pressed shown during songs: 'Off', 'WASD', 'DFJK' or 'Custom' (see objects.Keystrokes)
+	public var keystrokesLayouts:Array<Array<Float>> = []; //'Custom': where each key is, by the number of arrows (see objects.Keystrokes.customSpots)
 	public var opponentView:Bool = true; //online: the other player's notes shown the way they see them (their downscroll, their lanes)
 	public var downScroll:Bool = false;
 	public var middleScroll:Bool = false;
 	public var opponentStrums:Bool = true;
-	public var showFPS:Bool = false;
+	public var fpsCounter:String = 'Off'; //'Off', 'Simple' or 'Detailed' (see debug.FPSCounter)
+	public var showFPS:Bool = false; //if the counter is on at all (follows fpsCounter, it's here for the mods that read it)
 	public var flashing:Bool = true;
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;
@@ -71,7 +75,9 @@ import states.TitleState;
 	public var smoothHealthBar:Bool = false;
 	public var hitsoundVolume:Float = 0;
 	public var pauseMusic:String = 'Tea Time';
-	public var checkForUpdates:Bool = false;
+	public var checkForUpdates:Bool = false; //(Psych's, off and unused: mods may still read it)
+	public var checkVortexUpdates:Bool = true; //the main menu says when a new version of Vortex Engine is out (see backend.UpdateChecker)
+	public var skippedUpdate:String = ''; //the version the player said "not now" to
 	public var comboStacking:Bool = true;
 	public var gameplaySettings:Map<String, Dynamic> = [
 		'scrollspeed' => 1.0,
@@ -265,16 +271,27 @@ class ClientPrefs {
 		return null;
 	}
 
+	/** Shows the FPS Counter the way the option says. */
+	public static function applyFPSCounter():Void
+	{
+		data.showFPS = (data.fpsCounter != 'Off');
+		if(Main.fpsVar == null) return;
+		Main.fpsVar.visible = data.showFPS;
+		Main.fpsVar.detailed = (data.fpsCounter == 'Detailed');
+	}
+
 	public static function loadPrefs() {
 		watchShaders();
+		watchFullscreen();
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 
 		for (key in Reflect.fields(data))
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
 		
-		if(Main.fpsVar != null)
-			Main.fpsVar.visible = data.showFPS;
+		// (saves from when it was only on or off: the counter that was on had more than the FPS)
+		if(FlxG.save.data.fpsCounter == null && data.showFPS) data.fpsCounter = 'Detailed';
+		applyFPSCounter();
 
 		#if (!html5 && !switch)
 		FlxG.autoPause = ClientPrefs.data.autoPause;
@@ -344,6 +361,43 @@ class ClientPrefs {
 	}
 
 	static var appliedWindowMode:String = null;
+
+	/**
+	 * Keeps the "Window Mode" option saying what the window is: the game going fullscreen or back to a window some other way (Alt+Enter,
+	 * F11, a mod's script setting `FlxG.fullscreen`) changes the option too, and it's saved. A mod that checks the option to know if the
+	 * game is on fullscreen finds it right. What the option itself does isn't taken for one of those.
+	 */
+	static var watchingFullscreen:Bool = false;
+	static var wasFullscreen:Null<Bool> = null;
+	static function watchFullscreen():Void
+	{
+		#if desktop
+		if(watchingFullscreen) return;
+		watchingFullscreen = true;
+		FlxG.signals.postUpdate.add(function()
+		{
+			backend.Native.keepFullscreenCapturable(); //(screenshots of Windows see the game when it's fullscreen)
+			var full:Bool = FlxG.fullscreen;
+			if(wasFullscreen == null || full == wasFullscreen)
+			{
+				wasFullscreen = full;
+				return;
+			}
+			wasFullscreen = full;
+
+			var mode:String = full ? 'Fullscreen' : 'Windowed';
+			if(appliedWindowMode == mode && data.windowMode == mode) return; //(the option did it)
+
+			appliedWindowMode = mode;
+			data.windowMode = mode;
+			if(FlxG.save.data != null)
+			{
+				FlxG.save.data.windowMode = mode;
+				FlxG.save.flush();
+			}
+		});
+		#end
+	}
 
 	/**
 	 * Puts the window in one of the modes of the "Window Mode" option: "Windowed" or "Fullscreen".

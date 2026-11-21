@@ -83,10 +83,46 @@ class ExtraKeys
 		if(count == null)
 		{
 			var mania:Dynamic = Reflect.field(song, 'mania');
-			if(mania != null && Std.parseInt(Std.string(mania)) != null) count = Std.parseInt(Std.string(mania)) + 1;
+			var number:Null<Int> = (mania != null) ? Std.parseInt(Std.string(mania)) : null;
+			if(number != null) count = maniaKeys(number, highestColumn(song));
 		}
 		var number:Null<Int> = (count != null) ? Std.parseInt(Std.string(count)) : null;
 		return (number == null) ? 4 : Std.int(FlxMath.bound(number, MIN, MAX));
+	}
+
+	/**
+	 * How many arrows a "mania" means. Two kinds of charts have it: Psych Engine Extra Keys' (its number plus one: 3 is 4 arrows) and
+	 * the older one of Shaggy's mod and Kade forks (0 is 4 arrows, 1 is 6, 2 is 7, 3 is 9), which many Psych mods' charts still carry
+	 * ("mania": 0 on a song of 4: Wednesday's Infidelity's played with one arrow). The one that fits the columns the notes use is taken.
+	 */
+	static function maniaKeys(mania:Int, highest:Int):Int
+	{
+		var extraKeys:Int = mania + 1;
+		if(highest < 0 || highest < extraKeys * 2) return extraKeys;
+		var shaggy:Int = (mania >= 0 && mania < 4) ? [4, 6, 7, 9][mania] : 0;
+		if(shaggy > 0 && highest < shaggy * 2) return shaggy;
+		// (neither: as many as the notes use, half on each side)
+		return Std.int(FlxMath.bound(Math.ceil((highest + 1) / 2), MIN, MAX));
+	}
+
+	// The highest column a note of the chart is on (both sides: Psych's 0 to 7 for 4 arrows), -1 without notes
+	static function highestColumn(song:Dynamic):Int
+	{
+		var highest:Int = -1;
+		var sections:Array<Dynamic> = Reflect.field(song, 'notes');
+		if(sections == null) return highest;
+		for (section in sections)
+		{
+			var notes:Array<Dynamic> = (section != null) ? Reflect.field(section, 'sectionNotes') : null;
+			if(notes == null) continue;
+			for (note in notes)
+			{
+				if(note == null || note.length < 2) continue;
+				var column:Null<Int> = Std.parseInt(Std.string(note[1]));
+				if(column != null && column > highest) highest = column;
+			}
+		}
+		return highest;
 	}
 
 	public static function setKeyCount(count:Int):Void

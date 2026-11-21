@@ -31,9 +31,15 @@ making them easier to see.',
 		addOption(option);
 
 		var option:Option = new Option('Sustain Wiggle',
-			"If checked, long notes will wave like a snake to the beat of the music.",
+			"If checked, long notes will wave like a snake to the beat of the music.
+The effect needs a camera of its own: shaders on the HUD are done twice.",
 			'sustainWiggle',
 			BOOL);
+		option.onChange = function()
+		{
+			if(ClientPrefs.data.sustainWiggle)
+				Option.warn(Language.getPhrase('sustain_wiggle_warning', "The Sustain Wiggle is made with a camera of its own, which gets the HUD's shaders too: they're done twice. Not recommended on songs with shaders."));
+		};
 		addOption(option);
 
 		// HUD
@@ -42,6 +48,13 @@ making them easier to see.',
 			'scoreCamera',
 			STRING,
 			['HUD', 'Game']);
+		addOption(option);
+
+		var option:Option = new Option('MS Offset Display',
+			"If checked, how early or late each note was hit is shown under its rating,
+like \"+12ms Late\" or \"-5ms Early\".",
+			'msOffsetDisplay',
+			BOOL);
 		addOption(option);
 
 		var option:Option = new Option('Smooth Health Bar',
@@ -71,17 +84,39 @@ with subtitles are shown at the bottom of the screen.",
 		addOption(option);
 
 		var option:Option = new Option('Keystrokes:',
-			"Shows the keys you press during songs, lit while they're held.
-WASD: laid out like W A S D. DFJK: in a row (songs that don't have 4 arrows always use it).",
+			"Shows the keys you press in songs. WASD: like W A S D. DFJK: in a row (used without 4 arrows).
+Custom: press ENTER to place each key, for each number of arrows.",
 			'keystrokes',
 			STRING,
-			['Off', 'WASD', 'DFJK']);
+			['Off', 'WASD', 'DFJK', 'Custom']);
+		option.onAccept = function()
+		{
+			if(ClientPrefs.data.keystrokes != 'Custom') return;
+			FlxG.sound.play(Paths.sound('scrollMenu'));
+			// (the tabs of the options menu read this menu's settings, it's never the one open there)
+			if(OptionsMenu.current != null) OptionsMenu.current.openSubState(new KeystrokesEditorSubState());
+			else openSubState(new KeystrokesEditorSubState());
+		};
+		addOption(option);
+
+		// Menus
+		var option:Option = new Option('Show Locked Songs',
+			"If checked, Freeplay also shows the songs of the weeks that are still locked
+(the ones unlocked by beating the week before them on Story Mode).",
+			'showLockedSongs',
+			BOOL);
 		addOption(option);
 
 		var option:Option = new Option('Tutorial Button',
 			"If checked, the screens that have a tutorial show a \"Tutorial\" button
 (the Tutorial key works either way).",
 			'tutorialButton',
+			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('Check for Updates',
+			"If checked, the main menu tells you when a new version of Vortex Engine is out.",
+			'checkVortexUpdates',
 			BOOL);
 		addOption(option);
 

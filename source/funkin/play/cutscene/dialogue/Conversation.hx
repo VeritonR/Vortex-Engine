@@ -1,23 +1,61 @@
 package funkin.play.cutscene.dialogue;
 
 /**
- * What V-Slice's dialogue scripts extend. The dialogues are run by the engine out of their data files (`cutscenes.VSliceConversation`),
- * the scripts made for them aren't run: this is here so they load without complaining.
+ * What V-Slice's dialogue scripts extend: the engine's own conversation (`cutscenes.VSliceConversation`) for the one with that id,
+ * with the script doing what it has its own version of (`showCurrentSpeaker()`, `setupMusic()`...) and hearing what happens on it
+ * (`onDialogueLine()`...). V-Slice uses the script's conversation instead of the file's own when there's one for the id.
  */
-class Conversation extends funkin.modding.ScriptedBase
+class Conversation extends cutscenes.VSliceConversation
 {
-	public var id(default, null):String;
-	public var state:String = ConversationState.Start;
-
 	public function new(id:String, ?params:Dynamic)
 	{
-		this.id = id;
+		super(id, cutscenes.VSliceConversation.loadData('conversations', id));
 	}
 
-	public function toString():String
+	override public function toString():String
 	{
 		return 'Conversation($id)';
 	}
+
+	// V-Slice's names for what the engine's does
+	public function startConversation():Void start();
+	public function advanceConversation():Void advance();
+	//(skipConversation() and resetConversation() are the engine's own, see VSliceConversation)
+	public function endOutro():Void @:privateAccess finish();
+	public function refresh():Void {}
+
+	public function pause():Void
+	{
+		active = false;
+		pauseMusic();
+	}
+
+	public function resume():Void
+	{
+		active = true;
+		resumeMusic();
+	}
+
+	public function pauseMusic():Void
+	{
+		if(music != null) music.pause();
+	}
+
+	public function resumeMusic():Void
+	{
+		if(music != null) music.resume();
+	}
+
+	// What scripts replace, which the engine's flow already does (an event a script cancels stops it)
+	public function onCreate(event:Dynamic):Void {}
+	public function onDestroy(event:Dynamic):Void {}
+	public function onUpdate(event:Dynamic):Void {}
+	public function onScriptEvent(event:Dynamic):Void {}
+	public function onDialogueStart(event:Dynamic):Void {}
+	public function onDialogueLine(event:Dynamic):Void {}
+	public function onDialogueCompleteLine(event:Dynamic):Void {}
+	public function onDialogueSkip(event:Dynamic):Void {}
+	public function onDialogueEnd(event:Dynamic):Void {}
 }
 
 class ScriptedConversation extends Conversation {}

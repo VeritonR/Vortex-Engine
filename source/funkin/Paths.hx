@@ -94,14 +94,30 @@ class Paths
 		return sound;
 	}
 
+	/**
+	 * A song's instrumental. With a suffix it's that file exactly, like on V-Slice ("-erect" is "Inst-erect.ogg"), null if the song
+	 * doesn't have it; without one, the one the song being played uses.
+	 */
 	public static function inst(song:String, ?suffix:String):Sound
 	{
-		return backend.Paths.inst(song);
+		if(suffix == null || suffix.length < 1) return backend.Paths.inst(song);
+		return songFile(song, 'Inst' + suffix);
 	}
 
+	/**
+	 * A song's vocals. With a suffix it's that file exactly ("-bf-erect" is "Voices-bf-erect.ogg"), null if the song doesn't have it:
+	 * scripts look for each character's this way. Without one, the ones of the song being played.
+	 */
 	public static function voices(song:String, ?suffix:String):Sound
 	{
-		return backend.Paths.voices(song, suffix);
+		if(suffix == null || suffix.length < 1) return backend.Paths.voices(song);
+		return songFile(song, 'Voices' + suffix);
+	}
+
+	static function songFile(song:String, name:String):Sound
+	{
+		if(song == null) return null;
+		return backend.Paths.returnSound(backend.Paths.formatToSongPath(song) + '/' + name, 'songs', true, false);
 	}
 
 	/**

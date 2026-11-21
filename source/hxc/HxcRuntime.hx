@@ -284,6 +284,8 @@ class HxcRuntime
 	 */
 	public static function clear():Void
 	{
+		narrowWorlds(classes);
+		HxcInterp.forgetDefaults();
 		classes = [];
 		scriptTypes = [];
 		waitingModules = [];
@@ -292,6 +294,40 @@ class HxcRuntime
 		reportedErrors = [];
 		extraFields = new haxe.ds.ObjectMap();
 		extraCount = 0;
+	}
+
+	// The scripts' objects outlive the loading of their files (a mod keeps one in ModStore, from one screen to the next): each file
+	// keeps the classes there were when it was loaded, to find its own mod's when they aren't loaded (see `HxcModule.world`). That
+	// was every class loaded then: on the menus every mod's, and one module kept that way kept all of them, with the trees of their
+	// code, which the garbage collector went through every time while songs were played (~45 ms each time, with 17 mods, instead of
+	// ~5). Once they're let go of, each file keeps only the classes of its own mod.
+	static function narrowWorlds(old:Map<String, HxcClass>):Void
+	{
+		if(old == null) return;
+		var byMod:Map<String, Map<String, HxcClass>> = [];
+		for (name => cls in old)
+		{
+			if(cls == null || cls.module == null) continue;
+			var mod:String = modOfPath(cls.module.path);
+			var own:Map<String, HxcClass> = byMod.get(mod);
+			if(own == null) byMod.set(mod, own = []);
+			own.set(name, cls);
+		}
+		for (cls in old)
+			if(cls != null && cls.module != null && cls.module.world == old)
+				cls.module.world = byMod.get(modOfPath(cls.module.path));
+	}
+
+	// The folder of the mod a file is in ("mods/YOURSELF/scripts/x.hx": "YOURSELF"), empty for the game's own
+	static function modOfPath(path:String):String
+	{
+		if(path == null) return '';
+		var clean:String = path.split(String.fromCharCode(92)).join('/');
+		var at:Int = clean.indexOf('mods/');
+		if(at < 0) return '';
+		var rest:String = clean.substr(at + 5);
+		var slash:Int = rest.indexOf('/');
+		return (slash < 0) ? rest : rest.substr(0, slash);
 	}
 
 	#if sys
@@ -306,7 +342,8 @@ class HxcRuntime
 	}
 
 	/**
-	 * The .hxc files inside a folder and the folders inside of it.
+	 * The script files inside a folder and the folders inside of it: the .hxc files, and the .hx ones that have a class (V-Slice reads
+	 * .hx files as scripts too since 0.8.4, see `isClassScript()`).
 	 *
 	 * @param skip 	Folders right inside this one to leave out.
 	 */
@@ -318,11 +355,41 @@ class HxcRuntime
 		for (file in FileSystem.readDirectory(folder))
 		{
 			var path:String = haxe.io.Path.addTrailingSlash(folder) + file;
-			if(file.toLowerCase().endsWith('.hxc') && !FileSystem.isDirectory(path)) found.push(path);
+			var lower:String = file.toLowerCase();
+			if((lower.endsWith('.hxc') || lower.endsWith('.hx')) && !FileSystem.isDirectory(path))
+			{
+				if(lower.endsWith('.hxc') || isClassScript(path)) found.push(path);
+			}
 			else if((skip == null || !skip.contains(file)) && FileSystem.isDirectory(path)) findFiles(path, null, found);
 		}
 		return found;
 	}
+
+	/**
+	 * If a .hx file is a script of V-Slice's kind: one with a class (`class SillyBilly extends Song`). V-Slice reads every .hx file of a
+	 * mod as one since 0.8.4 (YOURSELF's are all .hx). Psych's own HScript files are .hx too, and have none: they're left to Psych.
+	 * ("import.hx" is V-Slice's file of the imports a package shares, not a script of its own)
+	 */
+	public static function isClassScript(path:String):Bool
+	{
+		var name:String = haxe.io.Path.withoutDirectory(path).toLowerCase();
+		if(name == 'import.hx' || name == 'import.hxc') return false;
+		if(name.endsWith('.hxc')) return true;
+		if(!name.endsWith('.hx')) return false;
+
+		var known:Null<Bool> = classScriptCache.get(path);
+		if(known != null) return known;
+		var result:Bool = false;
+		try
+		{
+			result = CLASS_LINE.match(File.getContent(path));
+		}
+		catch(e:Dynamic) {}
+		classScriptCache.set(path, result);
+		return result;
+	}
+	static var classScriptCache:Map<String, Bool> = [];
+	static final CLASS_LINE:EReg = ~/(^|\n)[ \t]*(@:[^\n]*\s+)*((public|private|final|abstract)\s+)*class\s+[A-Za-z_]/;
 
 	/**
 	 * Loads one .hxc file, returns how many classes it had.
@@ -344,9 +411,41 @@ class HxcRuntime
 	/**
 	 * Reads the classes of a script file from its text, returns how many it had.
 	 */
+	/**
+	 * If one of the scripts read so far has that text in it.
+	 */
+	public static function loadedCodeMentions(text:String):Bool
+	{
+		for (parsed in parseCache)
+			if(parsed != null && parsed.code != null && parsed.code.indexOf(text) > -1) return true;
+		return false;
+	}
+
+	/**
+	 * Starts noting which files are read, for `forgetUnusedParses()`.
+	 */
+	public static function trackParses():Void
+		usedParses = [];
+
+	/**
+	 * Lets go of what was kept of the files that weren't read since `trackParses()`. What's kept of a file read (the tree of its code)
+	 * is a lot of small things the garbage collector goes through every time it runs: every mod's scripts that the menus read made each
+	 * collection take ~45 ms instead of ~5 (about 650 files), while a song was played. A song keeps only its own: the menus read the
+	 * rest again when they're back (~0.2 s on a computer, once).
+	 */
+	public static function forgetUnusedParses():Void
+	{
+		if(usedParses == null) return;
+		for (origin in [for (key in parseCache.keys()) key])
+			if(!usedParses.exists(origin)) parseCache.remove(origin);
+		usedParses = null;
+	}
+	static var usedParses:Map<String, Bool> = null;
+
 	public static function loadSource(code:String, origin:String):Int
 	{
 		if(code.fastCodeAt(0) == 0xFEFF) code = code.substr(1); //UTF-8 BOM
+		if(usedParses != null) usedParses.set(origin, true);
 
 		// Scripts are loaded again for every song (and for some menus), reading one is the slow part and gives the same thing every time
 		var parsed = parseCache.get(origin);
@@ -871,6 +970,9 @@ class HxcClass
 	var superPath:String = null;
 	var statics:Map<String, Dynamic> = null;
 	var staticInterp:HxcInterp = null;
+	// static variables with a getter or a setter (`public static var save(get, never):FlxSave;`), and the ones being run
+	var staticProperties:Map<String, VarDecl> = [];
+	var inStaticAccessor:Map<String, Bool> = [];
 
 	public function new(decl:ClassDecl, module:HxcModule)
 	{
@@ -959,7 +1061,9 @@ class HxcClass
 				switch(field.kind)
 				{
 					case KFunction(func): statics.set(field.name, staticInterp.makeFunction(func, 0, field.name));
-					case KVar(decl): statics.set(field.name, (decl.expr != null) ? staticInterp.evaluate(decl.expr) : null);
+					case KVar(decl):
+						if(decl.get == 'get' || decl.set == 'set') staticProperties.set(field.name, decl);
+						statics.set(field.name, (decl.expr != null) ? staticInterp.evaluate(decl.expr) : null);
 				}
 			}
 			catch(e:Dynamic)
@@ -976,16 +1080,51 @@ class HxcClass
 		return statics.exists(field);
 	}
 
+	/**
+	 * A static variable of the class. A property's goes through its getter (`get_save()`), like Haxe does, except inside of its
+	 * own getter or setter, where the name is the variable.
+	 */
 	public function getStatic(field:String):Dynamic
 	{
 		initStatics();
+		var property:VarDecl = staticProperties.get(field);
+		if(property != null && property.get == 'get')
+		{
+			var value:Dynamic = callStaticAccessor(field, 'get_' + field, []);
+			if(value != NO_ACCESSOR) return value;
+		}
 		return statics.get(field);
 	}
 
 	public function setStatic(field:String, value:Dynamic):Void
 	{
 		initStatics();
+		var property:VarDecl = staticProperties.get(field);
+		if(property != null && property.set == 'set' && callStaticAccessor(field, 'set_' + field, [value]) != NO_ACCESSOR) return;
 		statics.set(field, value);
+	}
+
+	static final NO_ACCESSOR:Dynamic = {};
+
+	// (inside of either accessor of a property, its name is the variable itself, as on Haxe)
+	function callStaticAccessor(field:String, name:String, args:Array<Dynamic>):Dynamic
+	{
+		var accessor:Dynamic = statics.get(name);
+		if(accessor == null || !Reflect.isFunction(accessor) || inStaticAccessor.exists(field)) return NO_ACCESSOR;
+
+		inStaticAccessor.set(field, true);
+		var value:Dynamic = null;
+		try
+		{
+			value = Reflect.callMethod(null, accessor, args);
+		}
+		catch(e:Dynamic)
+		{
+			inStaticAccessor.remove(field);
+			throw e;
+		}
+		inStaticAccessor.remove(field);
+		return value;
 	}
 
 	/**

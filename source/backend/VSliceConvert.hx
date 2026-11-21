@@ -698,12 +698,13 @@ class VSliceConvert
 			healthicon: icon,
 			// how V-Slice sizes the icon: always 150 pixels wide times its scale, pixel ones made of 32x32 frames (see objects.HealthIcon)
 			vsliceIcon: {
-				isPixel: (char.healthIcon != null && char.healthIcon.isPixel == true),
+				isPixel: (char.healthIcon != null && char.healthIcon.isPixel != null) ? (char.healthIcon.isPixel == true) : (char.isPixel == true), //(V-Slice: the character's when the icon doesn't say)
 				scale: (char.healthIcon != null) ? num(char.healthIcon.scale, 1) : 1
 			},
 
 			position: pair(char.offsets, 0, 0),
 			camera_position: camera,
+			danceEvery: num(char.danceEvery, 1),
 
 			flip_x: (char.flipX == true),
 			no_antialiasing: (char.isPixel == true),

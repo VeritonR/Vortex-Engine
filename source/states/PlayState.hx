@@ -343,11 +343,14 @@ class PlayState extends MusicBeatState
 
 	function makeKeystrokes():Void
 	{
-		// (the WASD layout only has room for 4 keys: other songs get them in a row)
-		var style:String = (totalColumns == 4) ? ClientPrefs.data.keystrokes : 'DFJK';
+		// (the WASD layout only has room for 4 keys: other songs get them in a row. "Custom" has a layout for every number of arrows)
+		var style:String = (totalColumns == 4 || ClientPrefs.data.keystrokes == 'Custom') ? ClientPrefs.data.keystrokes : 'DFJK';
 		keystrokes = new objects.Keystrokes(style, keysArray);
-		keystrokes.x = 20;
-		keystrokes.y = ClientPrefs.data.downScroll ? 20 : FlxG.height - keystrokes.height - 20;
+		if (style != 'Custom') //(its keys are already where the player put them on the screen)
+		{
+			keystrokes.x = 20;
+			keystrokes.y = ClientPrefs.data.downScroll ? 20 : FlxG.height - keystrokes.height - 20;
+		}
 		keystrokes.cameras = [camOverlay];
 		overlayGroup.add(keystrokes);
 	}
@@ -449,6 +452,42 @@ class PlayState extends MusicBeatState
 	public var overlayGroup:FlxTypedGroup<FlxBasic>;
 public var cameraSpeed:Float = 1;
 	public var camSus:FlxCamera;
+	/**
+	 * What the HUD has under the notes, drawn under the long notes' camera (see `backend.HudCamera`). Made to look like `camHUD`.
+	 */
+	public var camHUDUnder:FlxCamera;
+	public var hudLayerMark(default, null):backend.HudCamera.HudLayerMark;
+
+	/**
+	 * If the long notes are on their own camera (`camSus`), for the Sustain Wiggle: only while it's on (and fading out after) with
+	 * shaders on. Otherwise they're on the HUD's like on Psych, and nothing is drawn twice (see `backend.HudCamera`).
+	 */
+	public var susCameraInUse(get, never):Bool;
+	function get_susCameraInUse():Bool
+		return camSus != null && susWiggle != null && ClientPrefs.data.shaders && (sustainWiggle || susWiggle.waveAmplitude > 0.0005);
+	var susCameraWasInUse:Null<Bool> = null;
+
+	// The camera of a long note as it comes in
+	inline function sustainCamera():FlxCamera return susCameraInUse ? camSus : camHUD;
+
+	// The long notes already on the screen go to the other camera when the Sustain Wiggle is turned on or off (only the ones on the
+	// camera the game gave them: a script's own camera stays)
+	function moveSustainsToTheirCamera():Void
+	{
+		var inUse:Bool = susCameraInUse;
+		if (susCameraWasInUse == inUse) return;
+		susCameraWasInUse = inUse;
+
+		var from:FlxCamera = inUse ? camHUD : camSus;
+		var to:FlxCamera = inUse ? camSus : camHUD;
+		if (notes != null)
+			for (note in notes.members)
+			{
+				if (note == null || !note.isSustainNote) continue;
+				@:privateAccess var own:Array<FlxCamera> = note._cameras;
+				if (own != null && own.length == 1 && own[0] == from) note.cameras = [to];
+			}
+	}
 	public var camLanes:FlxCamera; //(under the long notes: the lanes of "Lane Underlay", only when they're on)
     public var susWiggle:WiggleEffect;
 	var susWiggleFilter:ShaderFilter;
@@ -468,6 +507,11 @@ public var cameraSpeed:Float = 1;
 	var scoreTxtTween:FlxTween;
 
 	public static var campaignScore:Int = 0;
+
+	/**
+	 * The title of the week being played on Story Mode, as the menu showed it when it was picked (V-Slice's `campaignTitle`).
+	 */
+	public static var campaignTitle:String = null;
 	public static var campaignMisses:Int = 0;
 	public static var seenCutscene:Bool = false;
 	public static var deathCounter:Int = 0;
@@ -648,12 +692,17 @@ public var cameraSpeed:Float = 1;
 
 		// var gameCam:FlxCamera = FlxG.camera;
 		camGame = initPsychCamera();
-		camHUD = new FlxCamera();
+		camHUD = new backend.HudCamera();
 		camOther = new FlxCamera();
 		camHUD.bgColor.alpha = 0;
 		camOther.bgColor.alpha = 0;
 
         if (showLaneUnderlay) makeLaneCamera();
+
+        // (what the HUD has under the notes: under the long notes, which are on a camera of their own)
+        camHUDUnder = new FlxCamera();
+        camHUDUnder.bgColor.alpha = 0;
+        FlxG.cameras.add(camHUDUnder, false);
 
         camSus = new FlxCamera();
         camSus.bgColor.alpha = 0;
@@ -840,7 +889,7 @@ public var cameraSpeed:Float = 1;
 				#end
 
 				#if HSCRIPT_ALLOWED
-				if(file.toLowerCase().endsWith('.hx'))
+				if(file.toLowerCase().endsWith('.hx') && !isVSliceClassScript(folder + file))
 					initHScript(folder + file);
 				#end
 			}
@@ -877,6 +926,12 @@ public var cameraSpeed:Float = 1;
 		noteGroup = new FlxTypedGroup<FlxBasic>();
 		add(comboGroup);
 		add(uiGroup);
+		// (from the notes on, the HUD's camera draws on itself again: what's before is on `camHUDUnder`, under the long notes)
+		hudLayerMark = new backend.HudCamera.HudLayerMark(Std.downcast(camHUD, backend.HudCamera));
+		// (on the HUD's camera, which is where it acts: without one it counted as the game's, and scripts that sort the HUD by layer
+		// left it out, so what they put under the notes went over the long notes: YOURSELF's cutscene video covered them)
+		hudLayerMark.cameras = [camHUD];
+		add(hudLayerMark);
 		add(noteGroup);
 
 		Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
@@ -1046,7 +1101,7 @@ public var cameraSpeed:Float = 1;
 				#end
 
 				#if HSCRIPT_ALLOWED
-				if(file.toLowerCase().endsWith('.hx'))
+				if(file.toLowerCase().endsWith('.hx') && !isVSliceClassScript(folder + file))
 					initHScript(folder + file);
 				#end
 			}
@@ -1100,6 +1155,7 @@ public var cameraSpeed:Float = 1;
 		var splash:NoteSplash = new NoteSplash();
 		grpNoteSplashes.add(splash);
 		splash.alpha = 0.000001; //cant make it invisible or it won't allow precaching
+		splash.onlyToLoad = true;
 
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.createDone();
@@ -1148,6 +1204,13 @@ public var cameraSpeed:Float = 1;
 		}
 		songSpeed = value;
 		noteKillOffset = Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate);
+		// (a side a V-Slice script gave a speed of its own keeps it: see funkin.play.notes.Strumline.scrollSpeed)
+		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(generatedMusic && facade != null)
+		{
+			for (side in [facade.playerStrumline, facade.opponentStrumline])
+				if(side != null) side.applyOwnSpeed();
+		}
 		return value;
 	}
 
@@ -1719,6 +1782,12 @@ public var cameraSpeed:Float = 1;
 	}
 	var startingByScript:Bool = false;
 
+	/**
+	 * Where a V-Slice script put the song's time before it started (`Conductor.instance.update()`), null if none did: it stays there
+	 * instead of 5 beats before the start, and the song starts when it gets to it (see `funkin.play.PlayState.isInCountdown`).
+	 */
+	public var scriptSongPosition:Null<Float> = null;
+
 	public function startCountdown()
 	{
 		if(startedCountdown) {
@@ -1801,6 +1870,13 @@ public var cameraSpeed:Float = 1;
 			if (startOnTime > 0) {
 				clearNotesBefore(startOnTime);
 				setSongTime(startOnTime - 350);
+				return true;
+			}
+			else if (startingByScript && SONG.vslice != null)
+			{
+				// (V-Slice: a script that cancelled the countdown says it's in it, the time goes on from where it is, 5 beats before the
+				// start or where the script put it, and the song starts when it gets there)
+				if(scriptSongPosition != null) Conductor.songPosition = scriptSongPosition;
 				return true;
 			}
 			else if (skipCountdown)
@@ -2042,7 +2118,7 @@ public var cameraSpeed:Float = 1;
 		{
 			if (musicTime < voc.length - 20)
 			{
-				voc.time = musicTime;
+				voc.time = musicTime - vocalOffsetOf(voc);
 				#if FLX_PITCH voc.pitch = playbackRate; #end
 				voc.play();
 			}
@@ -2809,13 +2885,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			// (each by its own length: a song can have only the opponent's vocals, and the player's being empty paused them for good)
 			if (FlxG.sound.music.time < voc.length - 20)
 			{
-				voc.time = FlxG.sound.music.time;
+				voc.time = FlxG.sound.music.time - vocalOffsetOf(voc);
 				#if FLX_PITCH voc.pitch = playbackRate; #end
 				voc.play();
 			}
 			else voc.pause();
 		}
 	}
+
+	/**
+	 * How many milliseconds ahead of the instrumental the player's and the opponent's vocals are (V-Slice's `playerVoicesOffset` and
+	 * `opponentVoicesOffset`, set by scripts through `PlayState.instance.vocals`).
+	 */
+	public var vocalsOffset:Float = 0;
+	public var opponentVocalsOffset:Float = 0;
+
+	function vocalOffsetOf(voc:FlxSound):Float
+		return (voc == vocals) ? vocalsOffset : ((voc == opponentVocals) ? opponentVocalsOffset : 0);
 
 	public var paused:Bool = false;
 	public var canReset:Bool = true;
@@ -2896,6 +2982,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				boyfriendIdleTime = 0;
 			}
 		}
+		// V-Slice's camera keeps following its point during cutscenes (only pausing stops it): its scripts move the point to have the
+		// camera go there while one plays (Spooky Mix's OOGA BOOGEY intro). Psych's stops, and its scripts move the camera themselves
+		else if(inCutscene && !paused && !freezeCamera && funkin.play.PlayState.instance != null) FlxG.camera.followLerp = 0.04 * playbackRate;
 		else FlxG.camera.followLerp = 0;
 		backend.FrameProfile.mark('camera');
 		callOnScripts('onUpdate', [elapsed]);
@@ -2971,20 +3060,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					if (nData == null) continue;
 					var spr:StrumNote = otherStrums.members[nData];
 
-					// 1. Faz a setinha do inimigo brilhar (Pressed)
+					// Faz a setinha do inimigo brilhar (Pressed)
 					if (spr != null && (spr.animation.curAnim == null || spr.animation.curAnim.name != 'confirm')) {
 						spr.playAnim('pressed');
 						spr.resetAnim = 0;
 					}
-					
-					// 2. Faz o personagem inimigo fazer a pose (Ghost Tapping)
-					// (Apenas se o jogo não estiver tocando a animação de Miss)
-					var char:Character = otherCharacter;
-					var charAnim:String = (char != null) ? char.getAnimationName() : null;
-					if (char != null && (charAnim == null || !charAnim.endsWith('miss'))) {
-						char.playAnim(singAnimations[backend.ExtraKeys.animShape(nData)], true);
-						char.holdTimer = 0;
-					}
+					// (the character isn't posed here: on the other player's own screen a key with no note to hit doesn't move them,
+					// and a hit comes as "HIT" just before this, with the note's own animation ("singLEFT-alt" of a sitting Luigi on
+					// Alone), which a plain "singLEFT" here would have replaced)
 				}
 				else if (data[0] == "KEY_RELEASE") {
 					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
@@ -3079,7 +3162,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if (startedCountdown && Conductor.songPosition >= Conductor.offset)
 				startSong();
 			else if(!startedCountdown)
-				Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
+				Conductor.songPosition = (scriptSongPosition != null) ? scriptSongPosition : -Conductor.crochet * 5 + Conductor.offset;
 		}
 		else if (!paused && updateTime)
 		{
@@ -3134,7 +3217,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				if(backend.TouchControls.touchLayout()) backend.TouchControls.fitNote(this, dunceNote);
 
 				if (dunceNote.isSustainNote) {
-					dunceNote.cameras = [camSus];
+					dunceNote.cameras = [sustainCamera()];
 				} else {
 					dunceNote.cameras = [camHUD];
 				}
@@ -3192,6 +3275,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 							}
 							if(playAsOpponent && daNote.playable) guardPlayableNote(daNote, strum);
 							daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate);
+							if(strum.notesFollowView)
+							{
+								if(daNote.cameras != strum.cameras) daNote.cameras = strum.cameras;
+								daNote.scrollFactor.copyFrom(strum.scrollFactor);
+							}
 							if ((noteFadeIn || noteFadeOut) && daNote.playable) daNote.alpha *= fadeOf(daNote, strum);
 
 							if(daNote.playable)
@@ -3210,7 +3298,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 							if(daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
 
 							// Kill extremely late notes and cause misses
-							if (Conductor.songPosition - daNote.strumTime > noteKillOffset)
+							// (online, the other player's notes wait for their "HIT" or "MISS" a bit longer: it comes as late as the network
+							// is. Gone before it came, a hit was only half done and a miss took the next note of that direction away)
+							var killOffset:Float = noteKillOffset;
+							if (!daNote.playable && backend.NetworkManager.connected) killOffset += (backend.NetworkManager.latency + 150) * playbackRate;
+							if (Conductor.songPosition - daNote.strumTime > killOffset)
 							{
 								if (daNote.playable && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
 									noteMiss(daNote);
@@ -3274,13 +3366,20 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
             susWiggle.update(elapsed);
 
             // the filter is an extra render pass for camSus, drop it once the wiggle is turned off and has faded out
-            setSusWiggleFilter(ClientPrefs.data.shaders && (sustainWiggle || susWiggle.waveAmplitude > 0.0005));
+            setSusWiggleFilter(susCameraInUse);
+            moveSustainsToTheirCamera();
         }
 
         if (camHUD != null) {
             keepNoteCamerasUnderHud();
             if (camSus != null) copyHudCamera(camSus);
             if (camLanes != null) copyHudCamera(camLanes);
+            if (camHUDUnder != null)
+            {
+                copyHudCamera(camHUDUnder);
+                // (empty while the long notes are on the HUD's: not drawn then. A turned camera costs the graphics card more to cut)
+                if (!susCameraInUse) camHUDUnder.visible = false;
+            }
         }
 		keepOverlayOnTop();
 
@@ -3349,10 +3448,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		susWiggleFilterOn = enable;
 		if (camSus == null) return;
 
-		// the HUD's own (shaders scripts put on it) go on the long notes too, they're part of it
+		// the HUD's own (shaders scripts put on it) go on the long notes too, they're part of it. Not while the long notes aren't on it
 		var filters:Array<openfl.filters.BitmapFilter> = [];
 		if (enable) filters.push(susWiggleFilter);
-		if (camHUD != null && camHUD.filters != null)
+		if (enable && camHUD != null && camHUD.filters != null)
 			for (filter in camHUD.filters)
 				if (filter != null) filters.push(filter);
 		if (!sameFilters(camSus.filters, filters)) camSus.setFilters(filters);
@@ -3391,7 +3490,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (hud < 0) return;
 
 		var ours:Array<FlxCamera> = [];
-		for (camera in [camLanes, camSus])
+		for (camera in [camLanes, camHUDUnder, camSus])
 			if (camera != null && camera.flashSprite != null) ours.push(camera);
 		if (ours.length < 1) return;
 
@@ -3420,6 +3519,34 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 	}
 
+	override function draw()
+	{
+		// What's drawn on the HUD before the notes goes under the long notes (see backend.HudCamera), when that camera is being shown
+		var hud:backend.HudCamera = Std.downcast(camHUD, backend.HudCamera);
+		var under:Bool = hud != null && susCameraInUse && camHUDUnder != null && FlxG.cameras.list.contains(camHUDUnder) && hudLayerMark != null && members.contains(hudLayerMark);
+		if (hud != null) hud.drawInto = under ? camHUDUnder : null;
+
+		// (and the cameras that go with the HUD's shake with it: it moves its picture after it's updated)
+		if (camHUD != null && camHUD.flashSprite != null)
+			for (camera in [camHUDUnder, camSus, camLanes])
+				if (camera != null && camera.flashSprite != null)
+				{
+					camera.flashSprite.x = camHUD.flashSprite.x;
+					camera.flashSprite.y = camHUD.flashSprite.y;
+				}
+
+		// (the ratings and combo numbers on the game's camera go over everything on it, whatever the song puts there after them)
+		var ratingsOnTop:Bool = scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
+		if (ratingsOnTop) comboGroup.visible = false;
+		super.draw();
+		if (ratingsOnTop)
+		{
+			comboGroup.visible = true;
+			comboGroup.draw();
+		}
+		if (hud != null) hud.drawInto = null;
+	}
+
 	// The long notes (and the lanes under them) are on cameras of their own, under the HUD's: they're made to look at the same place
 	function copyHudCamera(camera:FlxCamera)
 	{
@@ -3434,7 +3561,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		camera.scroll.copyFrom(camHUD.scroll);
 		camera.flashSprite.scaleX = camHUD.flashSprite.scaleX;
 		camera.flashSprite.scaleY = camHUD.flashSprite.scaleY;
-		if (camera != camSus && !sameFilters(camera.filters, camHUD.filters)) camera.setFilters((camHUD.filters != null) ? camHUD.filters.copy() : []);
+		// (the HUD's shaders, on the part of it under the long notes only while there's one: they'd be done twice for nothing)
+		var wanted:Array<openfl.filters.BitmapFilter> = (camera == camHUDUnder && !susCameraInUse) ? [] : ((camHUD.filters != null) ? camHUD.filters.copy() : []);
+		if (camera != camSus && !sameFilters(camera.filters, wanted)) camera.setFilters(wanted);
 	}
 
 	function updateBreakTimer(elapsed:Float)
@@ -3544,16 +3673,17 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	public dynamic function updateIconsScale(elapsed:Float)
 	{
-		if(iconP1.autoUpdate)
+		// (not when a script made the icon stop bopping, `bopEvery = 0`: it handles its size itself)
+		if(iconP1.autoUpdate && iconP1.bopEvery != 0)
 		{
-			var mult:Float = FlxMath.lerp(iconP1.baseScale, iconP1.scale.x, Math.exp(-elapsed * 9 * playbackRate));
+			var mult:Float = FlxMath.lerp(iconP1.targetScale, iconP1.scale.x, Math.exp(-elapsed * 9 * playbackRate));
 			iconP1.scale.set(mult, mult);
 			iconP1.updateHitbox();
 		}
 
-		if(iconP2.autoUpdate)
+		if(iconP2.autoUpdate && iconP2.bopEvery != 0)
 		{
-			var mult:Float = FlxMath.lerp(iconP2.baseScale, iconP2.scale.x, Math.exp(-elapsed * 9 * playbackRate));
+			var mult:Float = FlxMath.lerp(iconP2.targetScale, iconP2.scale.x, Math.exp(-elapsed * 9 * playbackRate));
 			iconP2.scale.set(mult, mult);
 			iconP2.updateHitbox();
 		}
@@ -3564,8 +3694,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         var iconOffset:Int = 26;
         
         // (the bop's size, the same for an animated icon scaled down to fit)
-        var bopP1:Float = iconP1.scale.x / iconP1.baseScale;
-        var bopP2:Float = iconP2.scale.x / iconP2.baseScale;
+        var bopP1:Float = iconP1.scale.x / iconP1.targetScale;
+        var bopP2:Float = iconP2.scale.x / iconP2.targetScale;
         if(iconP1.autoUpdate) iconP1.x = healthBar.barCenter + (150 * bopP1 - 150) / 2 - iconOffset;
         if(iconP2.autoUpdate) iconP2.x = healthBar.barCenter - (150 * bopP2) / 2 - iconOffset * 2;
     }
@@ -4052,7 +4182,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	static function eventColor(text:String, def:FlxColor):FlxColor
 	{
 		if(text == null || text.length < 1) return def;
-		var found:Null<FlxColor> = FlxColor.fromString((text.startsWith('#') || text.startsWith('0x')) ? text : '#' + text);
+		var found:Null<FlxColor> = CoolUtil.parseColor(text, true);
 		return (found != null) ? found : def;
 	}
 
@@ -4092,6 +4222,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	/** Beats between the camera bops of "Camera Bop" (-1: on each section, as always; 0: none). */
 	public var camBopEvery:Int = -1;
 	public var camBopIntensity:Float = 1;
+	public var camBopOffset:Int = 0; //(beats the bops of `camBopEvery` are moved by, V-Slice's `cameraZoomRateOffset`)
 
 	/**
 	 * Does one of Vortex's own events. False if it's not one of them, or the mod has its own with that name.
@@ -5021,7 +5152,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (camLanes != null) return;
 		camLanes = new FlxCamera();
 		camLanes.bgColor.alpha = 0;
-		var under:Int = (camSus != null) ? FlxG.cameras.list.indexOf(camSus) : -1;
+		var under:Int = (camHUDUnder != null) ? FlxG.cameras.list.indexOf(camHUDUnder) : ((camSus != null) ? FlxG.cameras.list.indexOf(camSus) : -1);
 		if (under < 0)
 		{
 			FlxG.cameras.add(camLanes, false);
@@ -5168,6 +5299,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			var week:WeekData = WeekData.getCurrentWeek();
 			title = (week != null && week.storyName != null && week.storyName.length > 0) ? week.storyName : WeekData.getWeekFileName();
+			if(campaignTitle != null && campaignTitle.length > 0) title = campaignTitle;
 		}
 		if(Math.isNaN(accuracy)) accuracy = 0;
 
@@ -5205,6 +5337,126 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	public var uiGroup:FlxSpriteGroup;
 	// Stores Note Objects in a Group
 	public var noteGroup:FlxTypedGroup<FlxBasic>;
+
+	// The ratings and the combo's numbers of each hit are the same few sprites used again, kept by the image they show. Making new
+	// ones for every note leaves a lot for the garbage collector, which on phones is felt as the song stopping for a moment
+	var popUpPool:Map<flixel.graphics.FlxGraphic, Array<FlxSprite>> = [];
+	var popUpImages:Map<FlxSprite, flixel.graphics.FlxGraphic> = [];
+	var popUpsShown:Map<FlxSprite, Bool> = [];
+
+	// Scripts that go through the ratings themselves (Psych's comboGroup, V-Slice's comboPopUps) can keep every sprite they saw and
+	// destroy it later, or change one only the first time they see it (VsGorefield's ratings did both, and the song crashed). On a
+	// song with one of them each hit makes new sprites, like Psych does
+	var popUpsWatched:Bool = false;
+	// (V-Slice's scripts that do: V-Slice never takes a rating away before its own fade, those scripts keep them until they're done)
+	var vslicePopUpsWatched:Bool = false;
+	var popUpScriptsSeen:Int = -1;
+	var popUpScriptsRead:Map<String, Bool> = [];
+
+	function scriptsWatchPopUps():Bool
+	{
+		if(popUpsWatched) return true;
+
+		var files:Array<String> = [];
+		#if LUA_ALLOWED
+		if(luaArray != null) for (script in luaArray) if(script != null) files.push(script.scriptName);
+		#end
+		#if HSCRIPT_ALLOWED
+		if(hscriptArray != null) for (script in hscriptArray) if(script != null) files.push(script.origin);
+		#end
+		if(files.length == popUpScriptsSeen) return false; //(no script came since the last look)
+		popUpScriptsSeen = files.length;
+
+		for (file in files)
+		{
+			if(file == null || popUpScriptsRead.exists(file)) continue;
+			var mentions:Bool = false;
+			#if sys
+			if(FileSystem.exists(file))
+			{
+				var text:String = File.getContent(file);
+				mentions = text.indexOf('comboGroup') > -1;
+			}
+			#end
+			popUpScriptsRead.set(file, mentions);
+			if(mentions) popUpsWatched = true;
+		}
+
+		// (V-Slice's scripts, all of the ones read so far: a script made for a song can be the one that does it)
+		#if HSCRIPT_ALLOWED
+		if(!popUpsWatched && backend.VSliceScripts.active && hxc.HxcRuntime.loadedCodeMentions('comboPopUps')) popUpsWatched = vslicePopUpsWatched = true;
+		#end
+		return popUpsWatched;
+	}
+
+	// A sprite showing that image, the same as a new one
+	function takePopUp(image:flixel.graphics.FlxGraphic):FlxSprite
+	{
+		if(image == null) return new FlxSprite();
+		if(scriptsWatchPopUps()) return new FlxSprite().loadGraphic(image); //(not the game's to use again, see `popUpsWatched`)
+
+		// (one a script destroyed after it was put away is left out)
+		var kept:Array<FlxSprite> = popUpPool.get(image);
+		var sprite:FlxSprite = null;
+		while(kept != null && kept.length > 0 && sprite == null)
+		{
+			var candidate:FlxSprite = kept.pop();
+			if(candidate.velocity != null && candidate.scale != null && candidate.graphic == image) sprite = candidate;
+			else popUpImages.remove(candidate);
+		}
+		if(sprite == null)
+		{
+			sprite = new FlxSprite().loadGraphic(image);
+			popUpImages.set(sprite, image);
+			return sprite;
+		}
+
+		// (scripts go through the group and change these)
+		FlxTween.cancelTweensOf(sprite);
+		sprite.revive();
+		sprite.active = sprite.visible = sprite.moves = true;
+		sprite.setPosition(0, 0);
+		sprite.velocity.set();
+		sprite.acceleration.set();
+		sprite.drag.set();
+		sprite.angle = sprite.angularVelocity = sprite.angularAcceleration = 0;
+		sprite.setColorTransform();
+		sprite.alpha = 1;
+		sprite.flipX = sprite.flipY = false;
+		sprite.scrollFactor.set(1, 1);
+		sprite.shader = null;
+		sprite.blend = null;
+		sprite.clipRect = null;
+		sprite.scale.set(1, 1);
+		sprite.updateHitbox();
+		return sprite;
+	}
+
+	function showPopUp(sprite:FlxSprite):Void
+	{
+		comboGroup.add(sprite);
+		if(popUpImages.exists(sprite)) popUpsShown.set(sprite, true);
+	}
+
+	// Done showing: kept to be used again
+	function releasePopUp(sprite:FlxSprite):Void
+	{
+		var image:flixel.graphics.FlxGraphic = popUpImages.get(sprite);
+		var moved:Bool = popUpsShown.remove(sprite) && sprite.exists && !comboGroup.members.contains(sprite);
+		comboGroup.remove(sprite, true);
+
+		// (one of a script, or one a script destroyed, gave another image or took to a group of its own, isn't the game's to use again)
+		if(image == null || moved || sprite.scale == null || sprite.graphic != image)
+		{
+			popUpImages.remove(sprite);
+			sprite.destroy();
+			return;
+		}
+
+		sprite.exists = false;
+		if(!popUpPool.exists(image)) popUpPool.set(image, []);
+		popUpPool.get(image).push(sprite);
+	}
 
 	private function cachePopUpScore()
 	{
@@ -5364,6 +5616,41 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return sprite;
 	}
 
+	// The "Game" score camera's ratings pop up next to the player. If the player is out of what the camera shows (or hidden), next to
+	// the opponent, then Girlfriend, and if none of them is in it, in the middle of it. Kept inside it. The rating's top left corner,
+	// the combo's numbers go under it.
+	var gameRatingX:Float = 0;
+	var gameRatingY:Float = 0;
+	static inline final GAME_RATING_WIDTH:Float = 300;
+	static inline final GAME_RATING_HEIGHT:Float = 200;
+
+	function findGameRatingSpot():Void
+	{
+		var left:Float = camGame.viewLeft;
+		var top:Float = camGame.viewTop;
+		var right:Float = camGame.viewRight;
+		var bottom:Float = camGame.viewBottom;
+
+		for (char in [playableCharacter, otherCharacter, gf])
+		{
+			if (char == null || !char.exists || !char.visible || char.alpha <= 0) continue;
+
+			// the player's side: Boyfriend's on his left, the opponent's on his right, Girlfriend's over her
+			var x:Float = (char == gf) ? (char.x + char.width / 2 - GAME_RATING_WIDTH / 2) : ((char == dad) ? (char.x + char.width + 50) : (char.x - 250));
+			var y:Float = char.y + 50;
+			var middleX:Float = x + GAME_RATING_WIDTH / 2;
+			var middleY:Float = y + GAME_RATING_HEIGHT / 2;
+			if (middleX < left || middleX > right || middleY < top || middleY > bottom) continue;
+
+			gameRatingX = Math.max(left, Math.min(x, right - GAME_RATING_WIDTH));
+			gameRatingY = Math.max(top, Math.min(y, bottom - GAME_RATING_HEIGHT));
+			return;
+		}
+
+		gameRatingX = (left + right) / 2 - GAME_RATING_WIDTH / 2;
+		gameRatingY = (top + bottom) / 2 - GAME_RATING_HEIGHT / 2;
+	}
+
 	// Where a rating made by a script pops up from: where the engine's are (V-Slice puts them in the same place), the size is the script's
 	function placeScriptedJudgement(rating:FlxSprite, forHit:Bool):Void
 	{
@@ -5371,10 +5658,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		rating.y = FlxG.height * 0.5 - rating.height / 2 - 60 - ClientPrefs.data.comboOffset[1];
 		if (forHit && scoreCamera == 'Game')
 		{
-			var scoreChar:Character = playableCharacter;
-			var offset:Float = playAsOpponent ? (scoreChar.width + 50) : -250;
-			rating.x = scoreChar.x + offset;
-			rating.y = scoreChar.y + 50;
+			findGameRatingSpot();
+			rating.x = gameRatingX;
+			rating.y = gameRatingY;
 		}
 		rating.acceleration.y = 550 * playbackRate * playbackRate;
 		rating.velocity.y -= FlxG.random.int(140, 175) * playbackRate;
@@ -5387,19 +5673,22 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
 		vocals.volume = 1;
 
-		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0)
+		// (not with V-Slice's scripts that move the ratings themselves: they destroy them when their own animation ends, and one the game
+		// destroyed before was an error then, My Fully Customizable HUD's)
+		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0 && !(scriptsWatchPopUps() && vslicePopUpsWatched))
 		{
-			for (spr in comboGroup)
+			for (spr in comboGroup.members.copy())
 			{
-				if(spr == null) continue;
+				if(spr == null || spr == msOffsetText) continue; //(that one is used again)
 
-				comboGroup.remove(spr);
-				spr.destroy();
+				comboGroup.remove(spr, true);
+				if(popUpImages.exists(spr)) spr.exists = false; //(used again when its fade is over)
+				else spr.destroy();
 			}
 		}
 
 		var placement:Float = FlxG.width * 0.35;
-		var rating:FlxSprite = new FlxSprite();
+		var rating:FlxSprite = null;
 		var score:Int = 350;
 
 		//tryna do MS based judgment due to popular demand
@@ -5446,7 +5735,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var scriptedRating:FlxSprite = scriptedJudgement(style, daRating.name);
 		var ratingShown:Bool = !judgementHidden;
 		if(scriptedRating != null) rating = scriptedRating;
-		else rating.loadGraphic(Paths.image((ratingLook != null) ? ratingLook.path : uiFolder + daRating.image + uiPostfix));
+		else rating = takePopUp(Paths.image((ratingLook != null) ? ratingLook.path : uiFolder + daRating.image + uiPostfix));
 		rating.screenCenter();
 		rating.x = placement - 40;
 		rating.y -= 60;
@@ -5457,16 +5746,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		rating.x += ClientPrefs.data.comboOffset[0];
 		rating.y -= ClientPrefs.data.comboOffset[1];
 		if (scoreCamera == 'Game')
-        {
-            var scoreChar:Character = playableCharacter;
-            var offset:Float = playAsOpponent ? (scoreChar.width + 50) : -250; 
-            
-            rating.x = scoreChar.x + offset;
-            rating.y = scoreChar.y + 50; 
-        }
+		{
+			findGameRatingSpot();
+			rating.x = gameRatingX;
+			rating.y = gameRatingY;
+		}
 		if(scriptedRating == null) rating.antialiasing = antialias;
 
-		var comboSpr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(uiFolder + 'combo' + uiPostfix));
+		var comboSpr:FlxSprite = takePopUp(Paths.image(uiFolder + 'combo' + uiPostfix));
 		comboSpr.screenCenter();
 		comboSpr.x = placement;
 		comboSpr.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
@@ -5505,9 +5792,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		if (!cpuControlled)
 		{
-			if(ratingShown) comboGroup.add(rating);
+			if(ratingShown) showPopUp(rating);
 			if (showCombo)
-				comboGroup.add(comboSpr);
+				showPopUp(comboSpr);
 		}
 
 		var separatedScore:String = Std.string(combo).lpad('0', 3);
@@ -5515,18 +5802,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		{
 			var digit:Int = Std.parseInt(separatedScore.charAt(i));
 			var digitLook = (style != null) ? style.getPopUpLook('comboNumber$digit') : null;
-			var numScore:FlxSprite = new FlxSprite().loadGraphic(Paths.image((digitLook != null) ? digitLook.path : uiFolder + 'num' + digit + uiPostfix));
+			var numScore:FlxSprite = takePopUp(Paths.image((digitLook != null) ? digitLook.path : uiFolder + 'num' + digit + uiPostfix));
 			numScore.screenCenter();
 			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
 			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
 			if (scoreCamera == 'Game')
-            {
-                var scoreChar:Character = playableCharacter;
-                var offset:Float = playAsOpponent ? (scoreChar.width + 60) : -240;
-                
-                numScore.x = scoreChar.x + offset + (43 * i);
-                numScore.y = scoreChar.y + 160; 
-            }
+			{
+				numScore.x = gameRatingX + 10 + (43 * i);
+				numScore.y = gameRatingY + 110;
+			}
 
 			if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
 			else numScore.setGraphicSize(Std.int(numScore.width * daPixelZoom));
@@ -5541,14 +5825,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			//if (combo >= 10 || combo == 0)
 			if(showComboNum && !cpuControlled)
-				comboGroup.add(numScore);
+				showPopUp(numScore);
 
 			FlxTween.tween(numScore, {alpha: 0}, 0.2 / playbackRate, {
 				onComplete: function(tween:FlxTween)
 				{
-					// (out of the group first: scripts that go through it, like Gorefield's ratings, found destroyed ones there)
-					comboGroup.remove(numScore, true);
-					numScore.destroy();
+					// (out of the group: scripts that go through it, like Gorefield's ratings, would find it there)
+					releasePopUp(numScore);
 				},
 				startDelay: Conductor.crochet * 0.002 / playbackRate
 			});
@@ -5557,19 +5840,68 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(numScore.x > xThing) xThing = numScore.x;
 		}
 		comboSpr.x = xThing + 50;
+		if (ClientPrefs.data.msOffsetDisplay && !cpuControlled && ratingShown && rating.visible)
+			showMsOffset(note, daRating, rating);
+		// (each one leaves when its own tween is done, like on V-Slice: a script that cancels the tweens of the ones it sees, to move them
+		// its own way, keeps them until it's done with them. The rating went with the combo's tween, which isn't seen when it's hidden)
 		FlxTween.tween(rating, {alpha: 0}, 0.2 / playbackRate, {
+			onComplete: function(tween:FlxTween)
+			{
+				releasePopUp(rating);
+			},
 			startDelay: Conductor.crochet * 0.001 / playbackRate
 		});
 
 		FlxTween.tween(comboSpr, {alpha: 0}, 0.2 / playbackRate, {
 			onComplete: function(tween:FlxTween)
 			{
-				comboGroup.remove(comboSpr, true);
-				comboGroup.remove(rating, true);
-				comboSpr.destroy();
-				rating.destroy();
+				releasePopUp(comboSpr);
 			},
 			startDelay: Conductor.crochet * 0.002 / playbackRate
+		});
+	}
+
+	/**
+	 * "MS Offset Display" (Kade Engine had it): how early or late a note was hit, under its rating. "+12ms Late", "-5ms Early".
+	 * One text used again for every hit, it goes up and falls with the rating and fades with it.
+	 */
+	public var msOffsetText:FlxText;
+
+	function showMsOffset(note:Note, daRating:Rating, rating:FlxSprite):Void
+	{
+		// (how long after the note's time it was hit, in the song's own time: late is positive)
+		var ms:Int = Math.round((Conductor.songPosition - note.strumTime - ClientPrefs.data.ratingOffset) / playbackRate);
+		if (msOffsetText == null)
+		{
+			msOffsetText = new FlxText(0, 0, 0, '', 30);
+			msOffsetText.setFormat(Paths.font("vcr.ttf"), 30, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			msOffsetText.borderSize = 2;
+		}
+		FlxTween.cancelTweensOf(msOffsetText);
+		comboGroup.remove(msOffsetText, true); //(added again: over the ratings that came before it)
+
+		var word:String = (ms > 0) ? Language.getPhrase('ms_offset_late', 'Late') : ((ms < 0) ? Language.getPhrase('ms_offset_early', 'Early') : '');
+		msOffsetText.text = ((ms > 0) ? '+' : '') + ms + 'ms' + (word.length > 0 ? ' ' + word : '');
+		msOffsetText.color = switch (daRating.name)
+		{
+			case 'sick': 0xFF7FE9FF;
+			case 'good': 0xFF7FFF8E;
+			case 'bad': 0xFFFFB347;
+			case 'shit': 0xFFFF6B6B;
+			default: FlxColor.WHITE;
+		}
+		msOffsetText.antialiasing = ClientPrefs.data.antialiasing;
+		msOffsetText.alpha = 1;
+		msOffsetText.visible = true;
+		comboGroup.add(msOffsetText);
+		msOffsetText.cameras = comboGroup.cameras;
+		msOffsetText.x = rating.x + (rating.width - msOffsetText.width) / 2;
+		msOffsetText.y = rating.y + rating.height + 2;
+		msOffsetText.velocity.copyFrom(rating.velocity);
+		msOffsetText.acceleration.copyFrom(rating.acceleration);
+
+		FlxTween.tween(msOffsetText, {alpha: 0}, 0.2 / playbackRate, {
+			startDelay: Conductor.crochet * 0.001 / playbackRate
 		});
 	}
 
@@ -6253,6 +6585,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	override function destroy() {
+		for (kept in popUpPool)
+			for (sprite in kept) sprite.destroy();
+		popUpPool.clear();
+		popUpImages.clear();
+		popUpsShown.clear();
+
 		if(touchNotes != null) touchNotes.destroy();
 		touchNotes = null;
 		backend.TouchControls.restoreDownScroll();
@@ -6325,6 +6663,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			return;
 		}
 
+		// (icons a script set to bop on other steps than every beat: V-Slice's `bopEvery`)
+		for (icon in [iconP1, iconP2])
+			if(icon != null && icon.bopEvery > 0 && icon.bopEvery != 4 && curStep % icon.bopEvery == 0)
+			{
+				icon.scale.set(1.2 * icon.targetScale, 1.2 * icon.targetScale);
+				icon.updateHitbox();
+			}
+
 		// ===================================
 		// MULTIPLAYER: HOST DITA A VIDA GLOBAL
 		if (backend.NetworkManager.connected && backend.NetworkManager.isHost) {
@@ -6358,11 +6704,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (scrollSwap && curBeat > 0 && curBeat % 16 == 0 && scrollSide == scrollTarget && FlxG.random.bool(50))
 			scrollTarget = 1 - scrollTarget;
 
-		iconP1.scale.set(1.2 * iconP1.baseScale, 1.2 * iconP1.baseScale);
-		iconP2.scale.set(1.2 * iconP2.baseScale, 1.2 * iconP2.baseScale);
+		// (on the beat, for the icons that bop every beat; others bop on their steps, see stepHit())
+		if(iconP1.bopEvery == 4) iconP1.scale.set(1.2 * iconP1.targetScale, 1.2 * iconP1.targetScale);
+		if(iconP2.bopEvery == 4) iconP2.scale.set(1.2 * iconP2.targetScale, 1.2 * iconP2.targetScale);
 
 		// ("Camera Bop" every some beats instead of on each section)
-		if(camBopEvery > 0 && curBeat % camBopEvery == 0 && camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms)
+		if(camBopEvery > 0 && (curBeat + camBopOffset) % camBopEvery == 0 && camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms)
 		{
 			FlxG.camera.zoom += 0.015 * camZoomingMult * camBopIntensity;
 			camHUD.zoom += 0.03 * camZoomingMult * camBopIntensity;
@@ -6403,11 +6750,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	public function characterBopper(beat:Int):Void
 	{
-		if (gf != null && beat % Math.round(gfSpeed * gf.danceEveryNumBeats) == 0 && !gf.getAnimationName().startsWith('sing') && !gf.stunned)
+		if (gf != null && beat % Math.round(gfSpeed * gf.danceEveryNumBeats) == 0 && gf.canDanceOnBeat() && !gf.stunned)
 			gf.dance();
-		if (boyfriend != null && beat % boyfriend.danceEveryNumBeats == 0 && !boyfriend.getAnimationName().startsWith('sing') && !boyfriend.stunned)
+		if (boyfriend != null && beat % boyfriend.danceEveryNumBeats == 0 && boyfriend.canDanceOnBeat() && !boyfriend.stunned)
 			boyfriend.dance();
-		if (dad != null && beat % dad.danceEveryNumBeats == 0 && !dad.getAnimationName().startsWith('sing') && !dad.stunned)
+		if (dad != null && beat % dad.danceEveryNumBeats == 0 && dad.canDanceOnBeat() && !dad.stunned)
 			dad.dance();
 
 		for (extra in extraCharacters)
@@ -6415,7 +6762,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			var char:Character = extra.char;
 			if(char == null || char.cantAnimate()) continue;
 			var every:Int = (extra.side == 'gf') ? Math.round(gfSpeed * char.danceEveryNumBeats) : char.danceEveryNumBeats;
-			if(every > 0 && beat % every == 0 && !char.getAnimationName().startsWith('sing') && !char.stunned)
+			if(every > 0 && beat % every == 0 && char.canDanceOnBeat() && !char.stunned)
 				char.dance();
 		}
 	}
@@ -6786,16 +7133,16 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(char == null || !char.isPlayer) continue;
 
 			var anim:String = char.getAnimationName();
-			if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
-				char.dance();
+			if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration && char.isSinging() && !anim.endsWith('miss'))
+				char.stopSinging();
 		}
 	}
 
 	public function playerDance():Void
 	{
 		var anim:String = boyfriend.getAnimationName();
-		if(boyfriend.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * boyfriend.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
-			boyfriend.dance();
+		if(boyfriend.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * boyfriend.singDuration && boyfriend.isSinging() && !anim.endsWith('miss'))
+			boyfriend.stopSinging();
 	}
 
 	override function sectionHit()
@@ -6870,6 +7217,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			initHScript(scriptToLoad);
 			return true;
 		}
+		return false;
+	}
+
+	// A .hx file of a V-Slice mod with a class in it is one of that mod's scripts, which VSliceScripts runs (V-Slice reads .hx files as
+	// scripts since 0.8.4, YOURSELF's are all .hx): not one of Psych's
+	static function isVSliceClassScript(path:String):Bool
+	{
+		#if MODS_ALLOWED
+		if(!hxc.HxcRuntime.isClassScript(path)) return false;
+		var folder:String = haxe.io.Path.directory(path);
+		for (i in 0...4)
+		{
+			if(folder == null || folder.length < 1) break;
+			if(FileSystem.exists(haxe.io.Path.addTrailingSlash(folder) + backend.PolymodCompat.META_FILE)) return true;
+			folder = haxe.io.Path.directory(folder);
+		}
+		#end
 		return false;
 	}
 
@@ -7245,7 +7609,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		@:privateAccess
 		var own:Array<FlxCamera> = note._cameras;
 		if(own != null && own.length > 0 && badPlayableCamera(own[0]))
-			note.cameras = [note.isSustainNote ? camSus : camHUD];
+			note.cameras = [note.isSustainNote ? sustainCamera() : camHUD];
 	}
 
 	/**
@@ -7592,8 +7956,16 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
     {
         // (the one that's showing: see shownFor())
         var char:Character = shownFor(singer);
-        // texture atlas characters have no sparrow frames to copy, the ghost would render as the default flixel logo
-        if (char == null || char.isAnimateAtlas || char.frames == null || char.frame == null) return;
+        if (char == null) return;
+        #if flxanimate
+        // (a texture atlas has no frames to copy: it draws the pose it's in once more, see objects.AtlasGhost)
+        if (char.isAnimateAtlas)
+        {
+            if (char.isSinging() && char.atlasPose() != null) showGhost(new objects.AtlasGhost(char), char, singer, noteDirection);
+            return;
+        }
+        #end
+        if (char.frames == null || char.frame == null) return;
 
         var ghost:FlxSprite = new FlxSprite(char.x, char.y);
         ghost.frames = char.frames;
@@ -7625,7 +7997,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         ghost.shader = char.shader; //(a character tinted by one, the ghost the same)
         ghost.scale.set(char.scale.x, char.scale.y);
         ghost.antialiasing = char.antialiasing;
-        
+        showGhost(ghost, char, singer, noteDirection);
+    }
+
+    // A ghost goes right behind the character and fades away
+    function showGhost(ghost:FlxSprite, char:Character, singer:Character, noteDirection:Int):Void
+    {
         ghost.alpha = 0.75;
 
         var groupIndex = members.indexOf(char);
@@ -7669,8 +8046,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	public function networkOpponentHit(noteData:Int, isSustain:Bool) {
 		var noteToHit:Note = null;
 		// Encontra a nota exata na sua tela para sumir com ela
+		// (not one still on its way: the other player can hit a note only a bit before its time, and it only gets here later)
+		var latest:Float = Conductor.songPosition + Conductor.safeZoneOffset + 100;
 		for (note in notes.members) {
-			if (note != null && !note.playable && !note.hitByOpponent && !note.ignoreNote && note.noteData == noteData && note.isSustainNote == isSustain) {
+			if (note != null && !note.playable && !note.hitByOpponent && !note.ignoreNote && note.noteData == noteData && note.isSustainNote == isSustain && note.strumTime <= latest) {
 				if (noteToHit == null || note.strumTime < noteToHit.strumTime) {
 					noteToHit = note;
 				}
@@ -7680,10 +8059,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (noteToHit != null) {
 			opponentNoteHit(noteToHit); 
 		} else {
-			// Se der lag e a nota não for encontrada, toca a animação mesmo assim
+			// Se der lag e a nota não for encontrada, toca a animação mesmo assim (with the section's "-alt", like its notes would)
+			backend.NetworkManager.log('HIT ' + noteData + (isSustain ? ' (long)' : '') + ' with no note for it at ' + Math.round(Conductor.songPosition));
 			var char:Character = otherCharacter;
 			var animToPlay:String = singAnimations[backend.ExtraKeys.animShape(Std.int(Math.abs(noteData)))];
-			if (char != null) {
+			var section = SONG.notes[curSection];
+			if (char != null && section != null && section.altAnim && char.hasAnimation(animToPlay + '-alt')) animToPlay += '-alt';
+			if (char != null && char.hasAnimation(animToPlay)) {
 				char.playAnim(animToPlay, true);
 				char.holdTimer = 0;
 			}
@@ -7705,30 +8087,38 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	public function networkOpponentMiss(noteData:Int, isPress:Bool = false, isSustain:Bool = false) {
-		missExtraCharacters(null, noteData, playAsOpponent ? 'player' : 'opponent');
+		// the note missed (not on a press with nothing to hit): the oldest of that direction
+		// (one whose time is long gone: a miss is told once the note went past the other player's receptors, never one still coming)
+		var missed:Note = null;
+		if (!isPress) {
+			var latest:Float = Conductor.songPosition - Conductor.safeZoneOffset;
+			for (note in notes.members) {
+				if (note != null && note.alive && !note.playable && note.noteData == noteData && note.isSustainNote == isSustain && !note.ignoreNote && !note.hitByOpponent && note.strumTime <= latest) {
+					if (missed == null || note.strumTime < missed.strumTime) missed = note;
+				}
+			}
+		}
+
+		// the miss animation the other player's own game plays (noteMissCommon()): with the note's suffix ("-alt"), Girlfriend's
+		// for her notes, none for notes without one
+		missExtraCharacters(missed, noteData, playAsOpponent ? 'player' : 'opponent');
 		var char:Character = otherCharacter;
-		if (char != null && char.hasMissAnimations) {
-			var animToPlay:String = singAnimations[backend.ExtraKeys.animShape(Std.int(Math.abs(noteData)))] + 'miss';
-			char.playAnim(animToPlay, true);
+		var section = SONG.notes[curSection];
+		if ((missed != null && missed.gfNote) || (section != null && section.gfSection)) char = gf;
+		if (char != null && (missed == null || !missed.noMissAnimation) && char.hasMissAnimations && ExtraCharacter.mainSings(missed)) {
+			var animToPlay:String = singAnimations[backend.ExtraKeys.animShape(Std.int(Math.abs(noteData)))] + 'miss' + ((missed != null) ? missed.animSuffix : '');
+			if (char.hasAnimation(animToPlay)) char.playAnim(animToPlay, true);
 		}
 		//if (opponentVocals != null) opponentVocals.volume = 0;
 
 		// CABO DE GUERRA: Se o oponente errou, VOCÊ ganha vida!
 		health += 0.0475 * healthGain;
 
-		// Apaga a nota visualmente se foi um miss genuíno (não ghost tap): a mais antiga dessa direção
-		if (!isPress) {
-			var missed:Note = null;
-			for (note in notes.members) {
-				if (note != null && note.alive && !note.playable && note.noteData == noteData && note.isSustainNote == isSustain && !note.ignoreNote && !note.hitByOpponent) {
-					if (missed == null || note.strumTime < missed.strumTime) missed = note;
-				}
-			}
-			if (missed != null) {
-				missed.active = missed.visible = false;
-				missed.ignoreNote = true;
-				invalidateNote(missed);
-			}
+		// Apaga a nota visualmente se foi um miss genuíno (não ghost tap)
+		if (missed != null) {
+			missed.active = missed.visible = false;
+			missed.ignoreNote = true;
+			invalidateNote(missed);
 		}
 	}
 
@@ -7840,9 +8230,17 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		onlineStatsTxt.scrollFactor.set();
 		onlineStatsTxt.visible = !ClientPrefs.data.hideHud;
 		updateOnlineStats(null);
-		onlineStatsTxt.y = ClientPrefs.data.downScroll ? 12 : FlxG.height - onlineStatsTxt.height - 12;
+		onlineStatsTxt.y = ClientPrefs.data.downScroll ? 18 : FlxG.height - onlineStatsTxt.height - 18;
+
+		// a dark box behind it, to be read over any stage
+		onlineStatsBg = new FlxSprite(onlineStatsTxt.x - 8, onlineStatsTxt.y - 6).makeGraphic(STATS_WIDTH + 16, Std.int(onlineStatsTxt.height) + 12, FlxColor.TRANSPARENT, true);
+		flixel.util.FlxSpriteUtil.drawRoundRect(onlineStatsBg, 0, 0, onlineStatsBg.width, onlineStatsBg.height, 16, 16, 0x8C000000);
+		onlineStatsBg.scrollFactor.set();
+		onlineStatsBg.visible = onlineStatsTxt.visible;
+		uiGroup.add(onlineStatsBg);
 		uiGroup.add(onlineStatsTxt);
 	}
+	public var onlineStatsBg:FlxSprite;
 
 	// The other player's last numbers ("STATS"), and the ones they finished the song with ("FINAL_STATS")
 	public var otherOnlineStats:states.OnlineResultsSubstate.OnlineStats = {score: 0, misses: 0, accuracy: -1, rating: ''};
@@ -7875,6 +8273,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	// The box: the other player's numbers, and who's ahead by the match's condition
 	function refreshOnlineStats() {
 		if (onlineStatsTxt == null) return;
+		if (onlineStatsBg != null) {
+			// (the box goes with the text, if a script hides or fades it)
+			onlineStatsBg.visible = onlineStatsTxt.visible;
+			onlineStatsBg.alpha = onlineStatsTxt.alpha;
+		}
 
 		var other = otherOnlineStats;
 		var accuracy:String = (other.accuracy >= 0) ? other.accuracy + "%" : "?";

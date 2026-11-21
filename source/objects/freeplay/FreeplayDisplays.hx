@@ -222,9 +222,20 @@ class DifficultySprite extends FlxSpriteGroup
 			maxHeight = Math.max(maxHeight, letter.height);
 		}
 
+		// A long name ("NOTSPECIFIED") is squeezed to fit between the arrows: narrower, and a bit shorter so it isn't too thin
+		totalWidth -= 2;
+		var squeezeX:Float = (totalWidth > BOX_WIDTH) ? BOX_WIDTH / totalWidth : 1;
+		var squeezeY:Float = Math.min(1, Math.max(squeezeX, 0.6));
+		maxHeight *= squeezeY;
 		for (letter in letters)
 		{
-			letter.x += (BOX_WIDTH - totalWidth) / 2;
+			if (squeezeX < 1)
+			{
+				letter.scale.set(squeezeX, squeezeY);
+				letter.updateHitbox();
+				letter.x *= squeezeX;
+			}
+			letter.x += (BOX_WIDTH - totalWidth * squeezeX) / 2;
 			letter.y = (BOX_HEIGHT - maxHeight) / 2 + (maxHeight - letter.height);
 			add(letter);
 		}

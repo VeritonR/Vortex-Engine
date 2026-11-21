@@ -109,7 +109,7 @@ class FreeplayStyle implements IRegistryEntry<FreeplayStyleData>
    */
   public function getCapsuleDeselCol():FlxColor
   {
-    return FlxColor.fromString(_data?.capsuleTextColors[0] ?? "#00ccff") ?? 0x00CCFF;
+    return backend.CoolUtil.parseColor(_data?.capsuleTextColors[0] ?? "#00ccff") ?? 0x00CCFF;
   }
 
   /**
@@ -133,7 +133,7 @@ class FreeplayStyle implements IRegistryEntry<FreeplayStyleData>
    */
   public function getCapsuleSelCol():FlxColor
   {
-    return FlxColor.fromString(_data?.capsuleTextColors[1] ?? "#00ccff") ?? 0x00CCFF;
+    return backend.CoolUtil.parseColor(_data?.capsuleTextColors[1] ?? "#00ccff") ?? 0x00CCFF;
   }
 
   public function destroy():Void

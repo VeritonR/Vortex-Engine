@@ -204,6 +204,35 @@ class Assets
 	}
 
 	/**
+	 * V-Slice loads a library before its files are used (`Assets.loadLibrary("videos")`, YOURSELF's): here they're folders, there's
+	 * nothing to load, it's done right away.
+	 */
+	public static function loadLibrary(name:String):lime.app.Future<openfl.utils.AssetLibrary>
+	{
+		return lime.app.Future.withValue(null);
+	}
+
+	public static function getLibrary(name:String):lime.utils.AssetLibrary
+	{
+		return null;
+	}
+
+	// (V-Slice's ones that load in the background: the files are read right away here, the future is done when it's given)
+	public static function loadText(path:String):lime.app.Future<String> return lime.app.Future.withValue(getText(path));
+
+	public static function loadBytes(path:String):lime.app.Future<openfl.utils.ByteArray>
+	{
+		var bytes:haxe.io.Bytes = getBytes(path);
+		return lime.app.Future.withValue((bytes != null) ? openfl.utils.ByteArray.fromBytes(bytes) : null);
+	}
+
+	public static function loadSound(path:String):lime.app.Future<Sound> return lime.app.Future.withValue(getSound(path));
+
+	public static function loadMusic(path:String):lime.app.Future<Sound> return lime.app.Future.withValue(getMusic(path));
+
+	public static function loadBitmapData(path:String):lime.app.Future<BitmapData> return lime.app.Future.withValue(getBitmapData(path));
+
+	/**
 	 * What's already loaded, by the path it came from (OpenFL's cache on V-Slice): scripts put another sound or image in the place of
 	 * one ("Assets.cache.setSound(Paths.music('freakyMenu/freakyMenu'), ...)" to change the menu's music).
 	 */

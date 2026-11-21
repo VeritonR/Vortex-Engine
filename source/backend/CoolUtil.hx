@@ -5,31 +5,12 @@ import lime.utils.Assets as LimeAssets;
 
 class CoolUtil
 {
+	/**
+	 * The latest version of Vortex Engine known so far: this one until GitHub answers (see backend.UpdateChecker, it doesn't wait for it).
+	 */
 	public static function checkForUpdates(url:String = null):String {
-		if (url == null || url.length == 0)
-			url = "https://raw.githubusercontent.com/ShadowMario/FNF-PsychEngine/main/gitVersion.txt";
-		var version:String = states.MainMenuState.psychEngineVersion.trim();
-		if(ClientPrefs.data.checkForUpdates) {
-			trace('checking for updates...');
-			var http = new haxe.Http(url);
-			http.onData = function (data:String)
-			{
-				var newVersion:String = data.split('\n')[0].trim();
-				trace('version online: $newVersion, your version: $version');
-				if(newVersion != version) {
-					trace('versions arent matching! please update');
-					version = newVersion;
-					http.onData = null;
-					http.onError = null;
-					http = null;
-				}
-			}
-			http.onError = function (error) {
-				trace('error: $error');
-			}
-			http.request();
-		}
-		return version;
+		backend.UpdateChecker.start();
+		return (backend.UpdateChecker.latest != null) ? backend.UpdateChecker.latest : states.MainMenuState.vortexEngineVersion;
 	}
 	inline public static function quantize(f:Float, snap:Float){
 		// changed so this actually works lol
@@ -58,9 +39,45 @@ class CoolUtil
 		var color:String = hideChars.split(color).join('').trim();
 		if(color.startsWith('0x')) color = color.substring(color.length - 6);
 
-		var colorNum:Null<FlxColor> = FlxColor.fromString(color);
-		if(colorNum == null) colorNum = FlxColor.fromString('#$color');
+		var colorNum:Null<FlxColor> = parseColor(color, true);
 		return colorNum != null ? colorNum : FlxColor.WHITE;
+	}
+
+	/**
+	 * A color from its text: "#FF0000", "#80FF0000" (with its alpha first), "0xFFFF0000", a name ("red"), and with `bare` "FF0000"
+	 * too. Like flixel's `FlxColor.fromString()`, but with 8 digits right: on C++ (Windows, Android) `Std.parseInt` stops hex numbers
+	 * at 0x7FFFFFFF, so every color with an alpha of 80 or more came out half see-through (old mods' full-screen images faded to
+	 * "FFFFFFFF": Vs Mario's blue screen and jumpscares). Null if it isn't a color.
+	 */
+	public static function parseColor(text:String, bare:Bool = false):Null<FlxColor>
+	{
+		if(text == null) return null;
+		var str:String = text.trim();
+		var digits:String = null;
+		if(str.startsWith('#')) digits = str.substr(1);
+		else if(str.startsWith('0x') || str.startsWith('0X')) digits = str.substr(2);
+		else if(bare) digits = str;
+
+		if(digits != null && (digits.length == 6 || digits.length == 8))
+		{
+			var value:Int = 0;
+			var valid:Bool = true;
+			for (i in 0...digits.length)
+			{
+				var code:Int = digits.charCodeAt(i);
+				var digit:Int = (code >= '0'.code && code <= '9'.code) ? code - '0'.code
+					: ((code >= 'a'.code && code <= 'f'.code) ? code - 'a'.code + 10
+					: ((code >= 'A'.code && code <= 'F'.code) ? code - 'A'.code + 10 : -1));
+				if(digit < 0)
+				{
+					valid = false;
+					break;
+				}
+				value = (value << 4) | digit;
+			}
+			if(valid) return (digits.length == 6) ? (value | 0xFF000000) : value;
+		}
+		return FlxColor.fromString(str);
 	}
 
 	inline public static function listFromString(string:String):Array<String>
@@ -85,11 +102,13 @@ class CoolUtil
 	inline public static function dominantColor(sprite:flixel.FlxSprite):Int
 	{
 		var countByColor:Map<Int, Int> = [];
+		var pixels:openfl.display.BitmapData = Paths.readablePixels(sprite.graphic);
+		if(pixels == null) return FlxColor.BLACK;
 		for(col in 0...sprite.frameWidth)
 		{
 			for(row in 0...sprite.frameHeight)
 			{
-				var colorOfThisPixel:FlxColor = sprite.pixels.getPixel32(col, row);
+				var colorOfThisPixel:FlxColor = pixels.getPixel32(col, row);
 				if(colorOfThisPixel.alphaFloat > 0.05)
 				{
 					colorOfThisPixel = FlxColor.fromRGB(colorOfThisPixel.red, colorOfThisPixel.green, colorOfThisPixel.blue, 255);

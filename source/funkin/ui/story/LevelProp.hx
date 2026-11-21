@@ -33,6 +33,11 @@ class LevelProp extends Bopper
 {
   public var propData(default, set):Null<LevelPropData> = null;
 
+  /**
+   * VORTEX ENGINE: if its image couldn't be loaded (it's not shown then).
+   */
+  public var loadFailed:Bool = false;
+
   function set_propData(value:LevelPropData):LevelPropData
   {
     // Only reset the prop if the asset path has changed.
@@ -76,17 +81,34 @@ class LevelProp extends Bopper
     // Reset animation state.
     this.shouldAlternate = null;
 
+    // VORTEX ENGINE: what's loaded is checked before it replaces what the prop had, which would stay otherwise (the last week's)
     var isAnimated:Bool = propData.animations.length > 0;
     if (isAnimated)
     {
       // Initalize sprite frames.
       // Sparrow atlas only LEL.
-      this.frames = Paths.getSparrowAtlas(propData.assetPath);
+      var atlas = Paths.getSparrowAtlas(propData.assetPath);
+      if (atlas == null)
+      {
+        trace('ERROR: Could not build texture for level prop (${propData.assetPath}).');
+        this.visible = false;
+        loadFailed = true;
+        return;
+      }
+      this.frames = atlas;
     }
     else
     {
       // Initalize static sprite.
-      this.loadGraphic(Paths.image(propData.assetPath));
+      var graphic = Paths.image(propData.assetPath);
+      if (graphic == null)
+      {
+        trace('ERROR: Could not build texture for level prop (${propData.assetPath}).');
+        this.visible = false;
+        loadFailed = true;
+        return;
+      }
+      this.loadGraphic(graphic);
 
       // Disables calls to update() for a performance boost.
       this.active = false;
@@ -95,8 +117,11 @@ class LevelProp extends Bopper
     if (this.frames == null || this.frames.numFrames == 0)
     {
       trace('ERROR: Could not build texture for level prop (${propData.assetPath}).');
+      this.visible = false;
+      loadFailed = true;
       return;
     }
+    loadFailed = false;
 
     var scale:Float = propData.scale * (propData.isPixel ? 6 : 1);
     this.scale.set(scale, scale);

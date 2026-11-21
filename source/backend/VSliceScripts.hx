@@ -486,6 +486,8 @@ class VSliceScripts
 		HxcRuntime.standIns.set('funkin.play.notes.NoteSprite', function(stand:Dynamic):Dynamic return (stand != null) ? stand.note : null);
 		HxcRuntime.standInTypes.set('funkin.play.PlayState', states.PlayState);
 		HxcRuntime.standInTypes.set('funkin.play.GameOverSubState', substates.GameOverSubstate);
+		// (V-Slice's pause menu is the engine's: scripts check what a substate is with it, `event.targetState is PauseSubState`)
+		HxcRuntime.standInTypes.set('funkin.play.PauseSubState', substates.PauseSubState);
 
 		HxcRuntime.resolveMissing = function(object:Dynamic, name:String):Dynamic
 		{
@@ -764,6 +766,12 @@ class VSliceScripts
 			return (char.isAnimateAtlas && char.atlas != null) ? new funkin.play.character.AtlasCharacterAnimation(char) : null);
 		HxcRuntime.memberGetters.set('animation', atlasAnimation);
 
+		// A receptor's `direction` is its column on V-Slice (0 to 3), Psych's is the angle its notes come from (90): YOURSELF spreads its
+		// opponent's receptors by it (`strum.x += strum.direction * 115`), which threw them 10000 pixels away
+		var strumDirection:Map<String, Dynamic> = [];
+		strumDirection.set('objects.StrumNote', function(strum:objects.StrumNote):Dynamic return strum.noteDirection);
+		HxcRuntime.memberGetters.set('direction', strumDirection);
+
 		// V-Slice's characters have their data (`_data`): scripts look at its "renderType" to know if one is a texture atlas, and use
 		// its animations to make sprites of their own (QT Rewired's KB, his eyes). What the character's file has, with what a Psych
 		// character's has instead when there's no such file
@@ -835,6 +843,23 @@ class VSliceScripts
 			player.playByScript(args[1], args[2] == true, args[3] == true, (args[4] != null) ? Std.int(args[4]) : 0);
 			return null;
 		}));
+		#if hxvlc
+		// V-Slice played its videos with hxCodec before 0.5: mods of then import `hxcodec.flixel.FlxVideoSprite` (it's hxvlc's here), and
+		// start them with `play(path, loop)` where hxvlc has `load(path)` and `play()` (Twinsomnia's cutscenes). 0 when it plays, like hxCodec's
+		atlasPlay.set('hxvlc.flixel.FlxVideoSprite', Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var video:hxvlc.flixel.FlxVideoSprite = args[0];
+			if(args.length < 2 || args[1] == null) return video.play();
+			if(!video.load(Std.string(args[1]), (args[2] == true) ? ['input-repeat=65535'] : null)) return -1;
+			return video.play() ? 0 : -1;
+		}));
+		HxcRuntime.customImports.set('hxcodec.flixel.FlxVideoSprite', hxvlc.flixel.FlxVideoSprite);
+		HxcRuntime.customImports.set('hxcodec.flixel.FlxVideo', objects.LegacyVideo); //(the one over the whole game)
+		// (hxCodec's "the picture is ready" is hxvlc's onFormatSetup)
+		var textureSetup:Map<String, Dynamic> = [];
+		textureSetup.set('hxvlc.openfl.Video', function(video:hxvlc.openfl.Video):Dynamic return video.onFormatSetup);
+		HxcRuntime.memberGetters.set('onTextureSetup', textureSetup);
+		#end
 		HxcRuntime.memberReplacements.set('play', atlasPlay);
 
 		// V-Slice's texture atlas library can draw a sprite inside of an atlas' frames, the one used here can't
@@ -988,7 +1013,11 @@ class VSliceScripts
 	{
 		firstUpdate = true;
 		refreshOnSongStart = false;
+		// (only the song's own scripts stay read: what the menus read of every mod would make each garbage collection of the song
+		// ~10 times longer, see HxcRuntime.forgetUnusedParses())
+		HxcRuntime.trackParses();
 		load();
+		HxcRuntime.forgetUnusedParses();
 		if(!active) return;
 		creating = true;
 
@@ -1408,25 +1437,33 @@ class VSliceScripts
 
 		var chart:backend.Song.SwagSong = states.PlayState.SONG;
 		var characters:Dynamic = (data != null && data.characters != null) ? data.characters : {};
-		facade.currentChart = {
-			song: song,
-			songName: song.songName,
-			songArtist: song.songArtist,
-			charter: song.charter,
-			album: (data != null && data.album != null) ? data.album : 'volume1',
-			variation: variation,
-			difficulty: (data != null && data.difficulty != null) ? data.difficulty : facade.currentDifficulty,
-			stage: states.PlayState.curStage,
-			noteStyle: (data != null && data.noteStyle != null) ? data.noteStyle : 'funkin',
-			scrollSpeed: (chart != null) ? chart.speed : 1,
-			characters: {
-				player: (characters.player != null) ? characters.player : ((chart != null) ? chart.player1 : 'bf'),
-				opponent: (characters.opponent != null) ? characters.opponent : ((chart != null) ? chart.player2 : 'dad'),
-				girlfriend: (characters.girlfriend != null) ? characters.girlfriend : ((chart != null) ? chart.gfVersion : 'gf'),
-				instrumental: (characters.instrumental != null) ? characters.instrumental : '',
-				altInstrumentals: (characters.altInstrumentals != null) ? characters.altInstrumentals : []
-			}
+
+		// The instrumental being played. V-Slice's Freeplay gives the difficulty's own one when no other was picked (there's no picking
+		// another here), and Story Mode gives none. Song scripts read it to know which version of the song is played (Spooky Mix
+		// switches to another chart when it isn't its own instrumental)
+		facade.currentInstrumental = states.PlayState.isStoryMode ? '' : ((characters.instrumental != null) ? Std.string(characters.instrumental) : '');
+		// The chart being played as V-Slice's SongDifficulty, with what it has (`buildVocals()`, `getEvents()`, `offsets`...), read from
+		// the song's files. What was played can differ from them (a chart edited and saved as Psych's), so what the game has goes on top
+		var difficultyId:String = (data != null && data.difficulty != null) ? data.difficulty : facade.currentDifficulty;
+		var played:funkin.play.song.Song.SongDifficulty = song.getDifficulty(difficultyId, variation);
+		if(played == null) played = new funkin.play.song.Song.SongDifficulty(song, difficultyId, variation, []);
+		played.songName = song.songName;
+		if(song.songArtist != null) played.songArtist = song.songArtist;
+		if(song.charter != null) played.charter = song.charter;
+		if(played.album == null) played.album = (data != null && data.album != null) ? data.album : 'volume1';
+		played.stage = states.PlayState.curStage;
+		if(data != null && data.noteStyle != null) played.noteStyle = data.noteStyle;
+		if(chart != null) played.scrollSpeed = chart.speed;
+		played.characters = {
+			player: (characters.player != null) ? characters.player : ((chart != null) ? chart.player1 : 'bf'),
+			opponent: (characters.opponent != null) ? characters.opponent : ((chart != null) ? chart.player2 : 'dad'),
+			girlfriend: (characters.girlfriend != null) ? characters.girlfriend : ((chart != null) ? chart.gfVersion : 'gf'),
+			instrumental: (characters.instrumental != null) ? characters.instrumental : '',
+			altInstrumentals: (characters.altInstrumentals != null) ? characters.altInstrumentals : [],
+			playerVocals: characters.playerVocals,
+			opponentVocals: characters.opponentVocals
 		};
+		facade.currentChart = played;
 	}
 
 	static function loadStageScript():Void
@@ -1663,6 +1700,34 @@ class VSliceScripts
 			var script:HxcInstance = HxcRuntime.instantiate(cls, ['unknown']);
 			if(script != null && script.base != null && cast(script.base, funkin.play.cutscene.dialogue.DialogueBox).id == id)
 				return cast script.base;
+		}
+		return null;
+	}
+
+	static function callMainCharacter(char:Character, event:ScriptEvent):Void
+	{
+		var script:HxcInstance = (char != null) ? HxcRuntime.getInstance(char) : null;
+		if(script != null && characterScripts.contains(script) && !offStageCharacters.contains(script)) callEvent(script, event);
+	}
+
+	/**
+	 * The conversation made by a script for that id (a script's conversation says which one it is on its constructor), the song's mod's
+	 * first. Null if no script has one.
+	 */
+	public static function makeConversationScript(id:String):cutscenes.VSliceConversation
+	{
+		if(!active) return null;
+		for (cls in modFirst(HxcRuntime.listSubclasses(funkin.play.cutscene.dialogue.Conversation)))
+		{
+			// (made with "unknown" like V-Slice's registry does: one that takes the id it's given is only for the ones that extend it)
+			var script:HxcInstance = HxcRuntime.instantiate(cls, ['unknown']);
+			if(script == null || script.base == null) continue;
+			if(cast(script.base, funkin.play.cutscene.dialogue.Conversation).id == id)
+			{
+				callEvent(script, new ScriptEvent(ScriptEventType.CREATE));
+				return cast script.base;
+			}
+			cast(script.base, flixel.FlxBasic).destroy();
 		}
 		return null;
 	}
@@ -2039,8 +2104,24 @@ class VSliceScripts
 		}
 
 		callEvent(stageScript, event);
+
+		// then the dialogue being shown, its script if it has one, like on V-Slice
+		if(game != null && game.conversation != null) tellObject(game.conversation, event);
+
+		// and the characters: the opponent, the player and Girlfriend, then the rest, in V-Slice's order
+		if(game != null)
+		{
+			callMainCharacter(game.dad, event);
+			if(game.boyfriend != game.dad) callMainCharacter(game.boyfriend, event);
+			if(game.gf != game.dad && game.gf != game.boyfriend) callMainCharacter(game.gf, event);
+		}
 		for (character in characterScripts)
-			if(!offStageCharacters.contains(character)) callEvent(character, event);
+		{
+			if(offStageCharacters.contains(character)) continue;
+			var base:Dynamic = character.base;
+			if(game != null && base != null && (base == game.dad || base == game.boyfriend || base == game.gf)) continue;
+			callEvent(character, event);
+		}
 	}
 
 	// V-Slice's order of the modules: by their priority, the ones with the same one by their id
@@ -2197,7 +2278,7 @@ class VSliceScripts
 				funkin.Conductor.dispatchSongMeasure();
 
 			case 'onBeatHit':
-				bopCamera();
+				//(the zooms on the beat are PlayState's, see funkin.play.PlayState.cameraZoomRate)
 				danceExtras(game.curBeat);
 				funkin.Conductor.dispatchSongBeat();
 				dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_BEAT_HIT, game.curBeat, game.curStep));
@@ -2329,20 +2410,6 @@ class VSliceScripts
 	{
 		dispatch(event);
 		return event.eventCanceled;
-	}
-
-	// The camera's zoom on the beat, for the rates Psych doesn't do: it only zooms on the first beat of each section (every 4 beats).
-	// Songs that ask for every beat or every other one (the "SetCameraBop" event) get the ones in between here
-	static function bopCamera():Void
-	{
-		var rate:Int = facade.cameraZoomRate;
-		if((rate != 1 && rate != 2) || game.curBeat % 4 == 0 || (game.curBeat + facade.cameraZoomRateOffset) % rate != 0) return;
-
-		if(ClientPrefs.data.camZooms && FlxG.camera.zoom < 1.35)
-		{
-			FlxG.camera.zoom += 0.015 * game.camZoomingMult;
-			game.camHUD.zoom += 0.03 * game.camZoomingMult;
-		}
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -2607,7 +2674,7 @@ class VSliceScripts
 		for (char in facade.currentStage.extraCharacters)
 		{
 			if(char == null || !char.exists || !char.active || char.skipDance || char.danceEveryNumBeats < 1) continue;
-			if(beat % char.danceEveryNumBeats != 0 || char.stunned) continue;
+			if(beat % char.danceEveryNumBeats != 0 || char.stunned || !char.canDanceOnBeat()) continue;
 
 			// (V-Slice's rule: not over the singing, and not over something else that's still playing)
 			var current:String = char.getCurrentAnimation();
@@ -2793,10 +2860,13 @@ class VSliceScripts
 			case 'FocusCamera': focusCamera(data);
 			case 'ZoomCamera': zoomCamera(data);
 			case 'SetCameraBop':
-				var rate:Null<Int> = data.getInt('rate');
+				// (like V-Slice's: what it leaves out goes back to the usual, every 4 beats, on the first, the usual strength)
+				var rate:Null<Float> = data.getFloat('rate');
+				var offset:Null<Float> = data.getFloat('offset');
 				var intensity:Null<Float> = data.getFloat('intensity');
-				if(rate != null) facade.cameraZoomRate = rate;
-				if(intensity != null) facade.cameraBopIntensity = 1 + 0.015 * intensity;
+				facade.cameraZoomRate = Std.int((rate != null) ? rate : 4);
+				facade.cameraZoomRateOffset = Std.int((offset != null) ? offset : 0);
+				facade.cameraBopIntensity = 1 + 0.015 * ((intensity != null) ? intensity : 1);
 
 			case 'SetTargetBopSpeed':
 				// how often a character or a sprite of the stage dances, in beats
@@ -2816,21 +2886,24 @@ class VSliceScripts
 				}
 
 			case 'SetHealthIcon':
-				// (0 is the player's, 1 the opponent's)
-				var icon:objects.HealthIcon = (data.getInt('char') == 1) ? game.iconP2 : game.iconP1;
-				var id:String = data.getString('id');
-				if(icon != null && id != null && id.length > 0)
+				// Like V-Slice's: the icon's whole look from the event, what it leaves out going back to the usual (the face icon, scale 1,
+				// not pixel, not flipped, no offsets). 0 is the player's, 1 the opponent's, anything else nobody's
+				var char:Null<Int> = data.getInt('char');
+				if(char == null) char = 0;
+				var icon:objects.HealthIcon = switch(char) { case 0: game.iconP1; case 1: game.iconP2; default: null; };
+				if(icon != null)
 				{
-					icon.changeIcon(id);
-					icon.flipX = (data.getBool('flipX') == true);
-					if(data.getBool('isPixel') == true) icon.antialiasing = false;
-
+					var id:String = data.getString('id');
 					var scale:Null<Float> = data.getFloat('scale');
-					if(scale != null && scale > 0 && scale != 1)
-					{
-						icon.scale.set(scale, scale);
-						icon.updateHitbox();
-					}
+					var offsetX:Null<Float> = data.getFloat('offsetX');
+					var offsetY:Null<Float> = data.getFloat('offsetY');
+					icon.configure({
+						id: (id != null && id.length > 0) ? id : 'face',
+						scale: (scale != null) ? scale : 1,
+						isPixel: data.getBool('isPixel') == true,
+						flipX: data.getBool('flipX') == true,
+						offsets: [(offsetX != null) ? offsetX : 0, (offsetY != null) ? offsetY : 0]
+					});
 				}
 
 			case 'PlayAnimation':
@@ -2858,13 +2931,26 @@ class VSliceScripts
 		}
 	}
 
-	static function getEase(data:SongEventData):Float->Float
+	// Like V-Slice's: the function of FlxEase called that, with the direction ("In" when it isn't given) only when the name doesn't end
+	// with one already (charts of older versions have "expoOut" and no direction: it was taken for "expoOutIn"). Null when FlxEase has
+	// no such function, and the event then does nothing, like on V-Slice
+	static function getEase(data:SongEventData):Null<Float->Float>
 	{
 		var ease:String = data.getString('ease');
-		if(ease == null || ease == 'CLASSIC' || ease == 'INSTANT') return FlxEase.linear;
+		if(ease == null) ease = 'linear';
+		if(ease == 'CLASSIC' || ease == 'INSTANT') return FlxEase.linear;
 
 		var direction:String = data.getString('easeDir');
-		return LuaUtils.getTweenEaseByString((ease == 'linear') ? ease : ease + ((direction != null) ? direction : 'In'));
+		if(direction == null) direction = 'In';
+		if(~/(In|Out|InOut)$/i.match(ease) || ease == 'linear') direction = '';
+
+		var found:Dynamic = Reflect.field(FlxEase, ease + direction);
+		if(found == null || !Reflect.isFunction(found))
+		{
+			trace('Invalid ease function: ' + ease + direction);
+			return null;
+		}
+		return found;
 	}
 
 	// Seconds an event takes, they're written in steps
@@ -2982,7 +3068,8 @@ class VSliceScripts
 		else
 		{
 			follow.setPosition(startX, startY);
-			facade.tweenCameraToPosition(targetX, targetY, getDuration(data), getEase(data));
+			var easing:Null<Float->Float> = getEase(data);
+			if(easing != null) facade.tweenCameraToPosition(targetX, targetY, getDuration(data), easing);
 		}
 	}
 
@@ -2990,7 +3077,9 @@ class VSliceScripts
 	{
 		var zoom:Null<Float> = data.getFloat('zoom');
 		var mode:String = data.getString('mode');
-		facade.tweenCameraZoom((zoom != null) ? zoom : 1, getDuration(data), mode == null || mode == 'direct', getEase(data));
+		var easing:Null<Float->Float> = getEase(data);
+		if(easing == null) return;
+		facade.tweenCameraZoom((zoom != null) ? zoom : 1, getDuration(data), mode == null || mode == 'direct', easing);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -3013,6 +3102,7 @@ class VSliceScripts
 	{
 		// (a song on its way: see `LoadingState.isBusy()`. The menu is about to be left anyway)
 		if(states.LoadingState.isBusy()) return;
+		if(DirectPlay.has('nomenuscripts')) return;
 
 		clear();
 		menuState = state;
@@ -3028,6 +3118,12 @@ class VSliceScripts
 					mods.push(mod);
 		}
 		else if(PolymodCompat.isPolymod(Mods.currentModDirectory)) mods.push(Mods.currentModDirectory);
+		// (tests: "--menuscriptmods=A,B" runs only those mods' modules, to see what each one costs)
+		if(DirectPlay.has('menuscriptmods'))
+		{
+			var only:Array<String> = DirectPlay.option('menuscriptmods').split(',');
+			mods = [for (mod in mods) if(only.contains(mod)) mod];
+		}
 		if(mods.length < 1) return;
 
 		var stateName:String = Type.getClassName(Type.getClass(state));

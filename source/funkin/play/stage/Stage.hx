@@ -293,6 +293,7 @@ class Stage extends funkin.modding.ScriptedBase
 
 		// then everything is put in the order of its layer, like V-Slice does once it has the characters: stage scripts give what they
 		// add its layer after adding it (Vs Impostor's falling buildings on Ejected were in front of the characters)
+		addedSinceSort = []; //(on V-Slice these were on the stage before the characters)
 		refresh();
 	}
 
@@ -304,7 +305,26 @@ class Stage extends funkin.modding.ScriptedBase
 	 * The characters scripts made and put on the stage, besides the three of the song. The game treats them like those:
 	 * they dance to the beat and sing the notes of the side they're on (see `backend.VSliceScripts`).
 	 */
-	public var extraCharacters(default, null):Array<Character> = [];
+	public var extraCharacters(get, never):Array<Character>;
+	var addedCharacters:Array<Character> = []; //(the ones given to `addCharacter()`)
+	function get_extraCharacters():Array<Character>
+	{
+		// V-Slice tells who's on `characters` about the song, and nobody else: scripts put them there themselves
+		// (`stage.characters.set('pet', pet)`), or add one and give the place back to the song's (Hazier River's trails on Headache
+		// keep the pose they're given, they sang every note here)
+		var list:Array<Character> = [];
+		for (kind => character in characters)
+		{
+			if(character == null || songTypeOf(character) != null || list.contains(character)) continue;
+			// (one the song's character was swapped from is still there when the swap wasn't a script's)
+			if(isSongKind(kind) && !addedCharacters.contains(character)) continue;
+			list.push(character);
+		}
+		return list;
+	}
+
+	static inline function isSongKind(kind:String):Bool
+		return kind == 'bf' || kind == 'dad' || kind == 'gf';
 
 	public function addCharacter(character:Character, charType:String):Void
 	{
@@ -312,7 +332,7 @@ class Stage extends funkin.modding.ScriptedBase
 		if(charType == null) charType = 'other';
 
 		character.characterType = charType;
-		characters.set(charType, character);
+		characters.set(isSongKind(charType) ? charType : character.characterId, character); //(the others by their name, like V-Slice's)
 		// (the health icon becomes the one of the character that's added as the player or the opponent, like on V-Slice: mods add
 		// the characters of their "Change Character" events ahead of time and give the song's ones back after, counting on it)
 		if(charType == 'bf') character.initHealthIcon(false);
@@ -360,7 +380,7 @@ class Stage extends funkin.modding.ScriptedBase
 		character.homePosition = FlxPoint.get(character.x, character.y);
 		character.dance();
 		add(character);
-		if(!extraCharacters.contains(character)) extraCharacters.push(character);
+		if(!addedCharacters.contains(character)) addedCharacters.push(character);
 
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.characterAdded(character);
@@ -428,7 +448,7 @@ class Stage extends funkin.modding.ScriptedBase
 
 		// (from wherever a script had it waiting)
 		game.remove(character, true);
-		extraCharacters.remove(character);
+		addedCharacters.remove(character);
 		if(layers != null)
 			for (entry in layers)
 				if(entry.object == character)
@@ -456,6 +476,11 @@ class Stage extends funkin.modding.ScriptedBase
 
 		character.scrollFactor.copyFrom(group.scrollFactor);
 		character.setPosition(0, 0);
+		// (its size is measured on its idle, like when it was first placed: one taken off the stage in the middle of another pose, a
+		// bigger picture of another of its sheets, was measured on that one and stood almost 300 pixels too high when it came back,
+		// YOURSELF's opponent after turning small and back)
+		var idleName:String = (character.danceIdle ? 'danceLeft' : 'idle') + character.idleSuffix;
+		if(character.hasAnimation(idleName)) character.playAnim(idleName, true);
 		game.startCharacterPos(character, charType == 'dad');
 		if(!group.members.contains(character)) group.add(character);
 
@@ -482,11 +507,19 @@ class Stage extends funkin.modding.ScriptedBase
 	public function getGirlfriendPosition():FlxPoint
 		return (game != null && game.gfGroup != null) ? new FlxPoint(game.gfGroup.x, game.gfGroup.y) : new FlxPoint();
 
-	public function getBoyfriend(?pop:Bool):Character return (game != null) ? game.boyfriend : null;
-	public function getPlayer(?pop:Bool):Character return getBoyfriend();
-	public function getDad(?pop:Bool):Character return (game != null) ? game.dad : null;
-	public function getOpponent(?pop:Bool):Character return getDad();
-	public function getGirlfriend(?pop:Bool):Character return (game != null) ? game.gf : null;
+	// `pop`: the character is taken off the stage too, like on V-Slice (out of its group here, put back by adding it again):
+	// YOURSELF's song has no Girlfriend this way (`getGirlfriend(true)`)
+	public function getBoyfriend(?pop:Bool):Character return popped((game != null) ? game.boyfriend : null, pop);
+	public function getPlayer(?pop:Bool):Character return getBoyfriend(pop);
+	public function getDad(?pop:Bool):Character return popped((game != null) ? game.dad : null, pop);
+	public function getOpponent(?pop:Bool):Character return getDad(pop);
+	public function getGirlfriend(?pop:Bool):Character return popped((game != null) ? game.gf : null, pop);
+
+	function popped(character:Character, pop:Null<Bool>):Character
+	{
+		if(pop == true && character != null) remove(character);
+		return character;
+	}
 
 	public function getCharacter(id:String):Character
 	{
@@ -495,7 +528,7 @@ class Stage extends funkin.modding.ScriptedBase
 			case 'bf', 'boyfriend', 'player': getBoyfriend();
 			case 'dad', 'opponent': getDad();
 			case 'gf', 'girlfriend': getGirlfriend();
-			default: null;
+			default: characters.get(id); //(the ones scripts put there themselves, like V-Slice's)
 		}
 	}
 
@@ -647,6 +680,10 @@ class Stage extends funkin.modding.ScriptedBase
 		return object != null && addedToStage.exists(object);
 	var addedToStage:haxe.ds.ObjectMap<FlxBasic, Bool> = new haxe.ds.ObjectMap();
 
+	// What was added since everything was last sorted: on V-Slice it's at the end of the stage until then, which puts it in front
+	// of what's on the same layer (Vs Impostor's pets, on the layer of the player)
+	var addedSinceSort:Array<FlxBasic> = [];
+
 	public function add(object:FlxBasic):FlxBasic
 	{
 		if(game == null || object == null) return object;
@@ -656,6 +693,7 @@ class Stage extends funkin.modding.ScriptedBase
 			backIntoGroup(object);
 			return object;
 		}
+		if(!game.members.contains(object) && !addedSinceSort.contains(object)) addedSinceSort.push(object);
 
 		var layer:Null<Float> = getLayer(object);
 		var hud:Int = hudStart();
@@ -716,6 +754,7 @@ class Stage extends funkin.modding.ScriptedBase
 			return object;
 		}
 
+		addedSinceSort.remove(object);
 		if(layers != null)
 			for (entry in layers)
 				if(entry.object == object)
@@ -802,7 +841,10 @@ class Stage extends funkin.modding.ScriptedBase
 			if(!known) layers.push({object: member, zIndex: getLayer(member)});
 		}
 
-		var sorted:Array<{object:FlxBasic, zIndex:Float, index:Int}> = [];
+		var added:Array<FlxBasic> = addedSinceSort;
+		addedSinceSort = [];
+
+		var sorted:Array<{object:FlxBasic, zIndex:Float, index:Int, order:Int}> = [];
 		var seen:Array<FlxBasic> = [];
 		for (entry in layers)
 		{
@@ -811,7 +853,8 @@ class Stage extends funkin.modding.ScriptedBase
 			seen.push(entry.object);
 
 			entry.zIndex = currentLayer(entry.object, entry.zIndex);
-			sorted.push({object: entry.object, zIndex: entry.zIndex, index: index});
+			var addedAt:Int = added.indexOf(entry.object);
+			sorted.push({object: entry.object, zIndex: entry.zIndex, index: index, order: (addedAt > -1) ? game.members.length + addedAt : index});
 		}
 		if(sorted.length < 2) return;
 
@@ -823,11 +866,11 @@ class Stage extends funkin.modding.ScriptedBase
 			var places:Array<Int> = [for (entry in part) entry.index];
 			places.sort((a, b) -> a - b);
 
-			// (the ones on the same layer keep the order they had)
+			// (the ones on the same layer keep the order they had, what was just added last)
 			part.sort(function(a, b)
 			{
 				if(a.zIndex != b.zIndex) return (a.zIndex < b.zIndex) ? -1 : 1;
-				return a.index - b.index;
+				return a.order - b.order;
 			});
 
 			for (i => entry in part)

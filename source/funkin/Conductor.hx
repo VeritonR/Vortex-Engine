@@ -160,7 +160,19 @@ class Conductor
 	 */
 	public function update(?songPos:Float, applyOffsets:Bool = true, forceDispatch:Bool = false):Void
 	{
-		if(isSong) return;
+		if(isSong)
+		{
+			// (before the song starts, where its time is at is up to the scripts like on V-Slice: one that cancels the countdown puts it
+			// at the start (the song starts right away) or a few beats before it (for a countdown of its own). After that the music says)
+			var game:states.PlayState = states.PlayState.instance;
+			if(game != null && game.startingSong && songPos != null)
+			{
+				var time:Float = songPos + (applyOffsets ? backend.Conductor.offset : 0);
+				backend.Conductor.songPosition = time;
+				if(!@:privateAccess game.startedCountdown) game.scriptSongPosition = time;
+			}
+			return;
+		}
 
 		if(songPos == null) songPos = (FlxG.sound.music != null) ? FlxG.sound.music.time : 0;
 		ownPosition = songPos;
@@ -244,21 +256,101 @@ class Conductor
 
 	public function getStepTimeInMs(stepTime:Float):Float
 	{
-		return isSong ? stepTime * backend.Conductor.stepCrochet : ownTimeOfStep(stepTime);
+		return isSong ? songTimeOfStep(stepTime) : ownTimeOfStep(stepTime);
 	}
 
 	public function getBeatTimeInMs(beatTime:Float):Float
 	{
-		return isSong ? beatTime * backend.Conductor.crochet : ownTimeOfStep(beatTime * 4);
+		return isSong ? songTimeOfStep(beatTime * 4) : ownTimeOfStep(beatTime * 4);
 	}
 
 	public function getMeasureTimeInMs(measureTime:Float):Float
 	{
-		return isSong ? measureTime * backend.Conductor.crochet * 4 : ownTimeOfStep(measureTime * 16);
+		return isSong ? songTimeOfStep(measureTime * 16) : ownTimeOfStep(measureTime * 16);
+	}
+
+	// When a step of the song is, with its tempo changes (like V-Slice, which goes through its time changes)
+	static function songTimeOfStep(step:Float):Float
+	{
+		var change = backend.Conductor.getBPMFromStep(step);
+		var stepLength:Float = (change.stepCrochet != null && change.stepCrochet > 0) ? change.stepCrochet : 15000 / change.bpm;
+		return change.songTime + (step - change.stepTime) * stepLength;
 	}
 
 	public function getTimeInMeasures(ms:Float):Float
 	{
 		return getTimeInSteps(ms) / 16;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Offsets and the rest of V-Slice's
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * The player's own offset (Psych's Delay option).
+	 */
+	public var globalOffset(get, never):Int;
+	function get_globalOffset():Int return ClientPrefs.data.noteOffset;
+
+	public var audioVisualOffset(get, never):Int;
+	function get_audioVisualOffset():Int return 0;
+
+	/**
+	 * What the song's time is ahead of its music: `songPosition` is about `FlxG.sound.music.time + combinedOffset`.
+	 * For the song it's Psych's (the chart's offset), which its `songPosition` has.
+	 */
+	public var combinedOffset(get, never):Float;
+	function get_combinedOffset():Float return isSong ? backend.Conductor.offset : instrumentalOffset + formatOffset + globalOffset;
+
+	public var instrumentalOffsetSteps(get, never):Float;
+	function get_instrumentalOffsetSteps():Float return instrumentalOffset / (15000 / startingBPM);
+
+	/**
+	 * The tempo at the time.
+	 */
+	public var currentTimeChange(get, never):funkin.data.song.SongData.SongTimeChange;
+	function get_currentTimeChange():funkin.data.song.SongData.SongTimeChange return getTimeChange(songPosition);
+
+	public function getTimeChange(ms:Float):funkin.data.song.SongData.SongTimeChange
+	{
+		if(ms < 0) ms = 0;
+		if(isSong)
+		{
+			var change = backend.Conductor.getBPMFromSeconds(ms);
+			return new funkin.data.song.SongData.SongTimeChange(change.songTime, change.bpm, 4, 4, change.stepTime / 4);
+		}
+		return new funkin.data.song.SongData.SongTimeChange(0, ownBpmAt(ms));
+	}
+
+	/**
+	 * How long a beat (or a step, or a measure: "step", "beat", "measure") is at the time.
+	 */
+	public function getTypeLengthAtMs(ms:Float, type:String = 'beat'):Float
+	{
+		var beat:Float = 60000 / (isSong ? backend.Conductor.getBPMFromSeconds(ms).bpm : ownBpmAt(ms));
+		return switch(type)
+		{
+			case 'step': beat / 4;
+			case 'measure': beat * 4;
+			default: beat;
+		}
+	}
+
+	public function getTimeWithDelta():Float return songPosition;
+
+	public function getTimeWithDiff(?soundToCheck:flixel.sound.FlxSound):Float
+	{
+		if(soundToCheck == null) soundToCheck = FlxG.sound.music;
+		return (soundToCheck != null) ? soundToCheck.time : songPosition;
+	}
+
+	public static function watchQuick(?target:Conductor):Void
+	{
+		if(target == null) target = instance;
+		FlxG.watch.addQuick('songPosition', target.songPosition);
+		FlxG.watch.addQuick('bpm', target.bpm);
+		FlxG.watch.addQuick('currentMeasureTime', target.currentMeasureTime);
+		FlxG.watch.addQuick('currentBeatTime', target.currentBeatTime);
+		FlxG.watch.addQuick('currentStepTime', target.currentStepTime);
 	}
 }

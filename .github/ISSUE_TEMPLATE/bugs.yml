@@ -1,0 +1,88 @@
+name: Bug report
+description: Something in the engine doesn't work as it should (a crash, a song, a menu, the controls...).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more of this you fill in, the faster it gets fixed.
+        If a **V-Slice or Psych mod** doesn't work, use the **"A mod doesn't work"** form instead.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to happen instead.
+      placeholder: "The game closes when I open the Gallery from the main menu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: Step by step. For a song, say the song, the difficulty, the character you played with, and whether you opened it from Freeplay or Story Mode.
+      placeholder: |
+        1. Open Freeplay
+        2. Pick "Bopeebo" on Hard, playing as BF
+        3. At 0:40...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Vortex Engine version
+      description: It's shown in the bottom corner of the main menu.
+      placeholder: "1.6"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where are you playing?
+      options:
+        - Windows
+        - Android
+        - Linux
+        - Mac
+        - A build I made from the source code
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Phone model (Android only)
+      placeholder: "Samsung Galaxy A32, Android 13"
+    validations:
+      required: false
+
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report or error log
+      description: |
+        If the game showed a crash screen, paste the report from the **crash** folder (press O on the crash screen to open it).
+        Script errors are written to **hxc_errors.txt**, next to the game.
+        On Android both are in `Android/media/com.team.vortexengine/`.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Drag them here. F3 takes a screenshot in game.
+    validations:
+      required: false
+
+  - type: input
+    id: changes
+    attributes:
+      label: Did you change the engine's code? (only if you built it yourself)
+      placeholder: "No / Yes, I edited ClientPrefs.hx to add a setting"
+    validations:
+      required: false

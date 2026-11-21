@@ -14,14 +14,42 @@ package backend;
 class JsonPatch
 {
 	/**
-	 * Does the operations of a "_merge" file on some data. Returns the data (it's changed in place, unless the operations replace all of it).
-	 * An operation that can't be done is skipped, with a trace telling why.
+	 * Does the operations of a "_merge" file on some data, like V-Slice's JSONPatch library does. Returns the data.
+	 *
+	 * The file is either one list of operations, done all together (if one of them can't be done, or a "test" fails, none are),
+	 * or a list of such lists, each done on its own, one after the other (one that can't be done is skipped, the rest still are).
+	 * A "test" without a "value" checks the place exists, and `"inverse": true` turns a test around.
 	 */
 	public static function patch(data:Dynamic, operations:Dynamic, ?name:String):Dynamic
 	{
 		if(!Std.isOfType(operations, Array)) return data;
 
 		var list:Array<Dynamic> = operations;
+		var batch:Bool = false;
+		var single:Bool = false;
+		for (item in list)
+		{
+			if(Std.isOfType(item, Array)) batch = true;
+			else single = true;
+		}
+		if(batch && single)
+		{
+			trace('Merge file' + ((name != null) ? ' "$name"' : '') + ': lists of operations and operations cannot be mixed');
+			return data;
+		}
+
+		if(!batch) return patchAll(data, list, name, null);
+
+		var result:Dynamic = data;
+		for (i => group in list)
+			result = patchAll(result, group, name, (i + 1) + '/' + list.length);
+		return result;
+	}
+
+	// One list of operations, all done or none (on a copy, so a failure leaves the data as it was)
+	static function patchAll(data:Dynamic, list:Array<Dynamic>, name:String, group:String):Dynamic
+	{
+		var result:Dynamic = copy(data);
 		for (operation in list)
 		{
 			if(operation == null) continue;
@@ -32,33 +60,43 @@ class JsonPatch
 			{
 				switch(op)
 				{
-					case 'add': data = set(data, path, operation.value, true);
-					case 'replace': data = set(data, path, operation.value, false);
-					case 'remove': data = remove(data, path);
+					case 'add': result = set(result, path, operation.value, true);
+					case 'replace': result = set(result, path, operation.value, false);
+					case 'remove': result = remove(result, path);
 
 					case 'move':
 						var from:Array<String> = splitPath(operation.from);
-						var value:Dynamic = get(data, from);
-						data = remove(data, from);
-						data = set(data, path, value, true);
+						var value:Dynamic = get(result, from);
+						result = remove(result, from);
+						result = set(result, path, value, true);
 
 					case 'copy':
-						data = set(data, path, copy(get(data, splitPath(operation.from))), true);
+						result = set(result, path, copy(get(result, splitPath(operation.from))), true);
 
 					case 'test':
-						// the rest of the file is only for when the value is what it expects
-						if(!same(get(data, path), operation.value)) return data;
+						var inverse:Bool = (operation.inverse == true);
+						var exists:Bool = true;
+						var actual:Dynamic = null;
+						try actual = get(result, path) catch(e:Dynamic) exists = false;
+						var passed:Bool = Reflect.hasField(operation, 'value') ? (exists && same(actual, operation.value)) : exists;
+						if(passed == inverse)
+						{
+							// (not an error: the file says its changes are only for some data)
+							return data;
+						}
 
 					default:
-						trace('Merge file' + ((name != null) ? ' "$name"' : '') + ': unknown operation "$op"');
+						throw 'unknown operation "$op"';
 				}
 			}
 			catch(e:Dynamic)
 			{
-				trace('Merge file' + ((name != null) ? ' "$name"' : '') + ': could not $op "${operation.path}": $e');
+				trace('Merge file' + ((name != null) ? ' "$name"' : '') + ((group != null) ? ' (changes $group)' : '')
+					+ ': could not $op "${operation.path}": $e');
+				return data;
 			}
 		}
-		return data;
+		return result;
 	}
 
 	/**

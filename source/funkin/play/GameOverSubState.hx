@@ -145,8 +145,10 @@ class GameOverSubState
 	public var cameraFollowPoint(get, never):FlxObject;
 	function get_cameraFollowPoint():FlxObject return real.camFollow;
 
-	public var parentPlayState(get, never):PlayState;
-	function get_parentPlayState():PlayState return PlayState.instance;
+	// (V-Slice's PlayState, the one scripts know: the plain name is Psych's here, see import.hx. QT Rewired's Boyfriend puts himself back
+	// on the stage and has the song start over through it, `needsReset`: that went to Psych's, and the song was left without him)
+	public var parentPlayState(get, never):funkin.play.PlayState;
+	function get_parentPlayState():funkin.play.PlayState return funkin.play.PlayState.instance;
 
 	public function add(object:FlxBasic):FlxBasic return real.add(object);
 	public function remove(object:FlxBasic, splice:Bool = false):FlxBasic return real.remove(object, splice);
@@ -169,6 +171,12 @@ class GameOverSubState
 	 * If the player died and hasn't left or retried yet (V-Slice's).
 	 */
 	public static var blueballed:Bool = false;
+
+	/**
+	 * The game over's music, while it plays (V-Slice's): the engine's plays it as the game's music.
+	 */
+	public var gameOverMusic(get, never):FlxSound;
+	function get_gameOverMusic():FlxSound return FlxG.sound.music;
 
 	public var isEnding(get, set):Bool;
 	function get_isEnding():Bool return real.isEnding;

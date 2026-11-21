@@ -24,8 +24,32 @@ class Preferences
 	static function get_subtitles():Bool return ClientPrefs.data.subtitles;
 
 	// How the arrows are laid out on a phone's screen
-	public static var controlsScheme(get, never):String;
-	static function get_controlsScheme():String return 'Arrows';
+	// (the engine's "Touch Controls" option: its "Hitbox" is V-Slice's "Four Lanes"; the other layouts of V-Slice are kept until the
+	// game closes, for its menu of layouts)
+	public static var controlsScheme(get, set):String;
+	static var otherScheme:Null<String> = null;
+	static function get_controlsScheme():String
+	{
+		if(otherScheme != null) return otherScheme;
+		return (ClientPrefs.data.touchControls == 'Hitbox') ? 'Four Lanes' : 'Arrows';
+	}
+	static function set_controlsScheme(value:String):String
+	{
+		otherScheme = null;
+		switch(value)
+		{
+			case 'Four Lanes': ClientPrefs.data.touchControls = 'Hitbox';
+			case 'Arrows': ClientPrefs.data.touchControls = 'Arrows';
+			default: otherScheme = value;
+		}
+		ClientPrefs.saveSettings();
+		return value;
+	}
+
+	// V-Slice's options of its screenshots (F3), kept until the game closes
+	public static var shouldHideMouse:Bool = true;
+	public static var fancyPreview:Bool = true;
+	public static var previewOnSave:Bool = true;
 
 	public static var autoPause(get, never):Bool;
 	static function get_autoPause():Bool return ClientPrefs.data.autoPause;

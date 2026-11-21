@@ -69,6 +69,7 @@
 			<h2>Psych mods</h2>
 			<p>Vortex Engine is a Psych Engine 1.0.4 fork: Psych mods go in the <code>mods</code> folder and work as they are, Lua and HScript included.
 			Everything on the <a href="https://shadowmario.github.io/psychengine.lua/">Psych Engine Lua Script API page</a> works here.</p>
+			<p>To start a mod, extract <code>mods/modTemplate.zip</code>: it has the folders of a Psych mod and the ones only Vortex Engine reads (<code>states</code>, <code>models</code>, <code>data/tutorials</code>, <code>images/gallery</code>...), each with a <code>readme.txt</code> saying what goes in it.</p>
 			<p>They also get the V-Slice menus with no work: the V-Slice Freeplay (with the DJ), Character Select, the Results screen and the sticker transition are options of the player and work for Psych songs too.</p>
 		</section>
 
@@ -130,7 +131,7 @@
 			<h2>Extra keys</h2>
 			<p>Songs with 1 to 9 arrows per side, for mods like Shaggy's 6 and 9 key songs.</p>
 			<ul class="feature-list">
-				<li><strong>In the chart:</strong> <code>"keyCount": 6</code>. Psych Engine Extra Keys' <code>"mania"</code> works too (its number plus one). The notes are <code>0</code> to <code>keyCount - 1</code> on one side and <code>keyCount</code> to <code>keyCount * 2 - 1</code> on the other.</li>
+				<li><strong>In the chart:</strong> <code>"keyCount": 6</code>. A chart's <code>"mania"</code> works too: Psych Engine Extra Keys' (its number plus one) and the older one of Shaggy's mod and Kade forks (0 is 4 arrows, 1 is 6, 2 is 7, 3 is 9), told apart by the columns the notes use. The notes are <code>0</code> to <code>keyCount - 1</code> on one side and <code>keyCount</code> to <code>keyCount * 2 - 1</code> on the other.</li>
 				<li><strong>In the chart editor:</strong> "Arrows per side" in the Song tab. Changing it keeps each note on its side and in its column.</li>
 				<li><strong>The arrows:</strong> each column uses one of the 4 arrows or the middle one (the "space" key), with the color of its direction. They get smaller the more there are.</li>
 				<li><strong>Keys:</strong> Options → More → Extra Keys. Characters sing the animation of the arrow's direction (the middle one sings up).</li>
@@ -276,8 +277,8 @@ function onCreatePost() {
 			<h2>A build without base songs</h2>
 			<p>For people making a mod with Vortex Engine, or shipping their own version of it: a copy of the engine without the songs and weeks of the base game, so only the mod's own songs show up in Freeplay and Story Mode. Nothing besides Haxe is needed.</p>
 <pre><code class="language-text">lime build windows
-haxe art/export_clean_build.hxml          (or double click art/export_clean_build.bat)
-haxe art/export_clean_build.hxml --zip    (also makes export/clean.zip, ready to share)</code></pre>
+haxe art/buildScripts/export_clean_build.hxml          (or double click art/buildScripts/export_clean_build.bat)
+haxe art/buildScripts/export_clean_build.hxml --zip    (also makes export/clean.zip, ready to share)</code></pre>
 			<p>The result is in <code>export/clean</code>. The full options are in the <a href="https://github.com/VeritonR/Vortex-Engine#a-build-for-mod-makers-no-base-songs">README</a>.</p>
 		</section>
 	</div>

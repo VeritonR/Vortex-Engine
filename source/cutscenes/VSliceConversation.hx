@@ -96,6 +96,13 @@ class VSliceConversation extends FlxSpriteGroup
 	 */
 	public static function load(id:String):VSliceConversation
 	{
+		#if HSCRIPT_ALLOWED
+		// (a conversation of a script, the one that says it's this one: like on V-Slice, it's that one, doing what it has its own
+		// version of, like stopping the music when a speaker shows up)
+		var scripted:VSliceConversation = backend.VSliceScripts.makeConversationScript(id);
+		if(scripted != null && scripted.data != null && scripted.entries.length > 0) return scripted;
+		#end
+
 		var data:Dynamic = loadData('conversations', id);
 		if(data == null || !Std.isOfType(data.dialogue, Array)) return null;
 		return new VSliceConversation(id, data);
@@ -106,9 +113,13 @@ class VSliceConversation extends FlxSpriteGroup
 		super();
 		this.id = id;
 		this.data = data;
-		entries = data.dialogue;
+		entries = (data != null && Std.isOfType(data.dialogue, Array)) ? data.dialogue : [];
 		scrollFactor.set();
 	}
+
+	// A function the conversation's script has its own version of is done by it (which can still ask for this one, `super.thing()`)
+	inline function byScript(name:String, ?args:Array<Dynamic>):Bool
+		return #if HSCRIPT_ALLOWED backend.VSliceScripts.callOverride(this, name, args) #else false #end;
 
 	// ------------------------------------------------------------------------------------------
 	// Flow
@@ -132,6 +143,8 @@ class VSliceConversation extends FlxSpriteGroup
 		#if HSCRIPT_ALLOWED
 		var event = new funkin.modding.events.ScriptEvent.DialogueScriptEvent(type, this, cancelable);
 		backend.VSliceScripts.dispatch(event);
+		// (its own script, when it isn't the song's dialogue, which gets everything already: see VSliceScripts.dispatch())
+		if(states.PlayState.instance == null || states.PlayState.instance.conversation != this) backend.VSliceScripts.tellObject(this, event);
 		// (and the box's script, a box of a script being one of the dialogue's own: V-Slice tells it too)
 		for (shown in boxes) backend.VSliceScripts.tellObject(shown, event);
 		return event.eventCanceled;
@@ -152,6 +165,7 @@ class VSliceConversation extends FlxSpriteGroup
 	public function start():Void
 	{
 		if(state != START) return;
+		if(byScript('startConversation')) return;
 		if(tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_START, true)) return;
 
 		curEntry = 0;
@@ -163,8 +177,8 @@ class VSliceConversation extends FlxSpriteGroup
 			return;
 		}
 
-		setupMusic();
-		setupBackdrop();
+		if(!byScript('setupMusic')) setupMusic();
+		if(!byScript('setupBackdrop')) setupBackdrop();
 
 		state = OPENING;
 		showBox();
@@ -194,6 +208,21 @@ class VSliceConversation extends FlxSpriteGroup
 	{
 		if(state == DONE || state == ENDING) return;
 		if(!tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_SKIP, true)) end();
+	}
+
+	// (V-Slice's names for these, which its pause menu uses)
+	public function skipConversation():Void skip();
+
+	/**
+	 * Goes back to the first line (the pause menu's "Restart Dialogue").
+	 */
+	public function resetConversation():Void
+	{
+		if(state == DONE || state == ENDING || state == START) return;
+		curEntry = 0;
+		curLine = 0;
+		state = OPENING;
+		showBox();
 	}
 
 	function nextLine():Void
@@ -338,7 +367,7 @@ class VSliceConversation extends FlxSpriteGroup
 		var info:Dynamic = data.backdrop;
 		if(info == null || info.type != 'solid') return;
 
-		var color:Null<FlxColor> = (info.color != null) ? FlxColor.fromString(info.color) : null;
+		var color:Null<FlxColor> = (info.color != null) ? backend.CoolUtil.parseColor(info.color) : null;
 		if(color == null) color = 0x80000000;
 
 		backdrop = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
@@ -359,6 +388,18 @@ class VSliceConversation extends FlxSpriteGroup
 
 	// The box of the line about to be said, playing the animation the line asks for
 	function showBox():Void
+	{
+		if(!byScript('showCurrentDialogueBox')) showCurrentDialogueBox();
+		if(box != null) box.clearText();
+		if(!byScript('playDialogueBoxAnimation')) playDialogueBoxAnimation();
+	}
+
+	function playDialogueBoxAnimation():Void
+	{
+		if(box != null && entry != null && entry.boxAnimation != null) box.playAnimation(entry.boxAnimation);
+	}
+
+	function showCurrentDialogueBox():Void
 	{
 		var boxId:String = (entry.box != null) ? entry.box : '';
 		if(box == null || box.id != boxId)
@@ -389,15 +430,20 @@ class VSliceConversation extends FlxSpriteGroup
 			box = next;
 			layout();
 		}
-
-		if(box != null)
-		{
-			box.clearText();
-			if(entry.boxAnimation != null) box.playAnimation(entry.boxAnimation);
-		}
 	}
 
 	function showSpeaker():Void
+	{
+		if(!byScript('showCurrentSpeaker')) showCurrentSpeaker();
+		if(!byScript('playSpeakerAnimation')) playSpeakerAnimation();
+	}
+
+	function playSpeakerAnimation():Void
+	{
+		if(speaker != null && entry != null && entry.speakerAnimation != null) speaker.playAnimation(entry.speakerAnimation);
+	}
+
+	function showCurrentSpeaker():Void
 	{
 		var speakerId:String = (entry.speaker != null) ? entry.speaker : '';
 		if(speaker == null || speaker.id != speakerId)
@@ -417,8 +463,6 @@ class VSliceConversation extends FlxSpriteGroup
 			speaker = next;
 			layout();
 		}
-
-		if(speaker != null && entry.speakerAnimation != null) speaker.playAnimation(entry.speakerAnimation);
 	}
 
 	function onTypingComplete():Void
@@ -639,8 +683,8 @@ class VSliceDialogueBox extends FlxSpriteGroup
 		var info:Dynamic = (data.text != null) ? data.text : {};
 		var offsets:Array<Float> = pair(info.offsets);
 		var size:Int = (info.size != null) ? info.size : 32;
-		var color:Null<FlxColor> = (info.color != null) ? FlxColor.fromString(info.color) : null;
-		var shadowColor:Null<FlxColor> = (info.shadowColor != null) ? FlxColor.fromString(info.shadowColor) : null;
+		var color:Null<FlxColor> = (info.color != null) ? backend.CoolUtil.parseColor(info.color) : null;
+		var shadowColor:Null<FlxColor> = (info.shadowColor != null) ? backend.CoolUtil.parseColor(info.shadowColor) : null;
 		var shadowWidth:Float = (info.shadowWidth != null) ? info.shadowWidth : 0;
 
 		textDisplay = new FlxTypeText(offsets[0], offsets[1], (info.width != null) ? info.width : 300, '', size);

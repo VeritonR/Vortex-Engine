@@ -46,6 +46,7 @@
 			<a href="#camera-shaders">Shaders on cameras</a>
 			<a href="#threed">3D</a>
 			<a href="#models">3D models (.obj)</a>
+			<a href="#scenes3d">3D scenes (glTF)</a>
 			<a href="#notes">Notes during the song</a>
 			<a href="#extra-characters">Extra characters</a>
 			<a href="#window">The game's window</a>
@@ -250,6 +251,20 @@ end</code></pre>
 				<p class="returns">Returns <code>false</code> if there's no Lua camera with that tag</p>
 <pre><code class="language-lua">removeLuaCamera('camBG')</code></pre>
 				<p class="example-note">The fog camera of the example above is gone, with the fog.</p>
+			</article>
+			<article class="fn" id="setLuaCameraOrder">
+				<h3><span class="name">setLuaCameraOrder</span><span class="args">(tag:String, above:String)</span><span class="ret">:Bool</span><a class="anchor" href="#setLuaCameraOrder">#</a></h3>
+				<p>Moves one of the script's cameras right over another: <code>"game"</code>, <code>"hud"</code>, <code>"other"</code> or another camera of the script.</p>
+<pre><code class="language-lua">setLuaCameraOrder('camFX', 'hud')</code></pre>
+				<p class="example-note">The camera goes over the HUD, so its effects cover the notes too.</p>
+			</article>
+			<article class="fn" id="getLuaCameras">
+				<h3><span class="name">getLuaCameras</span><span class="args">()</span><span class="ret">:Table</span><a class="anchor" href="#getLuaCameras">#</a></h3>
+				<p>The tags of the cameras the scripts made, from the one under the rest to the one on top.</p>
+<pre><code class="language-lua">for _, tag in ipairs(getLuaCameras()) do
+    setProperty(tag .. '.alpha', 0)
+end</code></pre>
+				<p class="example-note">Hides every camera the scripts made.</p>
 			</article>
 			<article class="fn" id="luaCameraExists">
 				<h3><span class="name">luaCameraExists</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#luaCameraExists">#</a></h3>
@@ -459,6 +474,121 @@ end</code></pre>
 			</article>
 		</section>
 
+		<!-- ======================================================== 3D scenes -->
+		<section class="docs-section" id="scenes3d">
+			<h2>3D scenes (glTF models, animations, lights and shadows)</h2>
+			<p>A 3D scene is drawn by the graphics card with real depth: models of any size, animated by their skeletons, lit by lights that cast shadows, under a sky and in fog. It's a sprite of its own, so it goes on any camera and in any order with the 2D sprites. Its background is see-through unless it has a sky. Distances are in the scene's units (glTF's are meters: a person is about 1.8 tall); Y is up and the camera looks toward -Z. Scenes, models, lights and sprites are kept by their tag: <code>setProperty</code>, <code>getProperty</code> and <code>startTween</code> work on them (<code>x</code>, <code>y</code>, <code>z</code>, <code>angleX</code>, <code>angleY</code>, <code>angleZ</code>, <code>scaleX</code>/<code>Y</code>/<code>Z</code>, <code>alpha</code>, <code>visible</code>, <code>castShadows</code>).</p>
+			<article class="fn" id="makeScene3D">
+				<h3><span class="name">makeScene3D</span><span class="args">(tag:String, ?x:Float = 0, ?y:Float = 0, ?width:Int, ?height:Int)</span><span class="ret">:Bool</span><a class="anchor" href="#makeScene3D">#</a></h3>
+				<p>Makes a 3D scene. Show it with <code>addLuaSprite(tag, front)</code>; <code>setObjectCamera(tag, 'hud')</code> puts it on the HUD. Without a size it covers its whole camera, whatever its zoom (and the sides of a wide screen).</p>
+				<ul class="params">
+					<li><code>tag</code> <span class="type">String</span> the scene's name</li>
+					<li><code>x</code> <span class="type">Float</span> where it goes <span class="default">(0)</span></li>
+					<li><code>y</code> <span class="type">Float</span>  <span class="default">(0)</span></li>
+					<li><code>width</code> <span class="type">Int</span> its size on the screen <span class="default">(its whole camera)</span></li>
+					<li><code>height</code> <span class="type">Int</span>  <span class="default">(its whole camera)</span></li>
+				</ul>
+				<p>Its properties: <code>camera3D</code> (<code>x</code>, <code>y</code>, <code>z</code>, <code>angleX</code>, <code>angleY</code>, <code>fov</code>, <code>near</code>, <code>far</code>, <code>orthographic</code>, <code>orthoSize</code>), <code>exposure</code>, <code>resolution</code> (2: twice the pixels, sharper), <code>shadowSize</code> (2048), <code>shadowDarkness</code> (0.75), <code>shadowBias</code>, <code>lowQuality</code> (simpler lighting, hard shadows and fewer pixels; on with the Low Quality option and on phones), <code>backgroundColor</code>, <code>skyEnabled</code>, <code>fogEnabled</code>, <code>drawCalls</code> and <code>triangles</code> (read only).</p>
+<pre><code class="language-lua">makeScene3D('world')
+addLuaSprite('world', false)   -- behind the characters</code></pre>
+				<p class="example-note">A scene the size of the screen, behind the characters.</p>
+			</article>
+			<article class="fn" id="setScene3DCamera">
+				<h3><span class="name">setScene3DCamera</span><span class="args">(scene:String, x:Float, y:Float, z:Float, ?lookX:Float, ?lookY:Float, ?lookZ:Float)</span> · <span class="name">setScene3DCameraLookAt</span><span class="args">(scene:String, x:Float, y:Float, z:Float)</span><span class="ret">:Bool</span><a class="anchor" href="#setScene3DCamera">#</a></h3>
+				<p>Where the scene's camera is, and the point it keeps looking at.</p>
+<pre><code class="language-lua">setScene3DCamera('world', 0, 2, 7, 0, 1, 0)
+startTween('dolly', 'world.camera3D', {z = 3}, 2, {ease = 'quadInOut'})</code></pre>
+				<p class="example-note">The camera starts 7 units away looking at the middle, then moves closer.</p>
+			</article>
+			<article class="fn" id="setScene3DCameraTarget">
+				<h3><span class="name">setScene3DCameraTarget</span><span class="args">(scene:String, ?tag:String, ?offsetX:Float = 0, ?offsetY:Float = 0, ?offsetZ:Float = 0)</span><span class="ret">:Bool</span><a class="anchor" href="#setScene3DCameraTarget">#</a></h3>
+				<p>The camera keeps looking at a model (or anything of the scene) wherever it goes, that far past it. Without a tag it stops.</p>
+<pre><code class="language-lua">setScene3DCameraTarget('world', 'fox', 0, 0.6, 0)</code></pre>
+				<p class="example-note">The camera follows the fox, looking at its head.</p>
+			</article>
+			<article class="fn" id="setScene3DSky">
+				<h3><span class="name">setScene3DSky</span><span class="args">(scene:String, ?top:String, ?horizon:String, ?bottom:String)</span> · <span class="name">setScene3DSkyImage</span><span class="args">(scene:String, image:String, ?turn:Float = 0)</span><span class="ret">:Bool</span><a class="anchor" href="#setScene3DSky">#</a></h3>
+				<p>The sky behind the models: a gradient of three colors, or a 360 picture (equirectangular) of <code>images/</code>. <code>setScene3DSky(scene)</code> with no color takes it away, and the 2D behind shows again.</p>
+<pre><code class="language-lua">setScene3DSky('world', '3A6FC0', 'BFD8F0', '4A4A50')</code></pre>
+				<p class="example-note">A blue sky, white at the horizon, grey under it.</p>
+			</article>
+			<article class="fn" id="setScene3DAmbient">
+				<h3><span class="name">setScene3DAmbient</span><span class="args">(scene:String, color:String, ?bottomColor:String, ?intensity:Float = 0.35)</span> · <span class="name">setScene3DFog</span><span class="args">(scene:String, ?color:String, ?near:Float = 10, ?far:Float = 60, ?amount:Float = 1)</span><span class="ret">:Bool</span><a class="anchor" href="#setScene3DAmbient">#</a></h3>
+				<p>The light that comes from everywhere (its color from above and from below), and fog from <code>near</code> to <code>far</code> units away (no color turns it off).</p>
+<pre><code class="language-lua">setScene3DAmbient('world', '8090C0', '403020', 0.5)
+setScene3DFog('world', 'C8D0D8', 4, 16)</code></pre>
+				<p class="example-note">A cool light from the sky, a warm one from the ground, and fog in the distance.</p>
+			</article>
+			<article class="fn" id="makeModel3D">
+				<h3><span class="name">makeModel3D</span><span class="args">(tag:String, scene:String, file:String, ?x:Float = 0, ?y:Float = 0, ?z:Float = 0)</span><span class="ret">:Bool</span><a class="anchor" href="#makeModel3D">#</a></h3>
+				<p>Loads a model into a scene: <code>models/FILE.glb</code>, <code>.gltf</code> (with its files) or <code>.obj</code> (with its <code>.mtl</code>). From glTF it takes the meshes, all of their metallic-roughness textures (base color, metal/roughness, normal, occlusion, emissive), skins, animations, morph targets and lights. Export from Blender as "glTF Binary (.glb)".</p>
+				<ul class="params">
+					<li><code>file</code> <span class="type">String</span> the model's file in <code>models/</code>, with or without its extension</li>
+				</ul>
+<pre><code class="language-lua">makeModel3D('fox', 'world', 'fox', -1.5, 0, 0)
+set3DScale('fox', 0.02)
+play3DAnimation('fox', 'Run')</code></pre>
+				<p class="example-note">A fox running, made smaller (its file is in centimeters).</p>
+			</article>
+			<article class="fn" id="makeShape3D">
+				<h3><span class="name">makeShape3D</span><span class="args">(tag:String, scene:String, shape:String, ?width:Float = 1, ?height:Float = 1, ?depth:Float = 1, ?color:String)</span><span class="ret">:Bool</span><a class="anchor" href="#makeShape3D">#</a></h3>
+				<p>A shape made by the game: <code>"box"</code>, <code>"plane"</code> (a floor), <code>"wall"</code>, <code>"sphere"</code>, <code>"cylinder"</code> or <code>"cone"</code>.</p>
+<pre><code class="language-lua">makeShape3D('floor', 'world', 'plane', 20, 1, 20, '6A8A5A')</code></pre>
+				<p class="example-note">A green floor 20 by 20 units.</p>
+			</article>
+			<article class="fn" id="makeSprite3D">
+				<h3><span class="name">makeSprite3D</span><span class="args">(tag:String, scene:String, sprite:String, ?x:Float = 0, ?y:Float = 0, ?z:Float = 0, ?hide2D:Bool = true)</span><span class="ret">:Bool</span><a class="anchor" href="#makeSprite3D">#</a></h3>
+				<p>A 2D sprite standing in the scene: a script's sprite, a character (<code>"dad"</code>, <code>"boyfriend"</code>, <code>"gf"</code>) or an image of <code>images/</code>. It looks the way the game draws it (its animation, offsets, flip, color and alpha), standing on the point by the middle of its feet, and casts a shadow. <code>hide2D</code> hides the 2D one.</p>
+				<p>Its properties: <code>billboard</code> (<code>"y"</code> turns it to the camera standing straight, <code>"full"</code>, <code>"none"</code>), <code>pixelSize</code> (0.01 units for each pixel), <code>lit</code> (lights and shadows fall on it), <code>anchorX</code>, <code>anchorY</code>, <code>snapshot</code> (drawn on a texture of its own first, so its shader shows too). Texture atlas characters always are drawn that way.</p>
+<pre><code class="language-lua">makeSprite3D('dad3d', 'world', 'dad', 0, 0, -2)
+setProperty('dad3d.pixelSize', 0.006)</code></pre>
+				<p class="example-note">Dad standing in the 3D stage, singing as usual.</p>
+			</article>
+			<article class="fn" id="makeLight3D">
+				<h3><span class="name">makeLight3D</span><span class="args">(tag:String, scene:String, ?type:String = 'directional', ?color:String = 'FFFFFF', ?intensity:Float = 1)</span><span class="ret">:Bool</span><a class="anchor" href="#makeLight3D">#</a></h3>
+				<p><code>"directional"</code> (the sun: aim it with <code>angleX</code>/<code>angleY</code> or <code>look3DAt</code>), <code>"point"</code> (a bulb), <code>"spot"</code> or <code>"ambient"</code>. Up to 8 at once. Its properties: <code>color</code>, <code>intensity</code>, <code>range</code>, <code>innerAngle</code>/<code>outerAngle</code>, <code>shadows</code> (one directional or spot light of a scene casts them), <code>shadowArea</code>.</p>
+<pre><code class="language-lua">makeLight3D('sun', 'world', 'directional', 'FFF4E0', 2)
+set3DRotation('sun', -55, -35, 0)
+setProperty('sun.shadows', true)</code></pre>
+				<p class="example-note">A warm sun from above, casting shadows.</p>
+			</article>
+			<article class="fn" id="setParent3D">
+				<h3><span class="name">setParent3D</span><span class="args">(tag:String, parent:String, ?bone:String)</span> · <span class="name">makeGroup3D</span><span class="args">(tag:String, scene:String, ?x:Float, ?y:Float, ?z:Float)</span> · <span class="name">remove3D</span><span class="args">(tag:String, ?destroy:Bool = true)</span><span class="ret">:Bool</span><a class="anchor" href="#setParent3D">#</a></h3>
+				<p>Puts something inside of another (it moves with it), or on a bone of a model. <code>makeGroup3D</code> makes an empty one to move others together; <code>remove3D</code> takes it out of its scene.</p>
+<pre><code class="language-lua">setParent3D('sword', 'hero', 'hand_R')</code></pre>
+				<p class="example-note">The sword follows the hero's right hand in every animation.</p>
+			</article>
+			<article class="fn" id="set3DPosition">
+				<h3><span class="name">set3DPosition</span><span class="args">(tag, x, y, z)</span> · <span class="name">set3DRotation</span><span class="args">(tag, angleX, angleY, angleZ)</span> · <span class="name">set3DScale</span><span class="args">(tag, x, ?y, ?z)</span> · <span class="name">look3DAt</span><span class="args">(tag, x, y, z)</span> · <span class="name">get3DWorldPosition</span><span class="args">(tag, ?bone)</span><span class="ret"></span><a class="anchor" href="#set3DPosition">#</a></h3>
+				<p>Moves, turns (in degrees) and sizes something of a scene; <code>look3DAt</code> turns it to face a point; <code>get3DWorldPosition</code> gives where it (or one of its bones) is, as <code>{x, y, z}</code>.</p>
+<pre><code class="language-lua">local head = get3DWorldPosition('fox', 'b_Head_05')
+set3DPosition('marker', head.x, head.y + 0.3, head.z)</code></pre>
+				<p class="example-note">A marker floats over the fox's head.</p>
+			</article>
+			<article class="fn" id="play3DAnimation">
+				<h3><span class="name">play3DAnimation</span><span class="args">(tag:String, name:String, ?loop:Bool = true, ?fade:Float = 0.2, ?speed:Float = 1, ?force:Bool = false)</span> · <span class="name">stop3DAnimation</span><span class="args">(tag:String, ?keepPose:Bool)</span> · <span class="name">get3DAnimations</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#play3DAnimation">#</a></h3>
+				<p>Plays one of a model's animations, going to it from the last one over <code>fade</code> seconds. <code>on3DAnimationFinished(tag, name)</code> is called when one that doesn't loop ends, <code>on3DAnimationLoop(tag, name)</code> when one loops. <code>setProperty('fox.animation.paused', true)</code> pauses it, <code>animation.timeScale</code> changes its speed.</p>
+<pre><code class="language-lua">function onBeatHit()
+    if curBeat == 16 then play3DAnimation('fox', 'Walk', true, 0.5) end
+end</code></pre>
+				<p class="example-note">The fox slows from running to walking over half a second on beat 16.</p>
+			</article>
+			<article class="fn" id="play3DAnimationLayer">
+				<h3><span class="name">play3DAnimationLayer</span><span class="args">(tag:String, layer:String, name:String, ?weight:Float = 1, ?loop:Bool = true, ?bones:Table)</span> · <span class="name">set3DAnimationLayerWeight</span><span class="args">(tag, layer, weight)</span> · <span class="name">stop3DAnimationLayer</span><span class="args">(tag, layer)</span><span class="ret">:Bool</span><a class="anchor" href="#play3DAnimationLayer">#</a></h3>
+				<p>Another animation on top of the one playing, with a weight from 0 to 1, only on those bones (and the ones under them) when given.</p>
+<pre><code class="language-lua">play3DAnimationLayer('fox', 'look', 'Survey', 0.7, true, {'b_Neck_04'})</code></pre>
+				<p class="example-note">The fox keeps walking while its head looks around.</p>
+			</article>
+			<article class="fn" id="set3DMaterial">
+				<h3><span class="name">set3DMaterial</span><span class="args">(tag:String, material:String, property:String, value:Dynamic)</span> · <span class="name">get3DMaterials</span><span class="args">(tag:String)</span> · <span class="name">get3DNodes</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#set3DMaterial">#</a></h3>
+				<p>Changes a material of a model (<code>""</code>: all of them): <code>"color"</code>, <code>"alpha"</code>, <code>"metallic"</code>, <code>"roughness"</code>, <code>"emissive"</code> (a color), <code>"emissiveStrength"</code>, <code>"unlit"</code>, <code>"doubleSided"</code>, <code>"alphaMode"</code>, <code>"alphaCutoff"</code>, <code>"texture"</code> (an image of <code>images/</code>). <code>get3DMaterials</code> and <code>get3DNodes</code> give the names of its materials and of its parts and bones.</p>
+<pre><code class="language-lua">set3DMaterial('ball', '', 'metallic', 1)
+set3DMaterial('ball', '', 'roughness', 0.2)</code></pre>
+				<p class="example-note">A shiny metal ball.</p>
+			</article>
+			<div class="callout info">HScript: <code>import render3d.Scene3D;</code>, <code>render3d.Model3D</code>, <code>Node3D</code>, <code>Light3D</code>, <code>Camera3D</code>, <code>Sprite3D</code>, <code>Geometry3D</code>, <code>Material3D</code>. <code>var fox = Model3D.load(path); scene.add(fox); fox.play('Run');</code></div>
+		</section>
+
 		<!-- ======================================================== notes -->
 		<section class="docs-section" id="notes">
 			<h2>Notes during the song</h2>
@@ -529,6 +659,22 @@ end</code></pre>
 				<p class="returns">Returns <code>false</code> if no extra character has that tag</p>
 <pre><code class="language-lua">if curBeat == 128 then removeExtraCharacter('backup') end</code></pre>
 				<p class="example-note">Pico from the example above leaves on beat 128.</p>
+			</article>
+			<article class="fn" id="extraCharacterExists">
+				<h3><span class="name">extraCharacterExists</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#extraCharacterExists">#</a></h3>
+				<p>If there's an extra character with that tag.</p>
+<pre><code class="language-lua">if not extraCharacterExists('pico') then
+    addExtraCharacter('pico', 'pico-playable', 'player', 300, 0)
+end</code></pre>
+				<p class="example-note">Adds Pico only once.</p>
+			</article>
+			<article class="fn" id="setExtraCharacterSide">
+				<h3><span class="name">setExtraCharacterSide</span><span class="args">(tag:String, side:String, ?singsAll:Bool)</span> · <span class="name">setExtraCharacterSingsAll</span><span class="args">(tag:String, singsAll:Bool)</span><span class="ret">:Bool</span><a class="anchor" href="#setExtraCharacterSide">#</a></h3>
+				<p>Changes which notes an extra character sings: the <code>"opponent"</code>'s, the <code>"player"</code>'s or <code>"gf"</code>'s, and if it sings all of them or only the ones given to it.</p>
+<pre><code class="language-lua">function onSectionHit()
+    if curSection == 16 then setExtraCharacterSide('pico', 'opponent', true) end
+end</code></pre>
+				<p class="example-note">Pico switches sides on section 16.</p>
 			</article>
 			<article class="fn" id="getExtraCharacters">
 				<h3><span class="name">getExtraCharacters</span><span class="args">()</span><span class="ret">:Table</span><a class="anchor" href="#getExtraCharacters">#</a></h3>
@@ -629,6 +775,51 @@ end</code></pre>
     setWindowSize(960, 540)
 end</code></pre>
 				<p class="example-note">Only shrinks the window when the player is playing in a window.</p>
+			</article>
+			<article class="fn" id="setWindowScale">
+				<h3><span class="name">setWindowScale</span><span class="args">(scale:Float, ?keepCenter:Bool)</span><span class="ret">:Bool</span><a class="anchor" href="#setWindowScale">#</a></h3>
+				<p>Makes the window a size of the game's (1280x720) times <code>scale</code>, keeping its shape. Its middle stays where it was, and it's made smaller when the monitor isn't big enough.</p>
+				<ul class="params">
+					<li><code>scale</code> <span class="type">Float</span> 1 is 1280x720, 2 is 2560x1440</li>
+					<li><code>keepCenter</code> <span class="type">Bool</span> if the window grows from its middle, not from its corner <span class="default">(true)</span></li>
+				</ul>
+<pre><code class="language-lua">setWindowScale(0.75)</code></pre>
+				<p class="example-note">The window becomes 960x540, around where it was.</p>
+			</article>
+			<article class="fn" id="getWindowScale">
+				<h3><span class="name">getWindowScale</span><span class="args">()</span><span class="ret">:Float</span><a class="anchor" href="#getWindowScale">#</a></h3>
+				<p>How big the window is next to the game's size (its width over 1280).</p>
+<pre><code class="language-lua">setWindowScale(getWindowScale() * 1.1)</code></pre>
+				<p class="example-note">Makes the window 10% bigger.</p>
+			</article>
+			<article class="fn" id="centerWindow">
+				<h3><span class="name">centerWindow</span><span class="args">()</span><span class="ret">:Bool</span><a class="anchor" href="#centerWindow">#</a></h3>
+				<p>Puts the window in the middle of its monitor. Returns <code>false</code> while the game is fullscreen.</p>
+<pre><code class="language-lua">centerWindow()</code></pre>
+				<p class="example-note">The window goes to the middle of the screen.</p>
+			</article>
+			<article class="fn" id="setWindowFullscreen">
+				<h3><span class="name">setWindowFullscreen</span><span class="args">(fullscreen:Bool)</span><span class="ret">:Bool</span><a class="anchor" href="#setWindowFullscreen">#</a></h3>
+				<p>Puts the game fullscreen or in a window. The Window Mode option says so too, and it goes back to how it was when the song is left.</p>
+<pre><code class="language-lua">setWindowFullscreen(false)</code></pre>
+				<p class="example-note">Leaves fullscreen, for a song that moves its window around.</p>
+			</article>
+			<article class="fn" id="tweenWindowPosition">
+				<h3><span class="name">tweenWindowPosition</span><span class="args">(tag:String, x:Int, y:Int, duration:Float, ?ease:String)</span> · <span class="name">tweenWindowSize</span><span class="args">(tag:String, width:Int, height:Int, duration:Float, ?ease:String, ?keepCenter:Bool)</span> · <span class="name">tweenWindowScale</span><span class="args">(tag:String, scale:Float, duration:Float, ?ease:String, ?keepCenter:Bool)</span><span class="ret">:String</span><a class="anchor" href="#tweenWindowPosition">#</a></h3>
+				<p>The same as <code>setWindowPosition</code>, <code>setWindowSize</code> and <code>setWindowScale</code>, little by little. <code>onTweenCompleted(tag)</code> is called at the end, and <code>cancelTween(tag)</code> stops it.</p>
+<pre><code class="language-lua">tweenWindowScale('grow', 1.25, 2, 'quadOut')
+function onTweenCompleted(tag)
+    if tag == 'grow' then tweenWindowScale('shrink', 1, 2, 'quadIn') end
+end</code></pre>
+				<p class="example-note">The window grows for 2 seconds, then goes back to its size.</p>
+			</article>
+			<article class="fn" id="shakeWindow">
+				<h3><span class="name">shakeWindow</span><span class="args">(intensity:Float, duration:Float)</span><span class="ret">:Bool</span><a class="anchor" href="#shakeWindow">#</a></h3>
+				<p>Shakes the window by up to <code>intensity</code> pixels for <code>duration</code> seconds. It ends where it was.</p>
+<pre><code class="language-lua">function onBeatHit()
+    if curBeat % 4 == 0 then shakeWindow(12, 0.2) end
+end</code></pre>
+				<p class="example-note">The window shakes on every fourth beat.</p>
 			</article>
 			<article class="fn" id="windowAlert">
 				<h3><span class="name">windowAlert</span><span class="args">(message:String, ?title:String)</span><span class="ret">:Void</span><a class="anchor" href="#windowAlert">#</a></h3>

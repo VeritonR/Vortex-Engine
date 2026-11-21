@@ -5,6 +5,11 @@ import flixel.FlxSubState;
 class MusicBeatSubstate extends FlxSubState
 {
 	/**
+	 * Sorts what's on the state by `zIndex` again (V-Slice's), for scripts that give their things a layer.
+	 */
+	public function refresh():Void backend.MusicBeatState.ZIndexSort.refresh(this);
+
+	/**
 	 * V-Slice's: the conductor this state goes by (the game's own unless a script gives it another). Scripts of states made by
 	 * mods use it, some through its getter (`get_conductorInUse().update()`, SKYREBORN's gallery).
 	 */
@@ -15,9 +20,35 @@ class MusicBeatSubstate extends FlxSubState
 	@:keep public function set_conductorInUse(value:funkin.Conductor):funkin.Conductor
 		return _conductorInUse = value;
 
+	// V-Slice's touch controls of its states (scripts and its classes for phones use them): see funkin.mobile.ui.StateTouchParts
+	public var hitbox:Null<funkin.mobile.ui.FunkinHitbox>;
+	public var backButton:Null<funkin.mobile.ui.FunkinBackButton>;
+	public var camControls:Null<funkin.graphics.FunkinCamera>;
+
+	public function addHitbox(visible:Bool = true, initInput:Bool = true, ?schemeOverride:String, ?directionsOverride:Array<Int>,
+			?colorsOverride:Array<flixel.util.FlxColor>):Void
+	{
+		camControls = funkin.mobile.ui.StateTouchParts.camera(camControls);
+		hitbox = funkin.mobile.ui.StateTouchParts.hitbox(this, hitbox, camControls, visible, initInput, schemeOverride, directionsOverride, colorsOverride);
+	}
+
+	public function addBackButton(?xPos:Float = 0, ?yPos:Float = 0, ?color:flixel.util.FlxColor = flixel.util.FlxColor.WHITE,
+			?confirmCallback:Void->Void = null, ?restOpacity:Float = 0.3, ?instant:Bool = false):Void
+	{
+		camControls = funkin.mobile.ui.StateTouchParts.camera(camControls);
+		backButton = funkin.mobile.ui.StateTouchParts.backButton(this, backButton, camControls, xPos, yPos, color, confirmCallback, restOpacity, instant);
+	}
+
 	public function new()
 	{
 		super();
+	}
+
+	override function destroy()
+	{
+		super.destroy();
+		funkin.mobile.ui.StateTouchParts.removeCamera(camControls);
+		camControls = null;
 	}
 
 	private var curSection:Int = 0;

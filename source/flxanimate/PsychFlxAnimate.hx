@@ -1287,6 +1287,28 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		relativeY = _flashRect.y - y;
 	}
 
+	/**
+	 * Draws another moment of the atlas than the one it's on, which it goes back to right after (see `objects.AtlasGhost`).
+	 */
+	public function drawPose(instance:FlxElement, frame:Int):Void
+	{
+		if(anim == null || instance == null) return;
+
+		var shown:FlxElement = anim.curInstance;
+		var shownFrame:Int = anim.curFrame;
+
+		anim.curInstance = instance;
+		var lastFrame:Int = anim.curFrame;
+		anim.curFrame = frame;
+		instance.updateRender(0, anim.curFrame, anim.symbolDictionary, anim.swfRender);
+		draw();
+
+		anim.curFrame = lastFrame;
+		anim.curInstance = shown;
+		anim.curFrame = shownFrame;
+		if(shown != null) shown.updateRender(0, shownFrame, anim.symbolDictionary, anim.swfRender);
+	}
+
 	// ------------------------------------------------------------------------------------------
 	// The whole atlas on a texture of its own
 	// ------------------------------------------------------------------------------------------

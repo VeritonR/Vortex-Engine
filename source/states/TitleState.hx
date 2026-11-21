@@ -116,13 +116,6 @@ class TitleState extends MusicBeatState
 			FlxTransitionableState.skipNextTransOut = true;
 			MusicBeatState.switchState(new LanguageSelectState());
 		}
-		else if(!BetaWarningState.leftState)
-		{
-			// (the engine is a beta: whoever opens it is told what to expect)
-			FlxTransitionableState.skipNextTransIn = true;
-			FlxTransitionableState.skipNextTransOut = true;
-			MusicBeatState.switchState(new BetaWarningState());
-		}
 		else if(FlxG.save.data.flashing == null && !FlashingState.leftState)
 		{
 			FlxTransitionableState.skipNextTransIn = true;

@@ -183,10 +183,26 @@ class PlayState
 	/**
 	 * The voices of the song, both sides as one thing.
 	 */
-	public var vocals(default, null):funkin.audio.VoicesGroup;
+	/**
+	 * The song's touch controls (V-Slice's on phones): all of them, the arrows' part and the pause button, which scripts hide.
+	 */
+	public var camControls(default, null):backend.TouchControls.ScriptTouchPart;
+	public var hitbox(default, null):backend.TouchControls.ScriptTouchPart;
+	public var pauseCircle(default, null):backend.TouchControls.ScriptTouchPart;
 
-	// Beats the camera's zooms are moved by, Psych's are always on the first beat of four
-	public var cameraZoomRateOffset:Int = 0;
+	public var vocals(default, set):funkin.audio.VoicesGroup;
+	// (a script giving the song other voices, made with `new VoicesGroup()` or `currentChart.buildVocals()`: they become Psych's)
+	function set_vocals(value:funkin.audio.VoicesGroup):funkin.audio.VoicesGroup
+	{
+		if(value == null) return vocals;
+		if(vocals != null && value != vocals) value.giveTo(game);
+		return vocals = value;
+	}
+
+	// Beats the camera's zooms are moved by (Psych's are on the first beat of each section, until a script or an event sets these)
+	public var cameraZoomRateOffset(get, set):Int;
+	function get_cameraZoomRateOffset():Int return game.camBopOffset;
+	function set_cameraZoomRateOffset(value:Int):Int return game.camBopOffset = value;
 
 	// Set by scripts that pause and resume things themselves, so the game doesn't take the next frame for a pause
 	public var justUnpaused:Bool = false;
@@ -204,6 +220,9 @@ class PlayState
 		chartOpponentStrumline = new Strumline(false);
 		comboPopUps = new funkin.play.components.PopUpStuff(game);
 		vocals = new funkin.audio.VoicesGroup(game);
+		camControls = new backend.TouchControls.ScriptTouchPart(game, 'all');
+		hitbox = new backend.TouchControls.ScriptTouchPart(game, 'lanes');
+		pauseCircle = new backend.TouchControls.ScriptTouchPart(game, 'pause');
 		stageZoom = game.defaultCamZoom;
 	}
 
@@ -322,7 +341,9 @@ class PlayState
 	}
 	function set_isInCountdown(value:Bool):Bool
 	{
-		// (a script that stopped the countdown and says it's in it anyway: the song starts on the next frame, like on V-Slice)
+		// (a script that stopped the countdown and says it's in it anyway: like on V-Slice the time goes on from where it is (5 beats before
+		// the start, or where the script puts it with `Conductor.instance.update()`) and the song starts when it gets there.
+		// Done on the next frame, after the script is done with the countdown)
 		if(value && game != null && game.startingSong && !game.startedCountdown)
 		{
 			var playing:states.PlayState = game;
@@ -451,7 +472,13 @@ class PlayState
 
 	public var currentCameraZoom(get, set):Float;
 	function get_currentCameraZoom():Float return game.defaultCamZoom;
-	function set_currentCameraZoom(value:Float):Float return game.defaultCamZoom = value;
+	function set_currentCameraZoom(value:Float):Float
+	{
+		// V-Slice puts the camera on this zoom on every frame, before the song too. Psych only goes after it while the song has the camera
+		// bopping, so before that (a cutscene setting it) it's put there now
+		if(!game.camZooming) FlxG.camera.zoom = value;
+		return game.defaultCamZoom = value;
+	}
 
 	public var cameraBopMultiplier(get, set):Float;
 	function get_cameraBopMultiplier():Float
@@ -475,15 +502,19 @@ class PlayState
 	function get_hudCameraZoomIntensity():Float return 0.015 * 2 * game.camZoomingMult;
 	function set_hudCameraZoomIntensity(value:Float):Float return value;
 
-	// Beats between each zoom. Psych does it every 4 by itself (on each section) or not at all,
-	// `backend.VSliceScripts` does the beats in between for the songs that ask for it every beat or every other one
+	// Beats between each zoom. Psych does it on each section by itself (every 4 beats) or not at all; once a script or an event sets it,
+	// it's every that many beats (moved by `cameraZoomRateOffset`), like on V-Slice, any number of them (Psych's "Camera Bop" way)
 	public var cameraZoomRate(get, set):Int;
 	var zoomRate:Int = 4;
 	function get_cameraZoomRate():Int return game.camZooming ? zoomRate : 0;
 	function set_cameraZoomRate(value:Int):Int
 	{
 		game.camZooming = (value > 0);
-		if(value > 0) zoomRate = value;
+		if(value > 0)
+		{
+			zoomRate = value;
+			game.camBopEvery = value;
+		}
 		return value;
 	}
 
@@ -518,7 +549,8 @@ class PlayState
 		var scrollY:Float = midpoint.y - camera.height * 0.5 + camera.targetOffset.y;
 		midpoint.put();
 
-		cameraFollowTween = FlxTween.tween(camera.scroll, {x: scrollX, y: scrollY}, duration, {
+		// (sped up or slowed down with the song, like on V-Slice: Playback Rate)
+		cameraFollowTween = FlxTween.tween(camera.scroll, {x: scrollX, y: scrollY}, duration / Math.max(game.playbackRate, 0.01), {
 			ease: (ease != null) ? ease : FlxEase.linear,
 			onComplete: function(_)
 			{
@@ -560,7 +592,7 @@ class PlayState
 			FlxG.camera.zoom = target;
 			return;
 		}
-		cameraZoomTween = FlxTween.tween(game, {defaultCamZoom: target}, duration, {
+		cameraZoomTween = FlxTween.tween(game, {defaultCamZoom: target}, duration / Math.max(game.playbackRate, 0.01), {
 			ease: (ease != null) ? ease : FlxEase.linear,
 			onUpdate: function(_)
 			{
@@ -768,6 +800,41 @@ class PlayState
 			game.members[place] = sorted[index];
 	}
 
+	/**
+	 * V-Slice's `sort()` of its PlayState (flixel's, on everything it has): scripts sort it by layer after adding something with one
+	 * (`game.sort(SortUtil.byZIndex, FlxSort.ASCENDING)`, My Fully Customizable HUD). On V-Slice the stage is a single thing in there,
+	 * its sprites and characters inside: here they're the song's own, and sorting them all by layer put the characters, which have none,
+	 * behind the stage's background (they were gone, Whitty's Lo-Fight). So it sorts what `refresh()` sorts, the stage left to itself.
+	 */
+	public function sort(func:Dynamic, order:Int = -1):Void
+	{
+		if(func == null) return;
+		if(Reflect.compareMethods(func, funkin.util.SortUtil.byZIndex) && order == flixel.util.FlxSort.ASCENDING)
+		{
+			refresh();
+			return;
+		}
+
+		var places:Array<Int> = [];
+		var sorted:Array<FlxBasic> = [];
+		for (index => member in game.members)
+		{
+			if(member == null || hudLayerOf(member) == null || (member.cameras.contains(game.camGame) && !addedByScripts.exists(member))) continue;
+			if(currentStage != null && currentStage.owns(member)) continue;
+			places.push(index);
+			sorted.push(member);
+		}
+		var before:Map<FlxBasic, Int> = [for (index => member in sorted) member => index];
+		sorted.sort(function(a, b)
+		{
+			var result:Int = 0;
+			try { result = Std.int(func(order, a, b)); } catch(e:Dynamic) {}
+			return (result != 0) ? result : before.get(a) - before.get(b);
+		});
+		for (index => place in places)
+			game.members[place] = sorted[index];
+	}
+
 	// The layer of something on the HUD. The engine's groups have the ones of what they are on V-Slice (the health bar and its icons,
 	// the ratings, the strumlines with their notes), which mods' things go under or over: a video at 300 is under the notes there
 	function hudLayerOf(object:FlxBasic):Null<Float>
@@ -778,6 +845,7 @@ class PlayState
 		if(object == game.uiGroup) return 800;
 		if(object == game.comboGroup) return 900;
 		if(object == game.noteGroup) return 1000;
+		if(object == game.hudLayerMark) return 999.999; //(right before the notes, where the HUD's camera starts drawing on itself again)
 		// (V-Slice's flixel gives everything a layer, 0 when nobody set one: what scripts added without one goes under the HUD then,
 		// like a health bar's frame under its icons)
 		if(addedByScripts.exists(object)) return 0;
@@ -806,7 +874,14 @@ class PlayState
 	 */
 	public function startSong():Void
 	{
-		if(!game.startingSong || game.startedCountdown) return;
+		if(!game.startingSong) return;
+		if(game.startedCountdown)
+		{
+			// (during the countdown, or a script's own: V-Slice starts the song there and then, at its start)
+			backend.Conductor.songPosition = backend.Conductor.offset;
+			@:privateAccess game.startSong();
+			return;
+		}
 
 		game.skipCountdown = true;
 		#if HSCRIPT_ALLOWED

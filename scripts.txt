@@ -423,6 +423,8 @@ makeLuaCamera(tag, above)       // String, String (optional: "game", "hud", "oth
                                 //     doTweenZoom('fogZoom', 'camBG', 1, 2, 'quadOut')
 removeLuaCamera(tag)            // takes it out (and what's on it stops being drawn). The song's own cameras can't be removed.
 luaCameraExists(tag)            // Bool
+setLuaCameraOrder(tag, above)   // moves one of the script's cameras right over another ('game', 'hud', 'other' or a script's)
+getLuaCameras()                 // a table with the tags of the script's cameras, from the bottom one to the top one
 
 SHADERS ON A WHOLE CAMERA (the ".frag" files of "shaders/", the same ones setSpriteShader uses)
 addCameraShader(camera, shader, tag)   // camera: "game", "hud", "other" or a makeLuaCamera tag. tag (optional, the shader's
@@ -442,7 +444,14 @@ setWindowTitle(text) / getWindowTitle()
 setWindowPosition(x, y)  getWindowX()  getWindowY()       // not while the game is fullscreen (returns false)
 setWindowSize(width, height)  getWindowWidth()  getWindowHeight()
 getScreenWidth()  getScreenHeight()                       // the monitor the window is on
-isWindowFullscreen()
+setWindowScale(scale, keepCenter = true)  getWindowScale()  // the window as a size of the game's (1280x720), the same shape:
+                                                          // setWindowScale(2) is 2560x1440 (smaller if the monitor is)
+centerWindow()                                            // in the middle of its monitor
+isWindowFullscreen()  setWindowFullscreen(true/false)
+tweenWindowPosition(tag, x, y, duration, ease)            // the same, little by little: onTweenCompleted(tag) at the end,
+tweenWindowSize(tag, width, height, duration, ease, keepCenter = true)      // cancelTween(tag) stops it
+tweenWindowScale(tag, scale, duration, ease, keepCenter = true)
+shakeWindow(intensity, duration)  // shakes it by up to that many pixels for some seconds, back where it was at the end
 windowAlert(message, title)       // a message box of the system; the game waits until it's closed
 Example - the window shakes on every beat of a part of the song:
     local baseX, baseY
@@ -478,6 +487,9 @@ addExtraCharacter(tag, character, side, x, y, singsAll, behind)
                                 //     playAnim('backup', 'singUP', true)
 removeExtraCharacter(tag)       // takes it out of the song
 getExtraCharacters()            // a table with the tags of every extra character of the song
+extraCharacterExists(tag)       // Bool
+setExtraCharacterSide(tag, side, singsAll)   // which notes it sings now: 'opponent', 'player' or 'gf' (singsAll optional)
+setExtraCharacterSingsAll(tag, singsAll)     // all of its side's notes, or only the ones given to it
 
 STAGE
 changeStage(name, flags)        // another stage, like the "Change Stage" event (flags: keep, snap, keepzoom).
@@ -488,7 +500,7 @@ setClipboard(text) / getClipboard()
 
 
 //------------------------------------------------------------------------------------------------------------------//
-  13. 3D (sprites, receptors, notes and cameras turned in 3D, and .obj models)
+  13. 3D (sprites, receptors, notes and cameras turned in 3D, .obj models, and 3D scenes with glTF models)
 //------------------------------------------------------------------------------------------------------------------//
 Everything is seen in perspective from the center of the screen. Angles are in degrees.
 
@@ -550,3 +562,87 @@ Example - a spinning model in the stage:
 The triangles are drawn from the farthest to the closest (there's no depth buffer), so models of up to a few thousand
 triangles work best; very big models make the game slower. Faces with more than 3 corners are split into triangles.
 HScript: new objects.Model3D(x, y, File.getContent(path), Paths.image('texture'))
+
+3D SCENES (drawn by the graphics card: glTF models, skeletal animations, lights and shadows)
+A 3D scene is a sprite of its own, drawn by the graphics card with real depth: models of any size, animated with their
+skeletons, lit by lights that cast shadows, under a sky, with fog. It goes on any camera and in any order with the 2D
+sprites, like a Lua sprite. Its background is see-through unless it has a sky, so the 2D stage shows behind the models.
+Distances are in the scene's units (glTF's are meters): a person is about 1.8 tall. Y is up; the camera looks toward -Z.
+Scenes, models, lights and sprites are kept by their tag: setProperty, getProperty and startTween work on them.
+
+makeScene3D(tag, x, y, width, height)  // without a size it covers its whole camera, whatever its zoom (Widescreen too).
+                                       // Then addLuaSprite(tag, true); setObjectCamera(tag, 'hud') puts it on the HUD.
+setScene3DCamera(scene, x, y, z, lookX, lookY, lookZ)   // where its camera is (and the point it keeps looking at)
+setScene3DCameraLookAt(scene, x, y, z)
+setScene3DCameraTarget(scene, tag, offsetX, offsetY, offsetZ)   // keeps looking at a model as it moves; no tag stops it
+setScene3DSky(scene, top, horizon, bottom)   // colors like "4A7FD0" ("" or nil: no sky, the 2D behind shows)
+setScene3DSkyImage(scene, image, turn)       // a 360 picture (equirectangular) of images/
+setScene3DAmbient(scene, color, bottomColor, intensity)   // the light from everywhere (from above, from below)
+setScene3DFog(scene, color, near, far, amount)            // "" or nil turns it off
+Its properties: camera3D.x / y / z / angleX / angleY / angleZ / fov / near / far / orthographic / orthoSize,
+    exposure, resolution (2: drawn with twice the pixels, sharper), shadowSize (2048), shadowDarkness (0.75), shadowBias,
+    lowQuality (simpler lighting, hard shadows, fewer pixels: on with the Low Quality option and on phones),
+    backgroundColor, skyEnabled, fogEnabled, drawCalls and triangles (read only)
+    setProperty('world.camera3D.fov', 40)
+    startTween('dolly', 'world.camera3D', {z = 3}, 2, {ease = 'quadInOut'})
+
+WHAT GOES IN A SCENE
+makeModel3D(tag, scene, file, x, y, z)   // "models/FILE.glb", ".gltf" (with its files) or ".obj" (with its .mtl)
+makeShape3D(tag, scene, shape, width, height, depth, color)   // "box", "plane" (a floor), "wall", "sphere", "cylinder", "cone"
+makeSprite3D(tag, scene, sprite, x, y, z, hide2D)
+                                // a 2D sprite standing in 3D: a script's sprite, a character ("dad", "boyfriend", "gf") or an
+                                // image of images/. It shows the sprite as the game draws it (animation, offsets, flip, color,
+                                // alpha), standing on x, y, z by the middle of its feet. hide2D (true) hides the 2D one.
+                                // Its properties: billboard ("y" turns to the camera standing straight, "full", "none"),
+                                // pixelSize (0.01 units for each pixel), lit (lights and shadows on it), anchorX / anchorY,
+                                // snapshot (drawn on a texture of its own first, so its shader shows too). Texture atlas
+                                // characters always are.
+makeLight3D(tag, scene, type, color, intensity)
+                                // "directional" (the sun: aim it with angleX / angleY or look3DAt), "point", "spot" or
+                                // "ambient". Its properties: color, intensity, range, innerAngle / outerAngle (spot),
+                                // shadows (true: it casts shadows; one light of a scene does), shadowArea (directional)
+makeGroup3D(tag, scene, x, y, z) // an empty node, to move others together
+setParent3D(tag, parent, bone)  // puts one inside of another, or on a bone of a model (a sword in a hand)
+remove3D(tag, destroy)          // takes it out of its scene (and frees it unless destroy is false)
+set3DPosition(tag, x, y, z)   set3DRotation(tag, angleX, angleY, angleZ)   set3DScale(tag, x, y, z)   look3DAt(tag, x, y, z)
+get3DWorldPosition(tag, bone)   // {x, y, z} where it (or one of its bones) is in the scene
+Every one of them has x, y, z, angleX, angleY, angleZ, scaleX, scaleY, scaleZ, alpha, visible and castShadows.
+
+ANIMATIONS (the ones in the model's file)
+play3DAnimation(tag, name, loop, fade, speed, force)   // fade: seconds going from the last one to it (0.2)
+stop3DAnimation(tag, keepPose)
+get3DAnimations(tag)            // a table with their names
+play3DAnimationLayer(tag, layer, name, weight, loop, bones)
+                                // another animation on top, weight 0 to 1, only on those bones (a table) and the ones under
+                                // them: the arms waving while the legs walk
+set3DAnimationLayerWeight(tag, layer, weight)   stop3DAnimationLayer(tag, layer)
+setProperty('fox.animation.paused', true)   setProperty('fox.animation.timeScale', 0.5)
+Callbacks: on3DAnimationFinished(tag, name) when one that doesn't loop ends, on3DAnimationLoop(tag, name) when one loops.
+
+MATERIALS
+get3DMaterials(tag)   get3DNodes(tag)   // the names of its materials, and of its nodes (its parts and bones)
+set3DMaterial(tag, material, property, value)   // material "" or nil: all of them. Properties: "color", "alpha", "metallic",
+                                // "roughness", "emissive" (a color), "emissiveStrength", "unlit", "doubleSided", "alphaMode"
+                                // ("OPAQUE", "MASK", "BLEND"), "alphaCutoff", "texture" (an image of images/)
+
+Example - a 3D stage with a dancing fox and Dad standing in it:
+    function onCreatePost()
+        makeScene3D('world')
+        addLuaSprite('world', false)
+        setScene3DSky('world', '3A6FC0', 'BFD8F0', '4A4A50')
+        setScene3DCamera('world', 0, 2, 7, 0, 1, 0)
+        makeShape3D('floor', 'world', 'plane', 20, 1, 20, '6A8A5A')
+        makeLight3D('sun', 'world', 'directional', 'FFF4E0', 2)
+        setProperty('sun.shadows', true)
+        makeModel3D('fox', 'world', 'fox', -1.5, 0, 0)
+        set3DScale('fox', 0.02)
+        play3DAnimation('fox', 'Run')
+        makeSprite3D('dad3d', 'world', 'dad', 0, 0, -2)
+    end
+What glTF files can have: meshes with their normals, texture coordinates, colors and tangents, morph targets, metallic-
+roughness materials with all of their textures (base color, metal/roughness, normal, occlusion, emissive), skins and their
+animations (moving, turning, scaling and morphing; linear, step and cubic), lights (KHR_lights_punctual), and the extensions
+KHR_materials_unlit, KHR_materials_emissive_strength and KHR_texture_transform. Export from Blender as "glTF Binary (.glb)".
+HScript: import render3d.Scene3D; import render3d.Model3D; ... (Node3D, Light3D, Camera3D, Sprite3D, Geometry3D, Material3D)
+    var scene = new Scene3D(); scene.fitCamera = true; add(scene);
+    var fox = Model3D.load(Paths.modFolders('models/fox.glb')); fox.setScale(0.02); scene.add(fox); fox.play('Run');

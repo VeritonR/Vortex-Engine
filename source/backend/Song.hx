@@ -104,6 +104,8 @@ class Song
 		var sectionsData:Array<SwagSection> = songJson.notes;
 		if(sectionsData == null) return;
 
+		// (once, before the notes are moved: "mania" is told apart by the columns they use)
+		var keys:Int = backend.ExtraKeys.countOf(songJson); //(4, unless the song has another number of arrows)
 		for (section in sectionsData)
 		{
 			var beats:Null<Float> = cast section.sectionBeats;
@@ -115,7 +117,6 @@ class Song
 
 			for (note in section.sectionNotes)
 			{
-				var keys:Int = backend.ExtraKeys.countOf(songJson); //(4, unless the song has another number of arrows)
 				var gottaHitNote:Bool = (note[1] < keys) ? section.mustHitSection : !section.mustHitSection;
 				note[1] = (note[1] % keys) + (gottaHitNote ? 0 : keys);
 

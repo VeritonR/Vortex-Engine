@@ -83,6 +83,52 @@ class FreeplayStateVslice extends MusicBeatState
 	static var rememberedSong:String = null; //null for "Random"
 	static var rememberedDifficulty:String = null;
 
+	/**
+	 * V-Slice's name for the song the menu was on, by the song's id (null for "Random"). A script setting it has the menu open on that song.
+	 */
+	public static var rememberedSongId(get, set):String;
+	static function get_rememberedSongId():String
+		return (rememberedSong != null && rememberedSong.indexOf(':') > -1) ? rememberedSong.substr(rememberedSong.lastIndexOf(':') + 1) : rememberedSong;
+	static function set_rememberedSongId(value:String):String
+	{
+		rememberedSong = value;
+		return value;
+	}
+
+	/**
+	 * The variation of the song that's selected ("default", "erect"...), V-Slice's.
+	 */
+	public var currentVariation(get, never):String;
+	function get_currentVariation():String
+	{
+		#if MODS_ALLOWED
+		var song:FreeplaySong = currentSong;
+		if(song != null && song.variation != null && song.variation.id != null) return song.variation.id;
+		#end
+		return 'default';
+	}
+
+	/**
+	 * If the menu skipped its intro (coming back from Character Select), V-Slice's.
+	 */
+	public var forceSkipIntro(get, never):Bool;
+	inline function get_forceSkipIntro():Bool return enteredFromCharSelect;
+
+	/**
+	 * V-Slice's menu to pick the instrumental of a song (`funkin.ui.freeplay.CapsuleOptionsMenu`), when a script opens one here.
+	 */
+	public var instSelectMenu:Null<flixel.FlxBasic> = null;
+
+	/**
+	 * Takes away the menu of instrumentals (V-Slice's, the menu calls it once it closed).
+	 */
+	public function cleanupInstSelectMenu():Void
+	{
+		if(instSelectMenu == null) return;
+		remove(instSelectMenu);
+		instSelectMenu = null;
+	}
+
 	// The song that was started from here, to know if its rank got better when coming back
 	static var playedSong:String = null;
 	static var playedDifficulty:String = null;
@@ -343,6 +389,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function weekIsLocked(name:String):Bool
 	{
+		if(ClientPrefs.data.showLockedSongs) return false; //(the "Show Locked Songs" option: every week's songs are here)
 		var leWeek:WeekData = WeekData.weeksLoaded.get(name);
 		return (!leWeek.startUnlocked && leWeek.weekBefore.length > 0 && (!StoryMenuState.weekCompleted.exists(leWeek.weekBefore) || !StoryMenuState.weekCompleted.get(leWeek.weekBefore)));
 	}
@@ -415,7 +462,9 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			for (i in 1...filteredSongs.length)
 			{
-				if(filteredSongs[i].favoriteKey != rememberedSong) continue;
+				// (by the song's id too: what a script remembered with `rememberedSongId`)
+				var key:String = filteredSongs[i].favoriteKey;
+				if(key != rememberedSong && (key == null || !key.endsWith(':' + rememberedSong))) continue;
 
 				curSelected = i;
 				break;
@@ -1273,7 +1322,7 @@ class FreeplayStateVslice extends MusicBeatState
 			if(!Paths.dumpExclusions.contains(cacheKey))
 			{
 				Paths.currentTrackedSounds.remove(cacheKey);
-				Paths.localTrackedAssets.remove(cacheKey);
+				Paths.untrackLocal(cacheKey);
 			}
 			break;
 		}

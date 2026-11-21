@@ -100,12 +100,12 @@ You need, besides the above:
 
 Tell lime where they are with `lime setup android` (it asks for the SDK, the NDK and the JDK folders).
 
-Then run `build_android.bat` at the root of the repository (or double click it). It compiles the game, checks it and packs the APK at `export/VortexEngine-android.apk`:
+Then run `art/buildScripts/build_android.bat` (or double click it). It compiles the game, checks it and packs the APK at `export/VortexEngine-android.apk`:
 
-- `build_android.bat -Clean` builds everything again from scratch (if a build ever comes out broken)
-- `build_android.bat -Install` also installs it on the phone plugged in by USB (with USB debugging on)
+- `art/buildScripts/build_android.bat -Clean` builds everything again from scratch (if a build ever comes out broken)
+- `art/buildScripts/build_android.bat -Install` also installs it on the phone plugged in by USB (with USB debugging on)
 
-The script looks for the JDK, the SDK and the NDK where the top of `setup/android/build_android.ps1` says: change those three lines if yours are somewhere else.
+The script looks for the JDK, the SDK and the NDK where the top of `art/buildScripts/build_android.ps1` says: change those three lines if yours are somewhere else.
 
 ---
 

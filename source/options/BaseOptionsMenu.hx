@@ -146,6 +146,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		if(nextAccept <= 0)
 		{
+			if(controls.ACCEPT && curOption.type != BOOL && curOption.type != KEYBIND && curOption.onAccept != null) curOption.onAccept();
 			switch(curOption.type)
 			{
 				case BOOL:
@@ -472,11 +473,47 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		option.text = text.replace('%v', val).replace('%d', def);
 	}
 	
+	/**
+	 * The one that's open by itself (not one the options menu reads its settings from), null when none is.
+	 */
+	public static var current:BaseOptionsMenu = null;
+
+	override function create()
+	{
+		super.create();
+		current = this;
+	}
+
+	override function destroy()
+	{
+		if(current == this) current = null;
+		super.destroy();
+	}
+
+	/**
+	 * Shows a warning where the description is, in yellow, until another setting is selected.
+	 */
+	public function warn(text:String):Void
+	{
+		if(descText == null) return;
+		descText.text = text;
+		descText.color = FlxColor.YELLOW;
+		descText.screenCenter(Y);
+		descText.y += 270;
+		if(descBox != null)
+		{
+			descBox.setPosition(descText.x - 10, descText.y - 10);
+			descBox.setGraphicSize(Std.int(descText.width + 20), Std.int(descText.height + 25));
+			descBox.updateHitbox();
+		}
+	}
+
 	function changeSelection(change:Int = 0)
 	{
 		curSelected = FlxMath.wrap(curSelected + change, 0, optionsArray.length - 1);
 
 		descText.text = optionsArray[curSelected].description;
+		descText.color = FlxColor.WHITE;
 		descText.screenCenter(Y);
 		descText.y += 270;
 

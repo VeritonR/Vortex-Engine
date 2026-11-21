@@ -1,0 +1,97 @@
+name: A mod doesn't work
+description: A V-Slice, Psych Engine or Codename mod doesn't load, crashes, or plays differently than on its own engine.
+labels: [mod compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before reporting, check the [list of tested mods](https://veritonr.github.io/Vortex-Engine/mods.html): the problem may already be known.
+
+  - type: input
+    id: mod
+    attributes:
+      label: Mod name and version
+      placeholder: "Vs Example V-Slice port, v2.1"
+    validations:
+      required: true
+
+  - type: input
+    id: link
+    attributes:
+      label: Where to download it
+      description: The mod's page, so it can be tested.
+      placeholder: "https://gamebanana.com/mods/..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What engine was the mod made for?
+      options:
+        - V-Slice (the official game, 0.5 or newer)
+        - Psych Engine 1.0
+        - Psych Engine 0.7.3 or older
+        - Codename Engine
+        - I don't know
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: Is it the PC or the phone version of the mod?
+      description: Phone versions of mods (images in .astc) only work on Android.
+      options:
+        - PC version
+        - Phone version
+        - There's only one version
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What goes wrong?
+      description: The song, difficulty and character, and what happens (it doesn't open, crashes, a sprite is in the wrong place, a mechanic doesn't work...). If it works on its own engine, say what it looks like there.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: hxc_errors.txt / crash report
+      description: |
+        Script errors are written to **hxc_errors.txt**, next to the game (on Android, in `Android/media/com.team.vortexengine/`).
+        If the game showed a crash screen, paste the report from the **crash** folder too.
+      render: text
+    validations:
+      required: false
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where are you playing?
+      options:
+        - Windows
+        - Android
+        - Linux
+        - Mac
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Vortex Engine version
+      placeholder: "1.6"
+    validations:
+      required: true
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: A video side by side with the mod's own engine helps a lot.
+    validations:
+      required: false

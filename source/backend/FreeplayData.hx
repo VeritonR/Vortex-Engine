@@ -142,7 +142,7 @@ class FreeplayData
 		{
 			if(colors[i] == null) continue;
 
-			var color:Null<FlxColor> = FlxColor.fromString(Std.string(colors[i]));
+			var color:Null<FlxColor> = backend.CoolUtil.parseColor(Std.string(colors[i]));
 			if(color != null) style.capsuleTextColors[i] = color;
 		}
 		return style;

@@ -124,9 +124,10 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 
 		var option:Option = new Option('FPS Counter',
-			'If unchecked, hides FPS Counter.',
-			'showFPS',
-			BOOL);
+			'Simple shows only the FPS. Detailed also shows the lowest, average and highest FPS,\nand how much CPU, GPU, VRAM and memory the game is using.',
+			'fpsCounter',
+			STRING,
+			['Off', 'Simple', 'Detailed']);
 		addOption(option);
 		option.onChange = onChangeFPSCounter;
 
@@ -281,7 +282,6 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 	function onChangeFPSCounter()
 	{
-		if(Main.fpsVar != null)
-			Main.fpsVar.visible = ClientPrefs.data.showFPS;
+		ClientPrefs.applyFPSCounter();
 	}
 }

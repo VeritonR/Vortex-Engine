@@ -1,6 +1,12 @@
-Psych's mods/ folder.
+Vortex Engine's mods/ folder.
 
-If you're a beginner, we recommend you extract modTemplate.zip to get started on developing your mod.
+Put each mod in a folder of its own here. Psych Engine mods and V-Slice mods both go here, as they are.
+
+If you're a beginner, we recommend you extract modTemplate.zip to get started on developing your mod:
+it has the folders of a Psych Engine mod and the ones only Vortex Engine has, each with a readme.txt.
+
+Vortex Engine's modding guide: https://veritonr.github.io/Vortex-Engine/modding.html
+Vortex Engine's Lua functions: https://veritonr.github.io/Vortex-Engine/lua.html
 Read the Psych GitHub wiki here:
 https://github.com/ShadowMario/FNF-PsychEngine/wiki
 Read the Lua Script API here:

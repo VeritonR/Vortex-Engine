@@ -12,10 +12,10 @@ using StringTools;
  *
  * It runs with Haxe itself (the one that builds the game), nothing else has to be installed. From the engine's folder:
  *
- *   haxe art/export_clean_build.hxml                                    (from export/release/windows/bin to export/clean)
- *   haxe art/export_clean_build.hxml <game folder> <output folder> [--zip] [--dry]
+ *   haxe art/buildScripts/export_clean_build.hxml                                    (from export/release/windows/bin to export/clean)
+ *   haxe art/buildScripts/export_clean_build.hxml <game folder> <output folder> [--zip] [--dry]
  *
- * or, on Windows, double click art/export_clean_build.bat (it takes the same options).
+ * or, on Windows, double click art/buildScripts/export_clean_build.bat (it takes the same options).
  *
  * What's kept: the engine, the characters, the stages (and their images), the note skins, the menus, Freeplay's DJs, Character Select,
  * the results screen, the sounds and music of the menus, and the V-Slice base content mods use (characters, stages, note styles...).

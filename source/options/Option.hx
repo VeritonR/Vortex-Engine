@@ -21,6 +21,7 @@ class Option
 	public var child:Alphabet;
 	public var text(get, set):String;
 	public var onChange:Void->Void = null; //Pressed enter (on Bool type options) or pressed/held left/right (on other types)
+	public var onAccept:Void->Void = null; //Pressed enter on a setting that isn't on/off (the "Custom" of Keystrokes opens its editor)
 	public var type:OptionType = BOOL;
 
 	public var scrollSpeed:Float = 50; //Only works on int/float, defines how fast it scrolls per second while holding left/right
@@ -95,6 +96,15 @@ class Option
 			}
 		}
 		catch(e) {}
+	}
+
+	/**
+	 * Shows a warning where the menu that's open has the description of the setting (until another one is selected).
+	 */
+	public static function warn(text:String):Void
+	{
+		if(OptionsMenu.current != null) OptionsMenu.current.warn(text);
+		else if(BaseOptionsMenu.current != null) BaseOptionsMenu.current.warn(text);
 	}
 
 	public function change()

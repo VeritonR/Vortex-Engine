@@ -65,6 +65,26 @@ class VortexFunctions
 			return Std.isOfType(MusicBeatState.getVariables().get(tag), FlxCamera);
 		});
 
+		// Moves one of the script's cameras right over another ("game", "hud", "other" or one of the script's)
+		Lua_helper.add_callback(lua, "setLuaCameraOrder", function(tag:String, above:String) {
+			var camera:FlxCamera = Std.downcast(MusicBeatState.getVariables().get(tag), FlxCamera);
+			var under:FlxCamera = LuaUtils.cameraFromString(above);
+			if(camera == null || isSongCamera(camera) || under == null || under == camera) return false;
+			if(FlxG.cameras.list.contains(camera)) FlxG.cameras.remove(camera, false);
+			insertCameraAfter(camera, under);
+			return true;
+		});
+
+		// The tags of the cameras scripts made, from the one under the rest to the one on top
+		Lua_helper.add_callback(lua, "getLuaCameras", function() {
+			var variables = MusicBeatState.getVariables();
+			var tags:Array<String> = [];
+			for (camera in FlxG.cameras.list)
+				for (tag => value in variables)
+					if(value == camera && !isSongCamera(camera)) tags.push(tag);
+			return tags;
+		});
+
 		// ------------------------------------------------------------------------------------------
 		// Shaders on whole cameras (the ".frag" files of "shaders/", like setSpriteShader). Its values are set with
 		// setShaderFloat(tag, ...) and the others, the tag given here
@@ -196,6 +216,71 @@ class VortexFunctions
 			return (display != null) ? Std.int(display.bounds.height) : 0;
 		});
 		Lua_helper.add_callback(lua, "isWindowFullscreen", function() return FlxG.stage.window.fullscreen);
+		// The window as a size of the game's (1280x720): setWindowScale(2) is 2560x1440, the same shape. It keeps its middle where it was,
+		// and stays inside of its monitor (smaller if it has to)
+		Lua_helper.add_callback(lua, "setWindowScale", function(scale:Float, ?keepCenter:Bool = true) {
+			if(FlxG.stage.window.fullscreen || scale <= 0) return false;
+			keepWindow();
+			var size:Array<Int> = scaledWindowSize(scale);
+			resizeWindowAround(size[0], size[1], keepCenter);
+			return true;
+		});
+		Lua_helper.add_callback(lua, "getWindowScale", function() {
+			return FlxG.stage.window.width / FlxG.width;
+		});
+		// The window in the middle of its monitor
+		Lua_helper.add_callback(lua, "centerWindow", function() {
+			if(FlxG.stage.window.fullscreen) return false;
+			keepWindow();
+			var place:Array<Int> = centeredWindowPosition(FlxG.stage.window.width, FlxG.stage.window.height);
+			FlxG.stage.window.move(place[0], place[1]);
+			return true;
+		});
+		// Fullscreen or a window (the Window Mode option says so too; it goes back to how it was when the song is left)
+		Lua_helper.add_callback(lua, "setWindowFullscreen", function(fullscreen:Bool) {
+			keepWindow();
+			FlxG.fullscreen = fullscreen;
+			return true;
+		});
+		// The same as setWindowPosition / setWindowSize / setWindowScale, little by little: onTweenCompleted(tag) at the end,
+		// cancelTween(tag) stops it
+		Lua_helper.add_callback(lua, "tweenWindowPosition", function(tag:String, x:Int, y:Int, duration:Float, ?ease:String = 'linear') {
+			if(FlxG.stage.window.fullscreen) return null;
+			keepWindow();
+			var window = FlxG.stage.window;
+			var fromX:Int = window.x;
+			var fromY:Int = window.y;
+			return windowTween(tag, duration, ease, function(t:Float) window.move(Math.round(fromX + (x - fromX) * t), Math.round(fromY + (y - fromY) * t)));
+		});
+		Lua_helper.add_callback(lua, "tweenWindowSize", function(tag:String, width:Int, height:Int, duration:Float, ?ease:String = 'linear', ?keepCenter:Bool = true) {
+			if(FlxG.stage.window.fullscreen || width < 160 || height < 90) return null;
+			keepWindow();
+			return tweenWindowTo(tag, width, height, duration, ease, keepCenter);
+		});
+		Lua_helper.add_callback(lua, "tweenWindowScale", function(tag:String, scale:Float, duration:Float, ?ease:String = 'linear', ?keepCenter:Bool = true) {
+			if(FlxG.stage.window.fullscreen || scale <= 0) return null;
+			keepWindow();
+			var size:Array<Int> = scaledWindowSize(scale);
+			return tweenWindowTo(tag, size[0], size[1], duration, ease, keepCenter);
+		});
+		// Shakes the window by up to that many pixels for some seconds, back where it was at the end
+		Lua_helper.add_callback(lua, "shakeWindow", function(intensity:Float, duration:Float) {
+			if(FlxG.stage.window.fullscreen || intensity <= 0 || duration <= 0) return false;
+			keepWindow();
+			var window = FlxG.stage.window;
+			if(shakeTween != null) shakeTween.cancel();
+			var homeX:Int = (shakeHome != null) ? shakeHome[0] : window.x;
+			var homeY:Int = (shakeHome != null) ? shakeHome[1] : window.y;
+			shakeHome = [homeX, homeY];
+			shakeTween = FlxTween.num(0, 1, duration, {onComplete: function(_) {
+				window.move(homeX, homeY);
+				shakeHome = null;
+				shakeTween = null;
+			}}, function(_) window.move(homeX + Math.round(FlxG.random.float(-intensity, intensity)), homeY + Math.round(FlxG.random.float(-intensity, intensity))));
+			windowTweens.push(shakeTween);
+			return true;
+		});
+
 		// A message box of the system (the game waits until it's closed)
 		Lua_helper.add_callback(lua, "windowAlert", function(message:String, ?title:String) {
 			FlxG.stage.window.alert(message != null ? message : '', (title != null) ? title : FlxG.stage.window.title);
@@ -229,6 +314,24 @@ class VortexFunctions
 		});
 		Lua_helper.add_callback(lua, "removeExtraCharacter", function(tag:String) {
 			return (PlayState.instance != null) ? PlayState.instance.removeExtraCharacter(tag) : false;
+		});
+		Lua_helper.add_callback(lua, "extraCharacterExists", function(tag:String) {
+			return PlayState.instance != null && PlayState.instance.getExtraCharacter(tag) != null;
+		});
+		// Which notes it sings: the "opponent"'s, the "player"'s or "gf"'s (only the ones that are Girlfriend's), and if it sings all of
+		// that side's or only the ones given to it
+		Lua_helper.add_callback(lua, "setExtraCharacterSide", function(tag:String, side:String, ?singsAll:Null<Bool>) {
+			var extra:objects.ExtraCharacter = (PlayState.instance != null) ? PlayState.instance.getExtraCharacter(tag) : null;
+			if(extra == null || side == null || !objects.ExtraCharacter.SIDES.contains(side.toLowerCase())) return false;
+			extra.side = side.toLowerCase();
+			if(singsAll != null) extra.singsAll = singsAll;
+			return true;
+		});
+		Lua_helper.add_callback(lua, "setExtraCharacterSingsAll", function(tag:String, singsAll:Bool) {
+			var extra:objects.ExtraCharacter = (PlayState.instance != null) ? PlayState.instance.getExtraCharacter(tag) : null;
+			if(extra == null) return false;
+			extra.singsAll = singsAll;
+			return true;
 		});
 		Lua_helper.add_callback(lua, "getExtraCharacters", function() {
 			var tags:Array<String> = [];
@@ -394,20 +497,99 @@ class VortexFunctions
 	}
 
 	// What the window was before a script changed it, put back when the song is left
-	static var windowBefore:{title:String, x:Int, y:Int, width:Int, height:Int} = null;
+	static var windowBefore:{title:String, x:Int, y:Int, width:Int, height:Int, ?fullscreen:Null<Bool>} = null;
 
 	static function keepWindow():Void
 	{
 		if(windowBefore != null) return;
 		var window = FlxG.stage.window;
-		windowBefore = {title: window.title, x: window.x, y: window.y, width: window.width, height: window.height};
+		windowBefore = {title: window.title, x: window.x, y: window.y, width: window.width, height: window.height, fullscreen: window.fullscreen};
+	}
+
+	// The window's tweens and shakes, stopped when the song is left
+	static var windowTweens:Array<FlxTween> = [];
+	static var shakeTween:FlxTween = null;
+	static var shakeHome:Array<Int> = null;
+
+	// The size of the game's times a scale, in the monitor (the same shape, smaller if it doesn't fit)
+	static function scaledWindowSize(scale:Float):Array<Int>
+	{
+		var width:Float = FlxG.width * scale;
+		var height:Float = FlxG.height * scale;
+		var display = FlxG.stage.window.display;
+		if(display != null && display.bounds.width > 0 && display.bounds.height > 0)
+		{
+			var fit:Float = Math.min(1, Math.min(display.bounds.width / width, display.bounds.height / height));
+			width *= fit;
+			height *= fit;
+		}
+		return [Std.int(Math.max(160, Math.round(width))), Std.int(Math.max(90, Math.round(height)))];
+	}
+
+	static function centeredWindowPosition(width:Int, height:Int):Array<Int>
+	{
+		var display = FlxG.stage.window.display;
+		if(display == null) return [FlxG.stage.window.x, FlxG.stage.window.y];
+		return [Std.int(display.bounds.x + (display.bounds.width - width) / 2), Std.int(display.bounds.y + (display.bounds.height - height) / 2)];
+	}
+
+	// Resizes the window, with its middle staying where it was (or its corner)
+	static function resizeWindowAround(width:Int, height:Int, keepCenter:Bool):Void
+	{
+		var window = FlxG.stage.window;
+		var middleX:Float = window.x + window.width / 2;
+		var middleY:Float = window.y + window.height / 2;
+		window.resize(width, height);
+		if(keepCenter) window.move(Math.round(middleX - width / 2), Math.round(middleY - height / 2));
+	}
+
+	static function tweenWindowTo(tag:String, width:Int, height:Int, duration:Float, ease:String, keepCenter:Bool):String
+	{
+		var window = FlxG.stage.window;
+		var fromWidth:Int = window.width;
+		var fromHeight:Int = window.height;
+		return windowTween(tag, duration, ease, function(t:Float)
+			resizeWindowAround(Math.round(fromWidth + (width - fromWidth) * t), Math.round(fromHeight + (height - fromHeight) * t), keepCenter));
+	}
+
+	// A tween of the window like the other Lua tweens: a tag scripts can cancel, onTweenCompleted(tag) when it's over
+	static function windowTween(tag:String, duration:Float, ease:String, step:Float->Void):String
+	{
+		var variables = MusicBeatState.getVariables();
+		var originalTag:String = tag;
+		if(tag != null) LuaUtils.cancelTween(tag);
+		if(duration <= 0)
+		{
+			step(1);
+			if(originalTag != null && PlayState.instance != null) PlayState.instance.callOnLuas('onTweenCompleted', [originalTag]);
+			return tag;
+		}
+		var tween:FlxTween = null;
+		tween = FlxTween.num(0, 1, duration, {ease: LuaUtils.getTweenEaseByString(ease),
+			onComplete: function(_) {
+				windowTweens.remove(tween);
+				if(originalTag != null)
+				{
+					variables.remove('tween_' + LuaUtils.formatVariable(originalTag));
+					if(PlayState.instance != null) PlayState.instance.callOnLuas('onTweenCompleted', [originalTag]);
+				}
+			}
+		}, step);
+		windowTweens.push(tween);
+		if(tag != null) variables.set('tween_' + LuaUtils.formatVariable(tag), tween);
+		return tag;
 	}
 
 	public static function restoreWindow():Void
 	{
+		for (tween in windowTweens) if(tween != null) tween.cancel();
+		windowTweens = [];
+		shakeTween = null;
+		shakeHome = null;
 		if(windowBefore == null) return;
 		var window = FlxG.stage.window;
 		window.title = windowBefore.title;
+		if(windowBefore.fullscreen != null && window.fullscreen != windowBefore.fullscreen) FlxG.fullscreen = windowBefore.fullscreen;
 		if(!window.fullscreen)
 		{
 			if(window.width != windowBefore.width || window.height != windowBefore.height) window.resize(windowBefore.width, windowBefore.height);

@@ -276,6 +276,14 @@ class HxcInterp extends FlowInterp
 	static var defaultsDone:haxe.ds.ObjectMap<{}, Expr> = new haxe.ds.ObjectMap();
 
 	/**
+	 * Lets go of the bodies made by `withDefaults()`, when the scripts are loaded again: kept by the code they were made from, they
+	 * kept the code of every script read until then (each visit to a menu read every mod's again, and they added up). Made again
+	 * when they're needed, the same way.
+	 */
+	public static function forgetDefaults():Void
+		defaultsDone = new haxe.ds.ObjectMap();
+
+	/**
 	 * A parameter with a default value ("force:Bool = false") can be left out when calling the function. The library only knows that
 	 * about the ones written as "?force", asking for all of the others, and never gives any of them its value.
 	 * This marks those parameters as optional and returns what the function does with their values being set first.

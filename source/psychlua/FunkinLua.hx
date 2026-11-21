@@ -729,10 +729,11 @@ class FunkinLua {
 		Lua_helper.add_callback(lua, "getHealth", function() return game.scriptHealthFlipped() ? 2 - game.health : game.health);
 
 		//Identical functions
-		Lua_helper.add_callback(lua, "FlxColor", function(color:String) return FlxColor.fromString(color));
-		Lua_helper.add_callback(lua, "getColorFromName", function(color:String) return FlxColor.fromString(color));
-		Lua_helper.add_callback(lua, "getColorFromString", function(color:String) return FlxColor.fromString(color));
-		Lua_helper.add_callback(lua, "getColorFromHex", function(color:String) return FlxColor.fromString('#$color'));
+		// (CoolUtil.parseColor: flixel's, with colors of 8 digits right on C++)
+		Lua_helper.add_callback(lua, "FlxColor", function(color:String) return CoolUtil.parseColor(color));
+		Lua_helper.add_callback(lua, "getColorFromName", function(color:String) return CoolUtil.parseColor(color));
+		Lua_helper.add_callback(lua, "getColorFromString", function(color:String) return CoolUtil.parseColor(color));
+		Lua_helper.add_callback(lua, "getColorFromHex", function(color:String) return CoolUtil.parseColor('#$color'));
 
 		// precaching
 		Lua_helper.add_callback(lua, "addCharacterToList", function(name:String, type:String) {
@@ -1144,6 +1145,12 @@ class FunkinLua {
 			var obj:FlxSprite = LuaUtils.getObjectDirectly(tag);
 			if(obj == null || obj.destroy == null)
 				return;
+			// (not one of the song's characters, unless a script gave that name to something of its own: up to Psych 0.7 this only took
+			// Lua sprites, and mods made then call it with "dad" or "gf" when there's nothing of theirs to take, Mario Madness's
+			// characters on each other one. Taking the character away left the song without it, and crashed it on a tween of it)
+			if(Std.isOfType(obj, Character) && !MusicBeatState.getVariables().exists(tag) && game != null
+				&& (obj == game.dad || obj == game.boyfriend || obj == game.gf))
+				return;
 			
 			var groupObj:Dynamic = null;
 			if(group == null) groupObj = LuaUtils.getTargetInstance();
@@ -1277,7 +1284,12 @@ class FunkinLua {
 				spr = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length-1]);
 			}
 
-			if(spr != null) return spr.pixels.getPixel32(x, y);
+			// (GPU Caching or Texture Quality keep some images only on the graphics card: their pixels are read again from the file)
+			if(spr != null && spr.graphic != null)
+			{
+				var pixels = Paths.readablePixels(spr.graphic);
+				if(pixels != null) return pixels.getPixel32(x, y);
+			}
 			return FlxColor.BLACK;
 		});
 		Lua_helper.add_callback(lua, "startDialogue", function(dialogueFile:String, ?music:String = null) {
@@ -1618,7 +1630,7 @@ class FunkinLua {
 
 		// (up to 0.6 it took up to five texts and put them together, debugPrint('score: ', score): the second is a color only when it's one)
 		Lua_helper.add_callback(lua, "debugPrint", function(text:Dynamic = '', color:Dynamic = 'WHITE', ?text3:Dynamic, ?text4:Dynamic, ?text5:Dynamic) {
-			var isColor:Bool = Std.isOfType(color, String) && text3 == null && text4 == null && text5 == null && FlxColor.fromString(color) != null;
+			var isColor:Bool = Std.isOfType(color, String) && text3 == null && text4 == null && text5 == null && CoolUtil.parseColor(color) != null;
 			if(isColor || color == null) PlayState.instance.addTextToDebug(text, CoolUtil.colorFromString(isColor ? color : 'WHITE'));
 			else PlayState.instance.addTextToDebug([for (part in [text, color, text3, text4, text5]) if(part != null) Std.string(part)].join(''), FlxColor.WHITE);
 		});
@@ -1640,6 +1652,7 @@ class FunkinLua {
 		CustomSubstate.implement(this);
 		ShaderFunctions.implement(this);
 		VortexFunctions.implement(this);
+		Functions3D.implement(this);
 		DeprecatedFunctions.implement(this);
 
 		for (name => func in customFunctions)
@@ -1738,7 +1751,8 @@ class FunkinLua {
 	/*
 	 * On phones an error is slow (unwinding it takes a lot longer than on computers), and a function of a script that fails every frame
 	 * (`onUpdatePost()` doing arithmetic with a property of an object the song doesn't have) takes the game down to a few frames per
-	 * second. One that failed this many times in a row stops being called for the rest of the song, and that's said in the script's log.
+	 * second. One that failed this many times in a row stops being called for the rest of the song. That's shown like the script's errors
+	 * are (with luaDebugMode on): it's usually a mistake of the mod's own, which Psych hides the same way.
 	 * Computers keep calling it, like Psych does.
 	 */
 	static inline final FAIL_LIMIT:Int = 30;
@@ -1750,7 +1764,7 @@ class FunkinLua {
 		var times:Int = (failingFunctions.exists(func) ? failingFunctions.get(func) : 0) + 1;
 		failingFunctions.set(func, times);
 		if(times == FAIL_LIMIT)
-			luaTrace('$scriptName: $func() failed every time it was called, it was stopped for the rest of the song (on phones each error is slow)', true, false, FlxColor.ORANGE);
+			luaTrace('$scriptName: $func() failed every time it was called, it was stopped for the rest of the song (on phones each error is slow)', false, false, FlxColor.ORANGE);
 	}
 	#end
 

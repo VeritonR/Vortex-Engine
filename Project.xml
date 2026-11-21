@@ -144,6 +144,8 @@
 	<haxelib name="hxvlc" if="VIDEOS_ALLOWED" version="2.0.1"/>
 	<!-- A file of that version of the library with a fix, used on its place: see "fixes/README.md". It has to go when the library is updated -->
 	<source path="fixes/hxvlc-2.0.1" if="VIDEOS_ALLOWED" />
+	<!-- The same for OpenFL 9.3.3: shaders that don't compile on phones are tried again written by their rules -->
+	<source path="fixes/openfl-9.3.3" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
 	<haxelib name="flxanimate"/>
 	<haxelib name="extension-androidtools" if="android"/>
@@ -190,6 +192,10 @@
 	<!--Disable the Flixel core debugger. Automatically gets set whenever you compile in release mode!-->
 	<haxedef name="FLX_NO_DEBUG" unless="debug" />
 
+	<!--Haxe's analyzer optimizes the code (constants worked out, needless copies taken out, small functions joined), like V-Slice's builds.
+		Only outside of debug builds: in those the code stays as written, for the debugger-->
+	<haxedef name="analyzer-optimize" unless="debug" />
+
 	<!--Enable this for Nape release builds for a serious peformance improvement-->
 	<haxedef name="NAPE_RELEASE_BUILD" unless="debug" />
 	
@@ -197,6 +203,10 @@
 	<haxedef name="HXCPP_CHECK_POINTER" if="CRASH_HANDLER" />
 	<haxedef name="HXCPP_STACK_LINE" if="CRASH_HANDLER" />
 	<haxedef name="HXCPP_STACK_TRACE" if="CRASH_HANDLER" />
+
+	<!--Phones: hxcpp's generational garbage collector, about half the time spent collecting and fewer stutters in songs.
+		It's marked as experimental by hxcpp: if the APK gets unexpected crashes, take this line out to go back to the usual one-->
+	<!-- <haxedef name="HXCPP_GC_GENERATIONAL" if="android" /> -->
 	
 	<!--Disable deprecated warnings-->
 	<haxedef name='no-deprecation-warnings' />

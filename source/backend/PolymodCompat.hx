@@ -140,6 +140,7 @@ class PolymodCompat
 	{
 		dataCache = [];
 		otherModFiles = [];
+		chartFiles = [];
 		PolymodMerge.clearCache();
 	}
 
@@ -476,10 +477,10 @@ class PolymodCompat
 				if(titleAsset.startsWith('storymenu/') && titleAsset.length > 'storymenu/'.length) weekName = titleAsset.substr('storymenu/'.length);
 
 				var levelName:String = VSliceConvert.str(level.name, levelId);
-				data.weeks.push({
-					name: weekName,
-					file: makeWeek([for (song in songs) ([song.name, song.icon, color] : Array<Dynamic>)], levelName, difficulties, true)
-				});
+				var weekFile:WeekFile = makeWeek([for (song in songs) ([song.name, song.icon, color] : Array<Dynamic>)], levelName, difficulties, true);
+				weekFile.vsliceLevel = level;
+				weekFile.vsliceLevelId = levelId;
+				data.weeks.push({name: weekName, file: weekFile});
 			}
 		}
 
@@ -745,6 +746,40 @@ class PolymodCompat
 	}
 
 	/**
+	 * A V-Slice song by its id (its folder's name) and the mod it's in: the one being played if it's that one, otherwise the first of
+	 * the mods songs can come from that has it (see `songMods()`). Null if none has it.
+	 */
+	public static function findSong(id:String):{mod:String, song:VSliceSong}
+	{
+		if(id == null) return null;
+		var key:String = Paths.formatToSongPath(id);
+
+		var info:Dynamic = (PlayState.SONG != null) ? PlayState.SONG.vslice : null;
+		if(info != null && info.mod != null && info.key == key && isPolymod(info.mod))
+		{
+			var playing:VSliceSong = getData(info.mod).songs.get(key);
+			if(playing != null) return {mod: info.mod, song: playing};
+		}
+		for (mod in songMods())
+		{
+			var found:VSliceSong = getData(mod).songs.get(key);
+			if(found != null) return {mod: mod, song: found};
+		}
+		return null;
+	}
+
+	/**
+	 * The chart file of a variation, as it's written there (`notes`, `events`, `scrollSpeed`). Read once and kept.
+	 */
+	public static function readVariationChart(variation:VSliceVariation):Dynamic
+	{
+		if(variation == null || variation.chartPath == null) return null;
+		if(!chartFiles.exists(variation.chartPath)) chartFiles.set(variation.chartPath, parseFile(variation.chartPath));
+		return chartFiles.get(variation.chartPath);
+	}
+	static var chartFiles:Map<String, Dynamic> = [];
+
+	/**
 	 * If a chart was made out of the V-Slice files of a mod, which is where its changes have to be saved to.
 	 * One that was read from a Psych chart file (`Song.chartPath`) is that file's, whatever it says about where it first came from.
 	 */
@@ -989,6 +1024,18 @@ class PolymodCompat
 	/**
 	 * A file of one of the mods the current mod's song took a character from (see `getOtherModCharacterFile()`). Null otherwise.
 	 */
+	public static function findInChangingMods(key:String):String
+	{
+		if(key == null) return null;
+		for (mod in PolymodMerge.getChangingMods())
+		{
+			if(mod == Mods.currentModDirectory) continue;
+			var found:String = findFile(mod, key);
+			if(found != null) return found;
+		}
+		return null;
+	}
+
 	public static function findInBorrowedMods(key:String):String
 	{
 		if(borrowedFor != Mods.currentModDirectory || borrowedMods.length < 1 || key == null) return null;

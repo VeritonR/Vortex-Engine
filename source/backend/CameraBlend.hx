@@ -198,6 +198,7 @@ class CameraBlend
 	static var _renderer:OpenGLRenderer = null;
 
 	// Draws what was drawn on the camera so far (`render()` already done) on a texture, from that point of it in the window's pixels
+	@:allow(render3d.Sprite3D)
 	static function capture(camera:FlxCamera, target:BitmapData, left:Float, top:Float):Void
 	{
 		if(_renderer == null)

@@ -450,7 +450,41 @@ class AtlasPlayer
 	var requested:String = '';
 
 	public var finished(default, null):Bool = true;
-	public var paused(default, null):Bool = false;
+	// (scripts pause it by setting it, like flixel's: `animation.curAnim.paused = true`, and set its frames themselves)
+	public var paused(default, set):Bool = false;
+	function set_paused(value:Bool):Bool
+	{
+		if(value == paused) return value;
+		paused = value;
+		if(sprite.loaded)
+		{
+			if(value) sprite.anim.pause();
+			else if(started && !finished) sprite.anim.resume();
+		}
+		return value;
+	}
+
+	/**
+	 * Frames per second it plays at, the atlas' (scripts work out the frame to show from the song's time with it: QT Rewired's lip syncs).
+	 */
+	public var frameRate(get, set):Float;
+	function get_frameRate():Float return sprite.loaded ? sprite.anim.framerate : 0;
+	function set_frameRate(value:Float):Float
+	{
+		if(sprite.loaded && value > 0) sprite.anim.framerate = value;
+		return value;
+	}
+
+	/**
+	 * Seconds each frame lasts (flixel's `frameDuration`).
+	 */
+	public var frameDuration(get, set):Float;
+	function get_frameDuration():Float return (frameRate > 0) ? 1 / frameRate : 0;
+	function set_frameDuration(value:Float):Float
+	{
+		if(value > 0) frameRate = 1 / value;
+		return value;
+	}
 
 	/**
 	 * If the animation starts over when it gets to its end.
@@ -502,6 +536,10 @@ class AtlasPlayer
 
 	// Animations scripts added by name, see addBySymbol() and the others
 	var added:Map<String, AtlasAddedAnim> = [];
+
+	// The symbol whose timeline each of the library's animations is made of (it makes a symbol of its own for each, with only those
+	// frames): where the sprite is put while it plays is that whole timeline's box, like V-Slice's library does
+	var sourceSymbols:Map<String, String> = [];
 
 	var sprite:AtlasSprite;
 	var started:Bool = false;
@@ -601,6 +639,7 @@ class AtlasPlayer
 		var realName:String = 'added_$animName';
 		sprite.anim.addBySymbolIndices(realName, symbol, indices, 0, false);
 		sprite.useStageMatrix(realName);
+		sourceSymbols.set(realName, symbol);
 		added.set(animName, {real: realName, start: (symbol == sprite.mainName) ? indices[0] : 0, looped: looped});
 	}
 
@@ -672,6 +711,7 @@ class AtlasPlayer
 			sprite.anim.addBySymbolIndices(realName, sprite.mainName, [for (i in 0...sprite.labelLengths.get(label)) start + i], 0, false);
 			sprite.useStageMatrix(realName);
 		}
+		sourceSymbols.set(realName, sprite.mainName);
 		return realName;
 	}
 
@@ -725,6 +765,7 @@ class AtlasPlayer
 				sprite.anim.addBySymbol(realName, flxanimate.PsychFlxAnimate.symbolQuery(sprite.anim, animName), 0, false);
 				sprite.useStageMatrix(realName);
 			}
+			sourceSymbols.set(realName, animName);
 		}
 		else if(animName != '')
 		{
@@ -738,8 +779,13 @@ class AtlasPlayer
 		sprite.anim.play(realName, true, false, 0);
 		@:privateAccess
 		{
+			// (a frame label is the main timeline's: its box. QT Rewired's KB had his eyes put by the box of the frames of the label they
+			// were playing, far from his face)
 			var playing = sprite.anim.animsMap.get(realName);
-			sprite.placeFor((playing != null && playing.instance != null && playing.instance.symbol != null) ? playing.instance.symbol.name : null);
+			var source:String = sourceSymbols.get(realName);
+			if(source == null && realName == AtlasSprite.MAIN) source = sprite.mainName;
+			if(source == null) source = (playing != null && playing.instance != null && playing.instance.symbol != null) ? playing.instance.symbol.name : null;
+			sprite.placeFor(source);
 		}
 		sprite.anim.loopType = PlayOnce;
 		if(frame > 0) sprite.anim.curFrame = frame;
@@ -784,6 +830,46 @@ class AtlasPlayer
 		pause();
 		finished = true;
 	}
+
+	// More of flixel's animation controller and animation, which scripts use on texture atlases too (V-Slice's library has them):
+	// one that's missing reads as nothing, without an error, and the script quietly does the wrong thing
+
+	/**
+	 * This player when it has an animation called that (the settings of a texture atlas' animations are the atlas'), null otherwise.
+	 */
+	public function getByName(animName:String):AtlasPlayer return exists(animName) ? this : null;
+
+	/**
+	 * Forgets an animation a script added.
+	 */
+	public function remove(animName:String):Void
+	{
+		if(animName != null) added.remove(animName);
+	}
+
+	/**
+	 * Plays what's playing again from its start.
+	 */
+	public function restart():Void
+	{
+		if(started) play(requested, true);
+	}
+
+	public var frames(get, never):Int;
+	function get_frames():Int return numFrames;
+
+	public var curIndex(get, set):Int;
+	function get_curIndex():Int return frameIndex;
+	function set_curIndex(value:Int):Int return frameIndex = value;
+
+	public var reversed(default, null):Bool = false;
+	public var loopPoint:Int = 0;
+	public var flipX:Bool = false;
+	public var flipY:Bool = false;
+
+	public var delay(get, set):Float;
+	function get_delay():Float return frameDuration;
+	function set_delay(value:Float):Float return frameDuration = value;
 
 	/**
 	 * Jumps to the end of the animation, which then ends like it would have.

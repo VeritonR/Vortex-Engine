@@ -51,7 +51,14 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		antialiasing = ClientPrefs.data.antialiasing;
 
 		if(Std.isOfType(simpleGraphic, FlxGraphic) || Std.isOfType(simpleGraphic, openfl.display.BitmapData)) loadGraphic(simpleGraphic);
-		else if(Std.isOfType(simpleGraphic, String)) loadTexture(simpleGraphic);
+		else if(Std.isOfType(simpleGraphic, String))
+		{
+			// (V-Slice's FlxAtlasSprite, which is this class here, takes the folder of a texture atlas:
+			// `new FlxAtlasSprite(x, y, Paths.animateAtlas('lyric'))`, YOURSELF's lyrics)
+			var key:String = simpleGraphic;
+			if(backend.Paths.fileExists('images/$key/Animation.json', TEXT)) loadTextureAtlas(key);
+			else loadTexture(key);
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------

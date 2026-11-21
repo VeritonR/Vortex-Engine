@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Windows scripts keep the line endings Windows expects, on any computer
+*.bat text eol=crlf
+*.cmd text eol=crlf

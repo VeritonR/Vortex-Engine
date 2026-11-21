@@ -32,6 +32,7 @@
 | 🎮 **New gameplay options** | Play as Opponent, Health Drain, Break Timer, Lane Underlay, Ghost Notes, Hold Note Covers and more. |
 | 👥 **Extra characters** | Add more singers to a song in the chart editor (a duet, a third character...) and pick who sings each note, with no script. |
 | 🛠️ **Better editors** | Box selection in the chart editor, mouse tools and undo in the other editors, plus a new Character Select / Results editor. |
+| 🧊 **3D scenes** | glTF / GLB models with their skeletal animations, lights and shadows, a sky and fog, drawn by the graphics card, with the characters (texture atlases too) standing in 3D. |
 | 📜 **More scripting** | New Lua and HScript functions, callbacks and properties, listed in [`scripts.txt`](scripts.txt). |
 
 ---
@@ -45,7 +46,7 @@ Put a V-Slice mod in the `mods` folder and it shows up in the game like any othe
 * **Utility mods:** a V-Slice mod with scripts and no songs of its own (a custom pause menu, HUD or camera module) runs on the V-Slice songs of every mod, like on V-Slice.
 * **Playable characters:** a mod's playable characters appear in Character Select and bring their own Freeplay DJ and results animations.
 * **Built-in base game content:** the V-Slice versions of the base weeks, stages and characters come with the engine, so mods that depend on them work without the official game installed.
-* Made for mods targeting the V-Slice 0.8.x API (the one from 0.8.0 up to the latest 0.8.6).
+* Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to the latest 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.
 
 <p align="center">
   <img src="docs/img/vortex/mod_mcm.jpg" width="32%">
@@ -82,6 +83,7 @@ Each of these is an option, and Psych mods get them too.
 
 * **Host Game** waits for a friend; **Join Game** connects with the host's IP (port `8888`). `CTRL+V` pastes the IP.
 * **No Radmin or Hamachi needed (when the router allows it):** hosting asks the router to open the port by itself (UPnP) and shows the IP to send to your friend (`C` copies it). If the router can't (UPnP off, or an internet provider that shares one IP between many homes, called CGNAT), the screen says so, and a VPN like Radmin still works.
+* **Tunnels (no VPN on either PC):** only the host needs one: a TCP tunnel to port `8888` (see [the table below](#playing-without-a-vpn-tcp-tunnels)). The other player types or pastes its address (`name:port`) on **Join**.
 * Choose your nickname in the lobby (`TAB`).
 * **Chat:** `T` opens it on any screen of the match (the lobby, the song, the results). Its key can be changed in Controls.
 * **The other player's preferences:** `P` in the lobby shows them (downscroll, middlescroll, lane underlay, ghost tapping, note skin, offset, FPS). With the option **Online: Opponent's View**, you see their notes the way they do: going down if they use downscroll, with dark lanes if they use Lane Underlay.
@@ -91,6 +93,23 @@ Each of these is an option, and Psych mods get them too.
 * During the song, the other player's score, misses and accuracy are in a corner, with who's ahead. Getting knocked out loses; if nobody is, a results screen shows both players side by side and who won.
 * Health drain added by a mod for the opponent's notes is blocked online, because the match already handles health.
 * Scripts can check `onlinePlay` / `onlineHost` to change mechanics that would be unfair online.
+
+### Playing without a VPN: TCP tunnels
+
+When the router can't open the port, the host can use a tunnel: an address like `name:12345` that leads to the host's port `8888`. The host creates the room in the game, starts the tunnel and sends its address; the other player types or pastes it on **Join** and installs nothing. Every message goes through the tunnel's server, so pick one close to **both** players.
+
+| Where the players are | Tunnel | What the host runs | Free plan |
+|---|---|---|---|
+| Brazil / South America | [Pinggy](https://pinggy.io/) (has a server in Brazil, picked by itself) | `ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io` (`ssh` comes with Windows 10 and 11) | No account, nothing to download. Each tunnel lasts 60 minutes; a new one has a new address. |
+| United States | [bore](https://github.com/ekzhang/bore) | `bore local 8888 --to bore.pub` | No account, no time limit. A small program from its GitHub releases; a free server kept by its author, with no promise it stays up. |
+| Europe, UK, Asia (Singapore), Australia | [Pinggy](https://pinggy.io/) (picks the closest server) | `ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io` | 60 minutes per tunnel. |
+| Any region (choose the server) | [Localtonet](https://localtonet.com/) | Its program, with a TCP tunnel to port 8888 | Needs an account. TCP tunnels stop after 30 minutes (they can be started again), 1 GB a month. |
+| Any region | [ngrok](https://ngrok.com/) (US, Europe, São Paulo, India, Japan, Singapore, Australia) | `ngrok tcp 8888` | TCP tunnels need an account with a credit or debit card added (not charged). |
+| Any region (both PCs) | Radmin VPN, Hamachi, ZeroTier | Both players install it and join the same network | Free; the game talks straight between the two PCs. |
+
+* With Pinggy, the first time `ssh` asks if the server can be trusted: type `yes` (and if it asks for a password, just press Enter).
+* playit.gg's free plan only has UDP tunnels for other programs, and the game's online uses TCP.
+* Free plans change: check the tunnel's own page.
 
 <br clear="right">
 
@@ -108,7 +127,7 @@ Each of these is an option, and Psych mods get them too.
 * **Health Drain:** every note the opponent hits takes a little health (it never kills you).
 * **Speed Up on Miss:** every miss makes the song 5% faster, up to 2x.
 * **Ghost Notes:** two notes of the same character close together leave an afterimage of the first pose, in the animation the character was in.
-* **Only Sick:** anything worse than a Sick counts as a miss.
+* **Only Sick:** anything worse than a Sick (and any miss) ends the song.
 * **Random Chart:** every note goes to a random column (notes at the same time never land on the same one).
 * **Random Scroll Invert:** every 16 beats, the receptors may glide to the other side of the screen, and the notes turn around with them.
 * **Fade In / Fade Out:** the notes appear only near the receptors, or disappear before reaching them.
@@ -124,7 +143,7 @@ Each of these is an option, and Psych mods get them too.
 * **Song Credits Card:** the song's name, composer and charter slide in when the song starts.
 * **Animated health icons** (an `.xml` next to the icon) and **winning icons** (3 frames).
 * **Window Mode** (windowed or fullscreen) and **Sharpness**.
-* **Keystrokes:** the keys you press, shown during songs and lit while held, with keys per second. **WASD** lays them out like W A S D,**DFJK** in a row (songs that don't have 4 arrows always use the row). They and the Break Timer are on a camera of their own over every other one, so songs that hide or move the HUD don't take them away.
+* **Keystrokes:** the keys you press, shown during songs and lit while held, with keys per second. **Custom** opens an editor (`ENTER`) to place each key over a gray screen with the arrows and bars, for each number of arrows (1K to 9K), with multiple selection (`CTRL` + click or dragging an area), snapping and undo. **WASD** lays them out like W A S D,**DFJK** in a row (songs that don't have 4 arrows always use the row). They and the Break Timer are on a camera of their own over every other one, so songs that hide or move the HUD don't take them away.
 * **Supersampling:** the game is drawn bigger than the window and shrunk to it, for smoother edges (like DSR on NVIDIA cards).
 * **Widescreen:** songs and menus fill screens wider than 16:9 (ultrawide monitors, phones) instead of leaving black bars.
 * **Subtitles:** V-Slice songs' and cutscenes' subtitles, shown at the bottom of the screen.
@@ -132,6 +151,10 @@ Each of these is an option, and Psych mods get them too.
 * **Crash screen:** an error no longer closes the game: it shows what happened and where, with a way back to the menus, and saves a report in `crash/`.
 * **The options menu** is one panel with tabs (Gameplay, Graphics, Visuals, V-Slice, Vortex Engine, Mods and More), usable with the keyboard or the mouse. The note and splash settings show the arrows, with the splashes playing.
 * **Mods tab:** the settings mods add, each mod under its name. V-Slice mods add theirs the way they do on V-Slice (`createPrefItemCheckbox`, `createPrefItemEnum`, `createPrefItemNumber` and `createPrefItemPercentage` on the options menu's pages, from a module's `onStateChangeEnd`), and Psych mods with their `data/settings.json`.
+* **MS Offset Display** (Vortex Engine tab): how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early"), like Kade Engine had.
+* **Check for Updates** (Vortex Engine tab): the main menu tells you when a new version of the engine is out.
+* **Show Locked Songs** (Vortex Engine tab): Freeplay also lists the songs of weeks that are still locked, without beating the weeks before them.
+* **FPS Counter** (Visuals tab): Off, Simple or Detailed. Detailed shows the lowest, average and highest FPS, and the CPU, GPU and VRAM used by the game itself, to see what makes a song or stage heavy.
 * **Controls:** two actions on the same key that work during a song (a note key that's also the chat's, for example) get a warning.
 
 ---
@@ -140,7 +163,7 @@ Each of these is an option, and Psych mods get them too.
 
 Songs can have more or fewer than 4 arrows per side, for mods like Shaggy's 6 and 9 key songs.
 
-* **In the chart:** `"keyCount": 6` (Psych Engine Extra Keys' `"mania"` works too: its number plus one). The notes are `0` to `keyCount - 1` on one side and `keyCount` to `keyCount * 2 - 1` on the other, like Psych's 0-3 and 4-7.
+* **In the chart:** `"keyCount": 6`. A chart's `"mania"` works too: Psych Engine Extra Keys' (its number plus one) and the older one of Shaggy's mod and Kade forks (0 is 4 arrows, 1 is 6, 2 is 7, 3 is 9), told apart by the columns the notes use. The notes are `0` to `keyCount - 1` on one side and `keyCount` to `keyCount * 2 - 1` on the other, like Psych's 0-3 and 4-7.
 * **In the chart editor:** "Arrows per side" in the Song tab. Changing it keeps each note on its side and in its column (as far as there are columns).
 * **The arrows:** each column uses one of the 4 arrows, or the middle one (the "space" key, drawn with the up arrow), with the color of its direction from Note Colors; a second arrow of the same direction gets another color. They get smaller the more there are.
 
@@ -161,7 +184,7 @@ Songs can have more or fewer than 4 arrows per side, for mods like Shaggy's 6 an
 <p align="center">
   <img src="docs/img/vortex/options.jpg" width="49%">
   <img src="docs/img/vortex/vortex_settings.jpg" width="49%">
-  <br><sub>The options menu slides in straight from the main menu. All of Vortex's options have their own page.</sub>
+  <br><sub>The options menu: one panel with tabs, opened right over the main menu. The Vortex Engine tab has all of Vortex's own options.</sub>
 </p>
 
 ---
@@ -220,12 +243,30 @@ The button can be hidden in Options → Vortex Engine → **Tutorial Button**.
 
 ---
 
+## 🧊 3D scenes
+
+<p align="center">
+  <img src="docs/img/vortex/scene3d.jpg" width="70%">
+  <br><sub>A 3D stage made with Lua: the floor, the stage and the lights are made by the engine, and the song's characters stand in it, casting shadows.</sub>
+</p>
+
+A 3D scene is drawn by the graphics card with real depth, on a sprite of its own: it goes on the stage or the HUD, behind or in front of the characters, and its background is see-through unless it has a sky.
+
+* **Models:** glTF / GLB (what Blender exports) with all of their materials' textures, morph targets and lights, OBJ, and shapes made by the engine (box, floor, sphere, cylinder, cone).
+* **Animations** from the file, fading from one to another, with layers on some bones only (the head looking around while the body walks), and things attached to bones.
+* **Lights** (sun, point, spot, ambient) with shadows, a sky (colors or a 360 picture), fog, and a camera that can follow a model.
+* **2D characters in 3D:** `makeSprite3D('dad3d', 'world', 'dad')` puts the opponent in the scene, singing as usual and facing the camera. Texture atlas characters too.
+* Lighter on phones and with Low Quality (simpler lighting, hard shadows).
+* Everything by tag, like Lua sprites (`setProperty`, `startTween`), and from HScript (`render3d.Scene3D`, `render3d.Model3D`). See section 13 of [`scripts.txt`](scripts.txt).
+
+---
+
 ## 📱 Android
 
 The engine runs on phones: Android 7 and newer, 32 and 64-bit, with mods, Lua, HScript, V-Slice scripts and videos.
 
 * **Mods** go in `Android/media/com.team.vortexengine/mods` on the phone's storage (no permissions needed). That folder has the game's files too, copied on the first launch.
-* **Touch controls** (Options): **Arrows** (touch your own arrows, laid out like V-Slice on phones), **Hitbox** (the screen split in one lane per arrow) or **Buttons** (a button per arrow at the sides), with a pause button and their opacity. Extra keys songs work with all of them.
+* **Touch controls** (Options → More → **Mobile Options**): **Arrows** (touch your own arrows, laid out like V-Slice on phones), **Hitbox** (the screen split in one lane per arrow) or **Buttons** (a button per arrow at the sides), with a pause button, their opacity, the arrows' size and upscroll. Extra keys songs work with all of them.
 * **Menus:** drag to scroll, tap to pick, a back button and an on-screen pad. Dialogues and cutscenes go on with a tap and have a Skip button, and keys a mod's script asks for (a dodge on SPACE) get a button of their own while it uses them.
 * **Render Resolution** draws the game at fewer lines than the screen has (720p by default) for weaker phones, and **Texture Quality** can halve big images.
 * Mods made for computers mostly work as they are: images too big for the phone's graphics card are made smaller instead of black, and file names don't care about capital letters.
@@ -250,7 +291,8 @@ Everything Psych Engine's Lua and HScript can do still works, and so do V-Slice'
 * `VortexEngine`, `playAsOpponent`, `onlinePlay` and `onlineHost` variables.
 * Functions such as `setLaneUnderlay`, `setScoreCamera`, `setHiddenNotes`, `getTallies` and `startConversation` (V-Slice dialogue in Psych songs).
 * Lua cameras of your own (`makeLuaCamera`), shaders on whole cameras (`addCameraShader`, `tweenShaderFloat`), the game's window (`setWindowTitle`, `setWindowPosition`, `setWindowSize`, `windowAlert`...), notes added during the song (`spawnNote`), extra characters added or taken out during the song (`addExtraCharacter`, `removeExtraCharacter`) and the clipboard.
-* **3D:** Lua sprites, receptors and notes turned with `angleX`, `angleY` and `z`; whole cameras turned with `setCamera3D` / `tweenCamera3D` (tilt the HUD like a 3D modchart); and `.obj` models with a texture and lighting (`makeLuaModel`). See section 13 of [`scripts.txt`](scripts.txt).
+* **3D:** Lua sprites, receptors and notes turned with `angleX`, `angleY` and `z`; whole cameras turned with `setCamera3D` / `tweenCamera3D` (tilt the HUD like a 3D modchart); `.obj` models on the stage (`makeLuaModel`); and full 3D scenes with glTF models, animations, lights and shadows (`makeScene3D`, see [3D scenes](#-3d-scenes)). See section 13 of [`scripts.txt`](scripts.txt).
+* **Mods for older Psych Engine (0.4 to 0.7.3):** their old class names, options and video players (hxCodec's `FlxVideo`, `MP4Handler`) work as they did.
 * Callbacks such as `onBreakStart` and `onBreakEnd`.
 * Overlay, hardlight, difference and invert blend modes that really work on Lua sprites.
 * Camera rotation without empty corners: no `zCameraFix` scripts needed.
@@ -319,12 +361,12 @@ Nothing besides Haxe has to be installed: the export runs with Haxe itself, the 
    ```
    lime build windows
    ```
-2. Export the clean version. On Windows, double click `art/export_clean_build.bat`. On any system, open a terminal in the engine's folder (the one with `Project.xml`) and run:
+2. Export the clean version. On Windows, double click `art/buildScripts/export_clean_build.bat`. On any system, open a terminal in the engine's folder (the one with `Project.xml`) and run:
    ```
-   haxe art/export_clean_build.hxml
+   haxe art/buildScripts/export_clean_build.hxml
    ```
 3. The result is in `export/clean`. Open `VortexEngine.exe` there to check it: the menus work, Freeplay and Story Mode are empty, and every song added under `mods/` shows up alone.
-4. To share it, add `--zip` (`haxe art/export_clean_build.hxml --zip`, or `export_clean_build.bat --zip` in a terminal) and send `export/clean.zip`.
+4. To share it, add `--zip` (`haxe art/buildScripts/export_clean_build.hxml --zip`, or `art\buildScripts\export_clean_build.bat --zip` in a terminal) and send `export/clean.zip`.
 
 It prints what was copied and what was left out, like this:
 
@@ -349,7 +391,7 @@ Left out (base weeks): 10, 0.0 MB
 | --- | --- |
 | `--zip` | Also makes `export/clean.zip`, ready to share. |
 | `--dry` | Only shows what would be copied and left out. Nothing is written. |
-| `<game folder> <output folder>` | Uses other folders. For example, for a Linux build: `haxe art/export_clean_build.hxml export/release/linux/bin export/clean-linux` |
+| `<game folder> <output folder>` | Uses other folders. For example, for a Linux build: `haxe art/buildScripts/export_clean_build.hxml export/release/linux/bin export/clean-linux` |
 | `--force` | The output folder is made again from nothing on every export. If it has something an export didn't put there (a file you saved in it, a mod inside its `mods` folder), the export stops and lists it instead of deleting it. `--force` deletes it anyway. |
 
 The scripts are in `art/tools/`: `ExportCleanBuild.hx` is the export, and the folder lists at its top (`SKIP_ROOT`, `SKIP_DIRS`, `DATA_KEEP`) say what's left out, if your version of the engine needs other folders kept or removed.

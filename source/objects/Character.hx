@@ -38,6 +38,21 @@ typedef AnimArray = {
 	var offsets:Array<Int>;
 }
 
+#if flxanimate
+/**
+ * A moment of a texture atlas character, to be drawn again later (see `objects.AtlasGhost`).
+ */
+typedef AtlasPose = {
+	var atlas:FlxAnimate;
+	var instance:flxanimate.animate.FlxElement;
+	var frame:Int;
+	var framerate:Float;
+	var animation:String;
+	var offset:FlxPoint;
+	var loadedAs:Int;
+}
+#end
+
 class Character extends FlxSprite
 {
 	/**
@@ -68,6 +83,11 @@ class Character extends FlxSprite
 	public var animationNotes:Array<Dynamic> = [];
 	public var stunned:Bool = false;
 	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose
+
+	// (V-Slice's name for it: the steps a character holds a note's pose, its file's "singTime")
+	public var singTimeSteps(get, set):Float;
+	function get_singTimeSteps():Float return singDuration;
+	function set_singTimeSteps(value:Float):Float return singDuration = value;
 	public var idleSuffix:String = '';
 	public var danceIdle:Bool = false; //Character use "danceLeft" and "danceRight" instead of "idle"
 	public var skipDance:Bool = false;
@@ -180,6 +200,7 @@ class Character extends FlxSprite
 
 	public function loadCharacterFile(json:Dynamic)
 	{
+		#if flxanimate atlasLoads++; #end
 		isAnimateAtlas = false;
 		cornerPosition = false;
 		hitboxOffsetX = 0;
@@ -242,6 +263,24 @@ class Character extends FlxSprite
 
 		// positioning
 		positionArray = json.position;
+		if(isVSlice)
+		{
+			offsetsGlobalX = positionArray[0];
+			offsetsGlobalY = positionArray[1];
+
+			// (V-Slice's: as often as the file says, every beat when it says nothing, and 0 is never by itself)
+			var every:Null<Float> = Reflect.field(json, 'danceEvery');
+			if(every == null) every = 1;
+			noBeatDance = (every <= 0);
+			danceEveryNumBeats = Std.int(Math.max(1, Math.round(every)));
+			danceRateFromFile = true;
+		}
+		else if(danceRateFromFile)
+		{
+			// (a Psych character in the place of a V-Slice one: Psych's own rule, see `recalculateDanceIdle()`)
+			danceRateFromFile = noBeatDance = false;
+			settingCharacterUp = true;
+		}
 		cameraPosition = json.camera_position;
 
 		// data
@@ -430,19 +469,22 @@ class Character extends FlxSprite
 				if(isAnimationFinished()) playAnim(getAnimationName(), false, false, animation.curAnim.frames.length - 3);
 		}
 
-		if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
-		else if(isPlayer) holdTimer = 0;
+		if (isSinging()) holdTimer += elapsed;
+		else if(isPlayer || isVSlice) holdTimer = 0;
 
 		// (only after singing, like on V-Slice: a character whose sing time is 0, SKYREBORN's Nene of Manifest, danced again on every frame)
 		if (!isPlayer && holdTimer > 0 && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null ? FlxG.sound.music.pitch : 1) #end) * singDuration)
 		{
-			dance();
+			stopSinging();
 			holdTimer = 0;
 		}
 
 		var name:String = getAnimationName();
 		if(isAnimationFinished() && hasAnimation('$name-loop'))
 			playAnim('$name-loop');
+		// (V-Slice: an animation with a "-hold" one goes on with it once it's done, the parents' singing keeps their eyes flickering)
+		else if(isVSlice && name != null && isAnimationFinished() && !name.endsWith('-hold') && hasAnimation('$name-hold'))
+			playAnim('$name-hold');
 		if(timing) { backend.FrameProfile.since('      $curCharacter: logic', began); began = haxe.Timer.stamp(); }
 
 		super.update(elapsed);
@@ -495,10 +537,41 @@ class Character extends FlxSprite
 	public var characterType:String = 'other';
 
 	/**
-	 * The offsets of the character's file.
+	 * The offsets of the character's file. V-Slice moves the character by them every time it's drawn, so scripts can change them
+	 * whenever they want (`character.globalOffsets[1] = 440`), see `syncGlobalOffsets()`.
 	 */
-	public var globalOffsets(get, never):Array<Float>;
+	public var globalOffsets(get, set):Array<Float>;
 	function get_globalOffsets():Array<Float> return positionArray;
+	function set_globalOffsets(value:Array<Float>):Array<Float>
+	{
+		if(value != null && value.length > 1) positionArray = value;
+		return positionArray;
+	}
+
+	// The global offsets that are part of the animations' offsets right now (see backend.VSliceConvert.convertCharacter())
+	var offsetsGlobalX:Float = 0;
+	var offsetsGlobalY:Float = 0;
+
+	// V-Slice draws a character moved by "(animOffsets - globalOffsets) * scale". Here that's in the animations' offsets since the
+	// file was loaded, so when a script changes the global offsets the animations' follow (Vs Impostor's pets, which give themselves
+	// other ones than their file's, were 350 pixels too low). The Character Editor moves them on its own
+	function syncGlobalOffsets():Void
+	{
+		if(!isVSlice || debugMode) return;
+
+		final moveX:Float = (positionArray[0] - offsetsGlobalX) * scale.x;
+		final moveY:Float = (positionArray[1] - offsetsGlobalY) * scale.y;
+		if(moveX == 0 && moveY == 0) return;
+
+		offsetsGlobalX = positionArray[0];
+		offsetsGlobalY = positionArray[1];
+		for (name => offsets in animOffsets)
+		{
+			offsets[0] = offsets[0] - moveX;
+			offsets[1] = offsets[1] - moveY;
+		}
+		offset.subtract(moveX, moveY);
+	}
 
 	/**
 	 * Where the stage put it, `resetCharacter()` takes it back there.
@@ -648,9 +721,15 @@ class Character extends FlxSprite
 		#end
 	}
 
+	/**
+	 * If the character is singing: a "sing" animation, but on V-Slice characters not the "-end" one it does when it's done singing
+	 * (like V-Slice's).
+	 */
 	public function isSinging():Bool
 	{
-		return getCurrentAnimation().startsWith('sing');
+		var name:String = getAnimationName();
+		if(name == null || !name.startsWith('sing')) return false;
+		return !(isVSlice && name.endsWith('-end'));
 	}
 
 	// More of V-Slice's names for what Psych's characters call something else
@@ -665,13 +744,19 @@ class Character extends FlxSprite
 
 	// Beats between each time the character dances, 0 to not do it by itself
 	public var danceEvery(get, set):Float;
-	function get_danceEvery():Float return skipDance ? 0 : danceEveryNumBeats;
+	function get_danceEvery():Float return (skipDance || noBeatDance) ? 0 : danceEveryNumBeats;
 	function set_danceEvery(value:Float):Float
 	{
+		noBeatDance = false;
 		skipDance = (value <= 0);
 		if(value > 0) danceEveryNumBeats = Std.int(Math.max(1, Math.round(value)));
 		return value;
 	}
+
+	// If the rate is the one of a V-Slice file, and if that file has the character not dance to the beat by itself
+	// (it still goes back to its idle after singing, which is why this isn't `skipDance`)
+	var danceRateFromFile:Bool = false;
+	var noBeatDance:Bool = false;
 
 	public var shouldBop:Bool = true;
 
@@ -736,6 +821,7 @@ class Character extends FlxSprite
 	public function setScale(?value:Null<Float>):Void
 	{
 		if(value == null) value = 1.0;
+		syncGlobalOffsets();
 
 		var feet:FlxPoint = feetPosition;
 		var before:Float = scale.x;
@@ -823,6 +909,7 @@ class Character extends FlxSprite
 	public var animationOffsets(get, never):Map<String, Array<Float>>;
 	function get_animationOffsets():Map<String, Array<Float>>
 	{
+		syncGlobalOffsets();
 		var list:Map<String, Array<Float>> = [];
 		for (name => offsets in animOffsets)
 			list.set(name, fromEngineOffset(offsets[0], offsets[1]));
@@ -839,6 +926,7 @@ class Character extends FlxSprite
 	{
 		if(isVSlice)
 		{
+			syncGlobalOffsets();
 			// (see backend.VSliceConvert.convertCharacter())
 			xOffset = (xOffset - positionArray[0]) * scale.x;
 			yOffset = (yOffset - positionArray[1]) * scale.y;
@@ -1017,6 +1105,41 @@ class Character extends FlxSprite
 	/**
 	 * FOR GF DANCING SHIT
 	 */
+	/**
+	 * If the character can dance on the beat: not while singing, and a V-Slice character's "-end" animation is let finish first.
+	 */
+	public function canDanceOnBeat():Bool
+	{
+		var name:String = getAnimationName();
+		if(noBeatDance) return false;
+		if(name == null) return true;
+		if(isVSlice)
+		{
+			// (V-Slice's `dance()`: not while singing, and what isn't dancing gets to finish)
+			if(name.startsWith('sing') && !name.endsWith('-end')) return false;
+			return name.startsWith('dance') || name.startsWith('idle') || isAnimationFinished();
+		}
+		return !name.startsWith('sing');
+	}
+
+	/**
+	 * Done singing: back to dancing, or on V-Slice characters the animation's "-end" one first if it has one (like V-Slice).
+	 */
+	public function stopSinging():Void
+	{
+		if(isVSlice)
+		{
+			var name:String = getAnimationName();
+			if(name != null && name.endsWith('-hold')) name = name.substr(0, name.length - '-hold'.length);
+			if(name != null && hasAnimation(name + '-end'))
+			{
+				playAnim(name + '-end');
+				return;
+			}
+		}
+		dance();
+	}
+
 	public function dance(force:Bool = false)
 	{
 		if(cantAnimate()) return;
@@ -1174,6 +1297,13 @@ class Character extends FlxSprite
 		var lastDanceIdle:Bool = danceIdle;
 		danceIdle = (hasAnimation('danceLeft' + idleSuffix) && hasAnimation('danceRight' + idleSuffix));
 
+		// (V-Slice characters have theirs from their file, whatever animations they have)
+		if(danceRateFromFile)
+		{
+			settingCharacterUp = false;
+			return;
+		}
+
 		if(settingCharacterUp)
 		{
 			danceEveryNumBeats = (danceIdle ? 1 : 2);
@@ -1215,6 +1345,7 @@ class Character extends FlxSprite
 	public var useRenderTexture:Bool = false;
 	public override function draw()
 	{
+		syncGlobalOffsets();
 		var lastAlpha:Float = alpha;
 		var lastColor:FlxColor = color;
 		if(missingCharacter)
@@ -1453,6 +1584,46 @@ class Character extends FlxSprite
 		}
 		extraAtlases = null;
 		animationAtlases = [];
+	}
+
+	// (the poses kept of an atlas are of no use once the character has loaded another)
+	var atlasLoads:Int = 0;
+
+	/**
+	 * What the character is showing right now, null if it isn't a texture atlas that's showing something.
+	 */
+	public function atlasPose():AtlasPose
+	{
+		if(!isAnimateAtlas || atlas == null || atlas.anim == null || atlas.anim.curInstance == null) return null;
+
+		return {atlas: atlas, instance: atlas.anim.curInstance, frame: atlas.anim.curFrame, framerate: atlas.anim.framerate,
+			animation: _lastPlayedAnimation, offset: new FlxPoint(offset.x, offset.y), loadedAs: atlasLoads};
+	}
+
+	/**
+	 * Draws a pose the character had, where it's asked to and going on with its animation for as long as it's been (`age`, in seconds).
+	 */
+	public function drawAtlasPose(pose:AtlasPose, poseX:Float, poseY:Float, poseAlpha:Float, age:Float):Void
+	{
+		if(pose == null || pose.loadedAs != atlasLoads || atlas == null) return;
+
+		var shownAtlas:FlxAnimate = atlas;
+		var shownAnimation:String = _lastPlayedAnimation;
+
+		atlas = pose.atlas;
+		_lastPlayedAnimation = pose.animation;
+		copyAtlasValues();
+		@:privateAccess atlas.offset = pose.offset;
+		atlas.x = poseX - atlasShiftX;
+		atlas.y = poseY - atlasShiftY;
+		atlas.alpha = poseAlpha;
+		atlas.visible = true;
+		atlas.useRenderTexture = false; //(it has a single texture, which is the character's own on this frame)
+		atlas.drawPose(pose.instance, pose.frame + Std.int(age * pose.framerate));
+
+		atlas = shownAtlas;
+		_lastPlayedAnimation = shownAnimation;
+		copyAtlasValues();
 	}
 
 	public function copyAtlasValues()

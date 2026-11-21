@@ -31,16 +31,26 @@ class ScrollSpeedEvent extends SongEvent
 			default: ['player', 'opponent'];
 		};
 
+		// (like V-Slice's: 4 steps when it doesn't say, and the ease's direction only when its name doesn't end with one: "expoOut")
 		var ease:String = data.getString('ease');
+		if(ease == null) ease = 'linear';
 		var duration:Null<Float> = data.getFloat('duration');
-		if(ease == 'INSTANT' || duration == null || duration <= 0)
+		if(duration == null) duration = 4;
+		if(ease == 'INSTANT' || duration <= 0)
 		{
 			game.tweenScrollSpeed(scroll, 0, null, strumlines);
 			return;
 		}
 		var easeDir:String = data.getString('easeDir');
-		var easeName:String = (ease == null || ease == 'linear') ? 'linear' : ease + ((easeDir != null) ? easeDir : SongEvent.DEFAULT_EASE_DIR);
-		game.tweenScrollSpeed(scroll, duration * backend.Conductor.stepCrochet / 1000, psychlua.LuaUtils.getTweenEaseByString(easeName), strumlines);
+		if(easeDir == null) easeDir = SongEvent.DEFAULT_EASE_DIR;
+		if(~/(In|Out|InOut)$/i.match(ease) || ease == 'linear') easeDir = '';
+		var easing:Dynamic = Reflect.field(flixel.tweens.FlxEase, ease + easeDir);
+		if(easing == null || !Reflect.isFunction(easing))
+		{
+			trace('Invalid ease function: ' + ease + easeDir);
+			return;
+		}
+		game.tweenScrollSpeed(scroll, duration * backend.Conductor.stepCrochet / 1000, easing, strumlines);
 	}
 
 	override public function getTitle():String return 'Scroll Speed';

@@ -24,11 +24,42 @@ class ErrorHandledShader extends FlxShader implements IErrorHandler
 		}
 		catch (error)
 		{
+			if (ErrorHandledShader.makingPlain) throw error;
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
-			return null;
+			return ErrorHandledShader.plainProgram(this, this.shaderName, vertexSource, fragmentSource);
 		}
 	}
 	
+	static var plainSource:String = null;
+	public static var makingPlain:Bool = false;
+
+	/**
+	 * What's drawn with a shader that didn't compile (some phones don't take what a computer does): the plain one, so what has it
+	 * is drawn as it is, without the effect, instead of not being drawn at all (the characters disappeared). Null if that fails too.
+	 */
+	@:access(openfl.display.Shader)
+	public static function plainProgram(shader:openfl.display.Shader, shaderName:String, vertexSource:String, fragmentSource:String):GLProgram
+	{
+		try
+		{
+			// (what OpenFL put before the shader's own code, the same for the plain one)
+			var own:String = shader.glFragmentSource;
+			if (own == null || fragmentSource == null || !fragmentSource.endsWith(own)) return null;
+			if (plainSource == null) plainSource = new FlxShader().glFragmentSource;
+			var plain:String = fragmentSource.substr(0, fragmentSource.length - own.length) + plainSource;
+			makingPlain = true;
+			var program:GLProgram = try shader.__createGLProgram(vertexSource, plain) catch (e:Dynamic) { makingPlain = false; throw e; }
+			makingPlain = false;
+			trace('Shader "$shaderName": drawn without its effect');
+			return program;
+		}
+		catch (e:Dynamic)
+		{
+			trace('The plain shader did not compile either: $e');
+		}
+		return null;
+	}
+
 	public static function crashSave(shaderName:String, error:Dynamic, onError:Dynamic) // prevent the app from dying immediately
 	{
 		if(shaderName == null) shaderName = 'unnamed';
@@ -100,8 +131,9 @@ class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandle
 		}
 		catch (error)
 		{
+			if (ErrorHandledShader.makingPlain) throw error;
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
-			return null;
+			return ErrorHandledShader.plainProgram(this, this.shaderName, vertexSource, fragmentSource);
 		}
 	}
 }

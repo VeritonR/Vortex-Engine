@@ -104,7 +104,9 @@ class TextureQuality
 				bitmap.image.data = null;
 				bitmap.image = null;
 			}
-			bitmap.readable = true;
+			// (not readable: what reads its pixels gets nothing instead of crashing on the image that isn't there; Paths.readablePixels
+			// reads them again from the file)
+			bitmap.readable = false;
 			return true;
 		}
 		catch(e:Dynamic)

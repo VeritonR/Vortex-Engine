@@ -81,7 +81,7 @@
 				<div class="card"><h3>V-Slice menus for everyone</h3><p>Freeplay with the DJ, Character Select, the Results screen and the sticker transition, for Psych songs too.</p></div>
 				<div class="card"><h3>Extra keys</h3><p>Songs with 1 to 9 arrows per side, for mods like Shaggy's 6 and 9 key songs, with their own keys.</p></div>
 				<div class="card"><h3>Extra characters</h3><p>More singers in a song (a duet, a third character...), set up in the chart editor with no script.</p></div>
-				<div class="card"><h3>3D</h3><p>Sprites, receptors and notes turned in 3D, whole cameras tilted in perspective, and <code>.obj</code> models.</p></div>
+				<div class="card"><h3>3D</h3><p>Full 3D scenes with glTF models, skeletal animations, lights and shadows, the song's characters standing in them, and sprites, notes and cameras turned in 3D.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>A Tutorial button on the menus and editors: Boyfriend zooms into each part of the screen and explains it.</p></div>
 				<div class="card"><h3>Better editors</h3><p>Box selection in the chart editor, mouse tools and undo in the others, and a Character Select / Results editor.</p></div>
 				<div class="card"><h3>Android</h3><p>The whole engine on phones, with mods, Lua, HScript, V-Slice scripts and videos, and touch controls for songs and menus.</p></div>
@@ -106,7 +106,7 @@
 						<li><strong>Utility mods:</strong> a mod with scripts and no songs (a pause menu, a HUD, a camera module) runs on the songs of every mod.</li>
 						<li><strong>Playable characters</strong> appear in Character Select with their own Freeplay DJ and results animations.</li>
 						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
-						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.6).</li>
+						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.</li>
 					</ul>
 				</div>
 				<figure class="shot"><img src="img/vortex/freeplay.jpg" alt="The V-Slice Freeplay menu in Vortex Engine" width="960" height="540" loading="lazy"><figcaption>The V-Slice Freeplay, for Psych mods too.</figcaption></figure>
@@ -148,6 +148,7 @@
 					<h2>Play a song against a friend</h2>
 					<ul class="feature-list">
 						<li><strong>Host or join by IP</strong> (port <code>8888</code>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
+						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
 						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
 						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results.</li>
 						<li><strong>The other player's preferences</strong> (<kbd>P</kbd> in the lobby), and their notes seen the way they see them.</li>
@@ -157,6 +158,23 @@
 				</div>
 				<figure class="shot"><img src="img/vortex/online.jpg" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
 			</div>
+
+			<h3 id="tunnels" style="margin-top:34px">Playing without a VPN: TCP tunnels</h3>
+			<p>When the router can't open the port, the host can use a tunnel: it gives an address like <code>name:12345</code> that leads to the host's port <code>8888</code>. The host creates the room in the game, starts the tunnel and sends its address; the other player types or pastes it on <strong>Join</strong> and needs nothing installed. Every message goes through the tunnel's server, so pick one close to <em>both</em> players: the ping is the way to that server and back, for each of them.</p>
+			<div class="table-wrap" style="margin-top:16px">
+				<table>
+					<thead><tr><th>Where the players are</th><th>Tunnel</th><th>What the host runs</th><th>Free plan</th></tr></thead>
+					<tbody>
+						<tr><td>Brazil / South America</td><td><a href="https://pinggy.io/">Pinggy</a> (has a server in Brazil, picked by itself)</td><td><code>ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io</code><br>(<code>ssh</code> comes with Windows 10 and 11)</td><td>No account, nothing to download. The tunnel ends after 60 minutes and a new one gets a new address.</td></tr>
+						<tr><td>United States</td><td><a href="https://github.com/ekzhang/bore">bore</a></td><td><code>bore local 8888 --to bore.pub</code></td><td>No account, no time limit. A small program from its GitHub releases. A free server kept by its author, with no promise it stays up.</td></tr>
+						<tr><td>Europe, UK, Asia (Singapore), Australia</td><td><a href="https://pinggy.io/">Pinggy</a> (picks the closest server by itself)</td><td><code>ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io</code></td><td>Like above: 60 minutes per tunnel.</td></tr>
+						<tr><td>Any region (choose the server)</td><td><a href="https://localtonet.com/">Localtonet</a></td><td>Its program, with a TCP tunnel to port 8888 on the server you choose</td><td>Needs an account. TCP tunnels stop after 30 minutes (they can be started again), 1 GB a month.</td></tr>
+						<tr><td>Any region</td><td><a href="https://ngrok.com/">ngrok</a> (servers in the US, Europe, São Paulo, India, Japan, Singapore, Australia)</td><td><code>ngrok tcp 8888</code></td><td>Its TCP tunnels need an account with a credit or debit card added (it isn't charged).</td></tr>
+						<tr><td>Any region (both PCs)</td><td>Radmin VPN, Hamachi, ZeroTier</td><td>Both players install it and join the same network</td><td>Free; the host's address is the VPN's IP, and the game talks straight between the two PCs.</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p style="margin-top:12px">With Pinggy, the first time <code>ssh</code> asks if the server can be trusted: type <code>yes</code> (and if it asks for a password, just press Enter). playit.gg's free plan only has UDP tunnels for other programs, and the game's online uses TCP. Free plans change: check the tunnel's own page. The address shown in the tunnel's window (with its port) is what the other player types; the game always listens on <code>8888</code>.</p>
 		</div>
 	</section>
 
@@ -174,7 +192,7 @@
 						<li><strong>Health Drain:</strong> every note the opponent hits takes a little health (it never kills).</li>
 						<li><strong>Speed Up on Miss:</strong> every miss makes the song 5% faster, up to 2x.</li>
 						<li><strong>Ghost Notes:</strong> two notes of the same character close together leave an afterimage.</li>
-						<li><strong>Only Sick:</strong> anything worse than a Sick counts as a miss.</li>
+						<li><strong>Only Sick:</strong> anything worse than a Sick (and any miss) ends the song.</li>
 						<li><strong>Random Chart</strong>, <strong>Random Scroll Invert</strong>, <strong>Fade In / Fade Out</strong> and <strong>Random Note Speed</strong>.</li>
 					</ul>
 				</div>
@@ -183,12 +201,45 @@
 					<ul class="feature-list">
 						<li><strong>Break Timer:</strong> a countdown when there are 3 seconds or more without notes.</li>
 						<li><strong>Click Between Frames</strong> (Windows): each key press counts from the moment it was made, like the Geometry Dash mod.</li>
-						<li><strong>Keystrokes:</strong> the keys you press on the screen, WASD or DFJK style, with keys per second.</li>
+						<li><strong>Keystrokes:</strong> the keys you press on the screen with keys per second: WASD, DFJK, or <strong>Custom</strong>, with an editor to place each key for each number of arrows (1K to 9K).</li>
+						<li><strong>FPS Counter:</strong> Off, Simple or Detailed, with the lowest, average and highest FPS and the CPU, GPU and VRAM used by the game itself.</li>
 						<li><strong>Lane Underlay</strong>, <strong>Hold Note Covers</strong>, <strong>Sustain Wiggle</strong>, <strong>Icon Bop</strong>, <strong>Smooth Health Bar</strong>.</li>
 						<li><strong>Supersampling</strong> for smoother edges, <strong>Window Mode</strong> and <strong>Sharpness</strong>.</li>
 						<li><strong>Widescreen:</strong> songs and menus fill screens wider than 16:9 instead of leaving black bars.</li>
 						<li><strong>Subtitles</strong> of V-Slice songs and cutscenes, and <strong>Texture Quality</strong> to halve big images.</li>
 						<li><strong>Mods tab:</strong> the settings that Psych and V-Slice mods add, in the options menu.</li>
+						<li><strong>MS Offset Display:</strong> how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early").</li>
+						<li><strong>Check for Updates:</strong> the main menu tells you when a new version of the engine is out.</li>
+						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
+					</ul>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============================================================ 3d -->
+	<section class="block" id="scenes3d">
+		<div class="container">
+			<span class="eyebrow">3D</span>
+			<h2>3D scenes, drawn by the graphics card</h2>
+			<figure class="shot" style="margin:22px 0 28px"><img src="img/vortex/scene3d.jpg" alt="A 3D stage made with Lua, with the song's characters standing in it" width="960" height="540" loading="lazy"><figcaption>A 3D stage made with Lua: the floor, the stage and the lights are made by the engine, and the song's characters stand in it, casting shadows.</figcaption></figure>
+			<div class="grid two">
+				<div>
+					<h3>What's in a scene</h3>
+					<ul class="feature-list">
+						<li><strong>Models:</strong> glTF / GLB (what Blender exports) with all of their materials' textures, morph targets and lights, OBJ, and shapes made by the engine.</li>
+						<li><strong>Animations</strong> from the file, fading from one to another, with layers on some bones only, and things attached to bones.</li>
+						<li><strong>Lights</strong> with shadows, a sky (colors or a 360 picture), fog, and a camera that can follow a model.</li>
+						<li><strong>The song's characters</strong> standing in 3D, singing as usual, texture atlases too.</li>
+					</ul>
+				</div>
+				<div>
+					<h3>For scripts</h3>
+					<ul class="feature-list">
+						<li>A scene is a sprite: on the stage or the HUD, behind or in front of the characters, see-through unless it has a sky.</li>
+						<li>Models, lights and sprites by their tag, like Lua sprites: <code>setProperty</code>, <code>startTween</code>.</li>
+						<li>From HScript too: <code>render3d.Scene3D</code>, <code>render3d.Model3D</code>...</li>
+						<li>Lighter on phones and with Low Quality. See the <a href="lua.html#scenes3d">Lua API</a>.</li>
 					</ul>
 				</div>
 			</div>
@@ -207,7 +258,7 @@
 					<ul class="feature-list">
 						<li><strong>Arrows:</strong> touch your own arrows, laid out like V-Slice on phones.</li>
 						<li><strong>Hitbox:</strong> the screen split in one lane per arrow. <strong>Buttons:</strong> a button per arrow at the sides.</li>
-						<li>A pause button, their opacity, and extra keys songs with any of them.</li>
+						<li>In Options → More → <strong>Mobile Options</strong>: a pause button, their opacity, the arrows' size and upscroll, and extra keys songs with any of them.</li>
 						<li>Keys a mod's script asks for (a dodge on <kbd>SPACE</kbd>) get a button while it uses them.</li>
 						<li><strong>Menus:</strong> drag to scroll, tap to pick, a back button and an on-screen pad. Dialogues go on with a tap, with a Skip button.</li>
 					</ul>
@@ -218,7 +269,7 @@
 						<li>Mods go in <code>Android/media/com.team.vortexengine/mods</code> on the phone's storage, no permissions needed.</li>
 						<li>Mods made for computers mostly work as they are: images too big for the phone are made smaller, and file names don't care about capital letters.</li>
 						<li><strong>Render Resolution</strong> (720p by default) and <strong>Texture Quality</strong> for weaker phones.</li>
-						<li>An FPS counter with the time the logic and the drawing take.</li>
+						<li>An FPS counter with the lowest, average and highest FPS, the CPU the game uses, and the time the logic and the drawing take.</li>
 					</ul>
 				</div>
 			</div>
@@ -230,7 +281,7 @@
 		<div class="container">
 			<span class="eyebrow">Extra keys</span>
 			<h2>1 to 9 arrows per side</h2>
-			<p class="lead">A chart with <code>"keyCount": 6</code> (or Psych Engine Extra Keys' <code>"mania"</code>) plays with 6 arrows. The chart editor's "Arrows per side" changes it, and Options → More → Extra Keys sets the keys of each arrow.</p>
+			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). The chart editor's "Arrows per side" changes it, and Options → More → Extra Keys sets the keys of each arrow.</p>
 			<div class="table-wrap" style="margin-top:22px">
 				<table>
 					<thead><tr><th>Arrows</th><th>Columns</th><th>Default keys</th></tr></thead>
@@ -276,7 +327,8 @@
 					<p class="lead">Every Psych Engine Lua and HScript script works, and so do V-Slice's <code>.hxc</code> scripts. On top of them:</p>
 					<ul class="feature-list">
 						<li><strong>Cameras of your own</strong> and <strong>shaders on whole cameras</strong>.</li>
-						<li><strong>3D:</strong> <code>angleX</code>, <code>angleY</code> and <code>z</code> on sprites and notes, tilted cameras and <code>.obj</code> models.</li>
+						<li><strong>3D:</strong> <code>angleX</code>, <code>angleY</code> and <code>z</code> on sprites and notes, tilted cameras, <code>.obj</code> models, and 3D scenes with glTF models, animations, lights and shadows (<code>makeScene3D</code>).</li>
+						<li><strong>Mods for older Psych Engine</strong> (0.4 to 0.7.3): their old class names, options and video players work as they did.</li>
 						<li><strong>Notes and extra characters</strong> added during the song.</li>
 						<li><strong>The game's window:</strong> title, position, size and message boxes.</li>
 						<li><strong>State scripts:</strong> change the menus and make your own loading screen.</li>

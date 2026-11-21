@@ -54,6 +54,13 @@ class NoteSplash extends FlxSprite
 	public var inEditor:Bool = false;
 
 	var spawned:Bool = false;
+
+	/**
+	 * A splash only there to have its image loaded (PlayState makes one, nearly see-through): it's gone once it was drawn, like
+	 * Psych 0.7's, whose animation ended. Older mods' scripts go through every splash and make them visible (Mario Madness, on each
+	 * "Sick!"): this one stayed on the corner of the screen.
+	 */
+	public var onlyToLoad:Bool = false;
 	var noteDataMap:Map<Int, String> = new Map();
 
 	public static var defaultNoteSplash(default, never):String = "noteSplashes/noteSplashes";
@@ -363,6 +370,16 @@ class NoteSplash extends FlxSprite
 
 	var aliveTime:Float = 0;
 	static var buggedKillTime:Float = 0.5; //automatically kills note splashes if they break to prevent it from flooding your HUD
+	override function draw()
+	{
+		super.draw();
+		if(onlyToLoad)
+		{
+			onlyToLoad = false;
+			kill();
+		}
+	}
+
 	override function update(elapsed:Float)
 	{
 		if (spawned)

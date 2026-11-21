@@ -43,6 +43,86 @@ class StoryMenuState extends MusicBeatState
 
 	var loadedWeeks:Array<WeekData> = [];
 
+	// ------------------------------------------------------------------------------------------
+	// Weeks made out of V-Slice levels: shown like V-Slice shows them, asking the level (its script if the mod has one) for its title,
+	// title graphic, songs' names, background and characters ("props"), and if it's unlocked or shown at all
+	// ------------------------------------------------------------------------------------------
+
+	var bgYellow:FlxSprite;
+	var vsliceProps:FlxTypedGroup<funkin.ui.story.LevelProp>;
+	var levelScripts:Map<String, funkin.ui.story.Level.LevelScript> = [];
+
+	// The level of a week, null for the weeks that aren't V-Slice's
+	function levelScriptOf(week:WeekData):funkin.ui.story.Level.LevelScript
+	{
+		if(week == null || week.vsliceLevelId == null) return null;
+		if(!levelScripts.exists(week.fileName))
+		{
+			var lastMod:String = Mods.currentModDirectory;
+			WeekData.setDirectoryFromWeek(week);
+			levelScripts.set(week.fileName, new funkin.ui.story.Level.LevelScript(week.vsliceLevelId, week.vsliceLevel));
+			Mods.currentModDirectory = lastMod;
+		}
+		return levelScripts.get(week.fileName);
+	}
+
+	// The background of a V-Slice level: its color on the usual yellow rectangle, or its image
+	function showLevelBackground(level:funkin.ui.story.Level.LevelScript):Void
+	{
+		var color:FlxColor = 0xFFF9CF51;
+		if(level != null && level.call('isBackgroundSimple') != false)
+		{
+			var given:Dynamic = level.call('getBackgroundColor');
+			if(given != null) color = given;
+		}
+		else if(level != null)
+		{
+			var image:FlxSprite = level.call('buildBackground');
+			if(image != null && image.graphic != null)
+			{
+				bgSprite.loadGraphic(image.graphic);
+				bgSprite.visible = true;
+			}
+		}
+		FlxTween.cancelTweensOf(bgYellow);
+		if(level != null) FlxTween.color(bgYellow, 0.9, bgYellow.color, color, {ease: FlxEase.quartOut});
+		else bgYellow.color = color;
+	}
+
+	// The characters of a V-Slice level, in place of the Psych week's
+	function showLevelProps(level:funkin.ui.story.Level.LevelScript):Void
+	{
+		grpWeekCharacters.visible = (level == null);
+		vsliceProps.visible = (level != null);
+		if(level == null) return;
+
+		var props:Array<funkin.ui.story.LevelProp> = level.call('buildProps', [vsliceProps.members.copy()]);
+		if(props == null) return;
+		for (index => prop in props)
+		{
+			if(index < vsliceProps.members.length)
+			{
+				if(vsliceProps.members[index] != prop) vsliceProps.members[index] = prop;
+			}
+			else vsliceProps.add(prop);
+		}
+	}
+
+	override function beatHit()
+	{
+		super.beatHit();
+		if(vsliceProps == null || !vsliceProps.visible) return;
+		for (prop in vsliceProps.members)
+		{
+			if(prop == null || !prop.visible || prop.danceEvery <= 0) continue;
+			if(curBeat % Std.int(Math.max(1, Math.round(prop.danceEvery))) == 0)
+			{
+				if(prop.animation.curAnim != null) prop.animation.curAnim.paused = false;
+				prop.dance(true);
+			}
+		}
+	}
+
 	override function create()
 	{
 		Paths.clearStoredMemory();
@@ -69,6 +149,13 @@ class StoryMenuState extends MusicBeatState
 
 		if(curWeek >= WeekData.weeksList.length) curWeek = 0;
 
+		#if HSCRIPT_ALLOWED
+		// The scripts of V-Slice mods, before the weeks are made: their levels' scripts give the weeks their titles and characters
+		// (they're told the menu is open on its first update, like on the other menus)
+		backend.VSliceScripts.startMenu(this, true, true);
+		takeMenuScripts();
+		#end
+
 		scoreText = new FlxText(10, 10, 0, Language.getPhrase('week_score', 'WEEK SCORE: {1}', [lerpScore]), 36);
 		scoreText.setFormat(Paths.font("vcr.ttf"), 32);
 
@@ -77,7 +164,8 @@ class StoryMenuState extends MusicBeatState
 		txtWeekTitle.alpha = 0.7;
 
 		var ui_tex = Paths.getSparrowAtlas('campaign_menu_UI_assets');
-		var bgYellow:FlxSprite = new FlxSprite(0, 56).makeGraphic(FlxG.width, 386, 0xFFF9CF51);
+		bgYellow = new FlxSprite(0, 56).makeGraphic(FlxG.width, 386, FlxColor.WHITE);
+		bgYellow.color = 0xFFF9CF51; //(white tinted, so a V-Slice level can give it its color)
 		bgSprite = new FlxSprite(0, 56);
 
 		grpWeekText = new FlxTypedGroup<MenuItem>();
@@ -91,40 +179,21 @@ class StoryMenuState extends MusicBeatState
 		grpLocks = new FlxTypedGroup<FlxSprite>();
 		add(grpLocks);
 
-		var num:Int = 0;
-		var itemTargetY:Float = 0;
 		for (i in 0...WeekData.weeksList.length)
 		{
 			var weekFile:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
 			var isLocked:Bool = weekIsLocked(WeekData.weeksList[i]);
-			if(!isLocked || !weekFile.hiddenUntilUnlocked)
-			{
-				loadedWeeks.push(weekFile);
-				WeekData.setDirectoryFromWeek(weekFile);
-				var weekThing:MenuItem = new MenuItem(0, bgSprite.y + 396, WeekData.weeksList[i]);
-				weekThing.y += ((weekThing.height + 20) * num);
-				weekThing.ID = num;
-				weekThing.targetY = itemTargetY;
-				itemTargetY += Math.max(weekThing.height, 110) + 10;
-				grpWeekText.add(weekThing);
-
-				weekThing.screenCenter(X);
-				// weekThing.updateHitbox();
-
-				// Needs an offset thingie
-				if (isLocked)
-				{
-					var lock:FlxSprite = new FlxSprite(weekThing.width + 10 + weekThing.x);
-					lock.antialiasing = ClientPrefs.data.antialiasing;
-					lock.frames = ui_tex;
-					lock.animation.addByPrefix('lock', 'lock');
-					lock.animation.play('lock');
-					lock.ID = i;
-					grpLocks.add(lock);
-				}
-				num++;
-			}
+			var level = levelScriptOf(weekFile);
+			if(level != null && level.call('isVisible') == false) continue; //(a V-Slice level that isn't shown)
+			if(!isLocked || !weekFile.hiddenUntilUnlocked) loadedWeeks.push(weekFile);
 		}
+		levelList = [for (week in loadedWeeks) week.fileName];
+		// (a week a script asked to open on, V-Slice's `rememberedLevelId`)
+		if(rememberedLevelId != null)
+			for (num => week in loadedWeeks)
+				if(week.fileName == rememberedLevelId || levelIdOf(week) == rememberedLevelId) curWeek = num;
+		this.ui_tex = ui_tex;
+		buildLevelTitles();
 
 		WeekData.setDirectoryFromWeek(loadedWeeks[0]);
 		var charArray:Array<String> = loadedWeeks[0].weekCharacters;
@@ -168,6 +237,9 @@ class StoryMenuState extends MusicBeatState
 		add(bgYellow);
 		add(bgSprite);
 		add(grpWeekCharacters);
+		vsliceProps = new FlxTypedGroup<funkin.ui.story.LevelProp>();
+		vsliceProps.visible = false;
+		add(vsliceProps);
 
 		var tracksSprite:FlxSprite = new FlxSprite(FlxG.width * 0.07 + 100, bgSprite.y + 425).loadGraphic(Paths.image('Menu_Tracks'));
 		tracksSprite.antialiasing = ClientPrefs.data.antialiasing;
@@ -196,6 +268,8 @@ class StoryMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		// (the beat of the menu's music, which V-Slice levels' characters dance to)
+		if(FlxG.sound.music != null && FlxG.sound.music.playing) Conductor.songPosition = FlxG.sound.music.time;
 		if(WeekData.weeksList.length < 1)
 		{
 			if (controls.BACK && !movedBack && !selectedWeek)
@@ -292,6 +366,116 @@ class StoryMenuState extends MusicBeatState
 			lock.y = grpWeekText.members[lock.ID].y + grpWeekText.members[lock.ID].height/2 - lock.height/2;
 	}
 
+	var ui_tex:flixel.graphics.frames.FlxAtlasFrames;
+
+	/**
+	 * V-Slice's: the weeks shown, by their names, in their order. Scripts made for V-Slice reorder it (QT Rewired puts its collab
+	 * week after its own), then call `updateData()`, `buildLevelTitles()` and `changeLevel()`.
+	 */
+	public var levelList:Array<String> = [];
+
+	/**
+	 * V-Slice's names for what's selected: the week's id ("week1") and the difficulty's ("hard").
+	 */
+	public var currentLevelId(get, never):String;
+	function get_currentLevelId():String
+		return (loadedWeeks != null && curWeek >= 0 && curWeek < loadedWeeks.length) ? levelIdOf(loadedWeeks[curWeek]) : null;
+
+	// (a V-Slice level's own id, "fool", which is what its scripts know it by; the week's name for the others)
+	static function levelIdOf(week:WeekData):String
+		return (week.vsliceLevelId != null) ? week.vsliceLevelId : week.fileName;
+
+	public var currentDifficultyId(get, set):String;
+	function get_currentDifficultyId():String return Paths.formatToSongPath(Difficulty.getString(curDifficulty, false));
+	function set_currentDifficultyId(value:String):String
+	{
+		for (num => name in Difficulty.list)
+		{
+			if(Paths.formatToSongPath(name) != Paths.formatToSongPath(value)) continue;
+			if(sprDifficulty != null) changeDifficulty(num - curDifficulty);
+			else curDifficulty = num;
+			break;
+		}
+		return value;
+	}
+
+	/**
+	 * The characters shown over the week (V-Slice's "props" of the level).
+	 */
+	public var levelProps(get, never):Dynamic;
+	function get_levelProps():Dynamic return (vsliceProps != null && vsliceProps.visible) ? vsliceProps : grpWeekCharacters;
+
+	/**
+	 * The week the menu was last on, by its id: the menu opens on it (set before it opens to pick another).
+	 */
+	public static var rememberedLevelId:String = null;
+
+	/**
+	 * The weeks in the order `levelList` has them (the ones it doesn't name are left out).
+	 */
+	public function updateData():Void
+	{
+		var byName:Map<String, WeekData> = [for (week in loadedWeeks) week.fileName => week];
+		for (name in WeekData.weeksList)
+			if(!byName.exists(name) && WeekData.weeksLoaded.exists(name)) byName.set(name, WeekData.weeksLoaded.get(name));
+		var current:WeekData = (curWeek >= 0 && curWeek < loadedWeeks.length) ? loadedWeeks[curWeek] : null;
+		loadedWeeks = [for (name in levelList) if(byName.exists(name)) byName.get(name)];
+		if(loadedWeeks.length == 0) loadedWeeks = [for (week in byName) week];
+		curWeek = (current != null && loadedWeeks.indexOf(current) > -1) ? loadedWeeks.indexOf(current) : 0;
+	}
+
+	/**
+	 * Makes the weeks' titles (and the locks of the locked ones) again, in the order of the weeks.
+	 */
+	public function buildLevelTitles():Void
+	{
+		for (item in grpWeekText.members.copy()) item.destroy();
+		grpWeekText.clear();
+		for (lock in grpLocks.members.copy()) lock.destroy();
+		grpLocks.clear();
+
+		var itemTargetY:Float = 0;
+		for (num => weekFile in loadedWeeks)
+		{
+			WeekData.setDirectoryFromWeek(weekFile);
+			var weekThing:MenuItem = new MenuItem(0, bgSprite.y + 396, weekFile.fileName);
+			// (a V-Slice level's own title graphic, which its script can change: another one once the week is beaten)
+			var level = levelScriptOf(weekFile);
+			if(level != null)
+			{
+				var title:FlxSprite = level.call('buildTitleGraphic');
+				if(title != null && title.graphic != null) weekThing.loadGraphic(title.graphic);
+			}
+			weekThing.y += ((weekThing.height + 20) * num);
+			weekThing.ID = num;
+			weekThing.targetY = itemTargetY;
+			itemTargetY += Math.max(weekThing.height, 110) + 10;
+			grpWeekText.add(weekThing);
+			weekThing.screenCenter(X);
+
+			if (weekIsLocked(weekFile.fileName))
+			{
+				var lock:FlxSprite = new FlxSprite(weekThing.width + 10 + weekThing.x);
+				lock.antialiasing = ClientPrefs.data.antialiasing;
+				lock.frames = ui_tex;
+				lock.animation.addByPrefix('lock', 'lock');
+				lock.animation.play('lock');
+				// (its week's place on the list: hidden weeks before it aren't on it, which put the lock by another week)
+				lock.ID = num;
+				grpLocks.add(lock);
+			}
+		}
+		Mods.loadTopMod();
+	}
+
+	/**
+	 * V-Slice's name for going to another week.
+	 */
+	public function changeLevel(change:Int = 0):Void
+	{
+		if(loadedWeeks.length > 0) changeWeek(change);
+	}
+
 	var movedBack:Bool = false;
 	var selectedWeek:Bool = false;
 	var stopspamming:Bool = false;
@@ -348,6 +532,8 @@ class StoryMenuState extends MusicBeatState
 			try
 			{
 				PlayState.storyPlaylist = songArray;
+				// (the title of the week as it's shown now, which is what the results show: a V-Slice level's script can change it)
+				PlayState.campaignTitle = txtWeekTitle.text;
 				PlayState.isStoryMode = true;
 				selectedWeek = true;
 	
@@ -379,6 +565,9 @@ class StoryMenuState extends MusicBeatState
 						char.animation.play('confirm');
 					}
 				}
+				if(vsliceProps.visible)
+					for (prop in vsliceProps.members)
+						if(prop != null && prop.visible) prop.playConfirm();
 				stopspamming = true;
 			}
 
@@ -438,6 +627,7 @@ class StoryMenuState extends MusicBeatState
 		#if !switch
 		intendedScore = Highscore.getWeekScore(loadedWeeks[curWeek].fileName, curDifficulty);
 		#end
+		if(levelScriptOf(loadedWeeks[curWeek]) != null && txtTracklist != null) updateText(); //(a V-Slice level names its songs by the difficulty)
 	}
 
 	var lerpScore:Int = 49324858;
@@ -453,6 +643,7 @@ class StoryMenuState extends MusicBeatState
 			curWeek = loadedWeeks.length - 1;
 
 		var leWeek:WeekData = loadedWeeks[curWeek];
+		rememberedLevelId = levelIdOf(leWeek);
 		WeekData.setDirectoryFromWeek(leWeek);
 
 		var leName:String = Language.getPhrase('storyname_${leWeek.fileName}', leWeek.storyName);
@@ -462,6 +653,12 @@ class StoryMenuState extends MusicBeatState
 		DiscordClient.changePresenceSoon(Language.getPhrase('discord_story_menu', 'Choosing a Week'), (weekMod != null) ? weekTitle + ' · ' + weekMod : weekTitle, 'menu');
 		#end
 		txtWeekTitle.text = leName.toUpperCase();
+		var level = levelScriptOf(leWeek);
+		if(level != null)
+		{
+			var title:Dynamic = level.call('getTitle');
+			if(title != null) txtWeekTitle.text = Std.string(title);
+		}
 		txtWeekTitle.x = FlxG.width - (txtWeekTitle.width + 10);
 
 		var unlocked:Bool = !weekIsLocked(leWeek.fileName);
@@ -477,9 +674,14 @@ class StoryMenuState extends MusicBeatState
 		if(assetName == null || assetName.length < 1) {
 			bgSprite.visible = false;
 		} else {
-			bgSprite.loadGraphic(Paths.image('menubackgrounds/menu_' + assetName));
+			var image = Paths.image('menubackgrounds/menu_' + assetName);
+			if(image != null) bgSprite.loadGraphic(image);
+			else bgSprite.visible = false; //(not there: the last week's would stay)
 		}
-		PlayState.storyWeek = curWeek;
+		showLevelBackground(level);
+		// (its place among all the weeks, which is what the song counts by: the week finished, the "week" of scripts. The list here
+		// leaves the hidden ones out and can be in another order)
+		PlayState.storyWeek = Std.int(Math.max(0, WeekData.weeksList.indexOf(leWeek.fileName)));
 
 		Difficulty.loadFromWeek();
 		difficultySelectors.visible = unlocked;
@@ -500,6 +702,8 @@ class StoryMenuState extends MusicBeatState
 
 	function weekIsLocked(name:String):Bool {
 		var leWeek:WeekData = WeekData.weeksLoaded.get(name);
+		var level = levelScriptOf(leWeek);
+		if(level != null && level.call('isUnlocked') == false) return true;
 		return (!leWeek.startUnlocked && leWeek.weekBefore.length > 0 && (!weekCompleted.exists(leWeek.weekBefore) || !weekCompleted.get(leWeek.weekBefore)));
 	}
 
@@ -516,13 +720,19 @@ class StoryMenuState extends MusicBeatState
 			stringThing.push(leWeek.songs[i][0]);
 		}
 
+		// (a V-Slice level's: the names it gives its songs for this difficulty, as they are, and its characters)
+		var level = levelScriptOf(leWeek);
+		showLevelProps(level);
+		var names:Dynamic = (level != null) ? level.call('getSongDisplayNames', [currentDifficultyId]) : null;
+		if(Std.isOfType(names, Array)) stringThing = [for (name in (names:Array<Dynamic>)) Std.string(name)];
+
 		txtTracklist.text = '';
 		for (i in 0...stringThing.length)
 		{
 			txtTracklist.text += stringThing[i] + '\n';
 		}
 
-		txtTracklist.text = txtTracklist.text.toUpperCase();
+		if(level == null) txtTracklist.text = txtTracklist.text.toUpperCase();
 
 		txtTracklist.screenCenter(X);
 		txtTracklist.x -= FlxG.width * 0.35;

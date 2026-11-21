@@ -96,6 +96,14 @@ class OptionsMenu extends MusicBeatSubstate
 	var previewWanted:Bool = false;
 	var splashesPending:Bool = false;
 
+	// What the style of the Keystrokes looks like, shown while that setting is selected. "Custom" on a small screen of its own
+	var keysPreview:objects.Keystrokes = null;
+	var keysFrame:FlxSprite = null;
+	var keysPreviewStyle:String = null;
+	var keysPreviewShown:Float = 0;
+	var keysPreviewTime:Float = 0;
+	var keysPreviewPressed:Array<Bool> = [];
+
 	var exiting:Bool = false;
 
 	/**
@@ -109,11 +117,29 @@ class OptionsMenu extends MusicBeatSubstate
 		this.inMainMenu = inMainMenu;
 	}
 
+	/**
+	 * The one that's open, null when none is.
+	 */
+	public static var current:OptionsMenu = null;
+
+	/**
+	 * Shows a warning where the description is, in yellow, until another setting is selected.
+	 */
+	public function warn(text:String):Void
+	{
+		if(descText == null) return;
+		descText.text = text;
+		descText.color = FlxColor.YELLOW;
+	}
+
 	override function create()
 	{
+		current = this;
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("Options Menu", null);
 		#end
+
+		FlxG.mouse.visible = true;
 
 		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -513,6 +539,72 @@ class OptionsMenu extends MusicBeatSubstate
 	}
 	var lastPreviewOption:Option = null;
 
+	static inline final KEYS_ZOOM:Float = 0.3; //(how big the screen of the "Custom" style is shown)
+
+	function updateKeysPreview(elapsed:Float):Void
+	{
+		var option:Option = (TABS[curTab] != 'More' && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
+		var style:String = (option != null && option.variable == 'keystrokes') ? Std.string(option.getValue()) : 'Off';
+		var wanted:Bool = style != 'Off';
+		if(wanted && style != keysPreviewStyle) makeKeysPreview(style);
+
+		keysPreviewShown = wanted ? Math.min(1, keysPreviewShown + elapsed * 4) : Math.max(0, keysPreviewShown - elapsed * 5);
+		var shown:Bool = keysPreviewShown > 0 && keysPreview != null;
+		if(keysPreview != null) keysPreview.visible = shown;
+		if(keysFrame != null) keysFrame.visible = shown;
+		if(!shown) return;
+
+		// in the top right of the list, where the receptors of the notes' preview are
+		var slide:Float = -30 * (1 - FlxEase.quadOut(keysPreviewShown));
+		var width:Float = (keysPreviewStyle == 'Custom') ? FlxG.width * KEYS_ZOOM : ((keysPreviewStyle == 'WASD') ? 162 : 218);
+		var left:Float = content.x + PANEL_X + PANEL_W - width - 40;
+		var top:Float = content.y + LIST_TOP + 14 + slide;
+		keysPreview.setPosition(left, top);
+		if(keysFrame != null) keysFrame.setPosition(left, top);
+
+		// a key after the other, to see them light up
+		keysPreviewTime += elapsed;
+		var count:Int = keysPreviewPressed.length;
+		var lit:Int = Math.floor(keysPreviewTime * 5) % count;
+		for (i in 0...count) keysPreviewPressed[i] = (i == lit);
+		keysPreview.setPressed(keysPreviewPressed, elapsed);
+	}
+
+	function makeKeysPreview(style:String):Void
+	{
+		keysPreviewStyle = style;
+		if(keysPreview != null)
+		{
+			remove(keysPreview, true);
+			keysPreview.destroy();
+			keysPreview = null;
+		}
+		if(keysFrame != null)
+		{
+			remove(keysFrame, true);
+			keysFrame.destroy();
+			keysFrame = null;
+		}
+
+		var cameras:Array<FlxCamera> = content.cameras;
+		var custom:Bool = style == 'Custom';
+		if(custom)
+		{
+			var width:Int = Std.int(FlxG.width * KEYS_ZOOM);
+			var height:Int = Std.int(FlxG.height * KEYS_ZOOM);
+			keysFrame = new FlxSprite().makeGraphic(width, height, FlxColor.TRANSPARENT, true);
+			flixel.util.FlxSpriteUtil.drawRect(keysFrame, 1, 1, width - 2, height - 2, 0xFF3C3C46, {thickness: 2, color: 0xCCFFFFFF});
+			keysFrame.scrollFactor.set();
+			keysFrame.cameras = cameras;
+			add(keysFrame);
+		}
+		keysPreview = new objects.Keystrokes(style, backend.ExtraKeys.actions(4), custom ? KEYS_ZOOM : 1);
+		keysPreview.scrollFactor.set();
+		keysPreview.cameras = cameras;
+		add(keysPreview);
+		keysPreviewPressed = [for (_ in 0...4) false];
+	}
+
 	function changeRow(change:Int, playSound:Bool = true):Void
 	{
 		var count:Int = rows.length;
@@ -539,6 +631,7 @@ class OptionsMenu extends MusicBeatSubstate
 		else if(curRow >= top + visibleRows) scrollTarget = (curRow - visibleRows + 1) * ROW_H;
 
 		descText.text = (TABS[curTab] == 'More') ? Language.getPhrase('options_more_desc', 'Press ENTER to open.') : tabOptions[curRow].description;
+		descText.color = FlxColor.WHITE;
 		holdTime = 0;
 	}
 
@@ -603,6 +696,7 @@ class OptionsMenu extends MusicBeatSubstate
 	{
 		super.closeSubState();
 		ClientPrefs.saveSettings();
+		keysPreviewStyle = null; //(the keys may have been moved or changed)
 		// (a language or a control may have changed what the lines say)
 		for (i in 0...rows.length) refreshRow(i);
 		#if DISCORD_ALLOWED
@@ -610,11 +704,20 @@ class OptionsMenu extends MusicBeatSubstate
 		#end
 	}
 
+	// (Alt+Enter changes the "Window Mode" option while the menu is open: what it says is shown again)
+	var shownWindowMode:String = ClientPrefs.data.windowMode;
+
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
 		placeRows(elapsed);
 		updatePreview(elapsed);
+		updateKeysPreview(elapsed);
+		if(ClientPrefs.data.windowMode != shownWindowMode)
+		{
+			shownWindowMode = ClientPrefs.data.windowMode;
+			for (i in 0...rows.length) refreshRow(i);
+		}
 		if(exiting || subState != null) return;
 
 		// tabs: Q/E, TAB (SHIFT+TAB back), or a click on them
@@ -671,6 +774,7 @@ class OptionsMenu extends MusicBeatSubstate
 			case KEYBIND:
 				//(changed in the Controls menu)
 			default:
+				if(option.onAccept != null && (controls.ACCEPT || clicked)) option.onAccept();
 				changeValue(option, elapsed);
 		}
 
@@ -762,6 +866,7 @@ class OptionsMenu extends MusicBeatSubstate
 
 	override function destroy()
 	{
+		if(current == this) current = null;
 		lastRows[curTab] = curRow;
 		// (the preview is the Visuals menu's own: it goes with it)
 		if(previewNotes != null) remove(previewNotes, true);

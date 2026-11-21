@@ -18,6 +18,10 @@ typedef WeekFile =
 	var hideStoryMode:Bool;
 	var hideFreeplay:Bool;
 	var difficulties:String;
+
+	// (weeks made out of a V-Slice level: its file and id, for Story Mode to show it like V-Slice does)
+	@:optional var vsliceLevel:Dynamic;
+	@:optional var vsliceLevelId:String;
 }
 
 class WeekData {
@@ -37,6 +41,12 @@ class WeekData {
 	public var hideStoryMode:Bool;
 	public var hideFreeplay:Bool;
 	public var difficulties:String;
+
+	/**
+	 * The V-Slice level the week was made out of (its file as it's written, and its id), null for the others.
+	 */
+	public var vsliceLevel:Dynamic = null;
+	public var vsliceLevelId:String = null;
 
 	public var fileName:String;
 

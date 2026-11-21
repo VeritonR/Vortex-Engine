@@ -394,6 +394,15 @@ class TouchNotes implements TouchArea
 	var pausePressed:Bool = false;
 	var lastTime:Float = 0;
 
+	/**
+	 * What V-Slice scripts turn off (`PlayState.instance.camControls`, `hitbox`, `pauseCircle`): all of the controls, the arrows' part
+	 * (drawn, and taking touches) and the pause button.
+	 */
+	public var shown:Bool = true;
+	public var lanesShown:Bool = true;
+	public var lanesActive:Bool = true;
+	public var pauseShown:Bool = true;
+
 	// Dialogues and cutscenes: a touch is ENTER (next line), and this button skips them
 	static inline final SKIP_WIDTH:Int = 150;
 	static inline final SKIP_HEIGHT:Int = 64;
@@ -554,7 +563,8 @@ class TouchNotes implements TouchArea
 				var windowX:Float = point.x * FlxG.scaleMode.scale.x + FlxG.game.x;
 				var windowY:Float = point.y * FlxG.scaleMode.scale.y + FlxG.game.y;
 
-				if(windowX >= pauseButton.x && windowX <= pauseButton.x + pauseButton.width && windowY >= pauseButton.y && windowY <= pauseButton.y + pauseButton.height)
+				if(!shown) continue;
+				if(pauseShown && windowX >= pauseButton.x && windowX <= pauseButton.x + pauseButton.width && windowY >= pauseButton.y && windowY <= pauseButton.y + pauseButton.height)
 				{
 					pausePressed = true;
 					held.set('pause', true);
@@ -583,6 +593,7 @@ class TouchNotes implements TouchArea
 					continue;
 				}
 
+				if(!lanesActive) continue;
 				var lane:Int = switch(mode)
 				{
 					case 'Hitbox': Std.int(Math.min(lanes.length - 1, Math.max(0, windowX / FlxG.stage.stageWidth * lanes.length)));
@@ -629,7 +640,7 @@ class TouchNotes implements TouchArea
 		if(parent == null) return;
 		if(holder.parent != parent) parent.addChild(holder);
 		else if(parent.getChildIndex(holder) != parent.numChildren - 1) parent.setChildIndex(holder, parent.numChildren - 1);
-		holder.visible = playing; //(the menus over the song have their own: see TouchMenus)
+		holder.visible = playing && shown; //(the menus over the song have their own: see TouchMenus)
 		if(!playing) return;
 
 		var now:Float = haxe.Timer.stamp();
@@ -637,8 +648,10 @@ class TouchNotes implements TouchArea
 		lastTime = now;
 
 		var opacity:Float = ClientPrefs.data.touchOpacity;
+		pauseButton.visible = pauseShown;
 		for (i => lane in lanes)
 		{
+			lane.visible = (mode == 'Hitbox' || mode == 'Buttons') && lanesShown;
 			var target:Float = (mode == 'Hitbox') ? (lanePressed[i] ? 0.3 : 0) : (lanePressed[i] ? 1 : 0.55);
 			lane.alpha = FlxMath.lerp(lane.alpha, target * opacity, Math.min(1, elapsed * 24));
 		}
@@ -1236,4 +1249,71 @@ class TouchMenus implements TouchArea
 		bitmap.draw(shape, null, null, null, null, true);
 		return bitmap;
 	}
+}
+
+/**
+ * A part of a song's touch controls as V-Slice scripts reach it on `PlayState.instance` (`camControls`: all of them, `hitbox`: the arrows'
+ * part, `pauseCircle`: the pause button), to hide them or stop them taking touches while something of their own is on the screen. When
+ * the touch controls are off (on a computer) it's there all the same, and does nothing.
+ */
+@:access(states.PlayState)
+class ScriptTouchPart
+{
+	var game:states.PlayState;
+	var part:String;
+
+	public function new(game:states.PlayState, part:String)
+	{
+		this.game = game;
+		this.part = part;
+	}
+
+	var touch(get, never):TouchNotes;
+	inline function get_touch():TouchNotes return (game != null) ? game.touchNotes : null;
+
+	public var visible(get, set):Bool;
+	function get_visible():Bool
+	{
+		if(touch == null) return false;
+		return switch(part)
+		{
+			case 'lanes': touch.lanesShown;
+			case 'pause': touch.pauseShown;
+			default: touch.shown;
+		}
+	}
+	function set_visible(value:Bool):Bool
+	{
+		if(touch != null)
+		{
+			switch(part)
+			{
+				case 'lanes': touch.lanesShown = value;
+				case 'pause': touch.pauseShown = value;
+				default: touch.shown = value;
+			}
+		}
+		return value;
+	}
+
+	public var active(get, set):Bool;
+	function get_active():Bool
+	{
+		if(touch == null) return false;
+		return (part == 'lanes') ? touch.lanesActive : touch.shown;
+	}
+	function set_active(value:Bool):Bool
+	{
+		if(touch != null)
+		{
+			if(part == 'lanes') touch.lanesActive = value;
+			else if(part != 'pause') touch.shown = value;
+		}
+		return value;
+	}
+
+	// (the controls' look is the engine's, set on the options: these are kept for scripts that read them back)
+	public var alpha:Float = 1;
+	public var x:Float = 0;
+	public var y:Float = 0;
 }

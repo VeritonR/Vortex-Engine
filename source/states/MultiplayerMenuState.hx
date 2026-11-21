@@ -124,9 +124,19 @@ class MultiplayerMenuState extends MusicBeatState
         }
 
         var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-        bg.color = 0xFF5a5a5a;
+        bg.color = 0xFF453C6E;
         bg.screenCenter();
+        bg.antialiasing = ClientPrefs.data.antialiasing;
         add(bg);
+
+        // a faint grid going by, and a dark band at the top and the bottom for the texts there
+        var grid = new flixel.addons.display.FlxBackdrop(flixel.addons.display.FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x0AFFFFFF, 0x0));
+        grid.velocity.set(18, 12);
+        add(grid);
+        var topBand:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, 128, 0x99000000);
+        add(topBand);
+        var bottomBand:FlxSprite = new FlxSprite(0, FlxG.height - 112).makeGraphic(FlxG.width, 112, 0x99000000);
+        add(bottomBand);
 
         titleText = new FlxText(0, 20, FlxG.width, t('lobby', "LOBBY"), 48);
         titleText.setFormat(Paths.font("vcr.ttf"), 48, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -142,7 +152,8 @@ class MultiplayerMenuState extends MusicBeatState
         upnpText.visible = false;
         add(upnpText);
 
-        diffText = new FlxText(FlxG.width - 400, 20, 380, "< HARD >", 36);
+        // (under the top band: the Tutorial button is in its corner)
+        diffText = new FlxText(FlxG.width - 400, 140, 380, "< HARD >", 36);
         diffText.setFormat(Paths.font("vcr.ttf"), 36, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
         diffText.visible = false;
         add(diffText);
@@ -198,6 +209,7 @@ class MultiplayerMenuState extends MusicBeatState
             if (icon != null) {
                 add(icon);
                 icon.visible = false;
+                icon.active = false; //(placed by the list, and it doesn't change by itself: nothing to update)
             }
         }
 
@@ -249,7 +261,7 @@ class MultiplayerMenuState extends MusicBeatState
         transferText.visible = false;
         add(transferText);
 
-        prefsHint = new FlxText(FlxG.width - 410, 10, 400, "", 18);
+        prefsHint = new FlxText(FlxG.width - 410, FlxG.height - 28, 400, "", 16);
         prefsHint.setFormat(Paths.font("vcr.ttf"), 18, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
         prefsHint.visible = false;
         add(prefsHint);
@@ -299,6 +311,8 @@ class MultiplayerMenuState extends MusicBeatState
 
     // Captura APENAS o texto digitado aqui. Os botões de controle (ENTER, ESC) ficam no update().
     function onTextInput(e:KeyboardEvent) {
+        // (CTRL+V pastes: its "v" isn't typed. AltGr is CTRL+ALT on Windows and types letters like "@", those go on)
+        if ((e.ctrlKey && !e.altKey) || e.commandKey) return;
         typeChar(e.charCode);
     }
 
@@ -309,11 +323,15 @@ class MultiplayerMenuState extends MusicBeatState
             }
         }
         else if (typingIP) {
-            if (((charCode >= 48 && charCode <= 57) || charCode == 46) && typedIP.length < 39) {
+            if (addressChar(charCode) && typedIP.length < 64) {
                 typedIP += String.fromCharCode(charCode);
             }
         }
     }
+
+    // What the host's address can have: an IP ("26.12.0.5"), or a tunnel's name and port ("name.gl.at.ply.gg:12345")
+    static function addressChar(code:Int):Bool
+        return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 46 || code == 45 || code == 58 || code == 95;
 
     function showNotice(text:String) {
         notice = text;
@@ -329,11 +347,15 @@ class MultiplayerMenuState extends MusicBeatState
             status += t('vs', "  (vs {1})", [NetworkManager.opponentNickname]);
             if (NetworkManager.latency > 0) status += "  Ping: " + Math.round(NetworkManager.latency * 2) + "ms";
         }
+        // (green when there's a match, yellow while waiting or connecting, gray without one)
+        var statusColor:FlxColor = NetworkManager.connected ? 0xFF7CFC9A : (NetworkManager.busy ? FlxColor.YELLOW : 0xFFB8B8C8);
         if (noticeTime > 0) {
             noticeTime -= elapsed;
             status = notice;
+            statusColor = 0xFFFFB347;
         }
-        statusText.text = status;
+        if (statusText.text != status) statusText.text = status;
+        statusText.color = statusColor;
         updateUpnpText();
         OnlineChat.blocked = typingIP || typingNickname; //(the chat key types a letter there)
 
@@ -357,7 +379,13 @@ class MultiplayerMenuState extends MusicBeatState
                 diffText.visible = true;
                 hostRoleText.visible = true;
                 hostRoleHintText.visible = true;
-                changeSongSelection(0);
+                // (back from a match: on the song, the difficulty and the side picked before)
+                changeSongSelection(rememberedSongIndex() - curSongSelected);
+                if (rememberedRole != null) setRole(rememberedRole);
+                for (item in hostLobby.members) {
+                    item.y = 320 + (item.targetY * 130);
+                    item.x = 90 + (Math.abs(item.targetY) * 20);
+                }
 
                 if (testSong != null && testRounds > 0) {
                     testRounds--;
@@ -386,7 +414,12 @@ class MultiplayerMenuState extends MusicBeatState
             }
         }
 
-        if (inLobby && hostLobby.visible && !typingNickname) {
+        // The list of songs is only worked on while it's shown, and only the songs near the screen: with mods there can be hundreds,
+        // each one letters with animations, and updating them all on every frame (hidden on the Host / Join screen too) took a few
+        // milliseconds a frame, and a pause every few seconds for the memory they used
+        var listShown:Bool = inLobby && hostLobby.visible && !typingNickname;
+        hostLobby.active = listShown;
+        if (listShown) {
             var lerpVal:Float = FlxMath.bound(elapsed * 9.6, 0, 1);
             for (i in 0...hostLobby.length) {
                 var item = hostLobby.members[i];
@@ -396,9 +429,11 @@ class MultiplayerMenuState extends MusicBeatState
                 // (only what's near the screen moves: there can be hundreds of songs with mods)
                 if (Math.abs(item.targetY) > 6 && (item.y < -400 || item.y > FlxG.height + 400)) {
                     item.y = intendedY;
+                    item.visible = item.active = false;
                     if (icon != null) icon.visible = false;
                     continue;
                 }
+                item.visible = item.active = true;
 
                 item.y = FlxMath.lerp(item.y, intendedY, lerpVal);
                 item.x = FlxMath.lerp(item.x, 90 + (Math.abs(item.targetY) * 20), lerpVal);
@@ -542,17 +577,20 @@ class MultiplayerMenuState extends MusicBeatState
         else if (typingIP)
         {
             var cursor = (Math.floor(FlxG.game.ticks / 500) % 2 == 0) ? "_" : "";
-            promptText.text = t('type_ip', "Type HOST IP (Radmin/Hamachi):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
+            promptText.text = t('type_address', "Type the HOST's IP (Radmin/Hamachi)\nor tunnel address (Pinggy, bore: name:port):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
                 + '\n' + t('paste_ip', "(CTRL+V to paste)");
             promptText.visible = true;
 
-            // the IP the host copied ([C] on their screen, or from Radmin): only its numbers and dots
+            // the address the host copied ([C] on their screen, Radmin's, or a tunnel's): spaces and "tcp://" left out
             if (FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.V) {
                 var pasted:String = lime.system.Clipboard.text;
                 if (pasted != null) {
+                    pasted = pasted.trim();
+                    var scheme:Int = pasted.indexOf('://');
+                    if (scheme >= 0) pasted = pasted.substr(scheme + 3);
                     for (i in 0...pasted.length) {
                         var code:Int = pasted.charCodeAt(i);
-                        if (((code >= 48 && code <= 57) || code == 46) && typedIP.length < 39) typedIP += pasted.charAt(i);
+                        if (addressChar(code) && typedIP.length < 64) typedIP += pasted.charAt(i);
                     }
                     FlxG.sound.play(Paths.sound('scrollMenu'));
                 }
@@ -667,13 +705,13 @@ class MultiplayerMenuState extends MusicBeatState
                 t('upnp_open', "Port {1} opened by UPnP! Your IP: {2}\n[C] Copy the IP to send to your friend", [NetworkManager.PORT, Upnp.maskedAddress(Upnp.externalIp)]);
             case Upnp.CGNAT:
                 color = FlxColor.ORANGE;
-                t('upnp_cgnat', "Your internet provider shares your IP (CGNAT): friends outside your network can't join you directly.\nUse Radmin VPN (or another VPN) and give them the Radmin IP.");
+                t('upnp_cgnat_tunnel', "Your internet provider shares your IP (CGNAT): friends outside your network can't join you directly.\nUse a TCP tunnel (Pinggy, bore) to port {1} and send its address, or Radmin VPN.", [NetworkManager.PORT]);
             case Upnp.NO_ROUTER:
                 color = FlxColor.ORANGE;
-                t('upnp_no_router', "Your router didn't answer (UPnP may be off). Open port {1} on it, or use Radmin VPN.", [NetworkManager.PORT]);
+                t('upnp_no_router_tunnel', "Your router didn't answer (UPnP may be off). Open port {1} on it,\nuse a TCP tunnel (Pinggy, bore) to port {1}, or Radmin VPN.", [NetworkManager.PORT]);
             default:
                 color = FlxColor.ORANGE;
-                t('upnp_failed', "Your router didn't open the port. Open port {1} on it, or use Radmin VPN.", [NetworkManager.PORT]);
+                t('upnp_failed_tunnel', "Your router didn't open the port. Open port {1} on it,\nuse a TCP tunnel (Pinggy, bore) to port {1}, or Radmin VPN.", [NetworkManager.PORT]);
         }
         if (upnpText.text != text) upnpText.text = text;
         upnpText.color = color;
@@ -786,6 +824,7 @@ class MultiplayerMenuState extends MusicBeatState
 
     function setRole(role:String) {
         currentRole = role;
+        rememberedRole = role;
         hostRoleText.text = (role == 'dad') ? t('playing_left', "< Playing with: Left Side (DAD) >") : t('playing_right', "< Playing with: Right Side (BF) >");
         hostRoleText.color = (role == 'dad') ? FlxColor.RED : FlxColor.LIME;
     }
@@ -1105,15 +1144,32 @@ class MultiplayerMenuState extends MusicBeatState
         }
 
         selectWeekOf(curSongSelected);
+        if (songList.length > 0) rememberedSong = songList[curSongSelected] + '|' + songFolders[curSongSelected];
 
+        // (the one picked before if this song has it, Hard if not)
         curDifficulty = 0;
+        var wanted:String = (rememberedDifficulty != null) ? rememberedDifficulty : 'Hard';
         for (i in 0...Difficulty.list.length) {
-            if (Difficulty.list[i] == 'Hard') {
+            if (Difficulty.list[i] == 'Hard') curDifficulty = i;
+            if (Difficulty.list[i].toLowerCase() == wanted.toLowerCase()) {
                 curDifficulty = i;
                 break;
             }
         }
         changeDifficulty(0);
+    }
+
+    // What the host had picked, for the lobby after the match (it's made again): the song ("name|mod folder"), its difficulty, the side
+    static var rememberedSong:String = null;
+    static var rememberedDifficulty:String = null;
+    static var rememberedRole:String = null;
+
+    // The song the host had picked before, or the first one
+    function rememberedSongIndex():Int {
+        if (rememberedSong == null) return 0;
+        var parts:Array<String> = rememberedSong.split('|');
+        var index:Int = findSong(parts[0], parts.length > 1 ? parts[1] : null);
+        return (index > -1) ? index : 0;
     }
 
     function changeDifficulty(change:Int) {
@@ -1124,6 +1180,7 @@ class MultiplayerMenuState extends MusicBeatState
 
         var diffName = Difficulty.list[curDifficulty];
         if (diffName == null) diffName = 'Normal';
+        if (change != 0) rememberedDifficulty = diffName;
 
         diffText.text = '< ' + diffName.toUpperCase() + ' >';
         diffText.x = FlxG.width - diffText.width - 20;
