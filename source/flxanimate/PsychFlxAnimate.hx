@@ -1042,6 +1042,13 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		// what this one remembers is what the other left behind, and everything it draws comes out empty or blended wrong.
 		// Both are made to forget, this one before drawing and the screen's after it
 		@:privateAccess _forgetRendererState(renderer.renderer);
+		// (with the test tool's --perf: how many of these each frame has, a texture drawn on apart from the screen each time)
+		if(backend.FrameProfile.enabled)
+		{
+			var symbol:flxanimate.animate.SymbolParameters = Std.downcast(filterInstance, flxanimate.animate.SymbolParameters);
+			var layer:FlxLayer = Std.downcast(filterInstance, FlxLayer);
+			backend.FrameProfile.count('        atlas drawn on a bitmap: ' + ((symbol != null) ? symbol.name : (layer != null) ? 'layer ' + layer.name : '?'));
+		}
 		_renderFilter(filterInstance, filters, renderer, mask);
 		@:privateAccess _forgetRendererState(Std.downcast(FlxG.stage.__renderer, openfl.display.OpenGLRenderer));
 	}

@@ -59,6 +59,13 @@ class StrumNote extends FlxSprite
 	 * where the notes go with the receptors as they're inside it: YOURSELF's opponent side, behind the stage)
 	 */
 	public var notesFollowView:Bool = false;
+
+	/**
+	 * Where the touch layout keeps the receptor (its middle) and how much bigger it makes it than its look (the engine's or a note
+	 * style's, `lookScale`): see backend.TouchControls.layoutStrums() and holdLayout(). Null when the touch layout isn't used.
+	 */
+	public var touchHome:FlxPoint = null;
+	public var touchScale:Float = 1;
 	private var player:Int;
 	
 	public var texture(default, set):String = null;
@@ -103,6 +110,19 @@ class StrumNote extends FlxSprite
 	inline function get_psychX():Float return x + hitboxShift.x;
 	public var psychY(get, never):Float;
 	inline function get_psychY():Float return y + hitboxShift.y;
+
+	/**
+	 * The touch layout (see `backend.TouchControls.holdLayout()`): the receptor's room is its picture's own, the size the notes are
+	 * made at too. With a V-Slice room left on it, the notes went from where the room's `hitboxShift` said and were drawn that far
+	 * to the right of the receptor (27 pixels with V-Slice's own note style), with their long notes and splashes.
+	 */
+	public function useOwnRoom():Void
+	{
+		if(hitboxShift.x == 0 && hitboxShift.y == 0) return;
+		// (only when a room was given: the size of the picture it has now, which changes on its confirm animation, isn't taken otherwise)
+		updateHitbox();
+		hitboxShift.set(0, 0);
+	}
 
 	public var useRGBShader:Bool = true;
 	public function new(x:Float, y:Float, leData:Int, player:Int) {

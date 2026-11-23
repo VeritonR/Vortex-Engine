@@ -82,7 +82,7 @@ A screen's scripts are looked for in these folders, in this order, and **all the
 On each screen, `Global.hx` runs before the screen's own file.
 
 **Which mod is the "current mod"?**
-* On menus, it's the mod at the **top of the mods list** (the game loads it when it gets to the main menu). To have your menu scripts always run, use `"runsGlobally": true`.
+* On menus, it's the mod at the **top of the mods list** (also when you come back to a menu from another screen, like Credits or a song). To have your menu scripts always run, use `"runsGlobally": true`.
 * On the **loading screen**, it's the mod of the song being loaded. So a `LoadingState.hx` in your mod only changes the loading of **your mod's songs**.
 
 Only HScript (`.hx`) files are used. Lua isn't supported here, because Psych's Lua functions are made for songs.

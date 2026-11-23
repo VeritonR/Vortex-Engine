@@ -10,8 +10,12 @@ import funkin.mobile.ui.FunkinHitbox;
  */
 class ControlsHandler
 {
-	public static var usingExternalInputDevice:Bool = true;
-	public static var hasExternalInputDevice:Bool = true;
+	// (false on a phone, which is played by touching it, like V-Slice's there: mods show their things for phones then. A computer, or a
+	// phone with the Computer Interface option, has a keyboard to them)
+	public static var usingExternalInputDevice(get, never):Bool;
+	static function get_usingExternalInputDevice():Bool return !backend.TouchControls.phoneInterface();
+	public static var hasExternalInputDevice(get, never):Bool;
+	static function get_hasExternalInputDevice():Bool return !backend.TouchControls.phoneInterface();
 	public static var lastInputDevice:Dynamic = null;
 
 	static var linked:Array<HitboxTouchArea> = [];

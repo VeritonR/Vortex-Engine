@@ -87,7 +87,9 @@ class ABotVis extends FlxSpriteGroup
 			analyzer.maxDb = -25;
 			analyzer.maxFreq = 22000;
 			analyzer.minFreq = 10; //some songs go very low
-			#if desktop
+			// (on phones too, like V-Slice: `#if sys`. With `#if desktop` a phone did a 16 times bigger FFT on every frame, while the
+			// screen is drawn, and Nene's songs were slow there)
+			#if sys
 			analyzer.fftN = 256;
 			#end
 		}

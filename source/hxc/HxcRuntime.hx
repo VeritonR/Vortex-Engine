@@ -210,7 +210,7 @@ class HxcRuntime
 	static var waitingModules:Array<HxcModule> = [];
 
 	// What each script file was read into, by its path. Kept for as long as the file's text doesn't change
-	static var parseCache:Map<String, {code:String, decls:Array<ModuleDecl>, usings:Array<String>, moduleExprs:Array<Expr>}> = [];
+	static var parseCache:Map<String, {code:String, decls:Array<ModuleDecl>, usings:Array<String>, moduleExprs:Array<Expr>, defines:String}> = [];
 	static var attached:haxe.ds.ObjectMap<Dynamic, HxcInstance> = new haxe.ds.ObjectMap();
 	static var attachedCount:Int = 0;
 	static var reportedErrors:Map<String, Bool> = [];
@@ -449,12 +449,13 @@ class HxcRuntime
 
 		// Scripts are loaded again for every song (and for some menus), reading one is the slow part and gives the same thing every time
 		var parsed = parseCache.get(origin);
-		if(parsed == null || parsed.code != code)
+		var defines:String = HxcParser.definesKey();
+		if(parsed == null || parsed.code != code || parsed.defines != defines)
 		{
 			var parser:HxcParser = new HxcParser();
 			try
 			{
-				parsed = {code: code, decls: parser.parseModule(HxcParser.expandStrings(code), origin), usings: parser.usings, moduleExprs: parser.moduleExprs};
+				parsed = {code: code, decls: parser.parseModule(HxcParser.expandStrings(code), origin), usings: parser.usings, moduleExprs: parser.moduleExprs, defines: defines};
 			}
 			catch(e:Dynamic)
 			{

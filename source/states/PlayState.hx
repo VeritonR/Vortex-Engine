@@ -3236,6 +3236,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		if (generatedMusic)
 		{
+			// (the touch layout's receptors where it put them, whatever a script did this frame: see TouchControls.holdLayout())
+			if(backend.TouchControls.touchLayout()) backend.TouchControls.holdLayout(this);
 			if(!inCutscene)
 			{
 				if(!cpuControlled)
@@ -3521,6 +3523,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	override function draw()
 	{
+		// (and again after the scripts' onUpdatePost, the last ones that could move them)
+		if(generatedMusic && backend.TouchControls.touchLayout()) backend.TouchControls.holdLayout(this);
+
 		// What's drawn on the HUD before the notes goes under the long notes (see backend.HudCamera), when that camera is being shown
 		var hud:backend.HudCamera = Std.downcast(camHUD, backend.HudCamera);
 		var under:Bool = hud != null && susCameraInUse && camHUDUnder != null && FlxG.cameras.list.contains(camHUDUnder) && hudLayerMark != null && members.contains(hudLayerMark);
@@ -3538,7 +3543,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// (the ratings and combo numbers on the game's camera go over everything on it, whatever the song puts there after them)
 		var ratingsOnTop:Bool = scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
 		if (ratingsOnTop) comboGroup.visible = false;
-		super.draw();
+		// (with the test tool's --perf: each object timed, see backend.FrameProfile)
+		if (!backend.FrameProfile.drawMembers(this)) super.draw();
 		if (ratingsOnTop)
 		{
 			comboGroup.visible = true;
@@ -6095,7 +6101,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(touchNotes != null && !controls.controllerMode)
 			for (i in 0...keysArray.length)
 			{
-				if(backend.TouchControls.justPressed(keysArray[i]) && strumsBlocked[i] != true) keyPressed(i);
+				if(backend.TouchControls.justPressed(keysArray[i]) && strumsBlocked[i] != true)
+				{
+					// (judged at the moment the finger touched the screen, not when this frame saw it: see TouchControls.pressDelayOf())
+					pressDelay = backend.TouchControls.pressDelayOf(keysArray[i]);
+					keyPressed(i);
+					pressDelay = 0;
+				}
 				else if(backend.TouchControls.justReleased(keysArray[i])) keyReleased(i);
 			}
 

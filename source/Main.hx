@@ -42,6 +42,16 @@ import backend.Highscore;
 @:cppFileCode('#define GAMEMODE_AUTO')
 #end
 
+// Android: the game's library is made for phones with 16 KB memory pages too (some new ones, Android 15 and newer), which only
+// load a library whose parts are aligned to 16 KB: it was aligned to 4 KB and those phones didn't start the game ("program
+// alignment (4096) cannot be smaller than system page size"). Added to hxcpp's linker of the library; it costs nothing on the
+// other phones. libVLC and libc++ come aligned (see fixes/README.md), and art/buildScripts/build_android.ps1 checks all of them.
+// armv7 (32-bit phones): hxcpp compiles it for an older ARM without atomic instructions, so the compiler calls __atomic_* functions
+// instead, which come from the NDK's libatomic. It wasn't linked, and those phones didn't start the game ("cannot locate symbol
+// __atomic_compare_exchange_4"): linked statically now (build_android.ps1 checks that none is left missing)
+#if android
+@:buildXml('<linker id="dll" if="HXCPP_ARM64"><flag value="-Wl,-z,max-page-size=16384" /></linker><linker id="dll" if="HXCPP_ARMV7"><lib name="-latomic" /></linker>')
+#end
 // // // // // // // // //
 class Main extends Sprite
 {

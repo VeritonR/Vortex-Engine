@@ -550,6 +550,8 @@ class HxcInterp extends FlowInterp
 		if(scripted != null) return scripted.getField(f);
 
 		if(backend.TouchControls.watchingKeys && Std.isOfType(o, flixel.input.FlxBaseKeyList)) backend.TouchControls.askedKey(f);
+		// (a phone with the Computer Interface option is a computer to scripts, see backend.TouchControls.phoneInterface())
+		if(f == 'onMobile' && o == (flixel.FlxG:Dynamic)) return backend.TouchControls.phoneInterface();
 		var value:Dynamic = HxcRuntime.readMember(o, f);
 		if(value == null) value = HxcRuntime.getExtra(o, f);
 		if(value == null)

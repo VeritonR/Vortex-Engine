@@ -61,6 +61,8 @@ class TouchControls
 		{
 			listening = true;
 			FlxG.signals.preUpdate.add(readTouches); //(before anything checks the controls on this frame)
+			watchTouchTimes();
+			FlxG.signals.focusGained.add(watchTouchTimes);
 		}
 		if(!areas.contains(area)) areas.push(area);
 	}
@@ -84,7 +86,14 @@ class TouchControls
 	 * If the song is laid out for touch screens, like V-Slice on phones (any of the touch controls): the player's arrows big,
 	 * apart and at the bottom (downscroll), the opponent's small in the top left corner, without its notes.
 	 */
-	public static function touchLayout():Bool return ClientPrefs.data.touchControls != 'Off';
+	public static function touchLayout():Bool return ClientPrefs.data.touchControls != 'Off' && !ClientPrefs.data.computerInterface;
+
+	/**
+	 * If the game is shown as on a phone: on one, unless the Computer Interface option asks for a computer's. V-Slice mods' scripts
+	 * are told the same (`#if mobile`, `FlxG.onMobile`...): many have things of their own for phones, like V-Slice's on phones.
+	 */
+	public static function phoneInterface():Bool
+		return #if mobile !ClientPrefs.data.computerInterface #else backend.DirectPlay.has('phoneui') #end; //(tests: "--phoneui" on a computer)
 
 	/**
 	 * The player's own Downscroll while a song is played with the touch layout, which sets it (null otherwise): the arrows at the
@@ -142,8 +151,10 @@ class TouchControls
 		for (i => strum in group.members)
 		{
 			if(strum == null) continue;
-			strum.scale.set(strum.scale.x * scale, strum.scale.y * scale);
+			strum.touchScale = scale;
+			strum.scale.set(strum.lookScale * scale, strum.lookScale * scale);
 			strum.updateHitbox();
+			strum.useOwnRoom();
 			// (V-Slice moves the first half to the left twice as much as the second half to the right)
 			var shift:Float = played ? ((i < count / 2) ? -gap * 2 : gap) : 0;
 			strum.x = left + step * i + shift;
@@ -151,6 +162,46 @@ class TouchControls
 			var bottom:Bool = !ClientPrefs.data.touchUpscroll;
 			strum.y = played ? (bottom ? (FlxG.height - strum.height) * 0.95 - 14 : (FlxG.height - strum.height) * 0.05 + 14)
 				: ((middleY != null) ? middleY - strum.height / 2 : 7);
+			// (its middle: the receptor stays there whatever its look's size, see holdLayout())
+			if(strum.touchHome == null) strum.touchHome = FlxPoint.get();
+			strum.touchHome.set(strum.x + strum.width / 2, strum.y + strum.height / 2);
+		}
+	}
+
+	/**
+	 * Keeps the receptors where the touch layout put them and at its size, every frame: like V-Slice on phones, whose strumline
+	 * scales the look of a note style (`getStrumlineScale()`) by its own. A note style given to them after (the songs of V-Slice
+	 * mods get theirs after the layout) only changes their look, and mods can't take them away from the layout (with the Computer
+	 * Interface option they can: the layout isn't used then). Their transparency and visibility stay the mods'.
+	 */
+	public static function holdLayout(game:states.PlayState):Void
+	{
+		for (group in [game.playerStrums, game.opponentStrums])
+		{
+			if(group == null) continue;
+			for (strum in group.members)
+			{
+				if(strum == null || strum.touchHome == null) continue;
+				var wanted:Float = ((strum.lookScale > 0) ? strum.lookScale : 0.7) * strum.touchScale;
+				if(Math.abs(strum.scale.x - wanted) > 0.0001 || Math.abs(strum.scale.y - wanted) > 0.0001)
+				{
+					strum.scale.set(wanted, wanted);
+					strum.updateHitbox();
+				}
+				// (a note style given after the layout gives it a V-Slice room again: the notes would go off its middle)
+				strum.useOwnRoom();
+				var x:Float = strum.touchHome.x - strum.width / 2;
+				var y:Float = strum.touchHome.y - strum.height / 2;
+				if(strum.x != x) strum.x = x;
+				if(strum.y != y) strum.y = y;
+				// (on the HUD, where the touch layout is: a mod that put a side on a camera of its own moved it off the screen)
+				if(strum.notesFollowView)
+				{
+					strum.notesFollowView = false;
+					strum.cameras = null;
+					strum.scrollFactor.set(1, 1);
+				}
+			}
 		}
 	}
 
@@ -331,6 +382,75 @@ class TouchControls
 	// (the fingers seen down already, see readTouches())
 	static var seenTouches:Map<Int, Bool> = [];
 
+	// When the touches that pressed each action this frame really happened (haxe.Timer.stamp()), see pressDelayOf()
+	static var touchMoments:Map<String, Float> = new Map();
+	static var newestTouch:Null<Float> = null;
+	#if android
+	static var sinceDownCall:Dynamic = null;
+	static var watchCall:Dynamic = null;
+	static var touchTimesFailed:Bool = false;
+	static var touchTimesTold:Bool = false;
+	#end
+
+	/**
+	 * Has the phone write down when each finger really touches the screen (see setup/android/.../TouchTimes.java): done when a song
+	 * starts and when the app comes back to the screen (Android's SDL takes its touches back then). Nothing on computers.
+	 */
+	public static function watchTouchTimes():Void
+	{
+		#if android
+		if(touchTimesFailed) return;
+		try
+		{
+			if(watchCall == null) watchCall = lime.system.JNI.createStaticMethod('com/veriton/vortexengine/TouchTimes', 'watch', '()V');
+			if(watchCall != null) watchCall();
+		}
+		catch(e:Dynamic)
+		{
+			touchTimesFailed = true; //(without them, a touch counts when the frame sees it, like before)
+		}
+		#end
+	}
+
+	// When a finger that the game sees for the first time now touched the screen: the phone's own moment of it, or now
+	static function momentOfTouch(id:Int):Float
+	{
+		var now:Float = haxe.Timer.stamp();
+		#if android
+		if(touchTimesFailed) return now;
+		try
+		{
+			if(sinceDownCall == null) sinceDownCall = lime.system.JNI.createStaticMethod('com/veriton/vortexengine/TouchTimes', 'sinceDown', '(I)I');
+			var since:Int = (sinceDownCall != null) ? sinceDownCall(id) : -1;
+			if(!touchTimesTold && since >= 0)
+			{
+				touchTimesTold = true;
+				trace('TouchTimes: the phone gives when each touch happened (this one ${since} ms before the frame saw it)');
+			}
+			if(since > 0) return now - since / 1000;
+		}
+		catch(e:Dynamic)
+		{
+			touchTimesFailed = true;
+		}
+		#end
+		return now;
+	}
+
+	/**
+	 * How long ago (in seconds) the touch that just pressed this action really happened: a touch made in the middle of a frame is
+	 * only seen when the next one starts. The song judges the press that much earlier (see `states.PlayState.keyPressed()`), like
+	 * the keyboard's "Click Between Frames". 0 when it isn't known; each press is given once.
+	 */
+	public static function pressDelayOf(action:String):Float
+	{
+		var moment:Null<Float> = touchMoments.get(action);
+		if(moment == null) return 0;
+		touchMoments.remove(action);
+		var delay:Float = haxe.Timer.stamp() - moment;
+		return (delay > 0 && delay <= 0.1) ? delay : 0;
+	}
+
 	@:access(flixel.input.FlxPointer)
 	static function readTouches():Void
 	{
@@ -338,6 +458,8 @@ class TouchControls
 		held = new Map();
 		for (point in points) point.put();
 		points = [];
+		if(touchMoments.keys().hasNext()) touchMoments.clear(); //(the presses of the frame before were judged then)
+		newestTouch = null;
 
 		fromMouse = false;
 		#if FLX_TOUCH
@@ -354,6 +476,13 @@ class TouchControls
 					+ ' scale ' + flixel.math.FlxMath.roundDecimal(FlxG.scaleMode.scale.x, 3) + ')');
 			if(touch.pressed || quickTap)
 				points.push(FlxPoint.get(touch._globalScreenX, touch._globalScreenY));
+			// (a finger seen for the first time: when it really touched the screen. With more than one in the same frame, the
+			// newest one's moment is used for all: they're less than a frame apart, and no press counts before its finger touched)
+			if((touch.pressed && !seenTouches.exists(touch.touchPointID)) || quickTap)
+			{
+				var moment:Float = momentOfTouch(touch.touchPointID);
+				if(newestTouch == null || moment > newestTouch) newestTouch = moment;
+			}
 			if(touch.pressed) seenTouches.set(touch.touchPointID, true);
 		}
 		for (id in [for (id in seenTouches.keys()) id])
@@ -370,6 +499,10 @@ class TouchControls
 		#end
 
 		for (area in areas.copy()) area.touch(points, held);
+
+		if(newestTouch != null)
+			for (action in held.keys())
+				if(!before.exists(action)) touchMoments.set(action, newestTouch);
 	}
 }
 
@@ -390,6 +523,8 @@ class TouchNotes implements TouchArea
 	var holder:openfl.display.Sprite = new openfl.display.Sprite();
 	var lanes:Array<openfl.display.Bitmap> = []; //the hitbox's lanes or the buttons, one per arrow
 	var lanePressed:Array<Bool> = [];
+	var laneEdges:Array<Array<openfl.display.Bitmap>> = []; //Hitbox: the frame of each lane (left, right, top, bottom), always shown
+	var place:openfl.geom.Rectangle = new openfl.geom.Rectangle();
 	var pauseButton:openfl.display.Bitmap;
 	var pausePressed:Bool = false;
 	var lastTime:Float = 0;
@@ -402,6 +537,18 @@ class TouchNotes implements TouchArea
 	public var lanesShown:Bool = true;
 	public var lanesActive:Bool = true;
 	public var pauseShown:Bool = true;
+
+	/**
+	 * Where the pause button is, in the game's pixels (it's drawn over the game, in the window's): false when it isn't shown.
+	 * V-Slice scripts touch it on phones to skip their cutscenes (`TouchUtil.overlapsComplex(PlayState.instance.pauseButton)`).
+	 */
+	public function pauseArea(area:flixel.math.FlxRect):Bool
+	{
+		if(pauseButton == null || !shown || !pauseShown || FlxG.scaleMode.scale.x == 0 || FlxG.scaleMode.scale.y == 0) return false;
+		area.set((pauseButton.x - FlxG.game.x) / FlxG.scaleMode.scale.x, (pauseButton.y - FlxG.game.y) / FlxG.scaleMode.scale.y,
+			pauseButton.width / FlxG.scaleMode.scale.x, pauseButton.height / FlxG.scaleMode.scale.y);
+		return true;
+	}
 
 	// Dialogues and cutscenes: a touch is ENTER (next line), and this button skips them
 	static inline final SKIP_WIDTH:Int = 150;
@@ -433,6 +580,18 @@ class TouchNotes implements TouchArea
 			lanes.push(lane);
 			lanePressed.push(false);
 		}
+		// (Hitbox: each lane's frame in its arrow's color, so where the lanes are can be seen; the lane lights up when touched)
+		if(mode == 'Hitbox')
+			for (i in 0...actions.length)
+			{
+				var edges:Array<openfl.display.Bitmap> = [for (side in 0...4) new openfl.display.Bitmap(edgeGraphic(ExtraKeys.rgbOf(i)[0], side), AUTO, true)];
+				for (edge in edges)
+				{
+					edge.alpha = 0;
+					holder.addChild(edge);
+				}
+				laneEdges.push(edges);
+			}
 
 		pauseButton = new openfl.display.Bitmap(pauseGraphic(), AUTO, true);
 		holder.addChild(pauseButton);
@@ -490,22 +649,31 @@ class TouchNotes implements TouchArea
 				lane.y = 0;
 				lane.width = Math.ceil(width / count);
 				lane.height = height;
+				if(i < laneEdges.length)
+				{
+					var edges:Array<openfl.display.Bitmap> = laneEdges[i];
+					var thick:Float = Math.max(4, 14 * scale);
+					var laneX:Float = Math.floor(width / count * i);
+					var laneWidth:Float = Math.floor(width / count * (i + 1)) - laneX;
+					edges[0].x = laneX;
+					edges[1].x = laneX + laneWidth - thick;
+					edges[0].y = edges[1].y = 0;
+					edges[0].width = edges[1].width = thick;
+					edges[0].height = edges[1].height = height;
+					edges[2].x = edges[3].x = laneX;
+					edges[2].y = 0;
+					edges[3].y = height - thick;
+					edges[2].width = edges[3].width = laneWidth;
+					edges[2].height = edges[3].height = thick;
+				}
 			}
 			else if(mode == 'Buttons')
 			{
-				// a column on each side of the screen, one for each thumb, from the bottom up (the arrows are in the middle)
-				var left:Int = Math.ceil(count / 2);
-				var margin:Float = 36 * scale;
-				var size:Float = Math.min(BUTTON_SIZE * scale, (height - margin * 2) / (left * 1.1)); //(smaller when there are many)
+				buttonPlace(i, count, width, height, scale, place);
 				var pressedScale:Float = lanePressed[i] ? 0.92 : 1;
-				var gap:Float = size * 1.1;
-				var onLeft:Bool = i < left;
-				var place:Int = onLeft ? i : count - 1 - i; //(from the outside in: the first and the last arrows are at the bottom)
-				var x:Float = onLeft ? margin : width - margin - size;
-				var y:Float = height - size - margin - gap * place;
-				lane.width = lane.height = size * pressedScale;
-				lane.x = x + size * (1 - pressedScale) / 2;
-				lane.y = y + size * (1 - pressedScale) / 2;
+				lane.width = lane.height = place.width * pressedScale;
+				lane.x = place.x + place.width * (1 - pressedScale) / 2;
+				lane.y = place.y + place.height * (1 - pressedScale) / 2;
 			}
 		}
 		var pauseSize:Float = PAUSE_SIZE * scale;
@@ -654,6 +822,12 @@ class TouchNotes implements TouchArea
 			lane.visible = (mode == 'Hitbox' || mode == 'Buttons') && lanesShown;
 			var target:Float = (mode == 'Hitbox') ? (lanePressed[i] ? 0.3 : 0) : (lanePressed[i] ? 1 : 0.55);
 			lane.alpha = FlxMath.lerp(lane.alpha, target * opacity, Math.min(1, elapsed * 24));
+			if(i < laneEdges.length)
+				for (edge in laneEdges[i])
+				{
+					edge.visible = lanesShown;
+					edge.alpha = FlxMath.lerp(edge.alpha, (lanePressed[i] ? 1 : 0.45) * opacity, Math.min(1, elapsed * 24));
+				}
 		}
 		pauseButton.alpha = (pausePressed ? 1 : 0.55) * opacity;
 		skipButton.alpha = (skipPressed ? 1 : 0.7) * opacity;
@@ -726,8 +900,53 @@ class TouchNotes implements TouchArea
 		game = null;
 	}
 
+	/**
+	 * Where button `i` of `count` goes with the "Buttons" controls, in the window's pixels (`width` x `height`, the game shown
+	 * `scale` times its size): a column on each side of the screen, one for each thumb, from the bottom up (the arrows are in the
+	 * middle). The player can move each column and size the buttons (options.TouchButtonsEditorSubState): a column is kept on the screen.
+	 */
+	public static function buttonPlace(i:Int, count:Int, width:Float, height:Float, scale:Float, out:openfl.geom.Rectangle):openfl.geom.Rectangle
+	{
+		var left:Int = Math.ceil(count / 2);
+		var margin:Float = 36 * scale;
+		var size:Float = Math.min(BUTTON_SIZE * scale * ClientPrefs.data.touchButtonSize, (height - margin * 2) / (left * 1.1)); //(smaller when there are many)
+		var gap:Float = size * 1.1;
+		var onLeft:Bool = i < left;
+		var place:Int = onLeft ? i : count - 1 - i; //(from the outside in: the first and the last arrows are at the bottom)
+		var x:Float = onLeft ? margin : width - margin - size;
+		var y:Float = height - size - margin - gap * place;
+
+		var moved:Array<Float> = onLeft ? ClientPrefs.data.touchButtonsLeft : ClientPrefs.data.touchButtonsRight;
+		if(moved != null && moved.length >= 2)
+		{
+			var inColumn:Int = onLeft ? left : count - left;
+			var top:Float = height - size - margin - gap * (inColumn - 1);
+			var bottom:Float = height - margin;
+			x += Math.max(-x, Math.min(width - size - x, moved[0] * scale));
+			y += Math.max(-top, Math.min(height - bottom, moved[1] * scale));
+		}
+		out.setTo(x, y, size, size);
+		return out;
+	}
+
+	// Hitbox: a side of a lane's frame, in its arrow's color, fading towards the middle of the lane (0: left, 1: right, 2: top, 3: bottom)
+	static function edgeGraphic(color:Int, side:Int):BitmapData
+	{
+		var length:Int = 16;
+		var across:Bool = side < 2;
+		var bitmap:BitmapData = new BitmapData(across ? length : 1, across ? 1 : length, true, 0);
+		for (n in 0...length)
+		{
+			var fromEdge:Int = (side == 0 || side == 2) ? n : length - 1 - n;
+			var fade:Float = 1 - fromEdge / (length - 1);
+			var alpha:Int = Std.int(fade * fade * 255);
+			bitmap.setPixel32(across ? n : 0, across ? 0 : n, (alpha << 24) | (color & 0xFFFFFF));
+		}
+		return bitmap;
+	}
+
 	// A circle of the arrow's color with a white arrow on it
-	static function buttonGraphic(column:Int):BitmapData
+	public static function buttonGraphic(column:Int):BitmapData
 	{
 		var size:Int = BUTTON_SIZE;
 		var radius:Float = size / 2;
@@ -1061,6 +1280,8 @@ class TouchMenus implements TouchArea
 	public function touch(points:Array<FlxPoint>, held:Map<String, Bool>):Void
 	{
 		var target:flixel.FlxState = screen();
+		// (the touch buttons' editor is used with the finger as the mouse, and the pad would be over the buttons being moved)
+		if(Std.isOfType(target, options.TouchButtonsEditorSubState)) target = null;
 		var active:Bool = target != null && TouchControls.menusTouched() && (!TouchControls.fromMouse || TouchControls.mouseIsTouch);
 		var shown:Bool = target != null && TouchControls.menusTouched() && !Std.isOfType(target, states.TitleState);
 		showBack(shown);

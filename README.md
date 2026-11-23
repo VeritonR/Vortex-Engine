@@ -266,7 +266,7 @@ A 3D scene is drawn by the graphics card with real depth, on a sprite of its own
 The engine runs on phones: Android 7 and newer, 32 and 64-bit, with mods, Lua, HScript, V-Slice scripts and videos.
 
 * **Mods** go in `Android/media/com.team.vortexengine/mods` on the phone's storage (no permissions needed). That folder has the game's files too, copied on the first launch.
-* **Touch controls** (Options → More → **Mobile Options**): **Arrows** (touch your own arrows, laid out like V-Slice on phones), **Hitbox** (the screen split in one lane per arrow) or **Buttons** (a button per arrow at the sides), with a pause button, their opacity, the arrows' size and upscroll. Extra keys songs work with all of them.
+* **Touch controls** (Options → More → **Mobile Options**): **Arrows** (touch your own arrows, laid out like V-Slice on phones), **Hitbox** (the screen split in one lane per arrow, each with a frame of its color) or **Buttons** (a button per arrow at the sides, which you can move and resize), with a pause button, their opacity, the arrows' size and upscroll. Extra keys songs work with all of them.
 * **Menus:** drag to scroll, tap to pick, a back button and an on-screen pad. Dialogues and cutscenes go on with a tap and have a Skip button, and keys a mod's script asks for (a dodge on SPACE) get a button of their own while it uses them.
 * **Render Resolution** draws the game at fewer lines than the screen has (720p by default) for weaker phones, and **Texture Quality** can halve big images.
 * Mods made for computers mostly work as they are: images too big for the phone's graphics card are made smaller instead of black, and file names don't care about capital letters.

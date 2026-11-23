@@ -144,12 +144,44 @@ foreach ($lib in $libs) {
 	if ($LASTEXITCODE -ne 0) { Fail "nao consegui ler $lib" }
 	$lua = @($missing | Where-Object { $_ -match '\b(lua|luaL)_' }).Count
 	$hx = @($missing | Where-Object { $_ -match '_hx_pos' }).Count
+	# (__atomic_* come from the NDK's libatomic, linked by source/Main.hx: no phone has them, and a 32-bit phone wouldn't open the
+	# game, "cannot locate symbol __atomic_compare_exchange_4")
+	$atomic = @($missing | Where-Object { $_ -match '__atomic_' }).Count
 	$abi = Split-Path (Split-Path $lib -Parent) -Leaf
 	if ($lua -gt 0) { Fail "$abi : o Lua ficou fora da biblioteca ($lua funcoes). Rode de novo com -Clean." }
 	if ($hx -gt 0) { Fail "$abi : a biblioteca esta incompleta (sobras de uma compilacao antiga). Rode de novo com -Clean." }
+	if ($atomic -gt 0) { Fail "$abi : faltam $atomic funcoes __atomic_ (a libatomic nao entrou, veja source/Main.hx). Celulares de 32 bits nao abririam o jogo." }
 	Write-Host "$abi ok"
 }
 Set-Content -Path $hashFile -Value $hash
+
+# 3b. Phones with 16 KB memory pages (some new ones, Android 15 and newer) only load libraries made for them: every 64-bit library
+# has to have its parts aligned to 16 KB (NDK r28 and newer do it; libVLC's come from fixes/hxvlc-2.0.1). One that isn't stops
+# the game on those phones ("program alignment (4096) cannot be smaller than system page size")
+Step 'Conferindo as bibliotecas para celulares com paginas de 16 KB'
+# (libVLC and its libc++ of hxvlc 2.3.0, aligned for those phones, in place of 2.0.1's: see fixes/README.md)
+$vlcLibs = Join-Path $root 'fixes\hxvlc-2.0.1\project\vlc\lib\Android'
+foreach ($pair in @(@('arm64-v8a', '64'), @('armeabi-v7a', 'v7'))) {
+	foreach ($name in @('vlc', 'c++_shared')) {
+		$from = Join-Path $vlcLibs "lib$name-$($pair[1]).so"
+		$to = Join-Path $jniLibs "$($pair[0])\lib$name.so"
+		if ((Test-Path $from) -and (Test-Path $to)) { Copy-Item -LiteralPath $from -Destination $to -Force }
+	}
+}
+$readelf = Join-Path $ndkTools 'llvm-readelf.exe'
+$unaligned = @()
+Get-ChildItem -Path (Join-Path $jniLibs 'arm64-v8a') -Filter '*.so' | ForEach-Object {
+	$segments = & $readelf -lW $_.FullName | Where-Object { $_ -match '^\s*LOAD\s' }
+	foreach ($segment in $segments) {
+		$align = [Convert]::ToInt64((($segment -split '\s+') | Where-Object { $_ -ne '' })[-1], 16)
+		if ($align -lt 16384) { $unaligned += "$($_.Name) (alinhada a $align bytes)"; break }
+	}
+}
+if ($unaligned.Count -gt 0) {
+	$unaligned | ForEach-Object { Write-Host "nao serve para 16 KB: $_" -ForegroundColor Yellow }
+	Fail 'bibliotecas de 64 bits que nao abrem em celulares com paginas de 16 KB (veja acima).'
+}
+Write-Host 'arm64-v8a ok (16 KB)'
 
 # 4. The APK, for ARM phones only
 foreach ($abi in @('x86', 'x86_64')) {

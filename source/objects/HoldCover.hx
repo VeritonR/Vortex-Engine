@@ -119,6 +119,15 @@ class HoldCover extends FlxSprite
 
 		alpha = strum.alpha;
 		visible = strum.visible;
+
+		// (on the receptor's camera when a V-Slice script gave its strumline one of its own, like its notes: on V-Slice the covers are
+		// inside of the strumline. YOURSELF's opponent side is on a camera that follows the stage, and its covers were on the HUD,
+		// where nothing of that side was)
+		if(strum.notesFollowView)
+		{
+			if(cameras != strum.cameras) cameras = strum.cameras;
+			scrollFactor.copyFrom(strum.scrollFactor);
+		}
 	}
 
 	override function update(elapsed:Float):Void

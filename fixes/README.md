@@ -30,6 +30,18 @@ it, with or without the other two, and on none of the plays with it):
 3. **The buffers are kept on a list while they play.** Nothing held the ones that were playing, so the collector kept trying to
    delete them (OpenAL refused each time: "Deleting in-use buffer", hundreds of them over a video).
 
+### Android: libVLC from hxvlc 2.3.0
+
+`hxvlc-2.0.1/project/vlc/lib/Android/` has `libvlc-*.so` and `libc++_shared-*.so` taken from hxvlc 2.3.0, which
+`art/buildScripts/build_android.ps1` puts in the APK in place of 2.0.1's, after lime copied the library's (lime takes no folder
+for an `<ndll>` that isn't a library's). Both versions have libVLC 3.0 (3.0.21 and
+3.0.23, a newer release with fixes), so 2.0.1's code and everything mods do with videos stay the same. Only the binaries changed:
+2.0.1's were aligned to 4 KB memory pages, and phones with 16 KB pages (some new ones, Android 15 and newer) didn't start the game
+("program alignment (4096) cannot be smaller than system page size"). `art/buildScripts/build_android.ps1` checks every 64-bit
+library of the APK for it. The game's own library is aligned by the linker (`-z max-page-size=16384`, given to hxcpp's linker
+from `source/Main.hx` with `@:buildXml`): the engine keeps NDK r21, which hxcpp 4.3.2 knows (newer NDKs don't have the folders
+it looks for, V-Slice uses its own hxcpp for them).
+
 ## openfl-9.3.3
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter

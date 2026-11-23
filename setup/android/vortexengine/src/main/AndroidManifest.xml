@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Merged into the app's own manifest. READ_PHONE_STATE isn't used: Gradle adds it for libraries that don't say which Android
-     they're made for (extension-androidtools). -->
+     they're made for (extension-androidtools).
+     extractNativeLibs: the native libraries go compressed in the APK and are taken out of it when the app is installed. Kept
+     uncompressed (Gradle's choice for Android 6 and newer), they're used right from the APK, which needs them aligned to the
+     phone's memory pages: phones with 16 KB pages (some new ones, Android 15 and newer) refused the APK ("App not installed as
+     package appears to be invalid", INSTALL_FAILED_INVALID_APK: Failed to extract native libraries). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 	<uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+	<application android:extractNativeLibs="true" tools:replace="android:extractNativeLibs" />
 </manifest>

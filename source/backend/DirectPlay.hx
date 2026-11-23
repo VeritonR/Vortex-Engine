@@ -39,7 +39,9 @@ import sys.io.File;
  * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor" (and "freeplay", "boot", "options").
  * --menufirst=SECONDS  Opens the Freeplay menu first and the song from there after that long, like someone picking it: the mods' menu
  *                      scripts get to run, and the song is loaded over a menu instead of over the title screen.
+ * --phoneui           V-Slice mods' scripts see a phone (`#if mobile`, `FlxG.onMobile`...), to try what they do there on a computer.
  * --nomenuscripts      The menus don't run the modules of the V-Slice mods (to see what they leave behind).
+ * --imagesat=SECONDS That long after the song (or menu) opens, the images loaded and the memory each takes, the biggest first.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
  * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
  *                      "vslicefreeplay"), to find what a menu leaves behind for the song.
@@ -713,6 +715,32 @@ class DirectPlay
 		}
 		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
 
+		// "--imagesat=SECONDS": that long after what was asked for is open, the images loaded (flixel's cache), the biggest first, with
+		// what each one takes in memory, written on the output: what a song keeps loaded
+		if(options.exists('imagesat'))
+		{
+			var listAt:Float = haxe.Timer.stamp() + number('imagesat', 10);
+			var listed:Bool = false;
+			FlxG.stage.addEventListener(Event.ENTER_FRAME, function(_)
+			{
+				if(listed || haxe.Timer.stamp() < listAt) return;
+				listed = true;
+				var images:Array<{key:String, mb:Float, size:String, uses:Int}> = [];
+				var total:Float = 0;
+				@:privateAccess for (key => graphic in FlxG.bitmap._cache)
+				{
+					if(graphic == null || graphic.bitmap == null) continue;
+					var mb:Float = graphic.bitmap.width * graphic.bitmap.height * 4 / 1048576;
+					total += mb;
+					images.push({key: key, mb: mb, size: graphic.bitmap.width + 'x' + graphic.bitmap.height, uses: graphic.useCount});
+				}
+				images.sort((a, b) -> (a.mb < b.mb) ? 1 : (a.mb > b.mb) ? -1 : 0);
+				say('IMAGES ' + Type.getClassName(Type.getClass(FlxG.state)) + ': ' + images.length + ' images, ' + Math.round(total) + ' MB');
+				for (image in images.slice(0, 40))
+					say('IMAGES   ' + (Math.round(image.mb * 10) / 10) + ' MB  ' + image.size + '  (used by ' + image.uses + ')  ' + image.key);
+			});
+		}
+
 		// "--gcprobe=SECONDS": that long after what was asked for is open, how long a full garbage collection takes (three of them) and
 		// the memory it keeps, written on the output: what the song stops for every time one runs while it plays
 		if(options.exists('gcprobe'))
@@ -734,7 +762,7 @@ class DirectPlay
 						cpp.vm.Gc.run(true);
 						times.push(Math.round((haxe.Timer.stamp() - start) * 1000));
 					}
-					Sys.println('GCPROBE ' + Type.getClassName(Type.getClass(FlxG.state)) + ' ($step): full collection ' + times.join('/') + ' ms | memory '
+					say('GCPROBE ' + Type.getClassName(Type.getClass(FlxG.state)) + ' ($step): full collection ' + times.join('/') + ' ms | memory '
 						+ Math.round(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE) / 1048576) + ' MB');
 				}
 				measure('as it is');
@@ -743,7 +771,7 @@ class DirectPlay
 				{
 					if(FlxG.sound.music != null)
 					{
-						Sys.println('GCPROBE music: ' + FlxG.sound.music.length + ' ms long, playing ' + FlxG.sound.music.playing);
+						say('GCPROBE music: ' + FlxG.sound.music.length + ' ms long, playing ' + FlxG.sound.music.playing);
 						FlxG.sound.music.stop();
 						FlxG.sound.music.destroy();
 						FlxG.sound.music = null;
@@ -769,7 +797,7 @@ class DirectPlay
 				var state:flixel.FlxState = FlxG.state;
 				var sub:flixel.FlxState = (state != null) ? state.subState : null;
 				@:privateAccess
-				Sys.println('STATE ' + Type.getClassName(Type.getClass(state)) + ' active=' + state.active + ' exists=' + state.exists
+				say('STATE ' + Type.getClassName(Type.getClass(state)) + ' active=' + state.active + ' exists=' + state.exists
 					+ ' persistentUpdate=' + state.persistentUpdate + ' sub=' + (sub != null ? Type.getClassName(Type.getClass(sub)) + ' (active=' + sub.active + ')' : 'none')
 					+ ' requested=' + (FlxG.game._nextState != null) + ' paused=' + FlxG.game._lostFocus
 					+ ' fullscreen=' + FlxG.fullscreen + ' window=' + FlxG.stage.window.width + 'x' + FlxG.stage.window.height);
@@ -798,7 +826,7 @@ class DirectPlay
 						if(image != null && (image.isDestroyed || image.shader == null))
 						{
 							told.set(name, true);
-							Sys.println('THROWN-AWAY IMAGE drawn: $name, key "${image.key}", at ${Math.round(sprite.x)},${Math.round(sprite.y)}');
+							say('THROWN-AWAY IMAGE drawn: $name, key "${image.key}", at ${Math.round(sprite.x)},${Math.round(sprite.y)}');
 							break;
 						}
 				}
@@ -844,7 +872,7 @@ class DirectPlay
 			{
 				var now:Float = haxe.Timer.stamp();
 				if(last >= 0 && now - last > limit)
-					Sys.println('HITCH ' + Std.int((now - last) * 1000) + ' ms at ' + FlxMath.roundDecimal(now - began, 2) + 's on ' + Type.getClassName(Type.getClass(FlxG.state)));
+					say('HITCH ' + Std.int((now - last) * 1000) + ' ms at ' + FlxMath.roundDecimal(now - began, 2) + 's on ' + Type.getClassName(Type.getClass(FlxG.state)));
 				last = now;
 			});
 		}
@@ -862,6 +890,7 @@ class DirectPlay
 	static var perfDraw:Array<Float> = [];
 	static var perfAllUpdate:Array<Float> = [];
 	static var perfAllDraw:Array<Float> = [];
+	static var perfFrames:Array<Float> = [];
 
 	static function watchPerformance():Void
 	{
@@ -869,42 +898,79 @@ class DirectPlay
 		var drawStart:Float = 0;
 		var lastReport:Float = haxe.Timer.stamp();
 		FrameProfile.enabled = true;
-		FlxG.signals.preUpdate.add(function() updateStart = haxe.Timer.stamp());
+		var lastFrame:Float = -1;
+		FlxG.signals.preUpdate.add(function()
+		{
+			updateStart = haxe.Timer.stamp();
+			// (the whole time from one frame to the next: also the graphics card drawing the screen, after the game's own drawing)
+			if(lastFrame >= 0) perfFrames.push((updateStart - lastFrame) * 1000);
+			lastFrame = updateStart;
+		});
 		FlxG.signals.postUpdate.add(function() perfUpdate.push((haxe.Timer.stamp() - updateStart) * 1000));
 		FlxG.signals.preDraw.add(function() drawStart = haxe.Timer.stamp());
 		FlxG.signals.postDraw.add(function()
 		{
-			perfDraw.push((haxe.Timer.stamp() - drawStart) * 1000);
+			var drawTime:Float = (haxe.Timer.stamp() - drawStart) * 1000;
+			perfDraw.push(drawTime);
+			FrameProfile.drawEnded(drawTime);
 			var now:Float = haxe.Timer.stamp();
 			if(now - lastReport < 5) return;
 			lastReport = now;
 			if(Std.isOfType(FlxG.state, PlayState)) { perfAllUpdate = perfAllUpdate.concat(perfUpdate); perfAllDraw = perfAllDraw.concat(perfDraw); }
-			Sys.println('PERF ' + Type.getClassName(Type.getClass(FlxG.state)) + ': ' + perfSummary(perfUpdate, perfDraw));
-			Sys.println('PERF PARTS (ms per frame): ' + FrameProfile.report(perfUpdate.length));
+			say('PERF ' + Type.getClassName(Type.getClass(FlxG.state)) + ': ' + perfSummary(perfUpdate, perfDraw)
+				+ ' | whole frame ' + perfStats(perfFrames) + ' ms (' + Std.int(1000 / Math.max(1, average(perfFrames))) + ' FPS)');
+			say('PERF PARTS (ms per frame): ' + FrameProfile.report(perfUpdate.length));
 			perfUpdate = [];
 			perfDraw = [];
+			perfFrames = [];
 		});
 		beforeQuit.push(function() {
 			// (the memory only here: reading it makes the garbage collector run, a pause of its own every time)
-			if(perfAllUpdate.length > 0) Sys.println('PERF SONG TOTAL: ' + perfSummary(perfAllUpdate, perfAllDraw)
+			if(perfAllUpdate.length > 0) say('PERF SONG TOTAL: ' + perfSummary(perfAllUpdate, perfAllDraw)
 				+ ' | memory ' + Math.round(openfl.system.System.totalMemory / 1048576) + ' MB');
 		});
 	}
 
 	static function perfSummary(updates:Array<Float>, draws:Array<Float>):String
+		return updates.length + ' frames | update ' + perfStats(updates) + ' ms | draw ' + perfStats(draws) + ' ms';
+
+	static function perfStats(list:Array<Float>):String
 	{
-		function stats(list:Array<Float>):String
-		{
-			if(list.length < 1) return '-';
-			var sorted:Array<Float> = list.copy();
-			sorted.sort(Reflect.compare);
-			var sum:Float = 0;
-			for (value in sorted) sum += value;
-			return 'avg ' + FlxMath.roundDecimal(sum / sorted.length, 2) + ' p95 ' + FlxMath.roundDecimal(sorted[Std.int(sorted.length * 0.95)], 2)
-				+ ' max ' + FlxMath.roundDecimal(sorted[sorted.length - 1], 1);
-		}
-		return updates.length + ' frames | update ' + stats(updates) + ' ms | draw ' + stats(draws) + ' ms';
+		if(list.length < 1) return '-';
+		var sorted:Array<Float> = list.copy();
+		sorted.sort(Reflect.compare);
+		return 'avg ' + FlxMath.roundDecimal(average(sorted), 2) + ' p95 ' + FlxMath.roundDecimal(sorted[Std.int(sorted.length * 0.95)], 2)
+			+ ' max ' + FlxMath.roundDecimal(sorted[sorted.length - 1], 1);
 	}
+
+	static function average(list:Array<Float>):Float
+	{
+		if(list.length < 1) return 0;
+		var sum:Float = 0;
+		for (value in list) sum += value;
+		return sum / list.length;
+	}
+
+	/**
+	 * Writes a line of what's measured on the game's output. On a phone, where there's no output to read, it goes to
+	 * "directplay_output.txt" in the game's folder too.
+	 */
+	static function say(line:String):Void
+	{
+		Sys.println(line);
+		#if mobile
+		try
+		{
+			if(phoneOutput == null) phoneOutput = sys.io.File.write('directplay_output.txt', false);
+			phoneOutput.writeString(line + String.fromCharCode(10));
+			phoneOutput.flush();
+		}
+		catch(e:Dynamic) {}
+		#end
+	}
+	#if mobile
+	static var phoneOutput:sys.io.FileOutput = null;
+	#end
 
 	// Options of the game given for this run, each as the kind of value it already is
 	static var chatTyped:Bool = false;
@@ -1073,7 +1139,7 @@ class DirectPlay
 		{
 			wentFullscreen = true;
 			FlxG.stage.window.fullscreen = true;
-			Sys.println('DIRECTPLAY: the window went fullscreen');
+			say('DIRECTPLAY: the window went fullscreen');
 		}
 
 		// "--windowedat=SECONDS": back to a window then, like with ALT+ENTER again (the size it's left with is written down)
@@ -1083,7 +1149,7 @@ class DirectPlay
 			FlxG.stage.window.fullscreen = false;
 			haxe.Timer.delay(function() {
 				var window = FlxG.stage.window;
-				Sys.println('DIRECTPLAY: the window left fullscreen: ' + window.x + ',' + window.y + ' ' + window.width + 'x' + window.height);
+				say('DIRECTPLAY: the window left fullscreen: ' + window.x + ',' + window.y + ' ' + window.width + 'x' + window.height);
 			}, 1000);
 		}
 
@@ -1125,7 +1191,7 @@ class DirectPlay
 				else if(haxe.Timer.stamp() - gameOverAt >= 3)
 				{
 					songEnded = true;
-					Sys.println('Song over after ' + Std.int(elapsed) + ' s (game over)');
+					say('Song over after ' + Std.int(elapsed) + ' s (game over)');
 				}
 			}
 			else if(onSong)
@@ -1140,7 +1206,7 @@ class DirectPlay
 				else if(haxe.Timer.stamp() - leftSongAt >= 2)
 				{
 					songEnded = true;
-					Sys.println('Song over after ' + Std.int(elapsed) + ' s (now on ' + Type.getClassName(Type.getClass(FlxG.state)) + ')');
+					say('Song over after ' + Std.int(elapsed) + ' s (now on ' + Type.getClassName(Type.getClass(FlxG.state)) + ')');
 				}
 			}
 		}
@@ -1151,7 +1217,7 @@ class DirectPlay
 			// (what was playing: a run can't be listened to)
 			var music:flixel.sound.FlxSound = FlxG.sound.music;
 			if(music != null)
-				Sys.println('Music when closed: ' + (music.playing ? 'playing' : 'not playing') + ' at ' + Std.int(music.time) + ' of ' + Std.int(music.length)
+				say('Music when closed: ' + (music.playing ? 'playing' : 'not playing') + ' at ' + Std.int(music.time) + ' of ' + Std.int(music.length)
 					+ ' ms, volume ' + FlxMath.roundDecimal(music.volume, 2));
 			for (task in beforeQuit) task();
 			AppExit.exit(0, false);

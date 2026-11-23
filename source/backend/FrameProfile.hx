@@ -85,6 +85,74 @@ class FrameProfile
 
 	static final NONE:Array<flixel.FlxBasic> = []; //(when it's off: nothing made on every frame)
 
+	/**
+	 * How long the objects of the state took to draw on this frame (see `drawMembers()`): the rest of the drawing is the cameras'
+	 * (their draw calls put together, their effects).
+	 */
+	public static var membersDrawTime(default, null):Float = 0;
+
+	static var drawTags:Map<flixel.FlxBasic, String> = null;
+	static var drawTagsOf:flixel.FlxState = null;
+	static var drawTagsAt:Float = 0;
+
+	/**
+	 * Draws a state the way `FlxState.draw()` does, timing each of its objects (by its class, and its tag if it has one), and the
+	 * screen open over it: what of the screen costs to draw. False when it's off (the state draws itself then).
+	 */
+	@:access(flixel.FlxCamera)
+	public static function drawMembers(state:flixel.FlxState):Bool
+	{
+		if(!enabled || state == null) return false;
+		var began:Float = haxe.Timer.stamp();
+		if(state.persistentDraw || state.subState == null)
+		{
+			// (the names are looked for again every 2 seconds: on every frame they'd cost more than what's measured, on a phone)
+			if(drawTags == null || drawTagsOf != state || began - drawTagsAt > 2)
+			{
+				drawTags = [for (tag => object in MusicBeatState.getVariables()) if(Std.isOfType(object, flixel.FlxBasic)) (object:flixel.FlxBasic) => tag];
+				for (field in Type.getInstanceFields(Type.getClass(state)))
+				{
+					var value:Dynamic = try Reflect.field(state, field) catch(e:Dynamic) null;
+					if(value != null && Std.isOfType(value, flixel.FlxBasic) && !drawTags.exists(value)) drawTags.set(value, field);
+				}
+				drawTagsOf = state;
+				drawTagsAt = began;
+			}
+			var tags:Map<flixel.FlxBasic, String> = drawTags;
+			var oldCameras = FlxCamera._defaultCameras;
+			if(state.cameras != null) FlxCamera._defaultCameras = state.cameras;
+			for (member in state.members)
+			{
+				if(member == null || !member.exists || !member.visible) continue;
+				var name:String = Type.getClassName(Type.getClass(member)).split('.').pop();
+				if(tags.exists(member)) name += ' "' + tags.get(member) + '"';
+				var memberBegan:Float = haxe.Timer.stamp();
+				member.draw();
+				add('  draw: ' + name, (haxe.Timer.stamp() - memberBegan) * 1000);
+			}
+			FlxCamera._defaultCameras = oldCameras;
+		}
+		if(state.subState != null)
+		{
+			var subBegan:Float = haxe.Timer.stamp();
+			state.subState.draw();
+			add('  draw: ' + Type.getClassName(Type.getClass(state.subState)).split('.').pop() + ' (over it)', (haxe.Timer.stamp() - subBegan) * 1000);
+		}
+		membersDrawTime += (haxe.Timer.stamp() - began) * 1000;
+		return true;
+	}
+
+	/**
+	 * At the end of a frame's drawing (`total` ms): the time that wasn't the objects' goes to the cameras, with the draw calls made.
+	 */
+	public static function drawEnded(total:Float):Void
+	{
+		if(!enabled) return;
+		if(membersDrawTime > 0) add('  draw: cameras (draw calls, effects)', Math.max(0, total - membersDrawTime));
+		membersDrawTime = 0;
+		amount('draw calls', flixel.graphics.tile.FlxDrawBaseItem.drawCalls);
+	}
+
 	public static function restore(done:Array<flixel.FlxBasic>):Void
 		if(done.length > 0) for (member in done) if(member != null) member.active = true;
 

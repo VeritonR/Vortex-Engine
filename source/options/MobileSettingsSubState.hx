@@ -11,10 +11,18 @@ class MobileSettingsSubState extends BaseOptionsMenu
 		var option:Option = new Option('Touch Controls',
 			"How songs are played by touching the screen (phones, touch screens, or the mouse):
 Arrows: touch your arrows. Hitbox: one lane of the screen per arrow.
-Buttons: a button per arrow on each side. A pause button is in the corner.",
+Buttons: a button per arrow on each side (press ENTER or touch it to move them). A pause button is in the corner.",
 			'touchControls',
 			STRING,
 			backend.TouchControls.MODES);
+		option.onAccept = function()
+		{
+			if(ClientPrefs.data.touchControls != 'Buttons') return;
+			FlxG.sound.play(Paths.sound('scrollMenu'));
+			// (the tabs of the options menu read this menu's settings, it's never the one open there)
+			if(OptionsMenu.current != null) OptionsMenu.current.openSubState(new TouchButtonsEditorSubState());
+			else openSubState(new TouchButtonsEditorSubState());
+		};
 		addOption(option);
 
 		var option:Option = new Option('Touch Controls Opacity',
@@ -38,6 +46,13 @@ Bigger arrows come closer together to fit the screen.",
 		option.maxValue = 1.6;
 		option.changeValue = 0.05;
 		option.decimals = 2;
+		addOption(option);
+
+		var option:Option = new Option('Computer Interface',
+			"If checked, the phone shows songs like a computer does: the arrows where the
+song puts them, and V-Slice mods do what they do on a computer instead of on a phone.",
+			'computerInterface',
+			BOOL);
 		addOption(option);
 
 		var option:Option = new Option('Touch Upscroll',

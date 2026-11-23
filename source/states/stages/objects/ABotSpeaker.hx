@@ -123,9 +123,9 @@ class ABotSpeaker extends FlxSpriteGroup
 		@:privateAccess
 		analyzer = new SpectralAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
 	
-		#if desktop
-		// On desktop it uses FFT stuff that isn't as optimized as the direct browser stuff we use on HTML5
-		// So we want to manually change it!
+		#if sys
+		// On native (desktop and phones, like V-Slice) it uses FFT stuff that isn't as optimized as the direct browser stuff we use on HTML5
+		// So we want to manually change it! (with `#if desktop` a phone did a 16 times bigger FFT on every frame)
 		analyzer.fftN = 256;
 		#end
 	}

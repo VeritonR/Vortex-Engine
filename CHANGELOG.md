@@ -56,6 +56,7 @@
 - V-Slice mods' scripts can be `.hx` files too, like on V-Slice 0.8.4 and later (the ones with a class: Psych's own `.hx` scripts are still Psych's): YOURSELF's are all `.hx`, and none of them ran (no cutscene, mirror, health bar or lyrics, and Girlfriend was there). QT Rewired's Blissful 2021 gets its 2021 HUD this way too.
 - Scripts' typedefs can have optional fields (`?script:Bool`).
 - `FlxAtlasSprite` takes the folder of a texture atlas (`new FlxAtlasSprite(x, y, Paths.animateAtlas('lyric'))`), and `getGirlfriend(true)` (and the other characters') takes the character off the stage, like on V-Slice.
+- The hold covers of a strumline a script put on a camera of its own are drawn there with its notes (on V-Slice they're part of it): YOURSELF's opponent's covers showed up on the HUD, away from its notes.
 - A strumline's `scrollSpeed` is its own, like on V-Slice: a script that slows down one side leaves the other at the song's speed (YOURSELF slows the opponent's notes to 2, and the player's went that slow too, whatever the scroll speed option said).
 - Strumlines have `scrollFactor` and `scale`, and when a script gives one its own cameras its notes go there too (on V-Slice they're inside of it): YOURSELF's opponent side is drawn on the stage, behind the opponent. A receptor's `direction` is its column for V-Slice scripts (Psych's is the angle its notes come from: YOURSELF's opponent receptors went 10000 pixels away), and receptors have `playStatic()`, `playPress()`, `playConfirm()`, `holdConfirm()` and `isConfirm()`.
 - Songs have V-Slice's `difficulties` (`difficulties.get('default').get('hard')`), notes can be made by scripts (`new NoteSprite(noteStyle, direction)`) and `Assets` has `loadLibrary()`, `loadText()`, `loadBytes()`, `loadSound()`, `loadMusic()` and `loadBitmapData()`.
@@ -124,15 +125,24 @@
 ### Touch controls
 
 - Mobile Options (Options > More): the touch controls' settings and Render Resolution in one place.
+- Hitbox: each lane has a frame in its arrow's color, so where the lanes are can be seen, and lights up when touched.
+- Buttons: their place and size can be changed: press ENTER (or touch) on Touch Controls with Buttons picked, and drag each side's buttons where you want them.
 - Arrow Size: makes your arrows and their notes bigger (or smaller) in the Arrows mode; big arrows come closer together to fit the screen.
 - Touch Upscroll: your arrows at the top and the notes going up (the pause button moves to the bottom in the Arrows mode).
 - The mouse cursor isn't drawn on phones: its picture stayed where the screen was last touched.
+- The touch layout keeps the arrows where it puts them and at its size, like V-Slice on phones: a song's note style (MCM Reboot's) made them huge and on top of each other, and mods could move them away. Their transparency is still the mods'.
+- Computer Interface (Mobile Options): the phone shows songs like a computer does, with the arrows where the song puts them.
+- On phones, V-Slice mods' scripts see a phone, like on V-Slice there (`#if mobile`, `FlxG.onMobile`, `ControlsHandler.usingExternalInputDevice`): their own things for phones show up (unless Computer Interface is on). `PlayState.instance.pauseButton` is the touch controls' pause button, which mods touch to skip their cutscenes.
+- Each touch is judged at the moment the finger touched the screen, which the phone writes down, instead of when the game's next frame saw it: a tap in the middle of a frame counted up to a whole frame late (16 ms at 60 FPS, 33 ms at 30). The same as the keyboard's Click Between Frames on a computer.
+- The notes of songs with a V-Slice note style (V-Slice mods, the base game's songs) were drawn a bit to the right of the arrows in the touch layout, which showed most on their long notes: they're in the middle of them now.
 
 ### Performance
 
+- Phones: songs with Nene's A-Bot speaker (V-Slice mods and the base game) went at about half the frame rate: its sound bars did a 16 times bigger calculation on every frame than on a computer (an old Psych Engine setting meant for computers only), while the screen was drawn. They do the same as on a computer now, like V-Slice on phones.
 - The part of the HUD under the long notes isn't drawn while the Sustain Wiggle is off (it's empty then): one camera less to draw, which costs more when a song turns the HUD.
 - The ratings and combo numbers of each hit are the same sprites used again instead of new ones for every note, which leaves less for the garbage collector. Songs with a script that goes through them (`comboGroup`, `comboPopUps`) keep making new ones, like Psych does.
 - GPU Caching (still off by default) is safe to turn on: a script that reads the colors of an image (`getPixelColor`, the Character Editor's icon color) gets them from the image's file instead of crashing the game, and on a phone that throws away what was on its graphics card when the app leaves the screen, the images are sent to it again instead of going black. The same goes for Texture Quality on "Half". With it on, a song takes much less RAM: 420 MB to 116 MB on Bopeebo, 900 MB to 300 MB on a heavy mod.
+- Android: the game installs and runs on phones with 16 KB memory pages (some new ones, Android 15 and newer), where it said "App not installed as package appears to be invalid": its 64-bit libraries are aligned for them now (the game's own and libVLC's, which is a newer release of the same libVLC 3.0, so videos and what mods do with them stay the same). The APK is also about 150 MB smaller: the libraries go compressed in it.
 - Android: VSync stays off, also after the app leaves the screen and comes back (it could turn back on by itself, which drops a phone that can't keep 60 FPS straight to 30).
 - The images a song loads go to the graphics card on the loading screen, like V-Slice does, instead of the first time they're drawn: the stop right after a song starts went from about 100 ms to 23 ms on Whitty's Lo-Fight, and a character or part of the stage that shows up later no longer stops the song for a moment (on phones it took longer).
 - The game is built with Haxe's analyzer optimizations (`analyzer-optimize`), like V-Slice: the same code, a bit less work for the processor.
@@ -141,6 +151,8 @@
 ### Fixes
 
 - The "BETA" warning is no longer shown when the game opens.
+- State scripts (the "states" folder): a mod's custom menu went back to the normal one after coming back from another screen (Credits, Achievements...), which had left another mod as the current one. Menus use the scripts of the mod at the top of the mods list, as documented.
+- Android: 32-bit phones (armeabi-v7a, like the Galaxy A13) didn't open the game, with "dlopen failed: cannot locate symbol __atomic_compare_exchange_4": the game's library needed functions that weren't in the APK (from the NDK's libatomic), which now go inside it.
 - Phones: shaders made on a computer that didn't compile on a phone (whose rules, GLSL ES, are stricter) are tried again written by those rules, and work: V-Slice's drop shadow (the rim light of the Senpai, Thorns and other Erect stages, where the characters weren't drawn), whole numbers where decimals are expected (`x * 2`), uniforms given a value where they're declared, and more. Of 141 shaders of mods and of the game, 28 didn't compile by those rules and 20 of them now do (most of the other 8 have errors a computer finds too).
 - A shader that doesn't compile at all now leaves what it's on drawn without the effect, instead of invisible.
 - Phones: the notice that a Lua function was stopped after failing every frame is only shown with `luaDebugMode` on, like the script's errors themselves (a mistake of the mod's own, which Psych hides the same way).
@@ -379,91 +391,6 @@
 ### Translations
 
 - Brazilian Portuguese for all new text.
-
----
-
-## v1.4
-
-### ✨ Highlights
-
-- **Extra keys:** songs with 1 to 9 arrows per side, for mods like Shaggy's 6 and 9 key songs.
-- **Tutorials:** a "Tutorial" button on the menus and editors. Boyfriend zooms into each part of the screen and explains it.
-- **Online:** the port opens by itself (UPnP), there's a chat, you can see the other player's preferences, and a mod the other player doesn't have can be sent to them.
-- **New options menu:** one panel with tabs, a preview of the note and splash skins, and a **Mods** tab with the settings that mods add.
-- **Screenshots and the Gallery:** `F3` takes a screenshot anywhere, and the Gallery shows them.
-- **New gameplay changers:** Only Sick, Random Chart, Random Scroll Invert, Fade In, Fade Out and Random Note Speed.
-
----
-
-### 🎹 Extra keys (1 to 9 arrows)
-
-- A chart can have `"keyCount": 6` (Psych Engine Extra Keys' `"mania"` is read too: its number plus one). The notes are `0` to `keyCount - 1` on one side and `keyCount` to `keyCount * 2 - 1` on the other.
-- Each column uses one of the 4 arrows, or the middle one (the "space" key). A second arrow of the same direction gets its own color. The arrows get smaller the more there are.
-- Default keys: 6 keys `S D F J K L`, 7 keys `S D F Space J K L`, 9 keys `A S D F Space H J K L` (and 1, 2, 3, 5 and 8 keys too).
-- **Options → More → Extra Keys** changes the key of each arrow, for every number of arrows.
-- Chart editor: **Arrows per side** in the Song tab. Changing it keeps each note on its side and in its column.
-- Characters sing the animation of the arrow's direction; the middle one sings up.
-
-### 🎓 Tutorials
-
-- A **Tutorial** button (and the `F6` key) on the main menu, Freeplay (both styles), the options, Online, the mods menu, the Gallery, the editors menu, and the Chart, Character, Stage and Character Select editors.
-- The screen zooms into each part, the rest gets darker, and Boyfriend explains it in a speech bubble. `ENTER` or a click goes on, `BACKSPACE` goes back, `ESC` leaves.
-- The button can be hidden in Options → Vortex Engine → **Tutorial Button**.
-- **Mods can make their own:** `data/tutorials/<ScreenName>.json`, with targets by name, zoom, tabs to open, poses and translations. See the README.
-
-### 🌐 Online
-
-- **UPnP:** hosting asks the router to open port `8888` by itself and shows the IP to send to your friend (`C` copies it). If the router can't (UPnP off, or an internet provider using CGNAT), the screen says so.
-- **Chat:** `T` opens it in the lobby, during the song and on the results. Its key can be changed in Controls.
-- **Paste the IP** with `CTRL+V` when joining.
-- **The other player's preferences:** `P` in the lobby shows them (downscroll, middlescroll, lane underlay, ghost tapping, note skin, offset, FPS).
-- **Opponent's View** (new option, on by default): you see the other player's notes the way they do, going down if they use Downscroll, with dark lanes if they use Lane Underlay.
-- **Sending a mod:** if the host picks a song from a mod the other player doesn't have, they're asked if they want it, with its size and a warning that mods can have scripts. If they accept, the host sends it, it's installed and turned on, and the match starts. A mod that's there but turned off is only turned on.
-
-### 🎮 Gameplay
-
-- **New gameplay changers:**
-  - **Only Sick:** anything worse than a Sick counts as a miss.
-  - **Random Chart:** every note goes to a random column.
-  - **Random Scroll Invert:** every 16 beats, the receptors may glide to the other side of the screen.
-  - **Fade In / Fade Out:** the notes appear only near the receptors, or disappear before reaching them.
-  - **Random Note Speed:** each note comes at its own speed.
-- **Ghost Notes** play the animation the character was in, including custom ones.
-- **Game over** loads with the song, so dying doesn't freeze the game for a moment.
-
-### ⚙️ Options
-
-- **New options menu:** one panel with tabs (Gameplay, Graphics, Visuals, V-Slice, Vortex Engine, Mods, More), with the keyboard or the mouse. Hold LEFT/RIGHT to change values faster, and `R` resets a setting.
-- **Note skin and splash preview:** the arrows show up next to these settings, with the splashes playing.
-- **Mods tab:**
-  - V-Slice mods' own settings, added the way they do on V-Slice (`createPrefItemCheckbox`, `createPrefItemEnum`, `createPrefItemNumber`, `createPrefItemPercentage`).
-  - Psych mods' `data/settings.json`.
-- **Supersampling:** the game is drawn bigger than the window and shrunk to it, for smoother edges (like DSR on NVIDIA cards).
-- **Controls:** two actions on the same key that work during a song (a note key that's also the chat's, for example) get a warning.
-- New keys in Controls: **Chat** (`T`), **Screenshot** (`F3`) and **Tutorial** (`F6`).
-
-### 📸 Screenshots and the Gallery
-
-- `F3` takes a screenshot anywhere, with a flash, a camera sound and a small preview in the corner (clicking it opens the folder). The pictures go to `mods/images/gallery`.
-- The **Gallery** has a new look and switches images faster, and `S` (or its button) saves a copy anywhere.
-
-### 🛠️ Editors
-
-- **Character Select editor:** a playable character can be a spritesheet (`.png` + `.xml`) instead of a texture atlas, in the new **Player Sheet** tab (Vortex only: the official V-Slice needs the atlas).
-- Every editor has a tutorial.
-
-### 🐛 Fixes
-
-- V-Slice stages: an animation mirrored on its own is mirrored again (the cars driving backwards on Darnell Erect).
-- South (Pico Mix): a second, broken A-BOT.
-- Christmas stage: Boyfriend's outfit switching on its own, and Girlfriend and her speakers jumping every few seconds.
-- Pixel health icons and their glow are placed correctly.
-- The Break Timer follows the receptors when scripts move them.
-- Options: opening Note Colors with `S` from the main menu's options gave a black loading screen with "Null Object Reference".
-
-### 🌎 Translations
-
-- Brazilian Portuguese for everything above.
 
 ---
 

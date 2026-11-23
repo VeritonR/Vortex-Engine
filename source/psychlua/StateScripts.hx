@@ -82,9 +82,21 @@ class StateScripts
 		if(newState == null || Std.isOfType(newState, states.PlayState)) return;
 
 		var name:String = nameOf(newState);
+		var folders:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), FOLDER);
+		#if MODS_ALLOWED
+		// The menus are the top mod's (they go back to it, Mods.loadTopMod(), but in their create(), after this): the screen left
+		// behind may have left another mod as the current one (Credits, Achievements, a song...), and the top mod's custom menu
+		// was missing when coming back from it. The loading screen stays the song's mod's only
+		if(name != 'LoadingState')
+		{
+			var top:String = Mods.parseList().enabled[0];
+			var folder:String = (top != null && top.length > 0) ? Paths.mods(top + '/' + FOLDER) : null;
+			if(folder != null && !folders.contains(folder) && FileSystem.exists(folder)) folders.push(folder);
+		}
+		#end
 		for (fileName in [GLOBAL_NAME, name])
 		{
-			for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), FOLDER))
+			for (folder in folders)
 			{
 				var path:String = folder + fileName + '.hx';
 				if(!FileSystem.exists(path)) continue;

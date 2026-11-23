@@ -173,7 +173,35 @@ class PlayState
 	public var stageZoom:Float = 1;
 	public var defaultHUDCameraZoom:Float = 1;
 	public var isMinimalMode:Bool = false;
-	public var pauseButton:Dynamic = null;
+	/**
+	 * The pause button of the touch controls, as something scripts can look at (V-Slice's on phones): mods skip their cutscenes when
+	 * it's touched (`TouchUtil.overlapsComplex(PlayState.instance.pauseButton)`). Null without touch controls; a script can give
+	 * another.
+	 */
+	public var pauseButton(get, set):Dynamic;
+	var ownPauseButton:Dynamic = null;
+	var pauseButtonSpot:flixel.FlxSprite = null;
+	static var pauseArea:flixel.math.FlxRect = new flixel.math.FlxRect();
+	function get_pauseButton():Dynamic
+	{
+		if(ownPauseButton != null) return ownPauseButton;
+		if(game == null || game.touchNotes == null) return null;
+		if(pauseButtonSpot == null)
+		{
+			pauseButtonSpot = new flixel.FlxSprite();
+			pauseButtonSpot.scrollFactor.set(0, 0);
+		}
+		if(game.touchNotes.pauseArea(pauseArea))
+		{
+			pauseButtonSpot.setPosition(pauseArea.x, pauseArea.y);
+			pauseButtonSpot.width = pauseArea.width;
+			pauseButtonSpot.height = pauseArea.height;
+		}
+		else pauseButtonSpot.setPosition(-10000, -10000);
+		if(game.camOther != null) pauseButtonSpot.cameras = [game.camOther];
+		return pauseButtonSpot;
+	}
+	function set_pauseButton(value:Dynamic):Dynamic return ownPauseButton = value;
 
 	/**
 	 * The ratings and combo numbers that pop up.

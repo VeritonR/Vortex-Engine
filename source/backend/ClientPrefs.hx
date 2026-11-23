@@ -50,7 +50,11 @@ import states.TitleState;
 	public var touchControls:String = #if mobile 'Arrows' #else 'Off' #end; //how songs are played by touching the screen (see backend.TouchControls)
 	public var touchOpacity:Float = 1;
 	public var touchArrowSize:Float = 1; //how big the player's arrows are with the touch controls (times the size they have, see backend.TouchControls.layoutStrums())
+	public var touchButtonsLeft:Array<Float> = [0, 0]; //'Buttons': how far the left column of buttons was moved, in the game's pixels (see options.TouchButtonsEditorSubState)
+	public var touchButtonsRight:Array<Float> = [0, 0]; //(the right column)
+	public var touchButtonSize:Float = 1; //'Buttons': how big the buttons are (times their own size)
 	public var touchUpscroll:Bool = false; //the touch controls' arrows at the top, the notes going up (they're at the bottom otherwise)
+	public var computerInterface:Bool = false; //a phone shows songs as a computer does: no touch layout, and V-Slice mods' scripts see a computer (see backend.TouchControls.touchLayout())
 	public var renderResolution:String = '720p'; //phones: the lines of pixels the game is drawn at (see backend.MobileGraphics)
 	public var camZooms:Bool = true;
 	public var hideHud:Bool = false;

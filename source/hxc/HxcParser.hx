@@ -29,13 +29,32 @@ class HxcParser extends Parser
 		'FEATURE_CHART_EDITOR', 'FEATURE_STAGE_EDITOR', 'FEATURE_ANIMATION_EDITOR', 'FEATURE_LAG_ADJUSTMENT', 'FEATURE_SCREENSHOTS',
 		'FEATURE_FILE_DROP', 'FEATURE_DEBUG_DISPLAY'];
 
+	/**
+	 * On a phone, V-Slice's own build for phones (`mobile`, `android`, its touch controls and vibration, no editors or dropped
+	 * files): mods have things of their own for phones there (other places for things, buttons to touch), as on V-Slice. With the
+	 * Computer Interface option, a computer's like everywhere else.
+	 */
+	public static function currentDefines():Array<String>
+	{
+		if(!backend.TouchControls.phoneInterface()) return DEFINES;
+		var flags:Array<String> = [for (flag in DEFINES) if(flag != 'desktop' && flag != 'FEATURE_DEBUG_MENU' && flag != 'FEATURE_CHART_EDITOR'
+			&& flag != 'FEATURE_STAGE_EDITOR' && flag != 'FEATURE_ANIMATION_EDITOR' && flag != 'FEATURE_FILE_DROP') flag];
+		for (flag in ['mobile', #if android 'android', #end #if ios 'ios', #end 'FEATURE_TOUCH_CONTROLS', 'FEATURE_HAPTICS']) flags.push(flag);
+		return flags;
+	}
+
+	/**
+	 * The flags of `currentDefines()` as one text: a script read with others has to be read again (see HxcRuntime.loadSource()).
+	 */
+	public static function definesKey():String return currentDefines().join(',');
+
 	public function new()
 	{
 		super();
 		allowTypes = true;
 		allowJSON = true;
 		allowMetadata = true;
-		for (flag in DEFINES) preprocesorValues.set(flag, true);
+		for (flag in currentDefines()) preprocesorValues.set(flag, true);
 	}
 
 	// `for (key => value in map)`, Haxe 4's loop over keys and values, which the library doesn't read: made into the loop it stands for,

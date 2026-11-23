@@ -96,7 +96,8 @@ To build the game, run `lime test cpp`.
 You need, besides the above:
 
 - The Java JDK 17
-- The Android SDK, with the NDK **21.4.7075529** (r21e)
+- The Android SDK, with the NDK **21.4.7075529** (r21e). The game's library is linked for phones with 16 KB memory pages
+  (`source/Main.hx`) and libVLC's come aligned for them (`fixes/README.md`): the build script stops if one of them isn't.
 
 Tell lime where they are with `lime setup android` (it asks for the SDK, the NDK and the JDK folders).
 

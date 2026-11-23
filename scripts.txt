@@ -354,7 +354,7 @@ Scripts still get them on onEvent, like any other event.
 //------------------------------------------------------------------------------------------------------------------//
 (The full guide, with more examples: docs/STATE_SCRIPTS.md. A template: docs/scripts/StateTemplate.hx)
 HScript files (.hx) in a "states" folder, named after the screen they're for, run on that screen:
-    mods/My-Mod/states/MainMenuState.hx      (only while My-Mod is the mod being played, or if it runs globally)
+    mods/My-Mod/states/MainMenuState.hx      (menus: while My-Mod is at the top of the mods list, or if it runs globally)
     mods/states/TitleState.hx                (for every mod)
     states/Global.hx                         runs on every screen
 Some names: TitleState, MainMenuState, StoryMenuState, FreeplayState, FreeplayStateVslice, CharacterSelectState,
