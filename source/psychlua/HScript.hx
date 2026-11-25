@@ -43,23 +43,43 @@ class HScript extends Iris
 		}
 	}
 
+	// An error of the code a Lua script ran: said once for each different one. Code that runs on every frame (a mod's timer text, with a
+	// class it never imported) covered the screen with the same error, over and over
+	var shownErrors:Array<String> = null;
+	static function luaCodeError(hs:HScript, parent:FunkinLua, message:String):Void
+	{
+		hs.returnValue = null;
+		var pos:HScriptInfos = cast hs.interp.posInfos();
+		pos.isLua = true;
+		if(parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
+
+		var key:String = pos.funcName + ':' + message;
+		if(hs.shownErrors == null) hs.shownErrors = [];
+		if(hs.shownErrors.contains(key)) return;
+		hs.shownErrors.push(key);
+		Iris.error(message, pos);
+	}
+
 	public static function initHaxeModuleCode(parent:FunkinLua, code:String, ?varsToBring:Any = null)
 	{
 		var hs:HScript = try parent.hscript catch (e) null;
 		if(hs == null)
 		{
+			// (made empty first and kept, then given the code: code that ran into an error of the game ("Null Object Reference") left it
+			// unmade, so it was made again on every call. A script that calls `runHaxeCode` on every frame made one each time, and each
+			// one gave the Lua script its functions again while one of them was running: the game closed by itself after a few seconds)
 			trace('initializing haxe interp for: ${parent.scriptName}');
 			try {
-				parent.hscript = new HScript(parent, code, varsToBring);
+				parent.hscript = hs = new HScript(parent);
 			}
 			catch(e:IrisError) {
 				var pos:HScriptInfos = cast {fileName: parent.scriptName, isLua: true};
 				if(parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
 				Iris.error(Printer.errorToString(e, false), pos);
 				parent.hscript = null;
+				return;
 			}
 		}
-		else
 		{
 			try
 			{
@@ -71,11 +91,13 @@ class HScript extends Iris
 			}
 			catch(e:IrisError)
 			{
-				var pos:HScriptInfos = cast hs.interp.posInfos();
-				pos.isLua = true;
-				if(parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
-				Iris.error(Printer.errorToString(e, false), pos);
-				hs.returnValue = null;
+				luaCodeError(hs, parent, Printer.errorToString(e, false));
+			}
+			catch(e:Dynamic)
+			{
+				// (an error of the game the code ran into, "Null Object Reference": said like the others, like Psych 0.7 did. It went on to the
+				// Lua script as an error of `runHaxeCode` itself, on every frame for code that runs on every frame, see CallbackHandler)
+				luaCodeError(hs, parent, Std.string(e));
 			}
 		}
 	}

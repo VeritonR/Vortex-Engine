@@ -22,6 +22,9 @@ class StickerSprite extends FlxSprite
 	 */
 	public var timing:Float = 0;
 
+	// When it takes its size, a few frames after showing up (see StickerTransition), -1 once it did
+	public var popAt:Float = -1;
+
 	public function new(graphic:FlxGraphic)
 	{
 		super();
@@ -231,9 +234,19 @@ class StickerTransition
 		{
 			case 1:
 				var missing:Bool = false;
-				for (sticker in stickers)
+				for (index => sticker in stickers)
 				{
-					if(sticker.visible) continue;
+					if(sticker.visible)
+					{
+						// it shows up at its own size and takes a slightly different one 0 to 2 frames later, like on V-Slice: the
+						// small "pop" each sticker does (it took it right away, so they just showed up)
+						if(sticker.popAt >= 0 && time >= sticker.popAt)
+						{
+							sticker.popAt = -1;
+							sticker.scale.x = sticker.scale.y = FlxG.random.float(0.97, 1.02);
+						}
+						continue;
+					}
 
 					if(sticker.timing > time)
 					{
@@ -242,7 +255,14 @@ class StickerTransition
 					}
 
 					sticker.visible = true;
-					sticker.scale.x = sticker.scale.y = FlxG.random.float(0.97, 1.02);
+					// (the last one always waits the 2 frames)
+					var frames:Int = (index == stickers.length - 1) ? 2 : FlxG.random.int(0, 2);
+					sticker.popAt = sticker.timing + frames / 24;
+					if(frames == 0)
+					{
+						sticker.popAt = -1;
+						sticker.scale.x = sticker.scale.y = FlxG.random.float(0.97, 1.02);
+					}
 					playSound();
 				}
 
@@ -427,7 +447,7 @@ class StickerTransition
 		#if sys
 		try
 		{
-			var bitmap:BitmapData = BitmapData.fromFile(backend.MobileStorage.forLime(path));
+			var bitmap:BitmapData = AstcDecoder.bitmapFromAnyFile(path); //(".astc" images too)
 			if(bitmap == null) return null;
 
 			// not on the game's list of images, which is emptied between states

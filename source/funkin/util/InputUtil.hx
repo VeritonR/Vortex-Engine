@@ -7,14 +7,75 @@ import flixel.input.keyboard.FlxKey;
  */
 class InputUtil
 {
-	public static function getKeyName(key:Int):String
+	/**
+	 * The short name of a key, like V-Slice shows them ("#+" for the numpad's plus, "BckSpc"...): its own list.
+	 */
+	public static function getKeyName(id:Int):String
 	{
-		if(key < 0) return '[?]';
-		var name:String = FlxKey.toStringMap.get(key);
-		return (name != null) ? name : '[?]';
+		if(id < 0) return '[?]';
+		return switch(id)
+		{
+			case FlxKey.ZERO: '0';
+			case FlxKey.ONE: '1';
+			case FlxKey.TWO: '2';
+			case FlxKey.THREE: '3';
+			case FlxKey.FOUR: '4';
+			case FlxKey.FIVE: '5';
+			case FlxKey.SIX: '6';
+			case FlxKey.SEVEN: '7';
+			case FlxKey.EIGHT: '8';
+			case FlxKey.NINE: '9';
+			case FlxKey.PAGEUP: 'PgUp';
+			case FlxKey.PAGEDOWN: 'PgDown';
+			case FlxKey.BACKSPACE: 'BckSpc';
+			case FlxKey.LBRACKET: '[';
+			case FlxKey.RBRACKET: ']';
+			case FlxKey.BACKSLASH: '\\';
+			case FlxKey.CAPSLOCK: 'Caps';
+			case FlxKey.SEMICOLON: ';';
+			case FlxKey.QUOTE: "'";
+			case FlxKey.COMMA: ',';
+			case FlxKey.PERIOD: '.';
+			case FlxKey.SLASH: '/';
+			case FlxKey.GRAVEACCENT: '`';
+			case FlxKey.CONTROL: 'Ctrl';
+			case FlxKey.ALT: 'Alt';
+			case FlxKey.PRINTSCREEN: 'PrtScrn';
+			case FlxKey.NUMPADZERO: '#0';
+			case FlxKey.NUMPADONE: '#1';
+			case FlxKey.NUMPADTWO: '#2';
+			case FlxKey.NUMPADTHREE: '#3';
+			case FlxKey.NUMPADFOUR: '#4';
+			case FlxKey.NUMPADFIVE: '#5';
+			case FlxKey.NUMPADSIX: '#6';
+			case FlxKey.NUMPADSEVEN: '#7';
+			case FlxKey.NUMPADEIGHT: '#8';
+			case FlxKey.NUMPADNINE: '#9';
+			case FlxKey.NUMPADMINUS: '#-';
+			case FlxKey.NUMPADPLUS: '#+';
+			case FlxKey.NUMPADPERIOD: '#.';
+			case FlxKey.NUMPADMULTIPLY: '#*';
+			default:
+				var name:String = FlxKey.toStringMap.get(id);
+				(name != null) ? titleCase(name) : '?';
+		}
 	}
 
-	public static function format(key:Int):String return getKeyName(key);
+	/**
+	 * The name of a key, or of a gamepad's button when the device is a gamepad (V-Slice's `Device`).
+	 */
+	public static function format(id:Int, ?device:Dynamic):String
+	{
+		if(device != null && Type.enumConstructor(device) == 'Gamepad')
+		{
+			var name:String = flixel.input.gamepad.FlxGamepadInputID.toStringMap.get(id);
+			return (name != null) ? titleCase(name) : '[?]';
+		}
+		return getKeyName(id);
+	}
+
+	static inline function titleCase(str:String):String
+		return str.charAt(0).toUpperCase() + str.substr(1).toLowerCase();
 }
 
 // (V-Slice's, for scripts: see the import of it on V-Slice)

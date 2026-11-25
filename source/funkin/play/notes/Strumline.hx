@@ -9,6 +9,11 @@ class Strumline
 {
 	public var isPlayer(default, null):Bool;
 
+	/**
+	 * V-Slice's: the phone vibrating on the notes (scripts that hit notes themselves ask it to: VS Fliqpy's own Bot Play).
+	 */
+	public var noteVibrations:NoteVibrationsHandler = new NoteVibrationsHandler();
+
 	var game(get, never):states.PlayState;
 	inline function get_game():states.PlayState
 		return detached ? null : states.PlayState.instance;
@@ -36,15 +41,37 @@ class Strumline
 
 	/**
 	 * A note of this side was hit (V-Slice's): its receptor lights up and the note goes away, or stays see-through and grey.
+	 * Its long note goes on, held like one the player hit (V-Slice's `holdNoteSprite.hitNote`): scripts that call off the player's
+	 * hits to score them their own way hit the notes with this, and the trails went away with the notes at once.
 	 */
 	public function hitNote(sprite:Dynamic, removeNote:Bool = true):Void
 	{
 		var note:objects.Note = noteOf(sprite);
 		if(note == null || game == null) return;
 		playConfirm(note.noteData);
-		if(removeNote) killNote(note);
+
+		// (a hit a script calls off after this is still a hit, see `VSliceScripts.onNoteHitPre()`: the trail is held from now on)
+		if(!note.isSustainNote)
+		{
+			note.extraData.set('vsliceHitByScript', true);
+			note.wasGoodHit = true;
+		}
+
+		if(removeNote) killPieces(note, false);
 		else note.multAlpha = 0.5;
 	}
+
+	/**
+	 * V-Slice's: if the side shows splashes and hold covers.
+	 */
+	public var showNotesplash:Bool = true;
+
+	/**
+	 * V-Slice's hold cover for a script to place itself. The engine's covers come by themselves while a long note is held (they follow
+	 * their receptor wherever scripts move it), so there's none to give: scripts that make their own check for null, like V-Slice's.
+	 */
+	public function constructNoteHoldCover():NoteHoldCover
+		return null;
 
 	/**
 	 * The notes this side plays are only these (V-Slice's, which makes the strumline's notes out of them): the others of its side
@@ -70,6 +97,87 @@ class Strumline
 					gone.push(note);
 		for (note in gone) killNote(note);
 	}
+
+	/**
+	 * V-Slice's: every note of this side on the song, in order of time (the ones still to come and the ones on the screen). Scripts
+	 * look ahead in it for notes of a kind (VS Fliqpy sends its soldiers a few seconds before theirs come). Each one is the `noteData`
+	 * of its note's `NoteSprite`.
+	 */
+	public var noteData(get, set):Array<funkin.data.song.SongData.SongNoteData>;
+	var _noteData:Array<funkin.data.song.SongData.SongNoteData> = null;
+	var noteDataOf:states.PlayState = null;
+
+	function get_noteData():Array<funkin.data.song.SongData.SongNoteData>
+	{
+		if(game == null) return (_noteData != null) ? _noteData : (_noteData = []);
+		if(_noteData == null || noteDataOf != game)
+		{
+			noteDataOf = game;
+			var notes:Array<objects.Note> = [];
+			for (list in [(game.notes != null) ? game.notes.members : [], game.unspawnNotes])
+				for (note in list)
+					if(note != null && note.exists && !note.isSustainNote && note.mustPress == isPlayer && !note.extraData.exists('vsliceKilled'))
+						notes.push(note);
+			haxe.ds.ArraySort.sort(notes, function(a:objects.Note, b:objects.Note):Int
+				return (a.strumTime < b.strumTime) ? -1 : ((a.strumTime > b.strumTime) ? 1 : 0));
+			_noteData = [for (note in notes) NoteSprite.get(note).noteData];
+		}
+		return _noteData;
+	}
+
+	/**
+	 * Like on V-Slice, where the notes are made from this list as they come: the ones a script takes out of it that aren't on the
+	 * screen yet don't come anymore.
+	 */
+	function set_noteData(value:Array<funkin.data.song.SongData.SongNoteData>):Array<funkin.data.song.SongData.SongNoteData>
+	{
+		if(value == null) value = [];
+		if(game != null)
+		{
+			var kept:Map<String, Bool> = [];
+			for (item in value)
+				if(item != null) kept.set(noteKey(item.time, item.data % backend.ExtraKeys.keyCount), true);
+			var gone:Array<objects.Note> = [];
+			for (note in game.unspawnNotes)
+				if(note != null && !note.isSustainNote && note.mustPress == isPlayer && !kept.exists(noteKey(note.strumTime, note.noteData)))
+					gone.push(note);
+			for (note in gone)
+				for (piece in [note].concat(note.tail))
+					game.unspawnNotes.remove(piece);
+		}
+		noteDataOf = game;
+		return _noteData = value;
+	}
+
+	/**
+	 * V-Slice's: where the first note of `noteData` that isn't on the screen yet is.
+	 */
+	public var nextNoteIndex(get, set):Int;
+	function get_nextNoteIndex():Int
+	{
+		var list = noteData;
+		if(game == null) return list.length;
+		var next:Float = Math.POSITIVE_INFINITY;
+		for (note in game.unspawnNotes)
+		{
+			if(note != null && !note.isSustainNote && note.mustPress == isPlayer)
+			{
+				next = note.strumTime;
+				break;
+			}
+		}
+		var low:Int = 0;
+		var high:Int = list.length;
+		while(low < high)
+		{
+			var middle:Int = (low + high) >> 1;
+			if(list[middle].time < next) low = middle + 1;
+			else high = middle;
+		}
+		return low;
+	}
+	// (here the notes come by themselves when it's their time: it can't be moved)
+	function set_nextNoteIndex(value:Int):Int return value;
 
 	static inline function noteKey(time:Float, direction:Int):String
 		return Math.round(time * 10) + ':' + direction;
@@ -159,12 +267,19 @@ class Strumline
 			var facade:NoteSprite = Std.downcast(sprite, NoteSprite);
 			if(facade != null) note = facade.note;
 		}
+		killPieces(note, true);
+	}
+
+	// A note taken away, with its long note or (when it was hit, see `hitNote()`) without it
+	function killPieces(note:objects.Note, withTail:Bool):Void
+	{
 		if(note == null || game == null) return;
 		#if HSCRIPT_ALLOWED
 		if(note == backend.VSliceScripts.protectedNote) return; //(being hit by the one playing: it goes away as a hit, its long note stays)
 		#end
 
-		for (piece in [note].concat(note.tail))
+		var pieces:Array<objects.Note> = withTail ? [note].concat(note.tail) : [note];
+		for (piece in pieces)
 		{
 			if(piece == null) continue;
 			piece.extraData.set('vsliceKilled', true);
@@ -178,7 +293,7 @@ class Strumline
 		FlxG.signals.postUpdate.addOnce(function()
 		{
 			if(states.PlayState.instance != playState || playState.notes == null) return;
-			for (piece in [note].concat(note.tail))
+			for (piece in pieces)
 				if(piece != null && piece.exists && playState.notes.members.contains(piece))
 					playState.invalidateNote(piece);
 		});
@@ -701,7 +816,7 @@ class Strumline
 	public function playNoteSplash(direction:Dynamic):Void
 	{
 		var strum:StrumNote = getByDirection(direction);
-		if(strum == null || game == null) return;
+		if(strum == null || game == null || !showNotesplash) return;
 		if(noteStyle != null && !noteStyle.isNoteSplashEnabled()) return;
 
 		game.spawnNoteSplash(strum.psychX, strum.psychY, strum.noteDirection, null, strum, (noteStyle != null) ? noteStyle.getSplashTexture() : null);
@@ -713,7 +828,7 @@ class Strumline
 	public function playNoteHoldCover(holdNote:Dynamic):Void
 	{
 		var trail:SustainTrail = Std.downcast(holdNote, SustainTrail);
-		if(trail == null || game == null || game.grpHoldCovers == null) return;
+		if(trail == null || game == null || game.grpHoldCovers == null || !showNotesplash) return;
 		game.grpHoldCovers.noteHit(trail.parentNote, getByDirection(trail.noteDirection), isPlayer);
 	}
 
@@ -735,10 +850,34 @@ class Strumline
 	function set_noteStyle(value:funkin.play.notes.notestyle.NoteStyle):funkin.play.notes.notestyle.NoteStyle
 	{
 		if(value == null || value == currentStyle) return value;
+		if(appliedStyle == null) appliedStyle = noteStyle;
 		currentStyle = value;
-		applyNoteStyle();
+		styleChangedAt = haxe.Timer.stamp();
+		// (the receptors and the notes take its look a moment later, if it's still this one: on V-Slice the field only changes what's
+		// made from then on, and VS Fliqpy gives the player's side Pico's style for a moment on each of his notes, for its splash, and
+		// back 0.01 seconds later. Everything on the screen flashed. What's read from it, like the splashes, has it right away)
+		if(!lookPending)
+		{
+			lookPending = true;
+			var frames:Int = 0;
+			var later:Void->Void = null;
+			later = function()
+			{
+				// (once it stayed the same for three frames and a twentieth of a second: at a high frame rate 0.01 seconds is several
+				// frames, Pico's notes come 59 milliseconds apart, and the frame his first one was hit on took 74 ms to load its look)
+				if(++frames < 3 || haxe.Timer.stamp() - styleChangedAt < 0.05) return;
+				FlxG.signals.postUpdate.remove(later);
+				lookPending = false;
+				if(game == null || FlxG.state != game) return; //(the song is over)
+				if(currentStyle != appliedStyle) applyNoteStyle();
+			};
+			FlxG.signals.postUpdate.add(later);
+		}
 		return value;
 	}
+	var appliedStyle:funkin.play.notes.notestyle.NoteStyle = null; //(the one the receptors and notes have)
+	var lookPending:Bool = false;
+	var styleChangedAt:Float = 0;
 
 	static function songStyle():funkin.play.notes.notestyle.NoteStyle
 	{
@@ -755,6 +894,7 @@ class Strumline
 	 */
 	public function applyNoteStyle():Void
 	{
+		appliedStyle = noteStyle;
 		styleReceptors();
 
 		var style:funkin.play.notes.notestyle.NoteStyle = noteStyle;

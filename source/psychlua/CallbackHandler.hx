@@ -5,6 +5,7 @@ class CallbackHandler
 {
 	public static inline function call(l:State, fname:String):Int
 	{
+		var luaError:String = null;
 		try
 		{
 			//trace('calling $fname');
@@ -53,12 +54,17 @@ class CallbackHandler
 		catch(e:haxe.Exception)
 		{
 			backend.FrameProfile.count('lua callback error: ' + fname + ': ' + e.message.substr(0, 120));
-			if(Lua_helper.sendErrorsToLua)
-			{
-				LuaL.error(l, 'CALLBACK ERROR! ${e.details()}');
-				return 0;
-			}
-			throw e;
+			if(!Lua_helper.sendErrorsToLua) throw e;
+			luaError = 'CALLBACK ERROR! ${e.details()}';
+		}
+
+		// (given to Lua out here, not inside of the `catch`: Lua's error jumps out of the function, which from inside of a catch left the
+		// game's exception half handled. Every one of them did, and a script whose callback failed on every frame (a mod's `runHaxeCode`)
+		// closed the game by itself a few seconds later, with no error)
+		if(luaError != null)
+		{
+			LuaL.error(l, luaError);
+			return 0;
 		}
 		return 0;
 	}

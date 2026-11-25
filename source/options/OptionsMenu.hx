@@ -36,6 +36,19 @@ class OptionsMenu extends MusicBeatSubstate
 	// The tabs, in their order, and what the "More" one lists (each opens a menu of its own)
 	static final TABS:Array<String> = ['Gameplay', 'Graphics', 'Visuals', 'V-Slice', 'Vortex Engine', 'Mods', 'More'];
 	static final MORE:Array<String> = ['Note Colors', 'Controls', 'Extra Keys', 'Adjust Delay and Combo', 'Mobile Options' #if TRANSLATIONS_ALLOWED , 'Language' #end];
+	// (the settings V-Slice mods add are on V-Slice's own options menu, opened from here: Psych mods have theirs on the mods menu)
+	static final MOD_LINKS:Array<String> = ['Open Mod Configs'];
+
+	// The tabs that are a list of things to open ("More", and "Mods"): their lines, null for the tabs of settings
+	static function linksOf(tab:String):Array<String>
+	{
+		return switch(tab)
+		{
+			case 'More': MORE;
+			case 'Mods': MOD_LINKS;
+			default: null;
+		}
+	}
 
 	/**
 	 * Called once it's closed, to the main menu (which it was opened over).
@@ -225,12 +238,7 @@ class OptionsMenu extends MusicBeatSubstate
 	// The settings of a tab, read from the menu that has them
 	function optionsOf(tab:String):Array<Option>
 	{
-		if(tab == 'More') return [];
-		if(tab == 'Mods')
-		{
-			if(modTabOptions == null) modTabOptions = buildModOptions();
-			return modTabOptions;
-		}
+		if(linksOf(tab) != null) return [];
 		var menu:BaseOptionsMenu = menus.get(tab);
 		if(menu == null)
 		{
@@ -264,7 +272,7 @@ class OptionsMenu extends MusicBeatSubstate
 			row.destroy();
 		}
 		rows = [];
-		var count:Int = (tab == 'More') ? MORE.length : tabOptions.length;
+		var count:Int = (linksOf(tab) != null) ? linksOf(tab).length : tabOptions.length;
 		for (i in 0...count)
 		{
 			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', 28);
@@ -290,9 +298,10 @@ class OptionsMenu extends MusicBeatSubstate
 	function refreshRow(index:Int):Void
 	{
 		var text:FlxText = rows[index];
-		if(TABS[curTab] == 'More')
+		var links:Array<String> = linksOf(TABS[curTab]);
+		if(links != null)
 		{
-			text.text = Language.getPhrase('options_' + MORE[index], MORE[index]);
+			text.text = Language.getPhrase('options_' + links[index], links[index]);
 			return;
 		}
 		var option:Option = tabOptions[index];
@@ -327,164 +336,6 @@ class OptionsMenu extends MusicBeatSubstate
 		}
 	}
 
-	// ------------------------------------------------------------------------------------------
-	// The "Mods" tab: the settings mods add, each mod under its name
-	// ------------------------------------------------------------------------------------------
-
-	var modTabOptions:Array<Option> = null;
-	var psychModMenus:Array<options.ModSettingsSubState> = [];
-
-	function buildModOptions():Array<Option>
-	{
-		var list:Array<Option> = [];
-
-		// V-Slice mods: what their scripts add to V-Slice's options menu
-		var byMod:Array<{mod:String, entries:Array<funkin.ui.options.OptionsState.ModPreference>}> = [];
-		for (entry in backend.VSliceScripts.collectModOptions())
-		{
-			var group = null;
-			for (other in byMod) if(other.mod == entry.mod) group = other;
-			if(group == null)
-			{
-				group = {mod: entry.mod, entries: []};
-				byMod.push(group);
-			}
-			group.entries.push(entry);
-		}
-		for (group in byMod)
-		{
-			list.push(headerOption(modName(group.mod)));
-			for (entry in group.entries)
-			{
-				var option:Option = vsliceOption(entry);
-				if(option != null) list.push(option);
-			}
-		}
-
-		// Psych mods: their "data/settings.json" (the same settings as their button of the mods menu)
-		#if MODS_ALLOWED
-		for (folder in Mods.parseList().enabled)
-		{
-			var path:String = Paths.mods('$folder/data/settings.json');
-			if(!sys.FileSystem.exists(path)) continue;
-			try
-			{
-				var settings:Array<Dynamic> = tjson.TJSON.parse(sys.io.File.getContent(path));
-				if(settings == null || settings.length < 1) continue;
-				var menu:options.ModSettingsSubState = new options.ModSettingsSubState(settings, folder, modName(folder));
-				psychModMenus.push(menu);
-				@:privateAccess var settingsList:Array<Option> = menu.optionsArray;
-				if(settingsList == null || settingsList.length < 1) continue;
-				list.push(headerOption(modName(folder)));
-				for (option in settingsList) list.push(option);
-			}
-			catch(e:Dynamic) trace('The settings of "$folder" could not be read: $e');
-		}
-		#end
-		return list;
-	}
-
-	static function modName(folder:String):String
-	{
-		if(folder == null || folder.length < 1) return Language.getPhrase('options_mods_other', 'Other');
-		#if MODS_ALLOWED
-		var pack:Dynamic = Mods.getPack(folder);
-		if(pack != null && pack.name != null && Std.string(pack.name).length > 0) return Std.string(pack.name);
-		#end
-		return folder;
-	}
-
-	static function headerOption(name:String):Option
-	{
-		var option:Option = new Option(name, '', '__header', BOOL);
-		option.header = true;
-		option.getValue = function() return null;
-		option.setValue = function(value:Dynamic) return null;
-		return option;
-	}
-
-	// A setting a V-Slice mod asked for: its value kept here, the mod's function called on each change (with the value, like V-Slice)
-	static function vsliceOption(entry:funkin.ui.options.OptionsState.ModPreference):Option
-	{
-		var holder:{value:Dynamic} = {value: entry.value};
-		var option:Option = null;
-		switch(entry.kind)
-		{
-			case 'checkbox':
-				option = new Option(entry.name, entry.description, '__mod', BOOL);
-				option.defaultValue = entry.value;
-			case 'number':
-				var decimals:Int = (entry.precision != null) ? entry.precision : 0;
-				option = new Option(entry.name, entry.description, '__mod', decimals > 0 ? FLOAT : INT);
-				option.minValue = entry.min;
-				option.maxValue = entry.max;
-				option.changeValue = entry.step;
-				option.decimals = decimals;
-				option.scrollSpeed = Math.max(1, (entry.max - entry.min) / 2);
-				option.formatter = entry.formatter;
-				option.defaultValue = entry.value;
-			case 'percentage':
-				option = new Option(entry.name, entry.description, '__mod', INT);
-				option.minValue = entry.min;
-				option.maxValue = entry.max;
-				option.changeValue = 10;
-				option.scrollSpeed = 50;
-				option.displayFormat = '%v%';
-				option.defaultValue = entry.value;
-			case 'enum':
-				// (a list with a single empty value is how some mods write a title between their settings)
-				if(entry.labels.length == 1 && entry.labels[0].trim().length < 1)
-				{
-					var title:Option = headerOption(entry.name.replace('=', '').trim());
-					title.description = entry.description;
-					return title;
-				}
-				option = new Option(entry.name, entry.description, '__mod', STRING, entry.labels);
-				var index:Int = entry.values.indexOf(Std.string(entry.value));
-				option.defaultValue = entry.labels[index > -1 ? index : 0];
-				option.curOption = index > -1 ? index : 0;
-			default:
-				return null;
-		}
-
-		if(entry.kind == 'enum')
-		{
-			option.getValue = function() {
-				var index:Int = entry.values.indexOf(Std.string(holder.value));
-				return entry.labels[index > -1 ? index : 0];
-			};
-			option.setValue = function(label:Dynamic) {
-				var index:Int = entry.labels.indexOf(Std.string(label));
-				holder.value = entry.values[index > -1 ? index : 0];
-				return label;
-			};
-		}
-		else
-		{
-			option.getValue = function() return holder.value;
-			option.setValue = function(value:Dynamic) return holder.value = value;
-		}
-		if(entry.kind == 'enum')
-		{
-			// (V-Slice gives the name that's shown and what the mod set for it)
-			option.onChange = function() {
-				var index:Int = entry.values.indexOf(Std.string(holder.value));
-				var raw:Dynamic = (entry.rawValues != null && index > -1) ? entry.rawValues[index] : holder.value;
-				callMod(entry.onChange, [holder.value, raw]);
-			};
-		}
-		else option.onChange = function() callMod(entry.onChange, [holder.value]);
-		return option;
-	}
-
-	// The mod's function, with what V-Slice gives it
-	static function callMod(func:Dynamic, args:Array<Dynamic>):Void
-	{
-		if(func == null || !Reflect.isFunction(func)) return;
-		try Reflect.callMethod(null, func, args)
-		catch(e:Dynamic) trace('A mod setting could not be changed: $e');
-	}
-
 	function attachPreview(visuals:options.VisualsSettingsSubState):Void
 	{
 		@:privateAccess
@@ -506,7 +357,7 @@ class OptionsMenu extends MusicBeatSubstate
 	function updatePreview(elapsed:Float):Void
 	{
 		if(previewNotes == null) return;
-		var option:Option = (TABS[curTab] != 'More' && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
+		var option:Option = (linksOf(TABS[curTab]) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
 		var wanted:Bool = TABS[curTab] == 'Visuals' && option != null && ['noteSkin', 'splashSkin', 'splashAlpha'].contains(option.variable);
 		var splashOption:Bool = wanted && option.variable.startsWith('splash');
 		if(wanted && !previewWanted && splashOption) splashesPending = true;
@@ -543,7 +394,7 @@ class OptionsMenu extends MusicBeatSubstate
 
 	function updateKeysPreview(elapsed:Float):Void
 	{
-		var option:Option = (TABS[curTab] != 'More' && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
+		var option:Option = (linksOf(TABS[curTab]) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
 		var style:String = (option != null && option.variable == 'keystrokes') ? Std.string(option.getValue()) : 'Off';
 		var wanted:Bool = style != 'Off';
 		if(wanted && style != keysPreviewStyle) makeKeysPreview(style);
@@ -611,13 +462,13 @@ class OptionsMenu extends MusicBeatSubstate
 		if(count < 1)
 		{
 			rowHighlight.visible = false;
-			descText.text = (TABS[curTab] == 'Mods') ? Language.getPhrase('options_mods_none', 'None of the mods that are on has settings of its own.') : '';
+			descText.text = '';
 			return;
 		}
 		rowHighlight.visible = true;
 		curRow = FlxMath.wrap(curRow + change, 0, count - 1);
 		// (the titles of the "Mods" tab are skipped, in the way it was going)
-		if(TABS[curTab] != 'More')
+		if(linksOf(TABS[curTab]) == null)
 		{
 			var step:Int = (change < 0) ? -1 : 1;
 			var tries:Int = 0;
@@ -630,7 +481,12 @@ class OptionsMenu extends MusicBeatSubstate
 		if(curRow < top) scrollTarget = curRow * ROW_H;
 		else if(curRow >= top + visibleRows) scrollTarget = (curRow - visibleRows + 1) * ROW_H;
 
-		descText.text = (TABS[curTab] == 'More') ? Language.getPhrase('options_more_desc', 'Press ENTER to open.') : tabOptions[curRow].description;
+		descText.text = switch(TABS[curTab])
+		{
+			case 'More': Language.getPhrase('options_more_desc', 'Press ENTER to open.');
+			case 'Mods': Language.getPhrase('options_mod_configs_desc', 'The settings V-Slice mods add, on V-Slice\'s own options menu.\nPsych mods have theirs on the mods menu.');
+			default: tabOptions[curRow].description;
+		}
 		descText.color = FlxColor.WHITE;
 		holdTime = 0;
 	}
@@ -644,7 +500,7 @@ class OptionsMenu extends MusicBeatSubstate
 			var y:Float = LIST_TOP + i * ROW_H - scroll;
 			text.y = content.y + y + 6;
 			text.visible = (y >= LIST_TOP - 2 && y + ROW_H <= LIST_BOTTOM + 2);
-			var isHeader:Bool = TABS[curTab] != 'More' && tabOptions[i] != null && tabOptions[i].header;
+			var isHeader:Bool = linksOf(TABS[curTab]) == null && tabOptions[i] != null && tabOptions[i].header;
 			text.color = isHeader ? 0xFFFF8ADA : ((i == curRow) ? FlxColor.WHITE : COLOR_TEXT);
 			text.alpha = (i == curRow) ? 1 : 0.75;
 		}
@@ -682,6 +538,10 @@ class OptionsMenu extends MusicBeatSubstate
 				openSubState(new options.MobileSettingsSubState());
 			case 'Language':
 				openSubState(new options.LanguageSubState());
+			case 'Open Mod Configs':
+				exiting = true;
+				FlxG.sound.play(Paths.sound('confirmMenu'));
+				funkin.ui.options.OptionsState.openModConfigs();
 		}
 	}
 
@@ -753,9 +613,10 @@ class OptionsMenu extends MusicBeatSubstate
 		}
 
 		if(rows.length < 1) return;
-		if(TABS[curTab] == 'More')
+		var links:Array<String> = linksOf(TABS[curTab]);
+		if(links != null)
 		{
-			if(controls.ACCEPT || clicked) openSelectedSubstate(MORE[curRow]);
+			if(controls.ACCEPT || clicked) openSelectedSubstate(links[curRow]);
 			return;
 		}
 
@@ -873,12 +734,6 @@ class OptionsMenu extends MusicBeatSubstate
 		if(previewSplashes != null) remove(previewSplashes, true);
 		previewNotes = null;
 		previewSplashes = null;
-		for (menu in psychModMenus)
-		{
-			menu.saveSettings();
-			menu.destroy();
-		}
-		psychModMenus = [];
 		for (menu in menus) menu.destroy();
 		menus.clear();
 		// (what was changed in the tabs is written down before the save is read again: without it every change was undone on leaving)

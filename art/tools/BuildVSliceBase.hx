@@ -27,6 +27,7 @@ class BuildVSliceBase
 	static final LIBS:Array<String> = ['preload', 'shared'].concat(WEEK_LIBS);
 	static final SKIP_SONGS:Array<String> = ['test'];
 	static final SKIP_EXT:Array<String> = ['.mp3', '.fla', '.md', '.txt~'];
+	static final UI_SKIP:Map<String, Bool> = ['note_assets' => true, 'strumlinenotes' => true, 'note_hold_assets' => true];
 
 	static var copied:Map<String, String> = []; // destination (relative) -> source
 	static var copiedOrder:Array<String> = []; // (in the order they were found: on Windows, the first of two names that differ only in case is the one that stays)
@@ -145,6 +146,18 @@ class BuildVSliceBase
 			}
 		}
 
+		// Every stage of the base game, with its script: mods' scripts change to any of them in the middle of a song
+		// (`StageRegistry.instance.fetchEntry('spookyMansion')`). The songs that start on one the engine has its own version of still
+		// play on the engine's (see `PolymodCompat.isEngineOwnStage()`), the art comes with the week's
+		var stagesRoot:String = '$SRC/preload/data/stages';
+		if (isDir(stagesRoot))
+			for (file in sorted(FileSystem.readDirectory(stagesRoot)))
+			{
+				if (!file.endsWith('.json')) continue;
+				var stage:String = file.substr(0, file.length - 5);
+				if (!usedStages.contains(stage)) usedStages.push(stage);
+			}
+
 		// ---------------------------------------------------------------------------------------------
 		// Scripts: the ones of the songs, stages and characters that are included, plus what they share
 		// ---------------------------------------------------------------------------------------------
@@ -261,6 +274,18 @@ class BuildVSliceBase
 				}
 				setCopied('fonts/$file', src);
 				addSize('fonts', Tools.fileSize(src));
+			}
+
+		// V-Slice's own menu pieces, loose at the top of its images (its options' checkbox, the back and pause buttons): mods' menus
+		// load them by name, like VS Fliqpy's options, whose checkboxes were always ticked without the art of an unticked one.
+		// Not the note sheets: notes come from the note styles
+		var imagesRoot:String = '$SRC/preload/images';
+		if (isDir(imagesRoot))
+			for (file in sorted(FileSystem.readDirectory(imagesRoot)))
+			{
+				var name:String = file.toLowerCase();
+				if (!isFile('$imagesRoot/$file') || UI_SKIP.exists(name.substr(0, name.lastIndexOf('.')))) continue;
+				if (name.endsWith('.png') || name.endsWith('.xml') || name.endsWith('.json')) add('preload', 'images/$file', 'menu pieces');
 			}
 
 		// ---------------------------------------------------------------------------------------------

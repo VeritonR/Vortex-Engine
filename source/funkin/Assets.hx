@@ -120,7 +120,7 @@ class Assets
 		if(found == null) return null;
 
 		#if sys
-		return BitmapData.fromFile(backend.MobileStorage.forLime(found));
+		return backend.AstcDecoder.bitmapFromAnyFile(found); //(".astc" images too, see backend.AstcDecoder)
 		#else
 		return openfl.utils.Assets.getBitmapData(found, useCache);
 		#end

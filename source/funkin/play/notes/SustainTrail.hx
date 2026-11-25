@@ -198,6 +198,16 @@ class SustainTrail
 	}
 
 	/**
+	 * Where the first piece's picture is drawn from, like `scale` (scripts that move the trails read it: VS Vamp's).
+	 */
+	public var offset(get, never):FlxPoint;
+	function get_offset():FlxPoint
+	{
+		var piece:Note = firstPiece();
+		return (piece != null) ? piece.offset : FlxPoint.get();
+	}
+
+	/**
 	 * Gives the long note the look of a note style.
 	 */
 	public function setupHoldNoteGraphic(noteStyle:funkin.play.notes.notestyle.NoteStyle):Void

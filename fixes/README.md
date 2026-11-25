@@ -42,6 +42,16 @@ library of the APK for it. The game's own library is aligned by the linker (`-z 
 from `source/Main.hx` with `@:buildXml`): the engine keeps NDK r21, which hxcpp 4.3.2 knows (newer NDKs don't have the folders
 it looks for, V-Slice uses its own hxcpp for them).
 
+## flxanimate-768740a
+
+`flxanimate/animate/FlxLayer.hx`, a layer of a texture atlas' symbol (the library is installed from git, at commit `768740a`).
+When a layer was destroyed, it looked for the images of its filter in Flixel's list of images with `findKeyForBitmap()`, which goes
+through every image the game has loaded, and did it even for layers without a filter (almost all of them), where there's nothing to
+look for. A character's atlases have hundreds of layers, and a big mod has hundreds of images loaded: taking Boyfriend's atlases off
+took 70 ms on a computer, at each change of a mod that changes the stage in the middle of a song.
+
+One change: it only looks when the layer has those images.
+
 ## openfl-9.3.3
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter

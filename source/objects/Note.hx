@@ -498,7 +498,10 @@ class Note extends FlxSprite
 				offsetX -= _lastNoteOffX;
 			}
 		} else {
-			frames = Paths.getSparrowAtlas(skin);
+			// (the middle column has its own picture with the engine's skin, see backend.ExtraKeys.middleSkin())
+			var middle:String = (texture.length < 1) ? backend.ExtraKeys.middleSkin(noteData, skin) : null;
+			middleLook = (middle != null);
+			frames = Paths.getSparrowAtlas(middleLook ? middle : skin);
 			loadNoteAnims();
 			if(!isSustainNote)
 			{
@@ -571,12 +574,25 @@ class Note extends FlxSprite
 	function get_shape():Int
 		return (noteData < 0) ? 0 : backend.ExtraKeys.animShape(noteData);
 
+	// If the note has the middle column's own picture (see `reloadNote()`)
+	var middleLook:Bool = false;
+
 	function loadNoteAnims() {
 		if (noteData < 0 || colArray[shape] == null)
 			return;
 
 		var color:String = colArray[shape];
-		if (isSustainNote)
+		if(middleLook)
+		{
+			// (its animations have the names of the up arrow's, the note plays those)
+			if(isSustainNote)
+			{
+				animation.addByPrefix(color + 'holdend', 'middle hold end', 24, true);
+				animation.addByPrefix(color + 'hold', 'middle hold piece', 24, true);
+			}
+			else animation.addByPrefix(color + 'Scroll', 'middle0');
+		}
+		else if (isSustainNote)
 		{
 			attemptToAddAnimationByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo from the original note .FLA
 			animation.addByPrefix(color + 'holdend', color + ' hold end', 24, true);

@@ -16,7 +16,7 @@ class TextMenuList extends MenuTypedList<TextMenuItem>
 	public function createItem(x:Float = 0, y:Float = 0, name:String, ?font:Dynamic, ?callback:Void->Void, fireInstantly:Bool = false,
 		available:Bool = true):TextMenuItem
 	{
-		var item:TextMenuItem = new TextMenuItem(x, y, name, (font != null) ? font : 'bold', callback, available);
+		var item:TextMenuItem = new TextMenuItem(x, y, name, font, callback, available);
 		item.fireInstantly = fireInstantly;
 		return addItem(name, item);
 	}
@@ -31,6 +31,13 @@ class TextMenuItem extends TextTypedMenuItem<AtlasText>
 
 	public function new(x:Float = 0, y:Float = 0, name:String = '', ?font:Dynamic, ?callback:Void->Void, available:Bool = true)
 	{
+		// (V-Slice's font is an `AtlasFont`, which Haxe skips when what's given is the function: `super(x, y, name, () -> ...)` is
+		// the callback there, with the bold font. Here the font takes anything, so a function given there is the callback)
+		if (Reflect.isFunction(font))
+		{
+			if (callback == null) callback = font;
+			font = null;
+		}
 		atlasText = new AtlasText(0, 0, name, (font != null) ? font : 'bold');
 		super(x, y, atlasText, name, callback, available);
 		setEmptyBackground();

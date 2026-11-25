@@ -84,7 +84,7 @@ body:
     id: version
     attributes:
       label: Vortex Engine version
-      placeholder: "1.6"
+      placeholder: "1.7"
     validations:
       required: true
 

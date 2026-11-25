@@ -22,7 +22,33 @@ class HxcInterp extends FlowInterp
 	public function withLine(error:Dynamic):Dynamic
 	{
 		if(Std.isOfType(error, crowplexus.hscript.Expr.Error) || curExpr == null) return error;
-		// (and where in the engine it came from, the first few places of it that aren't the script interpreter)
+		// (and where in the engine it came from, the first few places of it that aren't the script interpreter: the ones of where it was
+		// thrown, which the interpreter loses when it throws it on to the function that called, see `noteOrigin()`)
+		var places:Array<String> = (sameOrigin(error) && originPlaces != null) ? originPlaces : enginePlaces();
+		return Std.string(error) + ' (line ' + curExpr.line + ')' + ((places.length > 0) ? ' at ' + places.join(' < ') : '');
+	}
+
+	// The error last seen coming from the game, the frame it was seen on, and where in the game it happened
+	static var originError:Dynamic = null;
+	static var originFrame:Int = -1;
+	static var originPlaces:Array<String> = null;
+
+	// (errors like "Null Object Reference" are only their text, so it's the same one if it's the same text on the same frame: an error
+	// goes through the functions of the script that called each other all at once)
+	static inline function sameOrigin(error:Dynamic):Bool
+		return error == originError && originFrame == FlxG.game.ticks;
+
+	// Called where an error is caught: the first time one is seen, the places of the game it was thrown from are kept
+	static function noteOrigin(error:Dynamic):Void
+	{
+		if(sameOrigin(error) || Std.isOfType(error, crowplexus.hscript.Expr.Error)) return;
+		originError = error;
+		originFrame = FlxG.game.ticks;
+		originPlaces = enginePlaces();
+	}
+
+	static function enginePlaces():Array<String>
+	{
 		var places:Array<String> = [];
 		for (item in haxe.CallStack.exceptionStack())
 		{
@@ -34,7 +60,7 @@ class HxcInterp extends FlowInterp
 			}
 			if(places.length >= 3) break;
 		}
-		return Std.string(error) + ' (line ' + curExpr.line + ')' + ((places.length > 0) ? ' at ' + places.join(' < ') : '');
+		return places;
 	}
 
 	public var cls(default, null):HxcClass;
@@ -118,6 +144,7 @@ class HxcInterp extends FlowInterp
 		}
 		catch(error:Dynamic)
 		{
+			noteOrigin(error);
 			locals = oldLocals;
 			depth = oldDepth;
 			declared = oldDeclared;
@@ -159,6 +186,8 @@ class HxcInterp extends FlowInterp
 		if(givesNothing)
 			return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 			{
+				// (an object replaced by a newer one of the same module: it's that one's turn, see HxcInstance.passTo())
+				if(me.instance != null && me.instance.successor != null) return me.instance.newest().callOwn(level, name, args);
 				var fromScript:Bool = (running > 0);
 				try
 				{
@@ -166,6 +195,7 @@ class HxcInterp extends FlowInterp
 				}
 				catch(error:Dynamic)
 				{
+					noteOrigin(error);
 					if(fromScript && !Std.isOfType(error, Error)) throw error;
 					HxcRuntime.reportError(me.cls.name, name, me.withLine(error));
 				}
@@ -176,6 +206,7 @@ class HxcInterp extends FlowInterp
 		// and whoever called it goes on. That goes for the engine too, which calls these when they're given to a signal or a timer
 		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 		{
+			if(me.instance != null && me.instance.successor != null) return me.instance.newest().callOwn(level, name, args);
 			var fromScript:Bool = (running > 0);
 			try
 			{
@@ -183,6 +214,7 @@ class HxcInterp extends FlowInterp
 			}
 			catch(error:Dynamic)
 			{
+				noteOrigin(error);
 				// (what the function threw by itself, or got from the game, is for the script that called it to catch)
 				if(fromScript && !Std.isOfType(error, Error)) throw error;
 				HxcRuntime.reportError(me.cls.name, name, me.withLine(error));
@@ -249,6 +281,7 @@ class HxcInterp extends FlowInterp
 		}
 		catch(error:Dynamic)
 		{
+			noteOrigin(error);
 			level = oldLevel;
 			depth = oldDepth;
 			locals = oldLocals;
@@ -337,6 +370,9 @@ class HxcInterp extends FlowInterp
 		#end
 	}
 
+	// (see `expr()`)
+	static final AHEAD_OF_TIME:Array<String> = ['cacheTexture', 'permanentCacheTexture', 'cacheSound', 'permanentCacheSound', 'cacheSparrow', 'cachePacker'];
+
 	override public function expr(e:Expr):Dynamic
 	{
 		switch(Tools.expr(e))
@@ -363,6 +399,19 @@ class HxcInterp extends FlowInterp
 						var target:Dynamic = expr(object);
 						if(target == null) return null;
 
+						var args:Array<Dynamic> = [for (param in params) expr(param)];
+						return fcall(target, field, args);
+
+					// V-Slice's loading ahead of time, away from a song: nothing is done, what it's given isn't even worked out (see funkin.FunkinMemory).
+					// `FunkinMemory.cacheTexture(Paths.image('characters/GF_Dead'))`: V-Slice's `Paths.image()` is only the file's path, the engine's
+					// loads it, so the 8192 x 4096 sheet was loaded anyway every time a menu made the module again
+					case EField(object, field, _) if(AHEAD_OF_TIME.contains(field) && !Std.isOfType(FlxG.state, states.PlayState)):
+						#if hscriptPos
+						curExpr = e;
+						#end
+						var target:Dynamic = expr(object);
+						if(target == funkin.FunkinMemory || target == funkin.graphics.FunkinSprite) return null;
+						if(target == null) return super.expr(e); //(the library's own error)
 						var args:Array<Dynamic> = [for (param in params) expr(param)];
 						return fcall(target, field, args);
 					default:
@@ -406,6 +455,7 @@ class HxcInterp extends FlowInterp
 		}
 		catch(err:Dynamic)
 		{
+			noteOrigin(err);
 			loopGuards.pop();
 			throw err;
 		}
@@ -421,6 +471,7 @@ class HxcInterp extends FlowInterp
 		}
 		catch(err:Dynamic)
 		{
+			noteOrigin(err);
 			loopGuards.pop();
 			throw err;
 		}
@@ -533,6 +584,7 @@ class HxcInterp extends FlowInterp
 			}
 			catch(error:Dynamic)
 			{
+				noteOrigin(error);
 				HxcRuntime.reportError(me.cls.name, '(function)', me.withLine(error));
 			}
 			return null;

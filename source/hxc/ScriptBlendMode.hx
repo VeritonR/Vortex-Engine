@@ -25,6 +25,16 @@ class ScriptBlendMode
 	public static var SHADER:BlendMode = BlendMode.SHADER;
 	public static var SUBTRACT:BlendMode = BlendMode.SUBTRACT;
 
+	// V-Slice's version of OpenFL has these too (done by the cameras here, like on V-Slice: see backend.CameraBlend)
+	public static var COLORDODGE:BlendMode = cast 15;
+	public static var COLORBURN:BlendMode = cast 16;
+	public static var SOFTLIGHT:BlendMode = cast 17;
+	public static var EXCLUSION:BlendMode = cast 18;
+	public static var HUE:BlendMode = cast 19;
+	public static var SATURATION:BlendMode = cast 20;
+	public static var COLOR:BlendMode = cast 21;
+	public static var LUMINOSITY:BlendMode = cast 22;
+
 	public static function fromString(value:String):BlendMode
-		return @:privateAccess BlendMode.fromString(value);
+		return psychlua.LuaUtils.blendModeFromString(value);
 }

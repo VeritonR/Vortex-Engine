@@ -23,6 +23,7 @@ import sys.io.File;
  * --onlysick --randomchart --scrollswap --notefadein --notefadeout --randomspeed --hiddennotes --speedmiss --instakill
  *                    --healthdrain=0.5   Gameplay changers on for this run (off unless given, whatever is saved).
  * --rate=2             How fast the song is played, like the option of the gameplay changers.
+ * --keycount=5         The song is played with that many arrows on each side (1 to 9), whatever its chart says: to see how they look.
  * --time=SECONDS       Starts the song from that point.
  * --charting           Plays it the way the chart editor does to test a chart, which is how V-Slice scripts know to skip their cutscenes.
  * --story              Plays it as if it had been picked on Story Mode (a week of this one song), which is where some cutscenes are shown.
@@ -36,11 +37,12 @@ import sys.io.File;
  * --window=WIDTHxHEIGHT  The size of the window for this run ("--window=2560x1080" is an ultrawide screen).
  * --pref=NAME=VALUE    One of the game's options as this run should have it ("--pref=songCredits=false", more separated by commas).
  * --menu=options       Opens the options menu instead of a song (--select=NUMBER picks which of its entries is selected, from 0).
- * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor" (and "freeplay", "boot", "options").
+ * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor", "modconfigs" (and "freeplay", "boot", "options").
  * --menufirst=SECONDS  Opens the Freeplay menu first and the song from there after that long, like someone picking it: the mods' menu
  *                      scripts get to run, and the song is loaded over a menu instead of over the title screen.
  * --phoneui           V-Slice mods' scripts see a phone (`#if mobile`, `FlxG.onMobile`...), to try what they do there on a computer.
  * --nomenuscripts      The menus don't run the modules of the V-Slice mods (to see what they leave behind).
+ * --cpumasks          Masked layers of texture atlases are cut on the CPU, the old way (to compare with the graphics card's way).
  * --imagesat=SECONDS That long after the song (or menu) opens, the images loaded and the memory each takes, the biggest first.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
  * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
@@ -49,6 +51,8 @@ import sys.io.File;
  * --menu=boot          Opens the game the usual way (the warnings, the title screen...), with the pictures and --quit counted from then.
  * --keys=3:13,6.5:40   Keys pressed by themselves: seconds, a colon and the key's code (13 is ENTER, 27 ESCAPE, 37 to 40 the arrows);
  *                      another colon and seconds holds it down for that long (5:16:2 is SHIFT held from 5 to 7 seconds).
+ * --songkeys=1.2:65   The same, at a time of the song instead (seconds of the song: 1.2:65 presses A when the song is at 1.2 s),
+ *                      to hit notes like someone playing (the times of the chart's notes, divided by 1000).
  * --maxtexture=4096   The biggest texture the graphics card takes, smaller for this run (a cheap phone's): bigger images are shrunk.
  * --fullscreenat=SECONDS  The window goes fullscreen then, like with ALT+ENTER; --windowedat=SECONDS leaves it (and writes the size it's left with).
  * --scriptlog         Every message of the Lua scripts is written on the output, the ones hidden without "luaDebugMode" too.
@@ -326,6 +330,7 @@ class DirectPlay
 			case 'story': () -> new states.StoryMenuState();
 			case 'credits': () -> new states.CreditsState();
 			case 'charselect': () -> new states.CharacterSelectState();
+			case 'modconfigs': () -> funkin.ui.options.OptionsState.modConfigs(); //(V-Slice's options menu, with the mods' settings)
 			case 'charselecteditor': () -> new states.editors.CharSelectEditorState();
 			case 'editors': () -> new states.editors.MasterEditorMenu();
 			case 'gallery': () -> new states.GalleryState();
@@ -335,7 +340,7 @@ class DirectPlay
 			#end
 			case 'multiplayer': () -> new states.MultiplayerMenuState();
 			case 'stageeditor': () -> new states.editors.StageEditorState();
-			case 'chareditor': () -> new states.editors.CharacterEditorState(objects.Character.DEFAULT_CHARACTER, false);
+			case 'chareditor': () -> new states.editors.CharacterEditorState(options.exists('char') ? options.get('char') : objects.Character.DEFAULT_CHARACTER, false); //("--char=NAME" opens that one)
 			case 'portraiteditor': () -> new states.editors.DialogueCharacterEditorState();
 			case 'menucharactereditor': () -> new states.editors.MenuCharacterEditorState();
 			case 'weekeditor': () -> new states.editors.WeekEditorState();
@@ -692,14 +697,16 @@ class DirectPlay
 			shotTimes.sort(Reflect.compare);
 		}
 		quitAfter = number('quit', -1);
-		if(options.exists('keys'))
+		for (option in ['keys', 'songkeys'])
 		{
-			for (pair in options.get('keys').split(','))
+			if(!options.exists(option)) continue;
+			for (pair in options.get(option).split(','))
 			{
 				var parts:Array<String> = pair.split(':');
 				var hold:Float = (parts.length > 2) ? Std.parseFloat(parts[2]) : 0;
 				if(parts.length >= 2 && !Math.isNaN(Std.parseFloat(parts[0])) && Std.parseInt(parts[1]) != null)
-					keyPresses.push({time: Std.parseFloat(parts[0]), code: Std.parseInt(parts[1]), down: false, done: false, held: 0, hold: Math.isNaN(hold) ? 0 : hold});
+					keyPresses.push({time: Std.parseFloat(parts[0]), code: Std.parseInt(parts[1]), down: false, done: false, held: 0,
+						hold: Math.isNaN(hold) ? 0 : hold, onSong: option == 'songkeys'});
 			}
 		}
 		if(options.exists('mouse'))
@@ -822,6 +829,17 @@ class DirectPlay
 					@:privateAccess if(sprite._frame != null) images.push(sprite._frame.parent); //(the copy it's drawn with)
 					if(sprite.frames != null && sprite.frames.frames != null)
 						for (frame in sprite.frames.frames) if(frame != null && !images.contains(frame.parent)) images.push(frame.parent);
+					// (V-Slice's sprites with a texture atlas draw it, whose images are its own)
+					var funkin:funkin.graphics.FunkinSprite = Std.downcast(sprite, funkin.graphics.FunkinSprite);
+					if(funkin != null && funkin.atlas != null && funkin.atlas.frames != null && funkin.atlas.frames.frames != null)
+						for (frame in funkin.atlas.frames.frames) if(frame != null && !images.contains(frame.parent)) images.push(frame.parent);
+					// (and a shader without its image: "shader.bitmap" is null, which crashes the same way)
+					var shader:flixel.system.FlxAssets.FlxShader = Std.downcast(sprite.shader, flixel.system.FlxAssets.FlxShader);
+					if(sprite.shader != null && (shader == null || shader.bitmap == null))
+					{
+						told.set(name, true);
+						say('BROKEN SHADER drawn: $name (' + Type.getClassName(Type.getClass(sprite.shader)) + '), at ${Math.round(sprite.x)},${Math.round(sprite.y)}');
+					}
 					for (image in images)
 						if(image != null && (image.isDestroyed || image.shader == null))
 						{
@@ -1072,9 +1090,11 @@ class DirectPlay
 			});
 		}
 
+		var songTime:Float = (PlayState.instance != null && !PlayState.instance.paused) ? backend.Conductor.songPosition / 1000 : Math.NEGATIVE_INFINITY;
 		for (press in keyPresses)
 		{
-			if(press.done || elapsed < press.time) continue;
+			var now:Float = press.onSong ? songTime : elapsed;
+			if(press.done || now < press.time) continue;
 
 			// (held for a few frames, like a quick tap: let go on the very next one and the game may never see it pressed)
 			if(!press.down)
@@ -1083,7 +1103,7 @@ class DirectPlay
 				press.held = 0;
 				FlxG.stage.dispatchEvent(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_DOWN, true, false, charCodeOf(press.code), press.code));
 			}
-			else if(++press.held >= 6 && elapsed >= press.time + press.hold)
+			else if(++press.held >= 6 && now >= press.time + press.hold)
 			{
 				press.done = true;
 				FlxG.stage.dispatchEvent(new openfl.events.KeyboardEvent(openfl.events.KeyboardEvent.KEY_UP, true, false, charCodeOf(press.code), press.code));
@@ -1305,7 +1325,7 @@ class DirectPlay
 		return FlxG.game.y + gameY * FlxG.scaleMode.scale.y;
 
 	static var dialogueSeenAt:Float = -1;
-	static var keyPresses:Array<{time:Float, code:Int, down:Bool, done:Bool, held:Int, hold:Float}> = [];
+	static var keyPresses:Array<{time:Float, code:Int, down:Bool, done:Bool, held:Int, hold:Float, onSong:Bool}> = [];
 	static var logLines:Array<String> = [];
 	static var logWritten:Float = 0;
 

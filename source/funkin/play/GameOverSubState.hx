@@ -35,7 +35,8 @@ class GameOverSubState
 	}
 
 	/**
-	 * Added to the names of the character's death animations on V-Slice, the engine's game over only plays the regular ones.
+	 * Added to the names of the character's death animations, like on V-Slice ("firstDeath-combust"): the ones the character has
+	 * with it are played instead of the regular ones (see `substates.GameOverSubstate.deathAnimation()`).
 	 */
 	public static var animationSuffix:String = '';
 

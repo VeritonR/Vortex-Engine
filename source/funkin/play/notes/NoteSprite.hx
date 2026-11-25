@@ -20,7 +20,15 @@ class NoteSprite
 	public var note(default, null):Note;
 
 	public var noteData(default, set):SongNoteData;
-	function set_noteData(value:SongNoteData):SongNoteData return noteData = value;
+	function set_noteData(value:SongNoteData):SongNoteData
+	{
+		// (a note a script made takes the time it's given: its engine's note isn't on the song, and is only drawn)
+		if(ownNote && value != null && note != null) note.strumTime = value.time;
+		return noteData = value;
+	}
+
+	// If the engine's note is this one's own, made by a script (`new NoteSprite(noteStyle, direction)`), not one of the song's
+	var ownNote:Bool = false;
 
 	/**
 	 * Set by scripts to tell the note's miss was already dealt with.
@@ -85,6 +93,7 @@ class NoteSprite
 		var note:Note = Std.downcast(noteOrStyle, Note);
 		if(note == null)
 		{
+			ownNote = true;
 			note = new Note(0, (direction != null) ? direction : 0, null, false, true);
 			if(Std.isOfType(noteOrStyle, funkin.play.notes.notestyle.NoteStyle)) setupNoteGraphicOf(note, noteOrStyle);
 		}
@@ -105,6 +114,23 @@ class NoteSprite
 	/**
 	 * The parameters the note has on the chart, for the note kinds that have them.
 	 */
+	/**
+	 * If hitting the note counts for the score (V-Slice's): false for the note kinds that say so. Scripts that score the hits themselves
+	 * check it, VS Vamp's scored nothing without it.
+	 */
+	public var scoreable(get, set):Bool;
+	var scoreableSet:Null<Bool> = null;
+	function get_scoreable():Bool
+	{
+		if(scoreableSet != null) return scoreableSet;
+		#if HSCRIPT_ALLOWED
+		var kind = (noteData != null && noteData.kind != null && noteData.kind.length > 0) ? backend.VSliceScripts.getNoteKind(noteData.kind) : null;
+		if(kind != null) return kind.scoreable;
+		#end
+		return true;
+	}
+	function set_scoreable(value:Bool):Bool return scoreableSet = value;
+
 	public var params(get, never):Array<Dynamic>;
 	function get_params():Array<Dynamic> return noteData.params;
 
@@ -128,8 +154,18 @@ class NoteSprite
 	function get_direction():Int return note.noteData;
 	function set_direction(value:Int):Int return note.noteData = value;
 
-	public var strumTime(get, never):Float;
-	function get_strumTime():Float return note.strumTime;
+	/**
+	 * The note's time, which is its `noteData`'s like on V-Slice: notes scripts make get it by being given one (VS Vamp's notes of its
+	 * middle key were all at the start of the song, missed as soon as they showed up).
+	 */
+	public var strumTime(get, set):Float;
+	function get_strumTime():Float return (noteData != null) ? noteData.time : note.strumTime;
+	function set_strumTime(value:Float):Float
+	{
+		if(noteData != null) noteData.time = value;
+		if(ownNote) note.strumTime = value;
+		return value;
+	}
 
 	public var isHoldNote(get, never):Bool;
 	function get_isHoldNote():Bool return note.sustainLength > 0;

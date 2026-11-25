@@ -502,7 +502,16 @@ class LoadingState extends MusicBeatState
 		if(Paths.currentTrackedAssets.exists(item.key)) return;
 
 		var bitmap:BitmapData = null;
-		if(item.png != null) bitmap = backend.PngDecoder.toBitmapData(item.png);
+		if(item.astc == true)
+		{
+			bitmap = backend.AstcDecoder.gpuBitmap(item.bytes, item.file, true);
+			if(bitmap == null)
+			{
+				var pixels:backend.PngDecoder.PngPixels = backend.AstcDecoder.decode(item.bytes, item.file);
+				if(pixels != null) bitmap = backend.PngDecoder.toBitmapData(pixels);
+			}
+		}
+		else if(item.png != null) bitmap = backend.PngDecoder.toBitmapData(item.png);
 		else if(item.bytes != null) bitmap = BitmapData.fromBytes(item.bytes);
 		else bitmap = OpenFlAssets.getBitmapData(item.file, false);
 		var graphic:FlxGraphic = (bitmap != null) ? Paths.cacheBitmap(item.key, null, bitmap, true, item.file) : null;
@@ -659,12 +668,30 @@ class LoadingState extends MusicBeatState
 	 */
 	public static function loadPlayState(params:Dynamic, shouldStopMusic:Bool = false, asSubState:Bool = false, ?onConstruct:Dynamic):Void
 	{
+		if(!songFromParams(params)) return;
+
+		if(shouldStopMusic && FlxG.sound.music != null) FlxG.sound.music.stop();
+
+		@:privateAccess
+		if(PlayState._lastLoadedModDirectory != Mods.currentModDirectory) Paths.freeGraphicsFromMemory();
+
+		prepareToSong();
+		loadAndSwitchState(new PlayState(), shouldStopMusic);
+	}
+
+	/**
+	 * Sets up the song V-Slice's `PlayStateParams` ask for (see `loadPlayState()`) as the next one to be played, without opening it:
+	 * for the scripts that make the song's screen themselves, `new PlayState(params)` (VS Fliqpy's loading screen). False if it
+	 * couldn't be found.
+	 */
+	public static function songFromParams(params:Dynamic):Bool
+	{
 		var target:Dynamic = (params != null) ? params.targetSong : null;
 		var id:String = Std.isOfType(target, String) ? target : ((target != null && target.id != null) ? Std.string(target.id) : null);
 		if(id == null)
 		{
 			trace('loadPlayState: no song to open');
-			return;
+			return false;
 		}
 		var key:String = Paths.formatToSongPath(id);
 
@@ -693,7 +720,7 @@ class LoadingState extends MusicBeatState
 		if(week == null)
 		{
 			trace('loadPlayState: no week has the song "$id"');
-			return;
+			return false;
 		}
 
 		WeekData.setDirectoryFromWeek(week);
@@ -714,23 +741,16 @@ class LoadingState extends MusicBeatState
 		catch(e:Dynamic)
 		{
 			trace('loadPlayState: the chart of "$id" could not be loaded: $e');
-			return;
+			return false;
 		}
-		if(PlayState.SONG == null) return;
+		if(PlayState.SONG == null) return false;
 
 		PlayState.storyDifficulty = difficulty;
 		if(params.practiceMode != null) ClientPrefs.data.gameplaySettings.set('practice', params.practiceMode == true);
 		if(params.playbackRate != null) ClientPrefs.data.gameplaySettings.set('songspeed', FlxMath.bound(params.playbackRate, 0.5, 3));
 		if(params.startTimestamp != null) PlayState.startOnTime = Math.max(0, params.startTimestamp);
 		if(!PlayState.isStoryMode) PlayState.storyPlaylist = [key];
-
-		if(shouldStopMusic && FlxG.sound.music != null) FlxG.sound.music.stop();
-
-		@:privateAccess
-		if(PlayState._lastLoadedModDirectory != Mods.currentModDirectory) Paths.freeGraphicsFromMemory();
-
-		prepareToSong();
-		loadAndSwitchState(new PlayState(), shouldStopMusic);
+		return true;
 	}
 
 	public static function prepareToSong()
@@ -1235,6 +1255,20 @@ class LoadingState extends MusicBeatState
 				{
 					// read here into pixels when possible: it's most of the time an image takes, and lime can't do it on this thread
 					var bytes:haxe.io.Bytes = sys.io.File.getBytes(file);
+					if(backend.AstcDecoder.isAstc(file))
+					{
+						// (an image of a mod made for phones, see backend.AstcDecoder: one that can go to the graphics card as it is
+						// waits for the game's thread like that, the rest is decoded here)
+						if(backend.AstcDecoder.canGoAsIs(bytes, file))
+						{
+							addReadFile({file: file, key: requestKey, bytes: bytes, png: null, isSound: false, astc: true});
+							return true;
+						}
+						var astc:backend.PngDecoder.PngPixels = backend.AstcDecoder.decode(bytes, file);
+						if(astc == null) return null;
+						addReadFile({file: file, key: requestKey, bytes: null, png: astc, isSound: false});
+						return true;
+					}
 					var png:backend.PngDecoder.PngPixels = backend.PngDecoder.decode(bytes);
 					addReadFile({file: file, key: requestKey, bytes: (png == null) ? bytes : null, png: png, isSound: false});
 					return true;
@@ -1271,4 +1305,4 @@ class LoadingState extends MusicBeatState
 }
 
 // A file a loading thread read, for the game's thread to turn into an image or a sound (`bytes` is null for the game's own assets)
-typedef ReadFile = {file:String, key:String, bytes:haxe.io.Bytes, ?png:backend.PngDecoder.PngPixels, isSound:Bool};
+typedef ReadFile = {file:String, key:String, bytes:haxe.io.Bytes, ?png:backend.PngDecoder.PngPixels, isSound:Bool, ?astc:Bool};

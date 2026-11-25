@@ -100,7 +100,8 @@ class MusicBeatState extends FlxState
 	function runsMenuScripts():Bool
 	{
 		return Std.isOfType(this, states.TitleState) || Std.isOfType(this, states.StoryMenuState) || Std.isOfType(this, states.FreeplayState)
-			|| Std.isOfType(this, states.CharacterSelectState) || Std.isOfType(this, options.OptionsState);
+			|| Std.isOfType(this, states.CharacterSelectState) || Std.isOfType(this, options.OptionsState)
+			|| Std.isOfType(this, funkin.ui.options.OptionsState); //(V-Slice's options menu, where the mods' settings are)
 	}
 
 	#end

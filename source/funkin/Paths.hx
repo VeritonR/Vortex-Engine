@@ -41,17 +41,19 @@ class Paths
 	public static function image(key:String, ?library:String):FlxGraphic
 	{
 		var name:String = stripLibrary(key);
-		return backend.Paths.image(name, getLibrary(key, library, 'images/$name.png', IMAGE));
+		return fromItsMod('images/$name.png', () -> backend.Paths.image(name, getLibrary(key, library, 'images/$name.png', IMAGE)));
 	}
 
 	public static function getSparrowAtlas(key:String, ?library:String):FlxAtlasFrames
 	{
-		return backend.Paths.getSparrowAtlas(stripLibrary(key));
+		var name:String = stripLibrary(key);
+		return fromItsMod('images/$name.png', () -> backend.Paths.getSparrowAtlas(name));
 	}
 
 	public static function getPackerAtlas(key:String, ?library:String):FlxAtlasFrames
 	{
-		return backend.Paths.getPackerAtlas(stripLibrary(key));
+		var name:String = stripLibrary(key);
+		return fromItsMod('images/$name.png', () -> backend.Paths.getPackerAtlas(name));
 	}
 
 	/**
@@ -67,7 +69,7 @@ class Paths
 	public static function sound(key:String, ?library:String):Sound
 	{
 		var name:String = stripLibrary(key);
-		return backend.Paths.returnSound('sounds/$name', getLibrary(key, library, 'sounds/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false);
+		return fromItsMod('sounds/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('sounds/$name', getLibrary(key, library, 'sounds/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
 	}
 
 	/**
@@ -81,7 +83,7 @@ class Paths
 	public static function music(key:String, ?library:String):Sound
 	{
 		var name:String = stripLibrary(key);
-		var sound:Sound = backend.Paths.returnSound('music/$name', getLibrary(key, library, 'music/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false);
+		var sound:Sound = fromItsMod('music/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('music/$name', getLibrary(key, library, 'music/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
 
 		// V-Slice keeps each music in a folder of its own ("freakyMenu/freakyMenu"), the engine's are on their own ("freakyMenu")
 		var parts:Array<String> = name.split('/');
@@ -169,19 +171,85 @@ class Paths
 	}
 	#end
 
+	/**
+	 * V-Slice (Polymod) puts the files of every mod that's on together: a mod's scripts find its files whatever mod is the current
+	 * one. Here they're looked for in the current mod first; a script's timer, tween or video callback runs while another mod is
+	 * the current one, and found nothing: VS Fliqpy's title screen (all black, with the HaxeFlixel logo of a picture that wasn't
+	 * found) and its shader for the transition to a song. When a file isn't where it's looked for, it's taken from the mod that's
+	 * on that has it. (Each answer is kept: on phones looking for files that aren't there is slow.)
+	 */
+	static var itsMods:Map<String, String> = [];
+	static var itsModsListening:Bool = false;
+
+	// The mod that has this file when the current one doesn't (and it isn't the game's own): null when it's found as usual
+	static function itsMod(file:String):String
+	{
+		#if MODS_ALLOWED
+		if(!itsModsListening)
+		{
+			itsModsListening = true;
+			FlxG.signals.preStateSwitch.add(() -> itsMods.clear()); //(what's the current mod, and which mods are on, change between screens)
+		}
+		var cacheKey:String = backend.Mods.currentModDirectory + '|' + backend.Paths.scriptModDirectory + '|' + file;
+		if(itsMods.exists(cacheKey)) return itsMods.get(cacheKey);
+
+		var owner:String = null;
+		var usual:String = backend.Paths.getPath(file);
+		if(!sys.FileSystem.exists(usual) && !openfl.utils.Assets.exists(usual))
+		{
+			for (mod in backend.Mods.parseList().enabled)
+				if(sys.FileSystem.exists(backend.Paths.mods('$mod/$file')) || backend.PolymodCompat.findInLibraries(mod, file) != null)
+				{
+					owner = mod;
+					break;
+				}
+		}
+		itsMods.set(cacheKey, owner);
+		return owner;
+		#else
+		return null;
+		#end
+	}
+
+	// Loads something with the mod that has its file as the one scripts look in first (see `itsMod()`)
+	static function fromItsMod<T>(file:String, load:Void->T):T
+	{
+		var owner:String = itsMod(file);
+		if(owner == null) return load();
+
+		var before:String = backend.Paths.scriptModDirectory;
+		backend.Paths.scriptModDirectory = owner;
+		var result:T = null;
+		try
+		{
+			result = load();
+		}
+		catch(e:Dynamic)
+		{
+			backend.Paths.scriptModDirectory = before;
+			throw e;
+		}
+		backend.Paths.scriptModDirectory = before;
+		return result;
+	}
+
+	// Where a file is, like `backend.Paths.getPath()`, from the mod that has it when the current one doesn't (see `itsMod()`)
+	static function anyModPath(file:String):String
+		return fromItsMod(file, () -> backend.Paths.getPath(file));
+
 	public static function file(key:String, ?type:Dynamic, ?library:String):String
 	{
-		return backend.Paths.getPath(stripLibrary(key));
+		return anyModPath(stripLibrary(key));
 	}
 
 	public static function txt(key:String, ?library:String):String
 	{
-		return backend.Paths.getPath('data/${stripLibrary(key)}.txt');
+		return anyModPath('data/${stripLibrary(key)}.txt');
 	}
 
 	public static function json(key:String, ?library:String):String
 	{
-		return backend.Paths.getPath('data/${stripLibrary(key)}.json');
+		return anyModPath('data/${stripLibrary(key)}.json');
 	}
 
 	// A subtitles file, in "data" unless said otherwise
@@ -193,12 +261,12 @@ class Paths
 
 	public static function frag(key:String, ?library:String):String
 	{
-		return backend.Paths.getPath('shaders/${stripLibrary(key)}.frag');
+		return anyModPath('shaders/${stripLibrary(key)}.frag');
 	}
 
 	public static function vert(key:String, ?library:String):String
 	{
-		return backend.Paths.getPath('shaders/${stripLibrary(key)}.vert');
+		return anyModPath('shaders/${stripLibrary(key)}.vert');
 	}
 
 	public static function videos(key:String, ?library:String):String

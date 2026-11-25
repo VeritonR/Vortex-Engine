@@ -9,8 +9,18 @@ class FunkinMemory
 	// get here give the image or the sound itself, already loaded: there's nothing left to do with one of those)
 	public static function cacheTexture(key:Dynamic):Void
 	{
-		if(Std.isOfType(key, String) && key.length > 0) Paths.image(stripPath(key, 'images/'));
+		if(Std.isOfType(key, String) && key.length > 0 && inSong()) Paths.image(stripPath(key, 'images/'));
 	}
+
+	/*
+	 * Loading ahead of time is for the songs: what's cached there doesn't freeze them later. V-Slice's modules ask for it on their
+	 * `onCreate()`, which V-Slice calls once, when the game opens. Here modules are made again for every menu and told about it each time,
+	 * so a mod's module loading its characters' sheets (a mod's Girlfriend: four of 8192 x 4096, 512 MB) did it every time Freeplay was
+	 * opened, for nothing (the menu clears the images it doesn't use): seconds on a computer, more on a phone. On the menus it's skipped,
+	 * the song asks again when its modules are made for it.
+	 */
+	static inline function inSong():Bool
+		return Std.isOfType(FlxG.state, states.PlayState);
 
 	public static function permanentCacheTexture(key:Dynamic):Void
 	{
@@ -19,7 +29,7 @@ class FunkinMemory
 
 	public static function cacheSound(key:Dynamic):Void
 	{
-		if(Std.isOfType(key, String) && key.length > 0) Paths.sound(stripPath(key, 'sounds/'));
+		if(Std.isOfType(key, String) && key.length > 0 && inSong()) Paths.sound(stripPath(key, 'sounds/'));
 	}
 
 	public static function permanentCacheSound(key:Dynamic):Void

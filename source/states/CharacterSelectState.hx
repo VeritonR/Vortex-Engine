@@ -63,6 +63,16 @@ class CharacterSelectState extends MusicBeatState
 	public var gfChill(default, null):CharSelectGFProxy = null;
 	var gfDanceEvery:Int = 2;
 
+	/**
+	 * The player that's shown, V-Slice's `playerChill`.
+	 */
+	public var playerChill(get, never):FlxSprite;
+	function get_playerChill():FlxSprite return curPreview;
+
+	// V-Slice opens its intro over the menu first, and scripts wait for it to close (`subStateClosed.addOnce(...)`) to add their things:
+	// here there's no intro, the menu tells them on its first frame
+	var introClosed:Bool = false;
+
 	// Interface
 	var barthing:FlxAnimate;
 	var dipshitBlur:FlxSprite;
@@ -128,7 +138,7 @@ class CharacterSelectState extends MusicBeatState
 			add(charLight);
 		}
 
-		gfGroup = new FlxTypedGroup<FlxSprite>();
+		gfGroup = gfChill; //(the group of the Girlfriends is her on the screen, where scripts put things behind her)
 		add(gfGroup);
 		previewGroup = new FlxTypedGroup<FlxSprite>();
 		add(previewGroup);
@@ -382,7 +392,7 @@ class CharacterSelectState extends MusicBeatState
 	 */
 	public static function makePixelIcon(graphic:flixel.graphics.FlxGraphic, xml:String):FlxSprite
 	{
-		var icon:FlxSprite = new FlxSprite();
+		var icon:FlxSprite = new CharSelectIcon();
 		if(xml != null)
 		{
 			icon.frames = flixel.graphics.frames.FlxAtlasFrames.fromSparrow(graphic, xml);
@@ -480,6 +490,7 @@ class CharacterSelectState extends MusicBeatState
 			if(Std.isOfType(icon, HealthIcon)) continue;
 
 			icon.scale.set(selected ? 2.6 : 2, selected ? 2.6 : 2);
+			if(Std.isOfType(icon, CharSelectIcon)) cast(icon, CharSelectIcon).outlined = selected;
 			if(icon.animation.exists('confirm'))
 			{
 				if(selected && pressedSelect && icon.animation.name == 'idle') icon.animation.play('confirm');
@@ -679,6 +690,12 @@ class CharacterSelectState extends MusicBeatState
 	override function update(elapsed:Float)
 	{
 		if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
+
+		if(!introClosed)
+		{
+			introClosed = true;
+			subStateClosed.dispatch(null);
+		}
 
 		super.update(elapsed);
 
@@ -1043,16 +1060,84 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 }
 
 /**
+ * A player's pixel icon on the grid. The selected one has a white outline and a black shadow, like V-Slice's (which gives it two
+ * `DropShadowFilter`s: a white glow all around and a shadow 5 pixels away at 45 degrees). The sprites here don't take filters, so it's
+ * drawn a few more times under itself: black copies for the shadow, white ones for the outline. Animated icons get it too.
+ */
+class CharSelectIcon extends FlxSprite
+{
+	public var outlined:Bool = false;
+
+	static inline final OUTLINE:Float = 2;
+	static inline final SHADOW:Float = 3.5; //(5 pixels at 45 degrees)
+	static final AROUND:Array<Array<Float>> = [[-1, 0], [1, 0], [0, -1], [0, 1], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]];
+
+	override public function draw():Void
+	{
+		if(!outlined || !visible || alpha <= 0)
+		{
+			super.draw();
+			return;
+		}
+
+		var baseX:Float = x;
+		var baseY:Float = y;
+		var baseColor:flixel.util.FlxColor = color;
+		var baseAlpha:Float = alpha;
+
+		// the shadow (of the outlined icon), then the outline
+		for (white in [false, true])
+		{
+			var offset:Float = white ? 255 : 0;
+			setColorTransform(0, 0, 0, baseAlpha, offset, offset, offset, 0);
+			var away:Float = white ? 0 : SHADOW;
+			for (dir in AROUND)
+			{
+				x = baseX + away + dir[0] * OUTLINE;
+				y = baseY + away + dir[1] * OUTLINE;
+				super.draw();
+			}
+		}
+
+		x = baseX;
+		y = baseY;
+		colorTransform.redOffset = colorTransform.greenOffset = colorTransform.blueOffset = colorTransform.alphaOffset = 0;
+		color = baseColor;
+		alpha = baseAlpha;
+		updateColorTransform();
+		super.draw();
+	}
+}
+
+/**
  * Character Select's Girlfriend as V-Slice scripts know her (`gfChill`): how often she dances, and the sprite that's shown.
  */
 @:access(states.CharacterSelectState)
-class CharSelectGFProxy
+class CharSelectGFProxy extends FlxTypedGroup<FlxSprite>
 {
 	var state:CharacterSelectState;
 
 	public function new(state:CharacterSelectState)
 	{
+		super();
 		this.state = state;
+	}
+
+	// Where she is, V-Slice's Girlfriend is one sprite (scripts put things on her boombox from there)
+	public var x(get, never):Float;
+	function get_x():Float return (state.curGF != null) ? state.curGF.x : state.cutoutSize;
+	public var y(get, never):Float;
+	function get_y():Float return (state.curGF != null) ? state.curGF.y : 0;
+
+	/**
+	 * The texture atlas of the Girlfriend that's shown, empty when there's none (V-Slice's).
+	 */
+	public var currentGFPath(get, never):String;
+	function get_currentGFPath():String
+	{
+		var player:PlayableCharacter = (state.curSlot >= 0 && state.curSlot < state.slots.length) ? state.slots[state.curSlot] : null;
+		if(player == null || !player.unlocked || player.gfAsset == null) return '';
+		return player.gfAsset;
 	}
 
 	public var danceEvery(get, set):Int;
@@ -1062,13 +1147,6 @@ class CharSelectGFProxy
 	public var sprite(get, never):FlxSprite;
 	function get_sprite():FlxSprite return state.curGF;
 
-	public var visible(get, set):Bool;
-	function get_visible():Bool return state.curGF != null && state.curGF.visible;
-	function set_visible(value:Bool):Bool
-	{
-		if(state.curGF != null) state.curGF.visible = value;
-		return value;
-	}
 
 	public var alpha(get, set):Float;
 	function get_alpha():Float return (state.curGF != null) ? state.curGF.alpha : 1;

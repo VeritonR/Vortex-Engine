@@ -193,7 +193,7 @@ class GameOverSubstate extends MusicBeatSubstate
 		// Boyfriend on his saw death. What it moved it by is kept)
 		camFollow = new FlxObject(0, 0, 1, 1);
 		if(fadingDeath) startOpponentDeath();
-		else boyfriend.playAnim('firstDeath');
+		else boyfriend.playAnim(deathAnimation('firstDeath'));
 
 		var movedX:Float = camFollow.x;
 		var movedY:Float = camFollow.y;
@@ -277,9 +277,9 @@ class GameOverSubstate extends MusicBeatSubstate
 				justPlayedLoop = true;
 			}
 		}
-		else if (!boyfriend.isAnimationNull() && boyfriend.getAnimationName() == 'firstDeath' && boyfriend.isAnimationFinished())
+		else if (!boyfriend.isAnimationNull() && boyfriend.getAnimationName() == deathAnimation('firstDeath') && boyfriend.isAnimationFinished())
 		{
-			boyfriend.playAnim('deathLoop');
+			boyfriend.playAnim(deathAnimation('deathLoop'));
 			if(overlay != null && overlay.animation.exists('deathLoop'))
 			{
 				overlay.visible = true;
@@ -471,6 +471,17 @@ class GameOverSubstate extends MusicBeatSubstate
 		PlayState.instance.callOnScripts('onGameOverConfirm', [false]);
 	}
 
+	/**
+	 * The name of a death animation ("firstDeath", "deathLoop", "deathConfirm") with the suffix V-Slice scripts give it
+	 * (`GameOverSubState.animationSuffix`: a mod's own death on its songs, "firstDeath-combust"), when the character has that one.
+	 */
+	function deathAnimation(name:String):String
+	{
+		var suffix:String = funkin.play.GameOverSubState.animationSuffix;
+		if(suffix != null && suffix.length > 0 && boyfriend != null && boyfriend.hasAnimation(name + suffix)) return name + suffix;
+		return name;
+	}
+
 	var isEnding:Bool = false;
 	function coolStartDeath(?volume:Float = 1):Void
 	{
@@ -484,10 +495,10 @@ class GameOverSubstate extends MusicBeatSubstate
 		{
 			isEnding = true;
 			if(fadingDeath) reviveOpponent();
-			else if(boyfriend.hasAnimation('deathConfirm'))
-				boyfriend.playAnim('deathConfirm', true);
-			else if(boyfriend.hasAnimation('deathLoop'))
-				boyfriend.playAnim('deathLoop', true);
+			else if(boyfriend.hasAnimation(deathAnimation('deathConfirm')))
+				boyfriend.playAnim(deathAnimation('deathConfirm'), true);
+			else if(boyfriend.hasAnimation(deathAnimation('deathLoop')))
+				boyfriend.playAnim(deathAnimation('deathLoop'), true);
 
 			if(overlay != null && overlay.animation.exists('deathConfirm'))
 			{

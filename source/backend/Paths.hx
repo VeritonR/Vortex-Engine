@@ -91,6 +91,11 @@ class Paths
 	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
 	public static function clearStoredMemory()
 	{
+		#if flxanimate
+		atlasFiles.clear();
+		atlasFilesSize = 0;
+		#end
+
 		// clear anything not in the tracked assets list
 		for (key in FlxG.bitmap._cache.keys())
 		{
@@ -162,6 +167,11 @@ class Paths
 						if(!protectedGfx.contains(lastParent)) protectedGfx.push(lastParent);
 					}
 				}
+
+				// and the texture atlas a sprite draws in its place (V-Slice's `FunkinSprite`: the animation a Freeplay card plays when a song
+				// is picked, shown while the next one loads, had its image thrown away and crashed the game)
+				var atlas:Dynamic = (Std.isOfType(spr, funkin.graphics.FunkinSprite)) ? Reflect.getProperty(spr, 'atlas') : null;
+				if(atlas != null && atlas != spr) checkForGraphics(atlas);
 			}
 		}
 
@@ -206,7 +216,7 @@ class Paths
 	static var readableCopies:Map<String, BitmapData> = [];
 	static var watchingContext:Bool = false;
 
-	static function keepOnGPU(key:String, file:String):Void
+	public static function keepOnGPU(key:String, file:String):Void
 	{
 		gpuImages.set(key, file);
 		if (watchingContext || FlxG.stage == null || FlxG.stage.window == null) return;
@@ -231,7 +241,7 @@ class Paths
 		try
 		{
 			#if MODS_ALLOWED
-			if (FileSystem.exists(file)) return lime.graphics.Image.fromFile(backend.MobileStorage.forLime(file));
+			if (FileSystem.exists(file)) return AstcDecoder.imageFromAnyFile(file);
 			#end
 			if (OpenFlAssets.exists(file, IMAGE))
 			{
@@ -280,6 +290,12 @@ class Paths
 				continue;
 			}
 			var bitmap:BitmapData = graphic.bitmap;
+			// (an ".astc" image that was there as it is goes back the same way, see AstcDecoder.gpuBitmap())
+			if (bitmap.image == null && AstcDecoder.isAstc(gpuImages.get(key)) && AstcDecoder.restoreTexture(bitmap, gpuImages.get(key)))
+			{
+				restored++;
+				continue;
+			}
 			var image = readImageFile(gpuImages.get(key));
 			if (image == null) continue;
 
@@ -490,8 +506,9 @@ class Paths
 
 	#if MODS_ALLOWED
 	/**
-	 * An image that isn't there as a PNG but as an ".astc" file: the mod is the version made for phones, whose images V-Slice turns
-	 * into that format when it builds itself for them (and only reads there). Says so (once on each song's log).
+	 * An image that isn't there as a PNG but as an ".astc" file (the mod is the version made for phones, whose images V-Slice turns
+	 * into that format when it builds itself for them), which couldn't be read: an HDR or 3D one, or a broken file (see AstcDecoder).
+	 * Says so (once on each song's log).
 	 */
 	static function warnCompressedImage(key:String):Void
 	{
@@ -504,7 +521,7 @@ class Paths
 
 		var mod:String = (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) ? Mods.currentModDirectory : 'this mod';
 
-		var message:String = 'The images of "' + mod + '" are in the ASTC format (".astc" files, with no ".png"): that is the version of the mod made for phones, and those images only open on V-Slice for mobile. Use the PC version of the mod to see them.';
+		var message:String = 'An image of "' + mod + '" is an ".astc" file that could not be read (' + compressed + '): only 2D images with colors of 8 bits are read, which is what V-Slice makes. Try the PC version of the mod, which has PNG images.';
 		trace(message);
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.warn(message);
@@ -522,7 +539,7 @@ class Paths
 			file = getPath(key, IMAGE, parentFolder, true);
 			#if MODS_ALLOWED
 			if (FileSystem.exists(file))
-				bitmap = BitmapData.fromFile(backend.MobileStorage.forLime(file));
+				bitmap = AstcDecoder.bitmapFromAnyFile(file, allowGPU); //(".astc" ones too: see AstcDecoder)
 			else #end if (OpenFlAssets.exists(file, IMAGE))
 				bitmap = OpenFlAssets.getBitmapData(file);
 
@@ -539,6 +556,8 @@ class Paths
 		// (Texture Quality: a big image goes to the GPU at half its size, its copy in the RAM let go)
 		// (true when its pixels are only on the graphics card from now on)
 		var lightened:Bool = allowGPU && backend.TextureQuality.lighten(bitmap);
+		// (or it already is: an ".astc" image that went to the graphics card as it is, see AstcDecoder.gpuBitmap())
+		if (!lightened && bitmap.image == null && bitmap.__texture != null) lightened = true;
 		if (!lightened && allowGPU && ClientPrefs.data.cacheOnGPU && bitmap.image != null)
 		{
 			bitmap.lock();
@@ -608,6 +627,9 @@ class Paths
 				return true;
 
 			if (PolymodCompat.findInLibraries(Mods.currentModDirectory, modKey) != null)
+				return true;
+
+			if (astcInMod(Mods.currentModDirectory, modKey) != null) //(an image of a mod made for phones, see AstcDecoder)
 				return true;
 		}
 		#end
@@ -837,6 +859,31 @@ class Paths
 	 */
 	public static var scriptModDirectory:String = null;
 
+	// An image, a sound or a music: "images/...", or inside of a library ("week7/images/...", what `Paths.image('bg', 'week7')` asks for:
+	// a V-Slice mod's stage of the base game's week 7 art had none of it)
+	static function isMediaKey(key:String):Bool
+	{
+		if(key.startsWith('images/') || key.startsWith('sounds/') || key.startsWith('music/')) return true;
+		var slash:Int = key.indexOf('/');
+		if(slash < 1) return false;
+		var rest:String = key.substr(slash + 1);
+		return rest.startsWith('images/') || rest.startsWith('sounds/') || rest.startsWith('music/');
+	}
+
+	/**
+	 * A PNG a mod only has as an ".astc" image, the format of the version of V-Slice mods made for phones: its ".astc" file, which
+	 * the game opens like a PNG (see `AstcDecoder`). Null when the mod doesn't have it either, or when it isn't a PNG.
+	 */
+	static function astcInMod(mod:String, key:String):String
+	{
+		var astc:String = AstcDecoder.astcOf(key);
+		if(astc == null || mod == null || mod.length < 1) return null;
+
+		var path:String = MobileStorage.realPath(mods(mod + '/' + astc));
+		if(FileSystem.exists(path)) return path;
+		return PolymodCompat.findInLibraries(mod, astc);
+	}
+
 	static public function modFolders(key:String)
 	{
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
@@ -847,6 +894,10 @@ class Paths
 
 			// Polymod (V-Slice) mods keep most of their assets inside library folders: shared/, week1/...
 			fileToCheck = PolymodCompat.findInLibraries(Mods.currentModDirectory, key);
+			if(fileToCheck != null)
+				return fileToCheck;
+
+			fileToCheck = astcInMod(Mods.currentModDirectory, key);
 			if(fileToCheck != null)
 				return fileToCheck;
 		}
@@ -860,6 +911,10 @@ class Paths
 			fileToCheck = PolymodCompat.findInLibraries(scriptModDirectory, key);
 			if(fileToCheck != null)
 				return fileToCheck;
+
+			fileToCheck = astcInMod(scriptModDirectory, key);
+			if(fileToCheck != null)
+				return fileToCheck;
 		}
 
 		for(mod in Mods.getGlobalMods())
@@ -867,13 +922,17 @@ class Paths
 			var fileToCheck:String = MobileStorage.realPath(mods(mod + '/' + key));
 			if(FileSystem.exists(fileToCheck))
 				return fileToCheck;
+
+			fileToCheck = astcInMod(mod, key);
+			if(fileToCheck != null)
+				return fileToCheck;
 		}
 
 		// A V-Slice mod is made on top of the base game: the images and sounds it uses and doesn't have are the base game's
 		// (a character with the base game's death animations, for one), which is the V-Slice content that comes with the engine.
 		// Only those: data files are found by what they are, each mod's and the base game's, somewhere else
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0 && Mods.currentModDirectory != PolymodCompat.BASE_MOD
-			&& (key.startsWith('images/') || key.startsWith('sounds/') || key.startsWith('music/')) && PolymodCompat.isPolymod(Mods.currentModDirectory))
+			&& isMediaKey(key) && PolymodCompat.isPolymod(Mods.currentModDirectory))
 		{
 			var fileToCheck:String = PolymodCompat.findFile(PolymodCompat.BASE_MOD, key);
 			if(fileToCheck != null) return fileToCheck;
@@ -883,6 +942,7 @@ class Paths
 			if(!FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
 			{
 				fileToCheck = PolymodCompat.findInBorrowedMods(key);
+				if(fileToCheck == null && AstcDecoder.astcOf(key) != null) fileToCheck = PolymodCompat.findInBorrowedMods(AstcDecoder.astcOf(key));
 				if(fileToCheck != null) return fileToCheck;
 			}
 		}
@@ -900,8 +960,46 @@ class Paths
 	#end
 
 	#if flxanimate
+	/*
+	 * The files of the texture atlases already read on this screen, ready to be used again (until the next screen clears the memory,
+	 * see `clearStoredMemory()`). A character made again reads its atlases again: mods that change the stage in the middle of a song make
+	 * Boyfriend and Girlfriend again each time, and Boyfriend has six atlases. Reading and parsing them was most of the game's freeze.
+	 * The sprites are still made out of them every time, each one has its own (the data isn't changed by that).
+	 */
+	static var atlasFiles:Map<String, AtlasFiles> = [];
+	static var atlasFilesSize:Int = 0;
+	// (how much of them is kept, in characters of the files: the parsed data takes a few times that in memory)
+	static inline final ATLAS_FILES_LIMIT:Int = #if mobile 6 #else 24 #end * 1024 * 1024;
+
 	public static function loadAnimateAtlas(spr:FlxAnimate, folderOrImg:Dynamic, spriteJson:Dynamic = null, animationJson:Dynamic = null)
 	{
+		// an atlas' folder, with its own files: the ones read before, if it was (and if it can't be, the usual way below)
+		if(spriteJson == null && animationJson == null && Std.isOfType(folderOrImg, String))
+		{
+			var folder:String = folderOrImg;
+			var key:String = folder + '|' + #if MODS_ALLOWED Mods.currentModDirectory + #end '|' + flxanimate.PsychFlxAnimate.atlasBlendModes;
+			var files:AtlasFiles = atlasFiles.get(key);
+			if(files == null)
+			{
+				files = readAtlasFiles(folder);
+				if(files != null && atlasFilesSize + files.size <= ATLAS_FILES_LIMIT)
+				{
+					atlasFiles.set(key, files);
+					atlasFilesSize += files.size;
+				}
+			}
+			if(files != null)
+			{
+				spr.loadAtlasParsed(image(files.image), files.spriteMap, files.animation);
+				for (page in files.pages)
+				{
+					var pageImage:FlxGraphic = image(page.image);
+					if(pageImage != null) spr.addParsedSpriteMap(pageImage, page.spriteMap);
+				}
+				return;
+			}
+		}
+
 		var changedAnimJson = false;
 		var changedAtlasJson = false;
 		var changedImage = false;
@@ -986,5 +1084,57 @@ class Paths
 			}
 		}
 	}
+
+	// The files of an atlas' folder, parsed, the same ones `loadAnimateAtlas()` looks for. Null when they aren't JSON files that parse
+	static function readAtlasFiles(folder:String):AtlasFiles
+	{
+		try
+		{
+			var files:AtlasFiles = null;
+			for (i in 0...10)
+			{
+				var name:String = (i == 0) ? 'spritemap' : 'spritemap$i';
+				var text:String = getTextFromFile('images/$folder/$name.json');
+				if(text == null) continue;
+
+				var animationText:String = getTextFromFile('images/$folder/Animation.json');
+				if(animationText == null) return null;
+				files = {
+					image: '$folder/$name',
+					spriteMap: Json.parse(withoutBOM(text)),
+					animation: Json.parse(withoutBOM(animationText)),
+					pages: [],
+					size: text.length + animationText.length
+				};
+
+				// spritemap2, spritemap3... of atlases that didn't fit in a single image
+				for (page in (i + 1)...10)
+				{
+					var pageText:String = getTextFromFile('images/$folder/spritemap$page.json');
+					if(pageText == null) break;
+					files.pages.push({image: '$folder/spritemap$page', spriteMap: Json.parse(withoutBOM(pageText))});
+					files.size += pageText.length;
+				}
+				break;
+			}
+			return files;
+		}
+		catch(e:Dynamic) {}
+		return null;
+	}
+
+	static inline function withoutBOM(text:String):String
+		return (text.length > 0 && StringTools.fastCodeAt(text, 0) == 0xFEFF) ? text.substr(1) : text;
 	#end
 }
+
+#if flxanimate
+// (see `Paths.atlasFiles`)
+typedef AtlasFiles = {
+	var image:String;
+	var spriteMap:Dynamic;
+	var animation:Dynamic;
+	var pages:Array<{image:String, spriteMap:Dynamic}>;
+	var size:Int;
+}
+#end

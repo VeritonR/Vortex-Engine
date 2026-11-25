@@ -28,6 +28,16 @@ class ModsMenuState extends MusicBeatState
 	var buttonReload:MenuButton;
 	//var buttonModFolder:MenuButton;
 	var buttonEnableAll:MenuButton;
+
+	// The two "all" buttons are on the same place, one shown at a time: the one that shows up after a click was updated after the
+	// clicked one in the same frame and took the same click ("ENABLE ALL" enabled everything and "DISABLE ALL" disabled it right after)
+	var lastToggleFrame:Int = -1;
+	function firstToggleThisFrame():Bool
+	{
+		if(FlxG.game.ticks == lastToggleFrame) return false;
+		lastToggleFrame = FlxG.game.ticks;
+		return true;
+	}
 	var buttonDisableAll:MenuButton;
 	var buttons:Array<MenuButton> = [];
 	var settingsButton:MenuButton;
@@ -115,6 +125,7 @@ class ModsMenuState extends MusicBeatState
 		add(buttonModFolder);*/
 
 		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('enable_all_button', 'ENABLE ALL'), function() {
+			if(!firstToggleThisFrame()) return;
 			buttonEnableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{
@@ -135,6 +146,7 @@ class ModsMenuState extends MusicBeatState
 		add(buttonEnableAll);
 
 		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('disable_all_button', 'DISABLE ALL'), function() {
+			if(!firstToggleThisFrame()) return;
 			buttonDisableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{

@@ -263,6 +263,47 @@ class PolymodCompat
 	 * The names of the V-Slice files of a kind ("characters", "stages") the current mod has, with the base game's ones after them,
 	 * for the editors' lists. Empty if the current mod isn't a V-Slice one.
 	 */
+	/**
+	 * The V-Slice characters of the current mod and of the base game, with the mod each is from, the current mod's first (the Character
+	 * Editor's list, which only had the ones in Psych's "characters" folders).
+	 */
+	public static function listCharacters():Array<{id:String, mod:String}>
+	{
+		var owners:Array<String> = [];
+		var current:String = Mods.currentModDirectory;
+		if(isPolymod(current) && current != BASE_MOD) owners.push(current);
+		owners.push(BASE_MOD);
+
+		var list:Array<{id:String, mod:String}> = [];
+		var seen:Array<String> = [];
+		for (owner in owners)
+		{
+			if(!isPolymod(owner)) continue;
+
+			var found:Array<String> = [];
+			var folders:Array<String> = [Paths.mods('$owner/data/characters')];
+			for (library in mods.get(owner)) folders.push(Paths.mods('$owner/$library/data/characters'));
+			for (folder in folders)
+			{
+				if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
+				for (file in FileSystem.readDirectory(folder))
+				{
+					if(!file.toLowerCase().endsWith('.json')) continue;
+					var id:String = file.substr(0, file.length - 5);
+					if(!found.contains(id)) found.push(id);
+				}
+			}
+			found.sort(Reflect.compare);
+			for (id in found)
+			{
+				if(seen.contains(id)) continue;
+				seen.push(id);
+				list.push({id: id, mod: owner});
+			}
+		}
+		return list;
+	}
+
 	public static function listDataIds(kind:String):Array<String>
 	{
 		var ids:Array<String> = [];
@@ -488,6 +529,11 @@ class PolymodCompat
 		// and the songs with nothing for that player aren't there. The standard one has no Character Select: every song shows up on it,
 		// with the difficulties of all of its variations (the picked character's chart is the one played when a difficulty has more than one)
 		var everyVariation:Bool = (ClientPrefs.data.freeplayStyle != 'V-Slice');
+		// Songs of the base game without a level here (the V-Slice content of the base game, whose weeks are the engine's, and mods that only
+		// add a variation to them, a Girlfriend mix of every song): in the order of the base game's weeks, which are V-Slice's levels, where
+		// V-Slice shows them. They were in the order of their folders, alphabetical. A mod's own songs stay as they were, after those
+		songOrder = inBaseWeekOrder(songOrder);
+
 		// The songs come in the order of the levels they're on, like on V-Slice (the songs of a week used to be spread over the whole
 		// list, in the order of their folders). The ones no level has, which V-Slice doesn't show, go after those
 		for (key in songOrder)
@@ -511,6 +557,32 @@ class PolymodCompat
 			data.weeks.push({name: '$mod/songs/${song.id}', file: week});
 		}
 		return data;
+	}
+
+	// Songs (by their key) in the order of the base game's weeks, the ones that aren't on any after them as they were
+	static function inBaseWeekOrder(keys:Array<String>):Array<String>
+	{
+		var order:Array<String> = [];
+		for (week in BASE_LEVELS)
+		{
+			var path:String = Paths.getSharedPath('weeks/$week.json');
+			if(!FileSystem.exists(path)) continue;
+			var file:Dynamic = parseFile(path);
+			var songs:Array<Dynamic> = (file != null) ? file.songs : null;
+			if(songs == null) continue;
+			for (song in songs)
+			{
+				// ("Dad Battle" is the folder "dadbattle")
+				var name:String = Paths.formatToSongPath(Std.string(song[0]));
+				for (key in keys)
+					if((key == name || key.replace('-', '') == name.replace('-', '')) && !order.contains(key))
+						order.push(key);
+			}
+		}
+		for (key in keys)
+			if(!order.contains(key))
+				order.push(key);
+		return order;
 	}
 
 	/**
@@ -655,8 +727,12 @@ class PolymodCompat
 
 		// stages the mod doesn't have come from the base game: V-Slice's own when the engine's V-Slice content has it (the Erect ones,
 		// with the names their scripts look for), the engine's version of it otherwise, which goes by another name
+		// (the base game's stages the engine has its own version of are in the V-Slice content too, but only for scripts that change
+		// to one of them in the middle of a song: see `isEngineOwnStage()`)
 		var stageFile:String = 'data/stages/${song.stage}.json';
-		if(findFile(mod, stageFile) == null && (mod == BASE_MOD || findFile(BASE_MOD, stageFile) == null))
+		var modHasIt:Bool = (mod != BASE_MOD && findFile(mod, stageFile) != null);
+		var baseHasIt:Bool = (!isEngineOwnStage(song.stage) && findFile(BASE_MOD, stageFile) != null);
+		if(!modHasIt && !baseHasIt)
 			song.stage = VSliceConvert.psychStageName(song.stage);
 
 		var audioFolder:String = 'songs/${songData.id}/';
@@ -692,7 +768,10 @@ class PolymodCompat
 			inst: '${songData.id}/${audio.inst}',
 			playerVoices: (audio.playerVoices != null) ? '${songData.id}/${audio.playerVoices}' : null,
 			opponentVoices: (audio.opponentVoices != null) ? '${songData.id}/${audio.opponentVoices}' : null,
-			voices: (audio.voices != null) ? '${songData.id}/${audio.voices}' : null
+			voices: (audio.voices != null) ? '${songData.id}/${audio.voices}' : null,
+			// (more tracks for a side, see VSliceConvert.resolveAudio(): played along with its first one, see states.PlayState)
+			extraPlayerVoices: [for (file in audio.extraPlayerVoices) '${songData.id}/$file'],
+			extraOpponentVoices: [for (file in audio.extraOpponentVoices) '${songData.id}/$file']
 		};
 		return song;
 	}
@@ -949,15 +1028,27 @@ class PolymodCompat
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Loads a V-Slice stage of the current mod as a Psych one, returns null if there's none with that name.
+	 * The base game's stages that songs play on with the engine's own version of them (Psych's "stage", "spooky", "tank"...), which
+	 * are made in code and have the effects of the engine's base weeks. The engine's V-Slice content has V-Slice's own files and scripts
+	 * of these too, only for scripts that change the stage in the middle of a song (`StageRegistry.instance.fetchEntry('spookyMansion')`):
+	 * on V-Slice every stage of the base game is there for them.
 	 */
-	public static function getStageFile(stage:String):StageFile
+	public static final ENGINE_OWN_STAGES:Array<String> = ['mainStage', 'spookyMansion', 'phillyTrain', 'limoRide', 'mallXmas', 'mallEvil',
+		'school', 'schoolEvil', 'tankmanBattlefield', 'phillyStreets', 'phillyBlazin'];
+
+	public static inline function isEngineOwnStage(stage:String):Bool return ENGINE_OWN_STAGES.contains(stage);
+
+	/**
+	 * Loads a V-Slice stage of the current mod as a Psych one, returns null if there's none with that name.
+	 * `midSong` is for a stage a script puts in place of the song's one, which can be any of the base game's (see `isEngineOwnStage()`).
+	 */
+	public static function getStageFile(stage:String, ?midSong:Bool = false):StageFile
 	{
 		var mod:String = Mods.currentModDirectory;
 		if(!isPolymod(mod) || stage == null) return null;
 
-		var path:String = findFile(mod, 'data/stages/$stage.json');
-		if(path == null && mod != BASE_MOD) path = findFile(BASE_MOD, 'data/stages/$stage.json'); //(one of the base game's)
+		var path:String = (mod != BASE_MOD) ? findFile(mod, 'data/stages/$stage.json') : null;
+		if(path == null && (midSong || !isEngineOwnStage(stage))) path = findFile(BASE_MOD, 'data/stages/$stage.json'); //(one of the base game's)
 		if(path == null) return null;
 
 		// the UI style and the girlfriend being there or not depend on the song on V-Slice, not on the stage

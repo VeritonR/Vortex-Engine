@@ -65,8 +65,22 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		super();
 	}
 
+	function restoreModDirectory():Void
+	{
+		#if MODS_ALLOWED
+		if(startingModDirectory != null) Mods.currentModDirectory = startingModDirectory;
+		#end
+	}
+
+	override function destroy():Void
+	{
+		restoreModDirectory();
+		super.destroy();
+	}
+
 	override function create()
 	{
+		#if MODS_ALLOWED startingModDirectory = Mods.currentModDirectory; #end
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
 
@@ -230,6 +244,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 
 		var isPlayer = (reload ? character.isPlayer : !predictCharacterIsNotPlayer(_char));
+		#if MODS_ALLOWED
+		// (a V-Slice character of another mod is loaded from its own, the others with the mod the editor was opened with)
+		if(characterList.length < 1) collectCharacters(); //(the first one is loaded before the list is made)
+		var owner:String = vsliceOwners.get(_char);
+		Mods.currentModDirectory = (owner != null) ? owner : startingModDirectory;
+		#end
 		character = new Character(0, 0, _char, isPlayer);
 		if(!reload && character.editorIsPlayer != null && isPlayer != character.editorIsPlayer)
 		{
@@ -438,10 +458,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		{
 			if(intended == null || intended.length < 1) return;
 
+			#if MODS_ALLOWED
+			restoreModDirectory(); //(looked for with the mod the editor was opened with, the last V-Slice one shown may be of another)
+			#end
 			var characterPath:String = 'characters/$intended.json';
 			var path:String = Paths.getPath(characterPath, TEXT, null, true);
 			#if MODS_ALLOWED
-			if (FileSystem.exists(path))
+			// (or a V-Slice one, which has no file there: it was refused with the cancel sound)
+			if (FileSystem.exists(path) || vsliceOwners.exists(intended))
 			#else
 			if (Assets.exists(path))
 			#end
@@ -1114,6 +1138,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			{
 				if(!unsavedProgress)
 				{
+					restoreModDirectory();
 					MusicBeatState.switchState(new states.editors.MasterEditorMenu());
 					FlxG.sound.playMusic(Paths.music('freakyMenu'));
 				}
@@ -1122,6 +1147,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			else
 			{
 				FlxG.mouse.visible = false;
+				restoreModDirectory();
 				MusicBeatState.switchState(new PlayState());
 			}
 			return;
@@ -1278,7 +1304,20 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	}
 
 	var characterList:Array<String> = [];
+
+	// The V-Slice characters on the list, by the mod each one is from: the editor goes to that mod to load one (its images are there).
+	// The mod the editor was opened with is put back when it's left
+	var vsliceOwners:Map<String, String> = [];
+	var startingModDirectory:String = null;
+
 	function reloadCharacterDropDown() {
+		collectCharacters();
+		if(characterList.length < 1) characterList.push('');
+		charDropDown.list = characterList;
+		charDropDown.selectedLabel = _char;
+	}
+
+	function collectCharacters():Void {
 		characterList = Mods.mergeAllTextsNamed('data/characterList.txt');
 		var foldersToCheck:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), 'characters/');
 		for (folder in foldersToCheck)
@@ -1290,9 +1329,21 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 						characterList.push(charToCheck);
 				}
 
-		if(characterList.length < 1) characterList.push('');
-		charDropDown.list = characterList;
-		charDropDown.selectedLabel = _char;
+		// and the V-Slice ones, which are in "data/characters" (a mod's Girlfriend as a player, "gfplayer", wasn't there): the ones of the
+		// mod the editor was opened with (the song's, or the one picked on the editors' menu) and of the base game
+		#if MODS_ALLOWED
+		vsliceOwners.clear();
+		var oldMod:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = startingModDirectory;
+		var entries = backend.PolymodCompat.listCharacters();
+		Mods.currentModDirectory = oldMod;
+		for (entry in entries)
+		{
+			if(characterList.contains(entry.id)) continue;
+			characterList.push(entry.id);
+			vsliceOwners.set(entry.id, entry.mod);
+		}
+		#end
 	}
 
 	function reloadAnimationDropDown() {

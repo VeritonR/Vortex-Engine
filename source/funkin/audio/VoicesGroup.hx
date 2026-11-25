@@ -34,6 +34,7 @@ class VoicesGroup
 	{
 		var list:Array<FlxSound> = [];
 		if(game != null && game.vocals != null && game.vocals.length > 0) list.push(game.vocals);
+		if(game != null) for (extra in game.extraVocals) if(extra.player && extra.sound != null) list.push(extra.sound);
 		for (sound in ownPlayer) if(sound != null && !list.contains(sound)) list.push(sound);
 		return list;
 	}
@@ -42,6 +43,7 @@ class VoicesGroup
 	{
 		var list:Array<FlxSound> = [];
 		if(game != null && game.opponentVocals != null && game.opponentVocals.length > 0) list.push(game.opponentVocals);
+		if(game != null) for (extra in game.extraVocals) if(!extra.player && extra.sound != null) list.push(extra.sound);
 		for (sound in ownOpponent) if(sound != null && !list.contains(sound)) list.push(sound);
 		return list;
 	}

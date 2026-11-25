@@ -150,6 +150,8 @@
 	<source path="fixes/openfl-9.3.3" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
 	<haxelib name="flxanimate"/>
+	<!-- The same for flxanimate (the git version, 768740a): destroying a texture atlas went through every image of the game -->
+	<source path="fixes/flxanimate-768740a" />
 	<haxelib name="extension-androidtools" if="android"/>
 
 	<!-- Disable Discord IO Thread -->

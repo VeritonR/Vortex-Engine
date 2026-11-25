@@ -36,8 +36,11 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	 */
 	public static var directBlendModes:Bool = true;
 
-	// OpenFL's blend modes its GPU renderer has: add, darken, lighten, multiply, screen and subtract (`OpenGLRenderer.__setBlendMode()`)
-	static final DRAWN_BLEND_MODES:Array<Int> = [0, 2, 8, 9, 12, 14];
+	// OpenFL's blend modes its GPU renderer has: add, lighten, multiply, screen and subtract (`OpenGLRenderer.__setBlendMode()`). Not darken,
+	// which the renderer has too but takes the transparent pixels as black (the smaller color of the two, and theirs is 0): what was
+	// around a darkened shape came out as a black box, behind the Dad's fingers on Boyfriend's Freeplay DJ. It's done by the cameras,
+	// like V-Slice does (`FunkinCamera`), and so is lighten on phones, which their graphics cards don't have
+	static final DRAWN_BLEND_MODES:Array<Int> = [0, #if desktop 8, #end 9, 12, 14];
 
 	// What the instances with a blend mode `backend.CameraBlend` does start with, before its number
 	static inline var CAMERA_BLEND:String = '_cbm';
@@ -142,11 +145,26 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	}
 
 	/**
+	 * `loadAtlasEx()` with the files already parsed (the atlases kept by `Paths.loadAnimateAtlas()`): the spritemap and "Animation.json".
+	 */
+	public function loadAtlasParsed(img:FlxGraphicAsset, spriteMap:Dynamic, animation:Dynamic)
+	{
+		anim._loadAtlas(cast normalizeAtlas(animation));
+		frames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(spriteMap), img);
+		origin = anim.curInstance.symbol.transformationPoint;
+	}
+
+	/**
 	 * Adds the sprites of another spritemap (spritemap2, spritemap3...) of an atlas that's already loaded.
 	 */
 	public function addSpriteMap(img:FlxGraphicAsset, spritemap:String)
 	{
-		var extraFrames:FlxAtlasFrames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(haxe.Json.parse(_removeBOM(spritemap))), img);
+		addParsedSpriteMap(img, haxe.Json.parse(_removeBOM(spritemap)));
+	}
+
+	public function addParsedSpriteMap(img:FlxGraphicAsset, spriteMap:Dynamic)
+	{
+		var extraFrames:FlxAtlasFrames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(spriteMap), img);
 		if(extraFrames == null) return;
 
 		var curFrames:FlxAtlasFrames = cast frames;
@@ -1133,46 +1151,54 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			var maskBounds:Rectangle = mask.canvas.getBounds(null);
 			if(maskBounds.width < 1 || maskBounds.height < 1) unmasked = true;
 
-			if(contentBounds.width >= 1 && contentBounds.height >= 1)
+			// On the graphics card, like V-Slice (flixel-animate's mask shader): the layer and its mask are drawn on bitmaps there and the
+			// layer is cut by a shader, nothing is read back. It was read back to be cut pixel by pixel, twice each time a masked layer
+			// moved, with a new bitmap for the mask: phones waited for the graphics card on every frame (Le Sserafim's Girlfriend has 9 of
+			// these) and stuttered. The CPU way is kept for a renderer without OpenGL
+			if(!maskOnGPU(filterInstance, renderer, content, mask, clipper, contentBounds, maskBounds, unmasked))
 			{
-				filterInstance.updateBitmaps(contentBounds);
-
-				if(unmasked)
+				if(contentBounds.width >= 1 && contentBounds.height >= 1)
 				{
-					var contentBitmap:BitmapData = renderer.graphicstoBitmapData(content.canvas.graphics, filterInstance._bmp1);
-					if(contentBitmap != null)
+					filterInstance.updateBitmaps(contentBounds);
+
+					if(unmasked)
 					{
-						var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
-						target.fillRect(target.rect, 0);
-						target.copyPixels(contentBitmap, new Rectangle(0, 0, Math.ceil(contentBounds.width), Math.ceil(contentBounds.height)), new Point(0, 0));
+						var contentBitmap:BitmapData = renderer.graphicstoBitmapData(content.canvas.graphics, filterInstance._bmp1);
+						if(contentBitmap != null)
+						{
+							var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
+							target.fillRect(target.rect, 0);
+							target.copyPixels(contentBitmap, new Rectangle(0, 0, Math.ceil(contentBounds.width), Math.ceil(contentBounds.height)), new Point(0, 0));
+						}
+					}
+
+					// only the area where they overlap can be visible
+					var visibleArea:Rectangle = contentBounds.intersection(maskBounds);
+					if(!unmasked && visibleArea.width >= 1 && visibleArea.height >= 1)
+					{
+						var contentBitmap:BitmapData = renderer.graphicstoBitmapData(content.canvas.graphics, filterInstance._bmp1);
+						var maskBitmap:BitmapData = renderer.graphicstoBitmapData(mask.canvas.graphics);
+						if(contentBitmap != null && maskBitmap != null)
+						{
+							var source:Rectangle = new Rectangle(Math.round(visibleArea.x - contentBounds.x), Math.round(visibleArea.y - contentBounds.y),
+								Math.floor(visibleArea.width), Math.floor(visibleArea.height));
+
+							// for lime the alpha point is what gets added to a source pixel's position to find its pixel on the mask
+							var maskOffset:Point = new Point(Math.round(contentBounds.x - maskBounds.x), Math.round(contentBounds.y - maskBounds.y));
+
+							var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
+							target.copyPixels(contentBitmap, source, new Point(source.x, source.y), maskBitmap, maskOffset, false);
+						}
+						if(maskBitmap != null) maskBitmap.dispose();
 					}
 				}
-
-				// only the area where they overlap can be visible
-				var visibleArea:Rectangle = contentBounds.intersection(maskBounds);
-				if(!unmasked && visibleArea.width >= 1 && visibleArea.height >= 1)
+				else if(filterInstance._filterFrame != null)
 				{
-					var contentBitmap:BitmapData = renderer.graphicstoBitmapData(content.canvas.graphics, filterInstance._bmp1);
-					var maskBitmap:BitmapData = renderer.graphicstoBitmapData(mask.canvas.graphics);
-					if(contentBitmap != null && maskBitmap != null)
-					{
-						var source:Rectangle = new Rectangle(Math.round(visibleArea.x - contentBounds.x), Math.round(visibleArea.y - contentBounds.y),
-							Math.floor(visibleArea.width), Math.floor(visibleArea.height));
-
-						// for lime the alpha point is what gets added to a source pixel's position to find its pixel on the mask
-						var maskOffset:Point = new Point(Math.round(contentBounds.x - maskBounds.x), Math.round(contentBounds.y - maskBounds.y));
-
-						var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
-						target.copyPixels(contentBitmap, source, new Point(source.x, source.y), maskBitmap, maskOffset, false);
-					}
-					if(maskBitmap != null) maskBitmap.dispose();
+					// nothing to show, clears what was there before
+					var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
+					target.fillRect(target.rect, 0);
 				}
-			}
-			else if(filterInstance._filterFrame != null)
-			{
-				// nothing to show, clears what was there before
-				var target:BitmapData = filterInstance._filterFrame.parent.bitmap;
-				target.fillRect(target.rect, 0);
+
 			}
 
 			filterInstance._filterMatrix.translate(contentBounds.x, contentBounds.y);
@@ -1184,6 +1210,130 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 			_maskedLayers.set(layer, layer._currFrame);
 		}
+	}
+
+	// The masked layer's look made on the graphics card (see `_renderFilter()`). False when it can't be done there
+	@:access(openfl.display.OpenGLRenderer)
+	@:access(openfl.display3D.Context3D)
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display.Graphics)
+	@:access(flxanimate.display.FlxAnimateFilterRenderer)
+	function maskOnGPU(filterInstance:IFilterable, renderer:FlxAnimateFilterRenderer, content:FlxCamera, mask:FlxCamera, clipper:FlxLayer,
+		contentBounds:Rectangle, maskBounds:Rectangle, unmasked:Bool):Bool
+	{
+		if(masksOnCPU == null) masksOnCPU = backend.DirectPlay.has('cpumasks');
+		if(masksOnCPU || renderer == null || renderer.renderer == null || renderer.renderer.__context3D == null) return false;
+
+		if(contentBounds.width < 1 || contentBounds.height < 1)
+		{
+			if(filterInstance._filterFrame != null) clearOnGPU(renderer, filterInstance._filterFrame.parent.bitmap);
+			return true;
+		}
+
+		// (made bigger only when it doesn't fit: the library's own call cleared the three bitmaps on the CPU otherwise, and the whole of
+		// each was sent to the graphics card again on every frame)
+		var target:BitmapData = (filterInstance._filterFrame != null) ? filterInstance._filterFrame.parent.bitmap : null;
+		if(target == null || contentBounds.width > target.width || contentBounds.height > target.height) filterInstance.updateBitmaps(contentBounds);
+		target = filterInstance._filterFrame.parent.bitmap;
+
+		var visibleArea:Rectangle = contentBounds.intersection(maskBounds);
+		if(unmasked)
+		{
+			drawOnGPU(renderer, content.canvas.graphics, target);
+		}
+		else if(visibleArea.width >= 1 && visibleArea.height >= 1)
+		{
+			var layerBitmap:BitmapData = filterInstance._bmp1;
+			var maskBitmap:BitmapData = maskBitmapFor(clipper, maskBounds);
+			drawOnGPU(renderer, content.canvas.graphics, layerBitmap);
+			drawOnGPU(renderer, mask.canvas.graphics, maskBitmap);
+
+			if(maskShader == null) maskShader = new AtlasMaskShader();
+			maskShader.setup(layerBitmap, maskBitmap, Math.round(contentBounds.x - maskBounds.x), Math.round(contentBounds.y - maskBounds.y));
+			var gl = renderer.renderer;
+			gl.setShader(gl.__defaultShader);
+			gl.__setRenderTarget(target);
+			target.getTexture(gl.__context3D);
+			layerBitmap.__renderTransform.identity();
+			gl.__renderFilterPass(layerBitmap, maskShader, false);
+			maskShader.maskBitmap.input = null;
+			keepTexture(target);
+		}
+		else clearOnGPU(renderer, target);
+		return true;
+	}
+
+	static var maskShader:AtlasMaskShader = null;
+	static var masksOnCPU:Null<Bool> = null;
+	var _maskBitmaps:Map<FlxLayer, BitmapData> = [];
+
+	// The bitmap a mask is drawn on, one for each mask, made bigger when it doesn't fit (not a new one each time)
+	function maskBitmapFor(clipper:FlxLayer, bounds:Rectangle):BitmapData
+	{
+		var bitmap:BitmapData = _maskBitmaps.get(clipper);
+		if(bitmap == null || bounds.width > bitmap.width || bounds.height > bitmap.height)
+		{
+			if(bitmap != null) bitmap.dispose();
+			var width:Int = Math.ceil(Math.max(bounds.width, (bitmap != null) ? bitmap.width : 0) * 1.25);
+			var height:Int = Math.ceil(Math.max(bounds.height, (bitmap != null) ? bitmap.height : 0) * 1.25);
+			bitmap = new BitmapData(Std.int(Math.max(1, width)), Std.int(Math.max(1, height)), true, 0);
+			_maskBitmaps.set(clipper, bitmap);
+		}
+		return bitmap;
+	}
+
+	// Draws what a camera has on a bitmap on the graphics card, cleared first, at its top left corner (graphicstoBitmapData() without
+	// reading it back)
+	@:access(openfl.display.OpenGLRenderer)
+	@:access(openfl.display3D.Context3D)
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display.Graphics)
+	@:access(openfl.display.DisplayObject)
+	@:access(openfl.geom.ColorTransform)
+	@:access(openfl.display._internal.Context3DGraphics)
+	@:access(flxanimate.display.FlxAnimateFilterRenderer)
+	static function drawOnGPU(renderer:FlxAnimateFilterRenderer, gfx:openfl.display.Graphics, target:BitmapData):Void
+	{
+		var gl = renderer.renderer;
+		var context = gl.__context3D;
+		gl.__setBlendMode(NORMAL);
+		gl.__worldAlpha = 1;
+		gl.__worldColorTransform.__identity();
+		gl.__worldTransform.identity();
+		var cacheRTT = context.__state.renderToTexture;
+		var cacheRTTDepthStencil = context.__state.renderToTextureDepthStencil;
+		var cacheRTTAntiAlias = context.__state.renderToTextureAntiAlias;
+		var cacheRTTSurfaceSelector = context.__state.renderToTextureSurfaceSelector;
+
+		gl.__setRenderTarget(target);
+		context.setRenderToTexture(target.getTexture(context));
+		context.clear(0, 0, 0, 0, 0, 0, openfl.display3D.Context3DClearMask.COLOR);
+		if(gfx != null && gfx.__bounds != null)
+		{
+			var bounds:Rectangle = gfx.__owner.getBounds(null);
+			gl.__worldTransform.translate(-bounds.x, -bounds.y);
+			openfl.display._internal.Context3DGraphics.render(gfx, gl);
+			gl.__worldTransform.identity();
+		}
+
+		if(cacheRTT != null) context.setRenderToTexture(cacheRTT, cacheRTTDepthStencil, cacheRTTAntiAlias, cacheRTTSurfaceSelector);
+		else context.setRenderToBackBuffer();
+		keepTexture(target);
+	}
+
+	@:access(openfl.display.OpenGLRenderer)
+	@:access(openfl.display3D.Context3D)
+	@:access(flxanimate.display.FlxAnimateFilterRenderer)
+	static function clearOnGPU(renderer:FlxAnimateFilterRenderer, target:BitmapData):Void
+	{
+		if(target != null) drawOnGPU(renderer, null, target);
+	}
+
+	// (what's on the graphics card is the bitmap's picture now: its copy in the RAM, empty, isn't sent over it)
+	@:access(openfl.display.BitmapData)
+	static inline function keepTexture(bitmap:BitmapData):Void
+	{
+		if(bitmap.image != null) bitmap.__textureVersion = bitmap.image.version;
 	}
 
 	// What's drawn to be kept as a bitmap (masked layers, symbols with filters or blend modes) gets the sprite's shader
@@ -1499,6 +1649,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	override function destroy()
 	{
 		_maskedLayers = [];
+		for (bitmap in _maskBitmaps) if(bitmap != null) bitmap.dispose();
+		_maskBitmaps = [];
 		wholeFrame = null;
 		_wholeGraphic = FlxDestroyUtil.destroy(_wholeGraphic);
 		_wholeCamera = FlxDestroyUtil.destroy(_wholeCamera);
@@ -1538,10 +1690,18 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 		var bitmap:BitmapData = null;
 		#if sys
-		if(FileSystem.exists(path)) bitmap = BitmapData.fromFile(backend.MobileStorage.forLime(path));
+		// (the spritemaps of a mod made for phones are ".astc" images, see backend.AstcDecoder)
+		var astc:String = backend.AstcDecoder.astcOf(path);
+		if(FileSystem.exists(path)) bitmap = backend.AstcDecoder.bitmapFromAnyFile(path, true);
+		else if(astc != null && FileSystem.exists(astc)) bitmap = backend.AstcDecoder.bitmapFromFile(astc, true);
 		else
 		#end
 		if(OpenFlAssets.exists(path, IMAGE)) bitmap = OpenFlAssets.getBitmapData(path);
+
+		// (an ".astc" spritemap that went to the graphics card as it is: sent there again if the phone throws away what was on it)
+		@:privateAccess
+		if(bitmap != null && bitmap.image == null && bitmap.__texture != null)
+			backend.Paths.keepOnGPU(path, FileSystem.exists(path) ? path : astc);
 
 		// (the Texture Quality option, and smaller than the graphics card's limit: V-Slice's spritemaps are often 8192 pixels)
 		if(bitmap != null) backend.TextureQuality.lighten(bitmap);

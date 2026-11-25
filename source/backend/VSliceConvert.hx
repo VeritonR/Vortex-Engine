@@ -329,7 +329,7 @@ class VSliceConvert
 	 * Finds which audio files (without extension) a song variation uses, following the same rules the base game does.
 	 * `exists` receives a file name like "Voices-bf-erect" and tells if it's inside the song's folder.
 	 */
-	public static function resolveAudio(metadata:Dynamic, variation:String, exists:String->Bool):{inst:String, playerVoices:String, opponentVoices:String, voices:String}
+	public static function resolveAudio(metadata:Dynamic, variation:String, exists:String->Bool):{inst:String, playerVoices:String, opponentVoices:String, voices:String, extraPlayerVoices:Array<String>, extraOpponentVoices:Array<String>}
 	{
 		var suffix:String = (variation != null && variation.length > 0 && variation != 'default') ? '-$variation' : '';
 
@@ -363,7 +363,17 @@ class VSliceConvert
 			}
 		}
 
-		return {inst: inst, playerVoices: player, opponentVoices: opponent, voices: voices};
+		// (a side can sing with more than one track, V-Slice plays them all: VS Fliqpy's Flippin' Out has Pico's as Boyfriend's second)
+		var extraPlayer:Array<String> = [];
+		var extraOpponent:Array<String> = [];
+		for (pair in [{ids: playerIds, into: extraPlayer}, {ids: opponentIds, into: extraOpponent}])
+			for (index in 1...pair.ids.length)
+			{
+				var file:String = resolveVoices(Std.string(pair.ids[index]), suffix, exists);
+				if(file != null && file != player && file != opponent && !pair.into.contains(file) && exists(file)) pair.into.push(file);
+			}
+
+		return {inst: inst, playerVoices: player, opponentVoices: opponent, voices: voices, extraPlayerVoices: extraPlayer, extraOpponentVoices: extraOpponent};
 	}
 
 	// "Voices-bf-car-erect" -> "Voices-bf-erect" -> "Voices-bf-car" -> "Voices-bf"

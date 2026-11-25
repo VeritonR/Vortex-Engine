@@ -77,6 +77,8 @@ class WaveformDataParser
 
     // TODO: Make this work better on HTML5.
     var soundData:lime.utils.Int16Array = cast soundBuffer.data;
+    // VORTEX: a sound played from its file (streamed) has no audio here, only what's being played
+    if (soundData == null || channels < 1) return null;
 
     var soundDataSampleCount:Int = Std.int(Math.ceil(soundData.length / channels / (bitsPerSample == 16 ? 2 : 1)));
     var outputPointCount:Int = Std.int(Math.ceil(soundDataSampleCount / samplesPerPoint));

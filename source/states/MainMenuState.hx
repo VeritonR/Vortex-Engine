@@ -20,7 +20,7 @@ enum MainMenuColumn {
 class MainMenuState extends MusicBeatState
 {
 	public static var psychEngineVersion:String = '1.0.4';
-	public static var vortexEngineVersion:String = '1.6'; // This is also used for Discord RPC
+	public static var vortexEngineVersion:String = '1.7'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
 
 	// (V-Slice's name for it: the option the menu opens on)
@@ -93,8 +93,16 @@ class MainMenuState extends MusicBeatState
 	}
 	#end
 
+	/**
+	 * V-Slice's: what the menu is doing (`Idle`, `Interacting`...). The menu only takes keys and touches while it `canInteract()`:
+	 * scripts that put a menu of their own over it move it to `Interacting` so it doesn't (VS Fliqpy's main menu), and back to `Idle`.
+	 */
+	public var uiStateMachine:funkin.ui.UIStateMachine = new funkin.ui.UIStateMachine();
+
 	override function create()
 	{
+		// (like V-Slice: entering while the screen fades in, which still takes keys)
+		uiStateMachine.transition(funkin.ui.UIStateMachine.UIState.EnteringMainMenu);
 		super.create();
 
 		#if MODS_ALLOWED
@@ -273,7 +281,7 @@ class MainMenuState extends MusicBeatState
 			openSubState(new substates.OutdatedSubState());
 		}
 
-		if (!selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy)
+		if (!selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy && uiStateMachine.canInteract())
 		{
 			if (controls.UI_UP_P)
 			{
@@ -684,7 +692,14 @@ class MainMenuState extends MusicBeatState
 	 * If the menu takes keys and touches now (V-Slice's).
 	 */
 	public var canInteract(get, never):Bool;
-	function get_canInteract():Bool return !selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy;
+	function get_canInteract():Bool return !selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy && uiStateMachine.canInteract();
+
+	// (like V-Slice: a screen opened over the menu leaves it able to take keys again when it's closed, but not its fade in)
+	override function closeSubState():Void
+	{
+		if (!Std.isOfType(subState, flixel.addons.transition.Transition)) uiStateMachine.transition(funkin.ui.UIStateMachine.UIState.Idle);
+		super.closeSubState();
+	}
 
 	// (V-Slice's names of the engine's options, for the scripts that look them up: `menuItems.getItem('credits')`)
 	public function engineOptionName(index:Int):String

@@ -27,9 +27,11 @@ import openfl.geom.Matrix;
 class CameraBlend
 {
 	/**
-	 * The ones done here, by their number in `openfl.display.BlendMode`.
+	 * The ones done here, by their number in `openfl.display.BlendMode`: difference, hard light, invert, overlay, and the ones of
+	 * V-Slice's version of OpenFL (color dodge, color burn, soft light, exclusion, hue, saturation, color and luminosity). Darken too, like
+	 * V-Slice's `FunkinCamera`: the graphics card's takes transparent pixels as black. And lighten on phones, which don't have it.
 	 */
-	public static final MODES:Array<Int> = [3, 5, 6, 11];
+	public static final MODES:Array<Int> = [2, #if !desktop 8, #end 3, 5, 6, 11, 15, 16, 17, 18, 19, 20, 21, 22];
 
 	public static function supports(mode:Int):Bool
 	{

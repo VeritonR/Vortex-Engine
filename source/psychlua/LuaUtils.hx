@@ -508,6 +508,15 @@ class LuaUtils
 			case 'screen': return SCREEN;
 			case 'shader': return SHADER;
 			case 'subtract': return SUBTRACT;
+			// (V-Slice's own, which its version of OpenFL has: done by the cameras like overlay, see backend.CameraBlend)
+			case 'colordodge': return cast 15;
+			case 'colorburn': return cast 16;
+			case 'softlight': return cast 17;
+			case 'exclusion': return cast 18;
+			case 'hue': return cast 19;
+			case 'saturation': return cast 20;
+			case 'color': return cast 21;
+			case 'luminosity': return cast 22;
 		}
 		return NORMAL;
 	}

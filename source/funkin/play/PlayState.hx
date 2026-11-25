@@ -173,6 +173,52 @@ class PlayState
 	public var stageZoom:Float = 1;
 	public var defaultHUDCameraZoom:Float = 1;
 	public var isMinimalMode:Bool = false;
+
+	/**
+	 * V-Slice's: the next screen opened over the song pauses it (the music, the voices, timers and tweens), for mods with a pause
+	 * menu of their own (VS Fliqpy's cancels the pause and opens its own with this on: the song went on under it).
+	 */
+	public var shouldSubstatePause:Bool = false;
+
+	/**
+	 * V-Slice's: counts a hit's score, health and rating, for scripts that hit notes themselves (VS Fliqpy's own Bot Play). A combo
+	 * break resets the combo without counting a miss, like V-Slice. The accuracy goes with it.
+	 */
+	@:access(states.PlayState)
+	public function applyScore(score:Float, daRating:String, healthChange:Float, isComboBreak:Bool):Void
+	{
+		game.health += healthChange;
+		if(isComboBreak) game.combo = 0;
+		else game.combo++;
+		game.songScore += Std.int(score);
+
+		for (rating in game.ratingsData)
+		{
+			if(rating.name != daRating) continue;
+			rating.hits++;
+			game.totalNotesHit += rating.ratingMod;
+			game.totalPlayed++;
+			// (not the hits: like on V-Slice, scripts count those themselves, `Highscore.tallies.totalNotesHit++`, and each hit counted twice)
+			break;
+		}
+		game.RecalculateRating(false);
+	}
+
+	/**
+	 * Opens a screen over the song. With `shouldSubstatePause` the song is paused the way the engine's pause menu does it, and it
+	 * goes on when the screen is closed.
+	 */
+	public function openSubState(subState:flixel.FlxSubState):Void
+	{
+		if(shouldSubstatePause && !game.paused)
+		{
+			shouldSubstatePause = false;
+			// (the engine's PlayState pauses all of that for a screen opened while it's paused, and plays it again when it's closed)
+			game.persistentUpdate = false;
+			game.paused = true;
+		}
+		game.openSubState(subState);
+	}
 	/**
 	 * The pause button of the touch controls, as something scripts can look at (V-Slice's on phones): mods skip their cutscenes when
 	 * it's touched (`TouchUtil.overlapsComplex(PlayState.instance.pauseButton)`). Null without touch controls; a script can give
@@ -710,8 +756,17 @@ class PlayState
 	// ------------------------------------------------------------------------------------------
 
 	// (a stage is one more thing on V-Slice's PlayState, here its sprites are: it's put on and taken off by building and killing it)
+	// V-Slice's `NoteSprite` is a sprite, here it's around a note of the engine's: scripts that make their own and add them (VS Vamp's
+	// notes of its middle key) put that note on the screen
+	static function shownObject(object:Dynamic):Dynamic
+	{
+		var sprite:funkin.play.notes.NoteSprite = Std.downcast(object, funkin.play.notes.NoteSprite);
+		return (sprite != null) ? sprite.note : object;
+	}
+
 	public function add(object:Dynamic):Dynamic
 	{
+		object = shownObject(object);
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		addedByScripts.set(object, true);
 		return game.add(object);
@@ -723,12 +778,14 @@ class PlayState
 
 	public function remove(object:Dynamic, splice:Bool = false):Dynamic
 	{
+		object = shownObject(object);
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		return game.remove(object, splice);
 	}
 
 	public function insert(position:Int, object:Dynamic):Dynamic
 	{
+		object = shownObject(object);
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		addedByScripts.set(object, true);
 
@@ -796,9 +853,17 @@ class PlayState
 	 */
 	public function refresh():Void
 	{
+		// (on V-Slice the icons are at layer 850 when nobody gave them one, over its health bar at 800: what a script puts between
+		// them, like VS Fliqpy's frame over the bar at 849, needs them out of the group too, or it covered them)
+		var between:Bool = false;
+		for (member in game.members)
+		{
+			var layer:Null<Float> = (member != null && member != game.uiGroup) ? layerOf(member) : null;
+			if(layer != null && layer > 800 && layer < ICON_LAYER) between = true;
+		}
 		for (icon in [game.iconP1, game.iconP2])
 		{
-			if(icon == null || layerOf(icon) == null || game.uiGroup == null || !game.uiGroup.members.contains(icon)) continue;
+			if(icon == null || (layerOf(icon) == null && !between) || game.uiGroup == null || !game.uiGroup.members.contains(icon)) continue;
 
 			game.uiGroup.remove(icon, true);
 			icon.cameras = [game.camHUD];
@@ -870,6 +935,7 @@ class PlayState
 		var layer:Null<Float> = layerOf(object);
 		if(layer != null) return layer;
 
+		if(object == game.iconP1 || object == game.iconP2) return ICON_LAYER;
 		if(object == game.uiGroup) return 800;
 		if(object == game.comboGroup) return 900;
 		if(object == game.noteGroup) return 1000;
@@ -879,6 +945,8 @@ class PlayState
 		if(addedByScripts.exists(object)) return 0;
 		return null;
 	}
+
+	static inline final ICON_LAYER:Float = 850; //(V-Slice's icons')
 
 	static function layerOf(object:FlxBasic):Null<Float>
 	{

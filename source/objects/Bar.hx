@@ -141,6 +141,11 @@ class Bar extends FlxSpriteGroup
 		if(bgApart || bg == null || leftBar == null || rightBar == null) return;
 		bgApart = true;
 
+		// (and under the colors, like V-Slice's healthBarBG at layer 800 under its bar at 801: a frame of a mod's own that's filled in
+		// the middle covered them, VS Fliqpy's)
+		remove(bg, true);
+		insert(0, bg);
+
 		// (where the colors start, as it is now: nothing moves)
 		@:bypassAccessor x = leftBar.x + barOffset.x;
 		@:bypassAccessor y = leftBar.y + barOffset.y;
@@ -187,6 +192,44 @@ class Bar extends FlxSpriteGroup
 
 	override function get_height():Float
 		return bgApart ? barHeight : super.get_height();
+
+	/**
+	 * V-Slice's health bar is one sprite (flixel's FlxBar), the colored part only: scripts size it to fit a frame of their own
+	 * (`healthBar.setGraphicSize(w, h)`, VS Fliqpy's HUD). Once the frame is apart (see `separateBg()`) that's the size of the colored
+	 * part here too. This group has no picture of its own to size: its parts came out huge, a white block past the frame.
+	 */
+	override public function setGraphicSize(width:Float = 0, height:Float = 0):Void
+	{
+		if(!bgApart)
+		{
+			super.setGraphicSize(width, height);
+			return;
+		}
+		if(width <= 0 && height <= 0) return;
+		var newWidth:Int = Std.int(Math.max(1, (width > 0) ? width : barWidth * height / barHeight));
+		var newHeight:Int = Std.int(Math.max(1, (height > 0) ? height : barHeight * width / barWidth));
+
+		barOffset.set(0, 0);
+		for (part in [leftBar, rightBar])
+		{
+			if(part == null) continue;
+			var color:FlxColor = part.color;
+			part.makeGraphic(newWidth, newHeight, FlxColor.WHITE, true);
+			part.color = color;
+			part.scale.set(1, 1);
+			part.updateHitbox();
+			part.clipRect = new FlxRect(0, 0, newWidth, newHeight);
+		}
+		@:bypassAccessor barWidth = newWidth;
+		@:bypassAccessor barHeight = newHeight;
+		updateBar();
+	}
+
+	// (apart from its frame its size is the colored part's already, see setGraphicSize(): a group's own hitbox would move its parts)
+	override public function updateHitbox():Void
+	{
+		if(!bgApart) super.updateHitbox();
+	}
 
 	// (V-Slice's health bar is flixel's FlxBar: scripts that change it ask it to draw itself again like that)
 	public function updateFilledBar():Void updateBar();

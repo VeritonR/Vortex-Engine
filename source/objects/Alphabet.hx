@@ -30,6 +30,12 @@ class Alphabet extends FlxSpriteGroup
 	public var distancePerItem:FlxPoint = new FlxPoint(20, 120);
 	public var startPosition:FlxPoint = new FlxPoint(0, 0); //for the calculations
 
+	/**
+	 * How far below the text's top its letters that aren't bold stand (the bold ones stand at 70). V-Slice's `AtlasText` has them
+	 * stand a little higher than the bold ones, see `funkin.ui.AtlasText`.
+	 */
+	public var normalBottom:Null<Float>; //(null: 110. No value here: it's given before the letters are made, see AtlasText)
+
 	public function new(x:Float, y:Float, text:String = "", ?bold:Bool = true)
 	{
 		super(x, y);
@@ -223,8 +229,9 @@ class Alphabet extends FlxSpriteGroup
 					letter.scale.y = scaleY;
 					letter.rowWidth = 0;
 
-					letter.setupAlphaCharacter(xPos, rows * Y_PER_ROW * scale.y, character, bold);
+					// (whose letter it is first: where it stands depends on the text, see normalBottom)
 					@:privateAccess letter.parent = this;
+					letter.setupAlphaCharacter(xPos, rows * Y_PER_ROW * scale.y, character, bold);
 
 					letter.row = rows;
 					var off:Float = 0;
@@ -446,7 +453,7 @@ class AlphaCharacter extends FlxSprite
 			return;
 		}
 
-		var add:Float = 110;
+		var add:Float = (parent != null && parent.normalBottom != null) ? parent.normalBottom : 110;
 		if(animation.curAnim.name.endsWith('bold'))
 		{
 			if(curLetter != null && curLetter.offsetsBold != null)

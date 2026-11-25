@@ -46,6 +46,7 @@ Put a V-Slice mod in the `mods` folder and it shows up in the game like any othe
 * **Utility mods:** a V-Slice mod with scripts and no songs of its own (a custom pause menu, HUD or camera module) runs on the V-Slice songs of every mod, like on V-Slice.
 * **Playable characters:** a mod's playable characters appear in Character Select and bring their own Freeplay DJ and results animations.
 * **Built-in base game content:** the V-Slice versions of the base weeks, stages and characters come with the engine, so mods that depend on them work without the official game installed.
+* **Mods made for phones:** their `.astc` images (the compressed format V-Slice uses on phones) open on computers and phones alike. On phones, the ones that look the same that way go to the graphics card as they are, taking a fraction of its memory.
 * Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to the latest 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.
 
 <p align="center">
@@ -150,7 +151,7 @@ When the router can't open the port, the host can use a tunnel: an address like 
 * **Texture Quality:** Half draws big images (characters, stages) from textures of half their size, for weak graphics cards and phones.
 * **Crash screen:** an error no longer closes the game: it shows what happened and where, with a way back to the menus, and saves a report in `crash/`.
 * **The options menu** is one panel with tabs (Gameplay, Graphics, Visuals, V-Slice, Vortex Engine, Mods and More), usable with the keyboard or the mouse. The note and splash settings show the arrows, with the splashes playing.
-* **Mods tab:** the settings mods add, each mod under its name. V-Slice mods add theirs the way they do on V-Slice (`createPrefItemCheckbox`, `createPrefItemEnum`, `createPrefItemNumber` and `createPrefItemPercentage` on the options menu's pages, from a module's `onStateChangeEnd`), and Psych mods with their `data/settings.json`.
+* **Mods tab:** "Open Mod Configs" opens V-Slice's own options menu, where V-Slice mods put their settings (`createPrefItemCheckbox`, `createPrefItemEnum`, `createPrefItemNumber` and `createPrefItemPercentage` on its pages, pages and lines of their own, keys of their own on its controls page), with their modules running on it like on V-Slice. Psych mods' settings (`data/settings.json`) are on the mods menu.
 * **MS Offset Display** (Vortex Engine tab): how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early"), like Kade Engine had.
 * **Check for Updates** (Vortex Engine tab): the main menu tells you when a new version of the engine is out.
 * **Show Locked Songs** (Vortex Engine tab): Freeplay also lists the songs of weeks that are still locked, without beating the weeks before them.
@@ -165,7 +166,7 @@ Songs can have more or fewer than 4 arrows per side, for mods like Shaggy's 6 an
 
 * **In the chart:** `"keyCount": 6`. A chart's `"mania"` works too: Psych Engine Extra Keys' (its number plus one) and the older one of Shaggy's mod and Kade forks (0 is 4 arrows, 1 is 6, 2 is 7, 3 is 9), told apart by the columns the notes use. The notes are `0` to `keyCount - 1` on one side and `keyCount` to `keyCount * 2 - 1` on the other, like Psych's 0-3 and 4-7.
 * **In the chart editor:** "Arrows per side" in the Song tab. Changing it keeps each note on its side and in its column (as far as there are columns).
-* **The arrows:** each column uses one of the 4 arrows, or the middle one (the "space" key, drawn with the up arrow), with the color of its direction from Note Colors; a second arrow of the same direction gets another color. They get smaller the more there are.
+* **The arrows:** each column uses one of the 4 arrows, or the middle one (the "space" key, a diamond of its own with the game's note skin, the up arrow with the others), with the color of its direction from Note Colors; a second arrow of the same direction gets another color. They get smaller the more there are.
 
 | Arrows | Columns | Default keys |
 | --- | --- | --- |
@@ -433,6 +434,7 @@ Questions, bug reports, mods made with Vortex Engine, or someone to play online 
 * Ezhalt - Pessy's Easter Egg Jingle.
 * MaliciousBunny - Video for the Final Update.
 * The Funkin' Crew - Friday Night Funkin' and V-Slice.
+* The Android Open Source Project and Binomial (Basis Universal) - ASTC image decoder (Apache License 2.0).
 
 ***
 

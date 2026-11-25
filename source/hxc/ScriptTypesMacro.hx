@@ -38,6 +38,7 @@ class ScriptTypesMacro
 		// (and V-Slice's fields on every sprite, see hxc.FlxSpriteMacro)
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.build())', 'flixel.FlxSprite');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildAnimationController())', 'flixel.animation.FlxAnimationController');
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCameraFrontEnd())', 'flixel.system.frontEnds.CameraFrontEnd');
 
 		Context.onAfterTyping(function(types:Array<ModuleType>)
 		{

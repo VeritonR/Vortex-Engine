@@ -95,7 +95,7 @@ class Stage extends funkin.modding.ScriptedBase
 		var names:Array<String> = [];
 		try
 		{
-			var file:Dynamic = backend.StageData.getStageFile(id);
+			var file:Dynamic = stageFile();
 			var objects:Array<Dynamic> = (file != null && file.vslice != null) ? file.objects : null;
 			if(objects != null)
 				for (object in objects)
@@ -104,6 +104,20 @@ class Stage extends funkin.modding.ScriptedBase
 		}
 		catch(e:Dynamic) {}
 		return names;
+	}
+
+	// The stage's file as the engine reads it. One put in place of the song's can be any of the base game's in V-Slice's own format,
+	// even one the songs play with the engine's version of (see `PolymodCompat.isEngineOwnStage()`)
+	function stageFile():Dynamic
+	{
+		#if MODS_ALLOWED
+		if(!madeForSong)
+		{
+			var file:Dynamic = backend.PolymodCompat.getStageFile(id, true);
+			if(file != null) return file;
+		}
+		#end
+		return backend.StageData.getStageFile(id);
 	}
 
 	/**
@@ -115,7 +129,7 @@ class Stage extends funkin.modding.ScriptedBase
 		if(game == null || builtProps != null) return;
 		builtProps = [];
 
-		var file:Dynamic = backend.StageData.getStageFile(id);
+		var file:Dynamic = stageFile();
 		if(file == null)
 		{
 			trace('The stage "$id" does not exist');
@@ -362,11 +376,7 @@ class Stage extends funkin.modding.ScriptedBase
 		}
 
 		// the player's side faces the other way, which characters only find out when they're made
-		if(charType == 'bf' && !character.isPlayer)
-		{
-			character.isPlayer = true;
-			character.changeCharacter(character.curCharacter);
-		}
+		if(charType == 'bf' && !character.isPlayer) character.setPlayerSide(true);
 
 		if(group != null)
 		{
@@ -457,11 +467,7 @@ class Stage extends funkin.modding.ScriptedBase
 					break;
 				}
 
-		if(charType == 'bf' && !character.isPlayer)
-		{
-			character.isPlayer = true;
-			character.changeCharacter(character.curCharacter);
-		}
+		if(charType == 'bf' && !character.isPlayer) character.setPlayerSide(true);
 
 		// (who it is first: where it's put depends on that)
 		switch(charType)
@@ -509,11 +515,17 @@ class Stage extends funkin.modding.ScriptedBase
 
 	// `pop`: the character is taken off the stage too, like on V-Slice (out of its group here, put back by adding it again):
 	// YOURSELF's song has no Girlfriend this way (`getGirlfriend(true)`)
-	public function getBoyfriend(?pop:Bool):Character return popped((game != null) ? game.boyfriend : null, pop);
+	public function getBoyfriend(?pop:Bool):Character return popped(onStage('bf', (game != null) ? game.boyfriend : null), pop);
 	public function getPlayer(?pop:Bool):Character return getBoyfriend(pop);
-	public function getDad(?pop:Bool):Character return popped((game != null) ? game.dad : null, pop);
+	public function getDad(?pop:Bool):Character return popped(onStage('dad', (game != null) ? game.dad : null), pop);
 	public function getOpponent(?pop:Bool):Character return getDad(pop);
-	public function getGirlfriend(?pop:Bool):Character return popped((game != null) ? game.gf : null, pop);
+	public function getGirlfriend(?pop:Bool):Character return popped(onStage('gf', (game != null) ? game.gf : null), pop);
+
+	// V-Slice's stage only has the characters it was given (`addCharacter()`): one a script puts in place of the song's has none until
+	// the script adds them. Mods' stage changers look for the old characters on the new stage and destroy what they find, which was
+	// the character the song had: a character kept to come back later (`revive()`) came back destroyed, Release's opponents
+	function onStage(kind:String, character:Character):Character
+		return (madeForSong || characters.exists(kind)) ? character : null;
 
 	function popped(character:Character, pop:Null<Bool>):Character
 	{
@@ -539,8 +551,24 @@ class Stage extends funkin.modding.ScriptedBase
 	function get_members():Array<FlxBasic>
 	{
 		if(game == null) return [];
-		return [for (member in allMembers()) if(member != null && onGameCamera(member)) member];
+		// V-Slice's stage is a group of sprites, so everything on it has what a sprite has: scripts that darken everything on the stage
+		// set `color` on each (2hot's cans). Here they're the song's things on the game's camera, so the ones that aren't sprites (the point
+		// the camera follows, objects of other mods' scripts) and the song's own groups (the ratings, on that camera with "Ratings on the
+		// game") are left out: they're the song's on V-Slice. So are sprites that were destroyed, which a script can't do anything with: a
+		// module that keeps one of its sprites and adds it to every song adds it again when the song is restarted (here the song is
+		// made again, and what it had is destroyed with it), and setting a destroyed text's color stops the script with an error
+		return [for (member in allMembers()) if(member != null && isLiveSprite(member) && !isSongGroup(member) && onGameCamera(member)) member];
 	}
+
+	// (a sprite that was destroyed has no `colorTransform` anymore, every other one has one)
+	static function isLiveSprite(member:FlxBasic):Bool
+	{
+		var sprite:FlxSprite = Std.downcast(member, FlxSprite);
+		return sprite != null && sprite.colorTransform != null;
+	}
+
+	function isSongGroup(member:FlxBasic):Bool
+		return member == game.camFollow || member == game.comboGroup || member == game.uiGroup || member == game.noteGroup;
 
 	/**
 	 * V-Slice's stage is a group the song updates on every frame, and stage scripts override this to do something each frame
@@ -621,7 +649,7 @@ class Stage extends funkin.modding.ScriptedBase
 		var data:Dynamic = null;
 		try
 		{
-			var file:Dynamic = backend.StageData.getStageFile(id);
+			var file:Dynamic = stageFile();
 			data = (file != null && file.vslice != null) ? file.vslice.layers : null;
 		}
 		catch(e:Dynamic) {}
@@ -977,7 +1005,30 @@ class Stage extends funkin.modding.ScriptedBase
 			game.remove(prop, true);
 		}
 		if(builtProps != null) builtProps = [];
+
+		// what scripts put on it (`add()`), inside of V-Slice's stage too: a stage changer's pet and copies of the characters stayed on
+		// the screen over the next stage, which gets its own
+		for (object in [for (added in addedToStage.keys()) added])
+		{
+			if(object == null || songTypeOf(object) != null) continue;
+			if(Std.isOfType(object, Character) && keepingCharacters) continue;
+			object.kill();
+			game.remove(object, true);
+		}
+		addedToStage.clear();
+
+		// and its characters, which are inside of V-Slice's stage: killed with it, not destroyed (mods keep them to bring back with
+		// `revive()`). The new stage's `addCharacter()` gives their places to the next ones. Not when the engine changes the stage
+		// itself (the chart's "Change Stage"), which hands these same characters to the new one
+		if(!keepingCharacters)
+		{
+			for (character in [getBoyfriend(), getDad(), getGirlfriend()].concat(addedCharacters))
+				if(character != null && character.exists) character.kill();
+		}
 	}
+
+	@:allow(backend.VSliceScripts)
+	static var keepingCharacters:Bool = false;
 
 	public function revive():Void alive = true;
 	public function draw():Void {}

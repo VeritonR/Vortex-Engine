@@ -11,6 +11,10 @@ class AtlasText extends objects.Alphabet
 	public function new(x:Float = 0, y:Float = 0, text:String = '', ?font:Dynamic)
 	{
 		this.font = (font != null) ? Std.string(font).toLowerCase() : 'default';
+		// (V-Slice's letters stand on the bottom of the font's tallest one: 77 pixels for the bold ones, 70 for the others. The
+		// engine's bold ones stand at 70, so the others go at 63, beside them like on V-Slice, not 40 pixels below: the values of
+		// the number and list settings of V-Slice's options menu were under their names)
+		this.normalBottom = 63;
 		super(x, y, text, this.font == 'bold');
 	}
 

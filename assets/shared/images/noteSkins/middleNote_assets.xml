@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="middleNote_assets.png">
+	<SubTexture name="arrowMIDDLE0000" x="0" y="215" width="162" height="157"/>
+	<SubTexture name="middle0000" x="172" y="215" width="162" height="157"/>
+	<SubTexture name="middle hold piece0000" x="160" y="380" width="50" height="44"/>
+	<SubTexture name="middle hold end0000" x="220" y="380" width="50" height="64"/>
+	<SubTexture name="middle press0000" x="0" y="380" width="152" height="148" frameX="-5" frameY="-4" frameWidth="162" frameHeight="157"/>
+	<SubTexture name="middle press0001" x="0" y="380" width="152" height="148" frameX="-5" frameY="-4" frameWidth="162" frameHeight="157"/>
+	<SubTexture name="middle press0002" x="444" y="0" width="162" height="157"/>
+	<SubTexture name="middle press0003" x="444" y="0" width="162" height="157"/>
+	<SubTexture name="middle confirm0000" x="226" y="0" width="208" height="198" frameX="-4" frameY="-3" frameWidth="216" frameHeight="205"/>
+	<SubTexture name="middle confirm0001" x="226" y="0" width="208" height="198" frameX="-4" frameY="-3" frameWidth="216" frameHeight="205"/>
+	<SubTexture name="middle confirm0002" x="0" y="0" width="216" height="205"/>
+	<SubTexture name="middle confirm0003" x="0" y="0" width="216" height="205"/>
+</TextureAtlas>

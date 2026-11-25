@@ -4,6 +4,7 @@ package hxc;
 import crowplexus.hscript.Expr;
 import crowplexus.hscript.Interp;
 import crowplexus.hscript.Printer;
+import crowplexus.hscript.Tools;
 
 #if sys
 import sys.FileSystem;
@@ -605,6 +606,10 @@ class HxcRuntime
 		// an abstract or a typedef (see hxc.ScriptTypesMacro), and V-Slice's typedefs the engine has nothing of its own for
 		if(result == null) result = builtType(path);
 
+		// one of the classes scripts have without importing them (`Assets`, `Paths`, `FlxG`...), imported by its name alone: V-Slice
+		// takes `import Assets;` as its own `Assets` (a subtitle event of a mod reported it as an import that isn't supported)
+		if(result == null && path.indexOf('.') < 0 && fallbacks.exists(path)) result = fallbacks.get(path);
+
 		if(result != null) importCache.set(path, result);
 		return result;
 	}
@@ -990,6 +995,58 @@ class HxcClass
 			default:
 		}
 	}
+
+	/**
+	 * What the class gives first to `super()` in its constructor, when it extends one of the engine's classes itself and it's a string
+	 * written as it is: `super('spookyMansion')`. It's how V-Slice scripts of stages, characters, dialogue boxes... say which one they're
+	 * for, read here from the code without making one. Null when it can't be known like that (no constructor of its own, an id that
+	 * comes from somewhere else, a class that extends another script's).
+	 */
+	public function constructorId():String
+	{
+		if(constructorIdRead) return constructorIdValue;
+		constructorIdRead = true;
+		if(getParent() != null) return null;
+
+		for (field in decl.fields)
+		{
+			if(field.name != 'new' || field.access.contains(AStatic)) continue;
+			switch(field.kind)
+			{
+				case KFunction(func):
+					var seen:Bool = false;
+					function look(e:Expr):Void
+					{
+						if(e == null || seen) return;
+						switch(Tools.expr(e))
+						{
+							case ECall(target, params):
+								switch(Tools.expr(target))
+								{
+									case EIdent('super'):
+										// (the first call to it is the one: whatever it's given)
+										seen = true;
+										if(params.length > 0)
+											switch(Tools.expr(params[0]))
+											{
+												case EConst(CString(value)): constructorIdValue = value;
+												default:
+											}
+										return;
+									default:
+								}
+							default:
+						}
+						Tools.iter(e, look);
+					}
+					look(func.expr);
+				default:
+			}
+		}
+		return constructorIdValue;
+	}
+	var constructorIdRead:Bool = false;
+	var constructorIdValue:String = null;
 
 	/**
 	 * The script class this one extends, null if it extends one of the engine's.

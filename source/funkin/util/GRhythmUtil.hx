@@ -55,7 +55,7 @@ class GRhythmUtil
 	public static function processWindow(note:Dynamic, isControlled:Bool = true, ?inUseConductor:Dynamic):HitWindowRes
 	{
 		var sprite:NoteSprite = toSprite(note);
-		var position:Float = (inUseConductor != null) ? inUseConductor.songPosition : backend.Conductor.songPosition;
+		var position:Float = positionOf(inUseConductor);
 		var window:HitWindow = getHitWindow(sprite);
 
 		if(sprite.hasMissed || sprite.hasBeenHit) return {botplayHit: false, cont: false};
@@ -93,7 +93,7 @@ class GRhythmUtil
 	 */
 	public static function getNoteY(strumTime:Float, scrollSpeed:Float, downscroll:Bool = false, ?conductorInUse:Dynamic):Float
 	{
-		var position:Float = (conductorInUse != null) ? conductorInUse.songPosition : backend.Conductor.songPosition;
+		var position:Float = positionOf(conductorInUse);
 		return Constants.PIXELS_PER_MS * (position - strumTime) * scrollSpeed * (downscroll ? 1 : -1);
 	}
 
@@ -102,6 +102,16 @@ class GRhythmUtil
 		var hold:Dynamic = sprite.holdNoteSprite;
 		if(Std.isOfType(hold, funkin.play.notes.SustainTrail)) (hold:funkin.play.notes.SustainTrail).missedNote = missed;
 		else if(hold != null) Reflect.setProperty(hold, 'missedNote', missed);
+	}
+
+	// Where a conductor scripts give is at (the song's when they give none). Read with its getter: `conductor.songPosition` on something
+	// of an unknown type doesn't call it here, and gave 0 for the song's own one. VS Vamp's notes of its middle key, placed by it, never
+	// got to the screen
+	static function positionOf(conductor:Dynamic):Float
+	{
+		if(conductor == null) return backend.Conductor.songPosition;
+		var position:Dynamic = Reflect.getProperty(conductor, 'songPosition');
+		return (position != null) ? position : backend.Conductor.songPosition;
 	}
 
 	// (scripts may give these the engine's note instead of what V-Slice's scripts know as one)

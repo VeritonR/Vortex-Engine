@@ -198,6 +198,28 @@ class Character extends FlxSprite
 		if(cornerPosition) updateHitbox();
 	}
 
+	/**
+	 * Puts the character on the player's side (or takes it off), the way V-Slice's `Stage.addCharacter()` does: it's turned around,
+	 * and gets what its file has for that side (where the camera looks at it, the colors of the health bar). It was made all over
+	 * again (`changeCharacter()`), which is what the editor does: a script that makes a character and adds it as the player
+	 * (a mod changing the stage in the middle of a song makes Boyfriend again every time) froze the game for both of its loads.
+	 */
+	public function setPlayerSide(value:Bool):Void
+	{
+		if(isPlayer == value) return;
+		isPlayer = value;
+		flipX = (originalFlipX != isPlayer);
+
+		#if MODS_ALLOWED
+		// (a V-Slice character's file is made for the side it's on, see `VSliceConvert.convertCharacter()`)
+		if(!isVSlice || missingCharacter) return;
+		var json:Dynamic = PolymodCompat.getSongCharacterFile(curCharacter, isPlayer, Paths.getPath('characters/$curCharacter.json', TEXT));
+		if(json == null) return;
+		if(json.camera_position != null) cameraPosition = json.camera_position;
+		if(json.healthbar_colors != null && json.healthbar_colors.length > 2) healthColorArray = json.healthbar_colors;
+		#end
+	}
+
 	public function loadCharacterFile(json:Dynamic)
 	{
 		#if flxanimate atlasLoads++; #end
@@ -446,7 +468,9 @@ class Character extends FlxSprite
 		else if(specialAnim && isAnimationFinished())
 		{
 			specialAnim = false;
-			dance();
+			// (V-Slice's characters only let other animations play again: their "-hold" one goes on below, and they dance on the next beat.
+			// Dancing right away cut that "-hold" one, the pose a script held a character in)
+			if(!isVSlice) dance();
 		}
 		else if (getAnimationName().endsWith('miss') && isAnimationFinished())
 		{
@@ -480,11 +504,18 @@ class Character extends FlxSprite
 		}
 
 		var name:String = getAnimationName();
-		if(isAnimationFinished() && hasAnimation('$name-loop'))
+		// (Psych's: an animation with a "-loop" one goes on with it. V-Slice has no such thing, and its characters' "-loop" animations are for
+		// their scripts: the Girlfriend of a mod dodging a bullet went on with her "dodge-loop" forever, and never danced again)
+		if(!isVSlice && isAnimationFinished() && hasAnimation('$name-loop'))
 			playAnim('$name-loop');
 		// (V-Slice: an animation with a "-hold" one goes on with it once it's done, the parents' singing keeps their eyes flickering)
 		else if(isVSlice && name != null && isAnimationFinished() && !name.endsWith('-hold') && hasAnimation('$name-hold'))
 			playAnim('$name-hold');
+		// (V-Slice's `onAnimationFinished()`: a "-end" animation that isn't of the idle, and the girlfriend's "combo" and "drop" ones, go back
+		// to dancing as soon as they're done, not on the next beat)
+		else if(isVSlice && name != null && isAnimationFinished() && !specialAnim
+			&& ((name.endsWith('-end') && !name.startsWith('idle') && !name.startsWith('dance')) || name.startsWith('combo') || name.startsWith('drop')))
+			dance(true);
 		if(timing) { backend.FrameProfile.since('      $curCharacter: logic', began); began = haxe.Timer.stamp(); }
 
 		super.update(elapsed);
@@ -678,6 +709,25 @@ class Character extends FlxSprite
 			name = name.substring(0, dash);
 		}
 		return name;
+	}
+
+	/**
+	 * V-Slice's: the character is told about a note being hit, and sings it if it's on its side. Scripts call it (VS Vamp's own scoring
+	 * has the player sing its hits with it; its player on Vivacious has no script, and it wasn't there). A character with a V-Slice
+	 * script of its own goes through it, see `funkin.play.character.BaseCharacter.onNoteHit()`.
+	 */
+	public function onNoteHit(event:funkin.modding.events.ScriptEvent.HitNoteScriptEvent):Void
+	{
+		#if HSCRIPT_ALLOWED
+		var script = hxc.HxcRuntime.getInstance(this);
+		var base:funkin.play.character.BaseCharacter = (script != null) ? Std.downcast(script.mixin, funkin.play.character.BaseCharacter) : null;
+		if(base != null)
+		{
+			base.onNoteHit(event);
+			return;
+		}
+		#end
+		funkin.play.character.BaseCharacter.singHit(this, event);
 	}
 
 	/**
@@ -1138,6 +1188,72 @@ class Character extends FlxSprite
 			}
 		}
 		dance();
+	}
+
+	/**
+	 * V-Slice's: scripts that put characters of their own on the stage call it on every frame (VS Fliqpy's Battle Within), for
+	 * what V-Slice's characters do then (holding a note's pose, then going back to dancing). This character does that in its own
+	 * update(), which the stage already calls: nothing more to do here (a character with a script gets the script's instead).
+	 */
+	public function onUpdate(event:Dynamic):Void {}
+
+	/**
+	 * V-Slice's: if the player is holding a note's key (characters keep singing while it's held). VS Fliqpy's songs ask Boyfriend.
+	 */
+	@:access(states.PlayState)
+	public function isHoldingNote(player:Int = 1):Bool
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(game == null || player != 1 || game.keysArray == null) return false;
+		for (key in game.keysArray)
+			if(game.controls.pressed(key)) return true;
+		return false;
+	}
+
+	/**
+	 * V-Slice's: the girlfriend cheering a combo ("combo50"...), when the character has that animation. Scripts that hit notes
+	 * themselves ask for it (VS Fliqpy's own Bot Play).
+	 */
+	public function playComboAnimation(comboCount:Int):Void
+	{
+		if(hasAnimation('combo$comboCount')) playAnim('combo$comboCount', true);
+	}
+
+	/**
+	 * V-Slice's: the girlfriend's reaction to a combo that was lost, the highest "drop" animation it reaches ("drop70"...).
+	 */
+	public function playComboDropAnimation(comboCount:Int):Void
+	{
+		var best:Int = -1;
+		for (name in animOffsets.keys())
+		{
+			if(!name.startsWith('drop')) continue;
+			var count:Null<Int> = Std.parseInt(name.substr(4));
+			if(count != null && comboCount >= count && count > best) best = count;
+		}
+		if(best >= 0) playAnim('drop$best', true);
+	}
+
+	/**
+	 * V-Slice's: adds the character's animations again, to the pictures it has now. Giving a sprite other `frames` takes its
+	 * animations away: scripts that swap a character's spritesheet call this after it (VS Fliqpy's Massacre). Texture atlas
+	 * characters keep theirs.
+	 */
+	public function buildAnimations():Void
+	{
+		if(isAnimateAtlas || animationsArray == null || frames == null) return;
+		for (anim in animationsArray)
+		{
+			var animAnim:String = '' + anim.anim;
+			var animName:String = '' + anim.name;
+			var animIndices:Array<Int> = anim.indices;
+			var animFlipX:Bool = (Reflect.field(anim, 'flipX') == true);
+			var animFlipY:Bool = (Reflect.field(anim, 'flipY') == true);
+			if(animIndices != null && animIndices.length > 0)
+				animation.addByIndices(animAnim, animName, animIndices, "", anim.fps, !!anim.loop, animFlipX, animFlipY);
+			else
+				animation.addByPrefix(animAnim, animName, anim.fps, !!anim.loop, animFlipX, animFlipY);
+		}
 	}
 
 	public function dance(force:Bool = false)

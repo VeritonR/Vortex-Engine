@@ -291,19 +291,35 @@ class FreeplayCapsule extends FlxSpriteGroup
 		healthIcon.visible = (iconVisible && pixelIcon.ID == 0);
 	}
 
+	/**
+	 * The pixel icons already looked for, by the mod and the character: the name found (null for none) and if it's animated. The files
+	 * were looked for again every time a capsule showed another song, a few for each name (on phones a file that isn't there is slow
+	 * to look for). Cleared when the menu is made.
+	 */
+	static var iconSearch:Map<String, {name:String, animated:Bool}> = [];
+	public static function clearIconSearch():Void iconSearch.clear();
+
 	function loadIcon(song:FreeplaySong):Void
 	{
-		// Same search V-Slice does: "freeplay/icons/(character)pixel", trying the character's name without its last parts too
-		var iconName:String = '';
-		var validName:String = null;
 		var character:String = (song.opponent == 'parents') ? 'parents-christmas' : song.opponent;
-		var parts:Array<String> = character.split('-');
-		for (i in 0...parts.length)
+		var searchKey:String = Mods.currentModDirectory + ':' + character;
+		var found = iconSearch.get(searchKey);
+		if(found == null)
 		{
-			iconName += parts[i];
-			if(Paths.fileExists('images/freeplay/icons/${iconName}pixel.png', IMAGE)) validName = iconName;
-			if(i < parts.length - 1) iconName += '-';
+			// Same search V-Slice does: "freeplay/icons/(character)pixel", trying the character's name without its last parts too
+			var iconName:String = '';
+			var foundName:String = null;
+			var parts:Array<String> = character.split('-');
+			for (i in 0...parts.length)
+			{
+				iconName += parts[i];
+				if(Paths.fileExists('images/freeplay/icons/${iconName}pixel.png', IMAGE)) foundName = iconName;
+				if(i < parts.length - 1) iconName += '-';
+			}
+			found = {name: foundName, animated: foundName != null && Paths.fileExists('images/freeplay/icons/${foundName}pixel.xml', TEXT)};
+			iconSearch.set(searchKey, found);
 		}
+		var validName:String = found.name;
 
 		if(validName == null)
 		{
@@ -317,7 +333,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 		pixelIcon.ID = 1;
 
 		var path:String = 'freeplay/icons/${validName}pixel';
-		var isAnimated:Bool = Paths.fileExists('images/$path.xml', TEXT);
+		var isAnimated:Bool = found.animated;
 		if(isAnimated) pixelIcon.frames = Paths.getSparrowAtlas(path);
 		else pixelIcon.loadGraphic(Paths.image(path));
 

@@ -253,6 +253,7 @@ class FreeplayStateVslice extends MusicBeatState
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
 		FreeplayData.clearCache();
+		FreeplayCapsule.clearIconSearch();
 
 		#if HSCRIPT_ALLOWED
 		// The scripts of V-Slice mods: their modules, and what they have for the players, the card and the DJ
@@ -355,6 +356,7 @@ class FreeplayStateVslice extends MusicBeatState
 				if(song != null) songs.push(song);
 			}
 		}
+		sortBaseSongs();
 		Mods.loadTopMod();
 
 		// Every difficulty the songs have, the menu goes through all of them
@@ -474,6 +476,7 @@ class FreeplayStateVslice extends MusicBeatState
 		for (capsule in capsules)
 			capsule.kill();
 		capsules.clear();
+		pendingCapsules = [];
 
 		var first:Int = Std.int(Math.max(0, curSelected - WINDOW_BEFORE));
 		var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + WINDOW_AFTER));
@@ -492,6 +495,54 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 
 		changeSelection();
+	}
+
+	// The base game's weeks, in V-Slice's order of its levels
+	static final BASE_WEEKS:Array<String> = ['tutorial', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6', 'week7', 'weekend1'];
+
+	/**
+	 * The base game's songs come from two places, its weeks (the engine's own) and the V-Slice content that comes with the game (the
+	 * Erect remixes, the Pico mixes): they're put in the order of the weeks, like V-Slice lists them by its levels. The weeks came first
+	 * and the rest after, so the Erect songs and Pico's mixes were in their own order, after Pico's Weekend 1. The mods' stay after.
+	 */
+	function sortBaseSongs():Void
+	{
+		var weekSongs:Array<Array<String>> = [];
+		for (id in BASE_WEEKS)
+		{
+			var week:WeekData = WeekData.weeksLoaded.get(id);
+			var own:Bool = (week != null && (week.folder == null || week.folder.length < 1));
+			weekSongs.push(own ? [for (song in week.songs) Paths.formatToSongPath(Std.string(song[0])).replace('-', '')] : []);
+		}
+
+		var ranked:Array<{song:FreeplaySong, rank:Int, index:Int}> = [];
+		var rest:Array<FreeplaySong> = [];
+		for (index => song in songs)
+		{
+			var rank:Int = -1;
+			var base:Bool = (song.folder == null || song.folder.length < 1);
+			#if MODS_ALLOWED
+			if(song.folder == backend.PolymodCompat.BASE_MOD) base = true;
+			#end
+			if(base)
+			{
+				// ("Dad Battle" is the song "dadbattle")
+				var key:String = Paths.formatToSongPath(song.name).replace('-', '');
+				for (week => list in weekSongs)
+				{
+					var at:Int = list.indexOf(key);
+					if(at < 0) continue;
+					rank = week * 1000 + at;
+					break;
+				}
+			}
+			if(rank > -1) ranked.push({song: song, rank: rank, index: index});
+			else rest.push(song);
+		}
+		if(ranked.length < 2) return;
+
+		ranked.sort((a, b) -> (a.rank != b.rank) ? a.rank - b.rank : a.index - b.index);
+		songs = [for (entry in ranked) entry.song].concat(rest);
 	}
 
 	function filterSongs(filter:String):Array<FreeplaySong>
@@ -534,9 +585,41 @@ class FreeplayStateVslice extends MusicBeatState
 	// Capsules
 	// ------------------------------------------------------------------------------------------
 
+	// The capsules still to be made (see `changeSelection()`), and how far down the list a capsule is still on the screen
+	var pendingCapsules:Array<Int> = [];
+	static inline final VISIBLE_AFTER:Int = 6;
+
+	function spawnPendingCapsule():Void
+	{
+		while(pendingCapsules.length > 0)
+		{
+			var index:Int = pendingCapsules.shift();
+			var first:Int = Std.int(Math.max(0, curSelected - WINDOW_BEFORE));
+			var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + WINDOW_AFTER));
+			if(index < first || index > last || capsules.exists(index)) continue; //(the list moved on since)
+
+			var capsule:FreeplayCapsule = spawnCapsule(index);
+			capsule.curSelected = curSelected;
+			capsule.selected = (index == curSelected);
+			var position:FlxPoint = getCapsulePosition(index + 1 - curSelected);
+			capsule.targetPos.set(position.x, position.y);
+			capsule.forcePosition();
+			return; //(one each frame)
+		}
+	}
+
 	function spawnCapsule(index:Int):FreeplayCapsule
 	{
-		var capsule:FreeplayCapsule = grpCapsules.getFirstDead();
+		// (the one that showed this song before, if it's free: its name and its icon are made already. Any other one has to make them again)
+		var capsule:FreeplayCapsule = null;
+		var wanted:FreeplaySong = filteredSongs[index];
+		for (dead in grpCapsules.members)
+			if(dead != null && !dead.alive && dead.song == wanted)
+			{
+				capsule = dead;
+				break;
+			}
+		if(capsule == null) capsule = grpCapsules.getFirstDead();
 		if(capsule != null) capsule.revive();
 		else
 		{
@@ -606,6 +689,15 @@ class FreeplayStateVslice extends MusicBeatState
 		for (index in first...last + 1)
 		{
 			if(capsules.exists(index)) continue;
+
+			// (the ones that come in out of sight are made on the next frames, one each: going through the list fast made a few on one
+			// frame, the menu stuttered. The ones in sight are made now)
+			var relative:Int = index + 1 - curSelected;
+			if(relative < 0 || relative > VISIBLE_AFTER)
+			{
+				if(!pendingCapsules.contains(index)) pendingCapsules.push(index);
+				continue;
+			}
 
 			// starts from where it would have been before the list moved, right outside of the screen
 			var capsule:FreeplayCapsule = spawnCapsule(index);
@@ -1192,14 +1284,28 @@ class FreeplayStateVslice extends MusicBeatState
 			FlxTween.cancelTweensOf(FlxG.sound.music);
 			FlxG.sound.music.pause();
 		}
-		previewTimer.start(PREVIEW_DELAY, function(_) playCurSongPreview());
-		playWhenLoaded = false; //that was about another song, the timer above asks for it again
+		playWhenLoaded = false; //that was about another song, the timer below asks for it again
 
 		// by the time it has to play it's usually loaded already
 		preloadTimer.start(PRELOAD_DELAY, function(_)
 		{
 			if(!player.playingMusic && uiState != Exiting) requestPreview(currentSong);
 		});
+
+		// (a new timer each time, the last one made before the scripts are told about the song that's selected, like V-Slice's
+		// `FlxTimer.wait(FADE_IN_DELAY, playCurSongPreview)`: scripts that play music of their own there take it out of the timers,
+		// `FlxTimer.globalManager._timers.pop()`. That took the timer that loads the preview instead, which then never ran again)
+		previewTimer.cancel();
+		previewTimer = new FlxTimer().start(PREVIEW_DELAY, function(_) playCurSongPreview());
+	}
+
+	/**
+	 * Stops the preview that's about to play, V-Slice's `clearPreviews()`: scripts call it before playing their own music.
+	 */
+	public function clearPreviews():Void
+	{
+		previewTimer.cancel();
+		playWhenLoaded = false;
 	}
 
 	// Gives up on a preview that was being loaded
@@ -1354,6 +1460,7 @@ class FreeplayStateVslice extends MusicBeatState
 			super.update(elapsed);
 			return;
 		}
+		spawnPendingCapsule();
 
 		if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
 

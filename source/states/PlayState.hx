@@ -610,12 +610,62 @@ public var cameraSpeed:Float = 1;
 	public var sustainWiggle:Bool = true;
 	public var hiddennotes:Bool = false;
 
+	/**
+	 * More vocal tracks of a side: V-Slice songs can have several for each (`playerVocals: ["bf", "gf"]`), all played together. VS
+	 * Fliqpy's Flippin' Out has Pico's as Boyfriend's second, which its script turns up when he sings (`vocals.getPlayerVoice(1)`).
+	 * They follow their side's first track (see followMainVoices()): their volume is theirs.
+	 */
+	public var extraVocals:Array<{sound:FlxSound, player:Bool}> = [];
+
+	function loadExtraVoices(songData:SwagSong):Void
+	{
+		extraVocals = [];
+		#if MODS_ALLOWED
+		var audio:Dynamic = (songData != null && songData.needsVoices) ? backend.PolymodCompat.getSongAudio(songData.song) : null;
+		if(audio == null) return;
+		for (side in [{files: audio.extraPlayerVoices, player: true}, {files: audio.extraOpponentVoices, player: false}])
+		{
+			if(side.files == null) continue;
+			for (file in (side.files:Array<String>))
+			{
+				var sound:openfl.media.Sound = null;
+				try sound = Paths.returnSound(file, 'songs', true, false) catch(e:Dynamic) {}
+				if(sound == null) continue;
+				var voice:FlxSound = new FlxSound().loadEmbedded(sound);
+				#if FLX_PITCH voice.pitch = playbackRate; #end
+				FlxG.sound.list.add(voice);
+				extraVocals.push({sound: voice, player: side.player});
+			}
+		}
+		#end
+	}
+
+	// The extra tracks do what their side's first one does: playing, paused (the pause menu, a game over), where it is and how fast
+	function followMainVoices():Void
+	{
+		if(extraVocals.length < 1) return;
+		for (extra in extraVocals)
+		{
+			var main:FlxSound = extra.player ? vocals : opponentVocals;
+			var voice:FlxSound = extra.sound;
+			if(main == null || voice == null) continue;
+			if(main.playing)
+			{
+				if(!voice.playing) voice.play(false, main.time);
+				else if(Math.abs(voice.time - main.time) > 30) voice.time = main.time;
+			}
+			else if(voice.playing) voice.pause();
+			#if FLX_PITCH if(voice.pitch != main.pitch) voice.pitch = main.pitch; #end
+		}
+	}
+
 	override public function create()
 	{
 		backend.StepLog.add('Song: being made, mod "' + Mods.currentModDirectory + '"');
 		HealthIcon.vsliceIcons.clear(); //(the song's V-Slice characters put theirs again, see HealthIcon.vsliceIcons)
 		#if DISCORD_ALLOWED DiscordClient.scriptPresence = false; #end
 		FlxG.signals.preUpdate.add(restoreGuardedHud);
+		FlxG.signals.preUpdate.add(followMainVoices);
 		scoreCamera = ClientPrefs.data.scoreCamera;
 		iconBop = ClientPrefs.data.iconBop;
 		_wasIconBop = iconBop;
@@ -668,6 +718,10 @@ public var cameraSpeed:Float = 1;
 
 		// (a song can have more or fewer than 4 arrows per side, see backend.ExtraKeys)
 		backend.ExtraKeys.setKeyCount(backend.ExtraKeys.countOf(SONG));
+		#if sys
+		// (tests: "--keycount=5", the song is played with that many arrows, see backend.DirectPlay)
+		if(backend.DirectPlay.has('keycount')) backend.ExtraKeys.setKeyCount(Std.parseInt(backend.DirectPlay.option('keycount')));
+		#end
 		totalColumns = backend.ExtraKeys.keyCount;
 		keysArray = backend.ExtraKeys.actions();
 
@@ -1375,7 +1429,8 @@ public var cameraSpeed:Float = 1;
 		#end
 	}
 
-	public function getLuaObject(tag:String):Dynamic
+	// (Psych 0.7's took whether to look among the texts too, `getLuaObject('name', true)`: everything is in one place here)
+	public function getLuaObject(tag:String, ?text:Bool):Dynamic
 		return variables.get(tag);
 
 	function startCharacterPos(char:Character, ?gfCheck:Bool = false) {
@@ -1512,7 +1567,14 @@ public var cameraSpeed:Float = 1;
 			var prop:funkin.play.stage.StageProp = Std.downcast(sprite, funkin.play.stage.StageProp);
 			if(prop == null && !Std.isOfType(sprite, psychlua.ModchartSprite)) continue;
 
-			if(data.blend != null) sprite.blend = LuaUtils.blendModeFromString(data.blend);
+			if(data.blend != null)
+			{
+				sprite.blend = LuaUtils.blendModeFromString(data.blend);
+				// (the blend modes the game can't draw by itself are done by the cameras, like V-Slice's: an "overlay" or "hue" layer over
+				// the characters was drawn as a plain picture, VS Vamp's castle all washed in red)
+				var plain:psychlua.ModchartSprite = Std.downcast(sprite, psychlua.ModchartSprite);
+				if(plain != null) plain.cameraBlends = true;
+			}
 			if(data.danceEvery != null && data.danceEvery > 0)
 			{
 				if(prop != null) prop.danceEvery = data.danceEvery;
@@ -2312,6 +2374,7 @@ public var cameraSpeed:Float = 1;
 		#end
 		FlxG.sound.list.add(vocals);
 		FlxG.sound.list.add(opponentVocals);
+		loadExtraVoices(songData);
 
 		inst = new FlxSound();
 		try
@@ -2987,6 +3050,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		else if(inCutscene && !paused && !freezeCamera && funkin.play.PlayState.instance != null) FlxG.camera.followLerp = 0.04 * playbackRate;
 		else FlxG.camera.followLerp = 0;
 		backend.FrameProfile.mark('camera');
+		// (on V-Slice the health icons put themselves by the bar as the objects update, and only then the scripts get onUpdate: a script
+		// that puts them somewhere of its own every frame (at the ends of the bar, VS Fliqpy's second week) is where they end up)
+		var iconsBeforeScripts:Bool = backend.VSliceScripts.active && !backend.VSliceScripts.modulesOnly;
+		if(iconsBeforeScripts)
+		{
+			updateIconsScale(elapsed);
+			updateIconsPosition();
+		}
 		callOnScripts('onUpdate', [elapsed]);
 		backend.FrameProfile.mark('onUpdate');
 
@@ -3141,8 +3212,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (healthBar.bounds.max != null && health > healthBar.bounds.max)
 			health = healthBar.bounds.max;
 
-		updateIconsScale(elapsed);
-		updateIconsPosition();
+		if(!iconsBeforeScripts)
+		{
+			updateIconsScale(elapsed);
+			updateIconsPosition();
+		}
 
 		if (startedCountdown && !paused)
 		{
@@ -3304,6 +3378,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 							// is. Gone before it came, a hit was only half done and a miss took the next note of that direction away)
 							var killOffset:Float = noteKillOffset;
 							if (!daNote.playable && backend.NetworkManager.connected) killOffset += (backend.NetworkManager.latency + 150) * playbackRate;
+							// (a note of the computer's whose hit a V-Slice script called off is the script's to deal with: on V-Slice it stays until it's
+							// past its hit window, which scripts that have the one playing hit those notes count a miss from (VS Fliqpy's 8 keys).
+							// Taken away sooner it was never missed)
+							if (!daNote.playable && daNote.extraData.exists('vsliceCancelled'))
+								killOffset = Math.max(killOffset, (funkin.util.Constants.HIT_WINDOW_MS + 100) * playbackRate);
 							if (Conductor.songPosition - daNote.strumTime > killOffset)
 							{
 								if (daNote.playable && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
@@ -6303,20 +6382,6 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		// (a note whose hit a V-Slice script called off comes back every frame until it's gone: what it costs is taken once)
 		var calledOff:Bool = note.extraData.exists('vsliceCancelled');
-		if (healthDrain > 0 && !calledOff)
-        {
-            var balancedDrain:Float = healthDrain * 0.1;
-
-            if (note.isSustainNote) {
-                health -= balancedDrain * 0.02; 
-            } else {
-                health -= balancedDrain;
-            }
-            if (health < 0.01) {
-                health = 0.01;
-            }
-        }
-
         // (only notes that are sung count: the ghost is the pose of the last one, so it has to be the same character's)
         if (!note.isSustainNote && !note.noAnimation && !note.hitCausesMiss && !calledOff)
         {
@@ -6345,6 +6410,22 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(guardHealth && health < healthBefore) health = healthBefore;
 
 		if(result == LuaUtils.Function_Stop) return;
+
+		// (Health Drain: only for a hit that happens, not one a script called off: those notes are the one playing's to hit on some
+		// songs)
+		if (healthDrain > 0 && !calledOff)
+        {
+            var balancedDrain:Float = healthDrain * 0.1;
+
+            if (note.isSustainNote) {
+                health -= balancedDrain * 0.02; 
+            } else {
+                health -= balancedDrain;
+            }
+            if (health < 0.01) {
+                health = 0.01;
+            }
+        }
 
 		if (songName != 'tutorial')
 			camZooming = true;
@@ -6611,6 +6692,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		#if LUA_ALLOWED psychlua.VortexFunctions.restoreWindow(); #end //(what scripts did to the window)
 		Note.opponentPlay = false;
 		FlxG.signals.preUpdate.remove(restoreGuardedHud);
+		FlxG.signals.preUpdate.remove(followMainVoices);
+		extraVocals = [];
 		GameOverSubstate.dropPreloaded(); //(the dead character made ahead, if nobody died)
 
 		if (psychlua.CustomSubstate.instance != null)

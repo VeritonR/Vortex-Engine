@@ -216,7 +216,9 @@ class StrumNote extends FlxSprite
 		}
 		else
 		{
-			frames = Paths.getSparrowAtlas(texture);
+			// (the middle column has its own picture with the engine's skin, see backend.ExtraKeys.middleSkin())
+			var middle:String = backend.ExtraKeys.middleSkin(noteData, texture);
+			frames = Paths.getSparrowAtlas((middle != null) ? middle : texture);
 			animation.addByPrefix('green', 'arrowUP');
 			animation.addByPrefix('blue', 'arrowDOWN');
 			animation.addByPrefix('purple', 'arrowLEFT');
@@ -225,7 +227,13 @@ class StrumNote extends FlxSprite
 			antialiasing = ClientPrefs.data.antialiasing;
 			setGraphicSize(Std.int(width * 0.7 * backend.ExtraKeys.scale()));
 
-			switch (backend.ExtraKeys.animShape(noteData))
+			if(middle != null)
+			{
+				animation.addByPrefix('static', 'arrowMIDDLE');
+				animation.addByPrefix('pressed', 'middle press', 24, false);
+				animation.addByPrefix('confirm', 'middle confirm', 24, false);
+			}
+			else switch (backend.ExtraKeys.animShape(noteData))
 			{
 				case 0:
 					animation.addByPrefix('static', 'arrowLEFT');

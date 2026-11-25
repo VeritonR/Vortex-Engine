@@ -197,6 +197,28 @@ class HxcInstance
 		if(Std.isOfType(created, IHxcScripted)) cast(created, IHxcScripted).__hxc = this; //what it calls on itself goes through the script
 	}
 
+	// Fields the class the script extends has in its own way where the engine's object it's attached to has one of the same name, which
+	// is the class' then (its static `MIXIN_OWN`, see `IHxcMixin`): a V-Slice character's `animOffsets` are two numbers, Psych's are
+	// all of its animations' (a script that set them to `[0, 0]` left the character without any, which crashed the game)
+	function mixinOwns(name:String):Bool
+	{
+		if(mixin == null) return false;
+		if(mixinOwnFields == null)
+		{
+			// (static: on the class that has it, which the mixin's class may extend)
+			var own:Array<String> = null;
+			var cls:Class<Dynamic> = Type.getClass(mixin);
+			while(own == null && cls != null)
+			{
+				own = Reflect.field(cls, 'MIXIN_OWN');
+				cls = Type.getSuperClass(cls);
+			}
+			mixinOwnFields = (own != null) ? own : [];
+		}
+		return mixinOwnFields.contains(name);
+	}
+	var mixinOwnFields:Array<String> = null;
+
 	function hasMixinField(name:String):Bool
 	{
 		if(mixin == null) return false;
@@ -221,10 +243,67 @@ class HxcInstance
 	{
 		for (level in fromLevel...methods.length)
 		{
+			// (the same function object an older object of this module gave out, see passTo())
+			if(adopted != null)
+			{
+				var given:Dynamic = adopted.get(level + '|' + name);
+				if(given != null) return given;
+			}
 			var method:Dynamic = methods[level].get(name);
 			if(method != null) return method;
 		}
 		return null;
+	}
+
+	/**
+	 * The object of the same module made after this one, when the scripts of a menu are loaded again for the next one (see
+	 * `backend.VSliceScripts.startMenu()`): on V-Slice a module is one object for the whole game. Its functions run on that one
+	 * from then on, see `passTo()`.
+	 */
+	public var successor(default, null):HxcInstance = null;
+	var adopted:Map<String, Dynamic> = null; //(by "level|name": the functions older objects of this module gave out)
+
+	/**
+	 * This module's object is replaced by `next` (the same module, with its variables, see `VSliceScripts.recallModule()`). On
+	 * V-Slice it's the same object: what this one gave out (a function given to `FlxG.signals.preUpdate`, a timer's) runs on `next`
+	 * from now on, and `next` gives out those same functions, so a signal it takes one out of finds it. VS Fliqpy's title screen
+	 * hooked itself to `preUpdate`, was replaced before it was told the title was left, and took every ENTER from the menus.
+	 */
+	public function passTo(next:HxcInstance):Void
+	{
+		if(next == null || next == this || next.cls == null || cls == null || next.cls.name != cls.name) return;
+		successor = next;
+		for (level in 0...methods.length)
+			for (name => method in methods[level])
+			{
+				if(name == 'new') continue;
+				var key:String = level + '|' + name;
+				var given:Dynamic = (adopted != null && adopted.exists(key)) ? adopted.get(key) : method;
+				if(level < next.methods.length && next.methods[level].exists(name))
+				{
+					if(next.adopted == null) next.adopted = [];
+					next.adopted.set(key, given);
+				}
+			}
+		adopted = null;
+	}
+
+	/**
+	 * The newest object of this module (see `passTo()`), which its functions run on.
+	 */
+	public function newest():HxcInstance
+	{
+		var target:HxcInstance = this;
+		while(target.successor != null) target = target.successor;
+		return target;
+	}
+
+	// Runs this object's own version of a function (what an older object's version of it does, see HxcInterp.makeFunction())
+	@:allow(hxc.HxcInterp)
+	function callOwn(level:Int, name:String, args:Array<Dynamic>):Dynamic
+	{
+		var method:Dynamic = (level < methods.length) ? methods[level].get(name) : null;
+		return (method != null) ? Reflect.callMethod(null, method, args) : null;
 	}
 
 	public inline function hasMethod(name:String):Bool
@@ -348,6 +427,7 @@ class HxcInstance
 		}
 
 		if(base == null) return null;
+		if(mixinOwns(name)) return Reflect.getProperty(mixin, name);
 
 		var value:Dynamic = HxcRuntime.readMember(base, name);
 		if(value == null) value = HxcRuntime.getExtra(base, name);
@@ -380,6 +460,7 @@ class HxcInstance
 		}
 
 		if(fields.exists(name) || base == null) fields.set(name, value);
+		else if(mixinOwns(name)) Reflect.setProperty(mixin, name, value);
 		else if(hasBaseField(name)) Reflect.setProperty(base, name, value);
 		else if(hasMixinField(name)) Reflect.setProperty(mixin, name, value);
 		else

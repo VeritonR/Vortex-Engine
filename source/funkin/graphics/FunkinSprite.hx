@@ -307,8 +307,36 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 
 	public function __super_draw():Void
 	{
-		if(atlas != null) drawAtlas();
-		else super.draw();
+		if(atlas != null)
+		{
+			drawAtlas();
+			return;
+		}
+
+		// Blend modes the game can't draw by itself (overlay, hue...) are done by the cameras, like V-Slice's do with every sprite
+		// (backend.CameraBlend): drawn on a camera of their own, then mixed with what's under them. VS Vamp's flash of blood is overlay
+		var mode:Int = (blend != null) ? cast blend : -1;
+		if(mode < 0 || !backend.CameraBlend.supports(mode))
+		{
+			super.draw();
+			return;
+		}
+
+		@:privateAccess var keptCameras:Array<flixel.FlxCamera> = _cameras;
+		var keptBlend = blend;
+		var layers:Array<{camera:flixel.FlxCamera, layer:flixel.FlxCamera}> = [];
+		for (camera in cameras)
+			if(camera != null && camera.visible && camera.exists)
+				layers.push({camera: camera, layer: backend.CameraBlend.layerFor(camera)});
+
+		blend = null;
+		cameras = [for (pair in layers) pair.layer];
+		super.draw();
+		@:privateAccess _cameras = keptCameras;
+		blend = keptBlend;
+
+		for (pair in layers)
+			backend.CameraBlend.blend(pair.camera, pair.layer, mode);
 	}
 
 	public function __super_destroy():Void

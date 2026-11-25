@@ -8,7 +8,8 @@ import flixel.input.keyboard.FlxKey;
  * A song says how many with `"keyCount": 6` in its chart (Psych Engine Extra Keys' `"mania"` is read too: its number plus one).
  * The chart's notes are then 0 to keyCount-1 on one side and keyCount to keyCount*2-1 on the other, like Psych's 0-3 and 4-7.
  *
- * Each column is drawn with one of the 4 arrows (or the middle one, drawn with the up arrow), colored as the arrow of its place:
+ * Each column is drawn with one of the 4 arrows or the middle one (its own picture with the engine's note skin, `noteSkins/middleNote_assets`,
+ * and the up arrow with any other skin), colored as the arrow of its place:
  * a second arrow of the same direction gets another color (6 keys: purple, green, red, yellow, blue, dark blue). The arrows get
  * smaller the more there are, and the keys are set in Options > More > Extra Keys (S D F J K L for 6 keys...).
  */
@@ -158,6 +159,30 @@ class ExtraKeys
 		var shape:Int = shapeOf(column);
 		return (shape == 4) ? 2 : shape;
 	}
+
+	/**
+	 * The picture of the middle column (and its receptor), when the arrows are the engine's own: "noteSkins/middleNote_assets", with the
+	 * Note Skin option's ending if there's one made for it ("-future"...). Null for the other columns and the other skins, which draw
+	 * the middle one with their up arrow. Its animations are "arrowMIDDLE" (the receptor), "middle" (the note), "middle press",
+	 * "middle confirm", "middle hold piece" and "middle hold end".
+	 */
+	public static function middleSkin(column:Int, skin:String):String
+	{
+		if(column < 0 || skin == null || shapeOf(column) != 4) return null;
+
+		final BASE:String = 'noteSkins/NOTE_assets';
+		if(!StringTools.startsWith(skin, BASE)) return null;
+		var ending:String = skin.substr(BASE.length);
+
+		// (looked for once: the notes are made all the time, and a file that isn't there is slow to look for on phones)
+		if(!middleSkins.exists(ending))
+		{
+			var candidate:String = 'noteSkins/middleNote_assets' + ending;
+			middleSkins.set(ending, Paths.fileExists('images/$candidate.png', IMAGE) ? candidate : null);
+		}
+		return middleSkins.get(ending);
+	}
+	static var middleSkins:Map<String, String> = [];
 
 	/**
 	 * The colors of a column (fill, light, outline), from the ones set in Note Colors for its direction.

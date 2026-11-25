@@ -34,7 +34,7 @@ body:
     attributes:
       label: Vortex Engine version
       description: It's shown in the bottom corner of the main menu.
-      placeholder: "1.6"
+      placeholder: "1.7"
     validations:
       required: true
 

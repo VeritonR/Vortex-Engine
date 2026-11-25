@@ -84,5 +84,39 @@ class FlxSpriteMacro
 		}
 		return fields;
 	}
+
+	/**
+	 * Flixel 6's `FlxG.cameras.insert(camera, position, defaultDrawTarget)`: a camera put among the others, drawn after the ones
+	 * before its place (VS Vamp's blood over the HUD, under what's on top of it). Flixel 5 only adds them on top of everything.
+	 * Its own code, on flixel 5's lists.
+	 */
+	public static macro function buildCameraFrontEnd():Array<Field>
+	{
+		var fields:Array<Field> = Context.getBuildFields();
+		if(Lambda.exists(fields, function(field) return field.name == 'insert')) return fields;
+
+		var extra = macro class Extra
+		{
+			public function insert<T:flixel.FlxCamera>(newCamera:T, position:Int, defaultDrawTarget:Bool = true):T
+			{
+				// (counted from the end when it's negative)
+				if(position < 0) position += list.length;
+				if(position >= list.length) return add(newCamera, defaultDrawTarget);
+				if(position < 0) position = 0;
+
+				var childIndex:Int = flixel.FlxG.game.getChildIndex(list[position].flashSprite);
+				flixel.FlxG.game.addChildAt(newCamera.flashSprite, childIndex);
+
+				list.insert(position, newCamera);
+				if(defaultDrawTarget) defaults.push(newCamera);
+
+				for (i in position...list.length) list[i].ID = i;
+
+				cameraAdded.dispatch(newCamera);
+				return newCamera;
+			}
+		};
+		return fields.concat(extra.fields);
+	}
 }
 #end

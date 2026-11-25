@@ -57,6 +57,37 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	override public function onNoteHit(event:HitNoteScriptEvent):Void
 	{
 		sang = true;
+
+		// Another script telling the character about a hit (VS Vamp's own scoring calls the player's hits off and has Boyfriend sing them
+		// with `getPlayer().onNoteHit(event)`): it sings it now, like V-Slice's characters always do here. When it's the engine telling
+		// it, PlayState has it sing after, see `VSliceScripts.letToSing()`
+		#if HSCRIPT_ALLOWED
+		if(character == null || backend.VSliceScripts.isBeingTold(character)) return;
+		#end
+		singHit(character, event);
+	}
+
+	/**
+	 * What V-Slice's characters do on `onNoteHit()`: the one on the note's side sings it (with its note kind's suffix). For the
+	 * characters scripts tell about a hit themselves, with a script of their own or not (see `objects.Character.onNoteHit()`).
+	 */
+	public static function singHit(character:Character, event:HitNoteScriptEvent):Void
+	{
+		if(character == null || event == null || event.eventCanceled || event.note == null) return;
+
+		var data = event.note.noteData;
+		var player:Bool = data.getMustHitNote();
+		if((player && character.characterType == 'bf') || (!player && character.characterType == 'dad'))
+		{
+			#if HSCRIPT_ALLOWED
+			var kind = (data.kind != null && data.kind.length > 0) ? backend.VSliceScripts.getNoteKind(data.kind) : null;
+			if(kind != null && kind.noanim) return;
+			character.playSingAnimation(data.getDirection(), false, (kind != null) ? kind.suffix : '');
+			#else
+			character.playSingAnimation(data.getDirection(), false);
+			#end
+			character.holdTimer = 0;
+		}
 	}
 
 	override public function onNoteMiss(event:NoteScriptEvent):Void
@@ -126,6 +157,17 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 		var death:Dynamic = (data() != null) ? data().death : null;
 		return (death != null && death.preTransitionDelay != null) ? death.preTransitionDelay : 0.0;
 	}
+
+	/**
+	 * Fields that are this class' to its scripts even though the engine's character has some of the same name (see `HxcInstance.mixinOwns()`).
+	 */
+	@:keep public static final MIXIN_OWN:Array<String> = ['animOffsets'];
+
+	/**
+	 * V-Slice's offsets of the animation being played, which its characters' scripts set (`animOffsets = [0, 0]`). Here the character's
+	 * animations keep their own offsets (the engine's `animOffsets`, all of them by name), this is only kept for the scripts.
+	 */
+	public var animOffsets:Array<Float> = [0, 0];
 
 	public var characterCameraOffsets(get, never):Array<Float>;
 	function get_characterCameraOffsets():Array<Float>
