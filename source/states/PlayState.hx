@@ -6409,7 +6409,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript(luaPre, [note]);
 		if(guardHealth && health < healthBefore) health = healthBefore;
 
-		if(result == LuaUtils.Function_Stop) return;
+		//old mods (like pe 0.7.3) use this to make yours mechanics, but on PE 1.0.4 this line stop the whole code, on pe 0.7.3 this not happens, I will keep this line disconnected until I find a better solution..
+		//  if(result == LuaUtils.Function_Stop) return;
 
 		// (Health Drain: only for a hit that happens, not one a script called off: those notes are the one playing's to hit on some
 		// songs)
@@ -6524,7 +6525,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript(luaPre, [note]);
 		if(playAsOpponent && health < healthBefore) health = healthBefore;
 
-		if(result == LuaUtils.Function_Stop) return;
+		//old mods (like pe 0.7.3) use this to make yours mechanics, but on PE 1.0.4 this line stop the whole code, on pe 0.7.3 this not happens, I will keep this line disconnected until I find a better solution..
+		//if(result == LuaUtils.Function_Stop) return;
 
 		note.wasGoodHit = true;
 

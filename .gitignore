@@ -4,6 +4,7 @@ APIStuff.hx
 
 ### VS Code
 export/*
+source_backup/*
 .vscode/*
 .haxelib/
 # (only the issue templates go to GitHub: the workflow would build the game on every push)
