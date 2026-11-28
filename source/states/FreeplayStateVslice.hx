@@ -575,11 +575,24 @@ class FreeplayStateVslice extends MusicBeatState
 	{
 		if(a.length != b.length) return false;
 
-		for (song in a)
-			if(!b.contains(song))
+		for (i in 0...a.length)
+		{
+			if(a[i] != b[i])
 				return false;
+		}
+
 		return true;
 	}
+
+	//static function isSameList(a:Array<FreeplaySong>, b:Array<FreeplaySong>):Bool
+	//{
+	//	if(a.length != b.length) return false;
+	
+	//	for (song in a)
+	//		if(!b.contains(song))
+	//			return false;
+	//	return true;
+	//}
 
 	// ------------------------------------------------------------------------------------------
 	// Capsules
@@ -1193,6 +1206,47 @@ class FreeplayStateVslice extends MusicBeatState
 	// Difficulty and letters
 	// ------------------------------------------------------------------------------------------
 
+	/**
+ * Updates the song capsules when changing difficulties.
+ * Rebuilds the list only if the songs available have actually changed.
+ */
+	function updateCapsuleDifficulties():Void
+	{
+		// Build the list of songs that have the selected difficulty.
+		var list:Array<FreeplaySong> = [null];
+
+		for (song in filterSongs(currentFilter))
+		{
+			if(song.hasDifficulty(currentDifficulty))
+				list.push(song);
+		}
+
+		// If the available songs changed, rebuild the list.
+		if(!isSameList(list, filteredSongs))
+		{
+			generateSongList(currentFilter, true, false);
+			return;
+		}
+
+		// The songs are the same: update the existing capsules.
+		for (capsule in capsules)
+		{
+			// Refresh the song's metadata for the selected difficulty.
+			if(capsule.song != null)
+				capsule.song.refresh(currentDifficulty);
+
+			// Update the capsule without creating a new one.
+			capsule.refreshDisplay(currentDifficulty);
+		}
+
+		// Refresh the selected song's score, album, completion and other information.
+		updateSelectionInfo();
+
+		// Update the preview if the selected V-Slice variation has changed.
+		if(filteredSongs.length > 0 && !prepForNewRank && uiState == Idle)
+			queuePreview();
+	}
+
 	function changeDiff(change:Int):Void
 	{
 		if(change == 0 || allDifficulties.length < 2 || difficultyBusy) return;
@@ -1253,8 +1307,11 @@ class FreeplayStateVslice extends MusicBeatState
 			rememberedSong = (closest != null) ? closest.favoriteKey : null;
 		}
 
-		generateSongList(currentFilter, true, false);
-		refreshDots(newIndex, prevIndex);
+		//generateSongList(currentFilter, true, false);
+		//refreshDots(newIndex, prevIndex);
+
+		updateCapsuleDifficulties();
+        refreshDots(newIndex, prevIndex);
 	}
 
 	function onLetterChanged(filter:String):Void

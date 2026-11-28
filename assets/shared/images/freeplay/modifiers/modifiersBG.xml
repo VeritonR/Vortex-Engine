@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="modifiersBG.png">
+<SubTexture name="idle0000" x="0" y="0" width="716" height="722" frameX="-566" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0001" x="0" y="0" width="716" height="722" frameX="-566" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0002" x="0" y="0" width="716" height="722" frameX="-566" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0003" x="716" y="0" width="722" height="722" frameX="-560" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0004" x="716" y="0" width="722" height="722" frameX="-560" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0005" x="716" y="0" width="722" height="722" frameX="-560" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0006" x="1438" y="0" width="721" height="722" frameX="-561" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0007" x="1438" y="0" width="721" height="722" frameX="-561" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0008" x="1438" y="0" width="721" height="722" frameX="-561" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0009" x="0" y="722" width="719" height="722" frameX="-563" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0019" x="0" y="722" width="719" height="722" frameX="-563" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0011" x="0" y="722" width="719" height="722" frameX="-563" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0012" x="719" y="722" width="726" height="722" frameX="-556" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0013" x="719" y="722" width="726" height="722" frameX="-556" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0014" x="719" y="722" width="726" height="722" frameX="-556" frameY="0" frameWidth="1280" frameHeight="720" />
+</TextureAtlas>

@@ -380,7 +380,8 @@ class ClientPrefs {
 		watchingFullscreen = true;
 		FlxG.signals.postUpdate.add(function()
 		{
-			backend.Native.keepFullscreenCapturable(); //(screenshots of Windows see the game when it's fullscreen)
+			// the game may cause stutter with this enabled!!
+			// backend.Native.keepFullscreenCapturable(); //(screenshots of Windows see the game when it's fullscreen)
 			var full:Bool = FlxG.fullscreen;
 			if(wasFullscreen == null || full == wasFullscreen)
 			{

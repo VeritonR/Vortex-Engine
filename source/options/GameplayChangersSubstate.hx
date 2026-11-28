@@ -4,6 +4,9 @@ import objects.AttachedText;
 import objects.CheckboxThingie;
 
 import options.Option.OptionType;
+import flixel.tweens.FlxTween;
+import flixel.tweens.FlxEase;
+import flixel.math.FlxMath;
 
 class GameplayChangersSubstate extends MusicBeatSubstate
 {
@@ -14,8 +17,15 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	private var checkboxGroup:FlxTypedGroup<CheckboxThingie>;
 	private var grpTexts:FlxTypedGroup<AttachedText>;
 
+	private var modifiersBG:FlxSprite;
+	private var bg:FlxSprite;
+	private var isExiting:Bool = false;
+
+	// Posição base do menu para animação de slide lateral
+	private var menuX:Float = 640;
+
 	private var curOption(get, never):GameplayOption;
-	function get_curOption() return optionsArray[curSelected]; //shorter lol
+	function get_curOption() return optionsArray[curSelected];
 
 	function getOptions()
 	{
@@ -40,7 +50,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(option);
 
 		#if FLX_PITCH
-		var option:GameplayOption = new GameplayOption('Playback Rate', 'songspeed', FLOAT, 1);
+		var option:GameplayOption = new GameplayOption('Song Speed', 'songspeed', FLOAT, 1);
 		option.scrollSpeed = 1;
 		option.minValue = 0.5;
 		option.maxValue = 3.0;
@@ -50,7 +60,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(option);
 		#end
 
-		var option:GameplayOption = new GameplayOption('Health Gain Multiplier', 'healthgain', FLOAT, 1);
+		var option:GameplayOption = new GameplayOption('Health Gain', 'healthgain', FLOAT, 1);
 		option.scrollSpeed = 2.5;
 		option.minValue = 0;
 		option.maxValue = 5;
@@ -58,7 +68,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		option.displayFormat = '%vX';
 		optionsArray.push(option);
 
-		var option:GameplayOption = new GameplayOption('Health Loss Multiplier', 'healthloss', FLOAT, 1);
+		var option:GameplayOption = new GameplayOption('Health Loss', 'healthloss', FLOAT, 1);
 		option.scrollSpeed = 2.5;
 		option.minValue = 0.5;
 		option.maxValue = 5;
@@ -67,23 +77,23 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(option);
 
 		var option:GameplayOption = new GameplayOption('Health Drain', 'healthdrain', FLOAT, 0);
-        option.scrollSpeed = 1.5;
-        option.minValue = 0.0;
-        option.maxValue = 2.0;
-        option.changeValue = 0.05;
-        option.decimals = 2;
-        optionsArray.push(option);
+		option.scrollSpeed = 1.5;
+		option.minValue = 0.0;
+		option.maxValue = 2.0;
+		option.changeValue = 0.05;
+		option.decimals = 2;
+		optionsArray.push(option);
 
-		optionsArray.push(new GameplayOption('Play As Opponent', 'playasopponent', BOOL, false));
+		optionsArray.push(new GameplayOption('Opponent Play', 'playasopponent', BOOL, false));
 		optionsArray.push(new GameplayOption('Ghost Notes', 'hiddennotes', BOOL, false));
-		optionsArray.push(new GameplayOption('Speed Up on Miss', 'speedmiss', BOOL, false));
-		optionsArray.push(new GameplayOption('Instakill on Miss', 'instakill', BOOL, false));
+		optionsArray.push(new GameplayOption('Miss Speed Up', 'speedmiss', BOOL, false));
+		optionsArray.push(new GameplayOption('Instakill', 'instakill', BOOL, false));
 		optionsArray.push(new GameplayOption('Only Sick', 'onlysick', BOOL, false));
 		optionsArray.push(new GameplayOption('Random Chart', 'randomchart', BOOL, false));
-		optionsArray.push(new GameplayOption('Random Scroll Invert', 'scrollswap', BOOL, false));
+		optionsArray.push(new GameplayOption('Scroll Invert', 'scrollswap', BOOL, false));
 		optionsArray.push(new GameplayOption('Fade In', 'notefadein', BOOL, false));
 		optionsArray.push(new GameplayOption('Fade Out', 'notefadeout', BOOL, false));
-		optionsArray.push(new GameplayOption('Random Note Speed', 'randomspeed', BOOL, false));
+		optionsArray.push(new GameplayOption('Random Speed', 'randomspeed', BOOL, false));
 		optionsArray.push(new GameplayOption('Practice Mode', 'practice', BOOL, false));
 		optionsArray.push(new GameplayOption('Botplay', 'botplay', BOOL, false));
 	}
@@ -103,11 +113,24 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	{
 		super();
 		
-		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.6;
+		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		bg.alpha = 0;
 		add(bg);
+		FlxTween.tween(bg, {alpha: 0.6}, 0.5, {ease: FlxEase.quadInOut});
 
-		// avoids lagspikes while scrolling through menus!
+		modifiersBG = new FlxSprite(640, 0);
+		modifiersBG.frames = Paths.getSparrowAtlas('freeplay/modifiers/modifiersBG');
+		modifiersBG.animation.addByPrefix('animated', 'idle', 24, true);
+		modifiersBG.animation.play('animated');
+		modifiersBG.updateHitbox();
+		modifiersBG.antialiasing = ClientPrefs.data.antialiasing;
+		modifiersBG.scrollFactor.set();
+		add(modifiersBG);
+
+		// Animação de entrada fluida para a direita -> esquerda
+		FlxTween.tween(modifiersBG, {x: 0}, 0.5, {ease: FlxEase.quadInOut});
+		FlxTween.tween(this, {menuX: 0}, 0.5, {ease: FlxEase.quadInOut});
+
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
@@ -121,28 +144,26 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		for (i in 0...optionsArray.length)
 		{
-			var optionText:Alphabet = new Alphabet(150, 360, optionsArray[i].name, true);
-			optionText.isMenuItem = true;
-			optionText.setScale(0.8);
+			var optionText:Alphabet = new Alphabet(0, 0, optionsArray[i].name, true);
+			optionText.isMenuItem = false;
+			optionText.setScale(0.65);
 			optionText.targetY = i;
 			grpOptions.add(optionText);
 
 			if(optionsArray[i].type == BOOL)
 			{
-				optionText.x += 60;
-				optionText.startPosition.x += 60;
-				optionText.snapToPosition();
-				var checkbox:CheckboxThingie = new CheckboxThingie(optionText.x - 105, optionText.y, optionsArray[i].getValue() == true);
+				var checkbox:CheckboxThingie = new CheckboxThingie(0, 0, optionsArray[i].getValue() == true);
 				checkbox.sprTracker = optionText;
-				checkbox.offsetX -= 20;
-				checkbox.offsetY = -52;
+				checkbox.scale.set(0.65, 0.65);
+				checkbox.updateHitbox();
+				checkbox.offsetX = optionText.width + 100;
+				checkbox.offsetY = -20;
 				checkbox.ID = i;
 				checkboxGroup.add(checkbox);
 			}
 			else
 			{
-				optionText.snapToPosition();
-				var valueText:AttachedText = new AttachedText(Std.string(optionsArray[i].getValue()), optionText.width + 40, 0, true, 0.8);
+				var valueText:AttachedText = new AttachedText(Std.string(optionsArray[i].getValue()), optionText.width + 25, 0, true, 0.55);
 				valueText.sprTracker = optionText;
 				valueText.copyAlpha = true;
 				valueText.ID = i;
@@ -161,6 +182,35 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	var holdValue:Float = 0;
 	override function update(elapsed:Float)
 	{
+		var lerpVal:Float = FlxMath.bound(elapsed * 9.6, 0, 1);
+		
+
+		for (num => item in grpOptions.members)
+		{
+			var targetY:Float = num - curSelected;
+			var targetYPos:Float = (FlxG.height * 0.45) + (targetY * 130);
+
+			var parabolaX:Float = (targetY * targetY) * 10;
+			var targetXPos:Float = 670 + menuX + parabolaX;
+
+			item.y = FlxMath.lerp(item.y, targetYPos, lerpVal);
+			item.x = FlxMath.lerp(item.x, targetXPos, lerpVal);
+		}
+
+		for (checkbox in checkboxGroup)
+		{
+			if (checkbox.sprTracker != null)
+			{
+				checkbox.offsetX = checkbox.sprTracker.width + 150;
+			}
+		}
+
+		if (isExiting)
+		{
+			super.update(elapsed);
+			return;
+		}
+
 		if (controls.UI_UP_P)
 			changeSelection(-1);
 
@@ -169,9 +219,18 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		if (controls.BACK)
 		{
-			close();
+			isExiting = true;
 			ClientPrefs.saveSettings();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
+
+			FlxTween.tween(bg, {alpha: 0}, 0.5, {ease: FlxEase.quadInOut});
+			FlxTween.tween(modifiersBG, {x: 640}, 0.5, {ease: FlxEase.quadInOut});
+			FlxTween.tween(this, {menuX: 640}, 0.5, {
+				ease: FlxEase.quadInOut,
+				onComplete: function(twn:FlxTween) {
+					close();
+				}
+			});
 		}
 
 		if(nextAccept <= 0)
@@ -221,7 +280,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 									}
 
 								case STRING:
-									var num:Int = curOption.curOption; //lol
+									var num:Int = curOption.curOption;
 									if(controls.UI_LEFT_P) --num;
 									else num++;
 
@@ -231,7 +290,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 										num = 0;
 
 									curOption.curOption = num;
-									curOption.setValue(curOption.options[num]); //lol
+									curOption.setValue(curOption.options[num]);
 									
 									if (curOption.name == "Scroll Type")
 									{
@@ -252,7 +311,6 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 											updateTextFrom(oOption);
 										}
 									}
-									//trace(curOption.options[num]);
 
 								default:
 							}
@@ -355,6 +413,12 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			if(text.ID == curSelected)
 				text.alpha = 1;
 		}
+		for (checkbox in checkboxGroup)
+		{
+			checkbox.alpha = 0.6;
+			if(checkbox.ID == curSelected)
+				checkbox.alpha = 1;
+		}
 		FlxG.sound.play(Paths.sound('scrollMenu'));
 	}
 
@@ -369,23 +433,23 @@ class GameplayOption
 {
 	private var child:Alphabet;
 	public var text(get, set):String;
-	public var onChange:Void->Void = null; //Pressed enter (on Bool type options) or pressed/held left/right (on other types)
+	public var onChange:Void->Void = null;
 	public var type:OptionType = BOOL;
 
 	public var showBoyfriend:Bool = false;
-	public var scrollSpeed:Float = 50; //Only works on int/float, defines how fast it scrolls per second while holding left/right
+	public var scrollSpeed:Float = 50;
 
-	private var variable:String = null; //Variable from ClientPrefs.hx's gameplaySettings
+	private var variable:String = null;
 	public var defaultValue:Dynamic = null;
 
-	public var curOption:Int = 0; //Don't change this
-	public var options:Array<String> = null; //Only used in string type
-	public var changeValue:Dynamic = 1; //Only used in int/float/percent type, how much is changed when you PRESS
-	public var minValue:Dynamic = null; //Only used in int/float/percent type
-	public var maxValue:Dynamic = null; //Only used in int/float/percent type
-	public var decimals:Int = 1; //Only used in float/percent type
+	public var curOption:Int = 0;
+	public var options:Array<String> = null;
+	public var changeValue:Dynamic = 1;
+	public var minValue:Dynamic = null;
+	public var maxValue:Dynamic = null;
+	public var decimals:Int = 1;
 
-	public var displayFormat:String = '%v'; //How String/Float/Percent/Int values are shown, %v = Current value, %d = Default value
+	public var displayFormat:String = '%v';
 	public var name:String = 'Unknown';
 
 	public function new(name:String, variable:String, type:OptionType, defaultValue:Dynamic = 'null variable value', ?options:Array<String> = null)
@@ -440,7 +504,6 @@ class GameplayOption
 
 	public function change()
 	{
-		//nothing lol
 		if(onChange != null)
 			onChange();
 	}

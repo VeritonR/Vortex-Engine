@@ -36,22 +36,43 @@ class Paths
 
 	public static var dumpExclusions:Array<String> = ['assets/shared/music/freakyMenu.$SOUND_EXT'];
 	// haya I love you for the base cache dump I took to the max
+
 	public static function clearUnusedMemory()
 	{
-		// clear non local assets in the tracked assets list
+		var localAssets:Map<String, Bool> = [];
+
+		for (key in localTrackedAssets)
+			localAssets.set(key, true);
+
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
-			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
+			if (!localAssets.exists(key) && !dumpExclusions.contains(key))
 			{
-				destroyGraphic(currentTrackedAssets.get(key)); // get rid of the graphic
-				currentTrackedAssets.remove(key); // and remove the key from local cache map
+				destroyGraphic(currentTrackedAssets.get(key));
+				currentTrackedAssets.remove(key);
 			}
 		}
 
 		// run the garbage collector for good measure lmfao
 		System.gc();
 	}
+
+	//public static function clearUnusedMemory()
+	//{
+		// clear non local assets in the tracked assets list
+	//	for (key in currentTrackedAssets.keys())
+	//	{
+			// if it is not currently contained within the used local assets
+	//		if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
+	//		{
+	//			destroyGraphic(currentTrackedAssets.get(key)); // get rid of the graphic
+	//			currentTrackedAssets.remove(key); // and remove the key from local cache map
+	//		}
+	//	}
+
+		// run the garbage collector for good measure lmfao
+	//	System.gc();
+	//}
 
 	// define the locally tracked assets
 	public static var localTrackedAssets:Array<String> = [];
