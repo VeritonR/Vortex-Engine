@@ -825,8 +825,20 @@ class Paths
 		if(!currentTrackedSounds.exists(file))
 		{
 			#if sys
-			if(FileSystem.exists(file) && SoundLoader.validFile(file)) //(an empty or broken file crashes lime: see SoundLoader)
-				currentTrackedSounds.set(file, Sound.fromFile(backend.MobileStorage.forLime(file)));
+			if(FileSystem.exists(file) && SoundLoader.validFile(file))
+			{
+				var start:Float = haxe.Timer.stamp();
+
+				var sound:Sound = SoundLoader.decodeMusicFile(
+					backend.MobileStorage.forLime(file)
+				);
+				currentTrackedSounds.set(file, sound);
+
+				var time:Int = Std.int(
+					(haxe.Timer.stamp() - start) * 1000
+				);
+
+			}
 			#else
 			if(OpenFlAssets.exists(file, SOUND))
 				currentTrackedSounds.set(file, OpenFlAssets.getSound(file));

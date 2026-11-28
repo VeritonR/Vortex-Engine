@@ -7,6 +7,7 @@ import funkin.Assets;
 import funkin.Paths;
 import funkin.Preferences;
 import flixel.FlxG;
+import flixel.FlxObject;
 import haxe.ds.Option;
 
 using Lambda;
@@ -37,6 +38,7 @@ import flixel.util.FlxDestroyUtil;
 import flixel.util.FlxSignal;
 import openfl.display.Graphics;
 import haxe.ds.Map;
+
 
 /**
  * Enum representing the status of the button.
@@ -401,6 +403,17 @@ class FunkinButton extends FunkinSprite implements IFlxInput
   }
 
   #if FLX_DEBUG
+  function getDebugBoundingBoxColorCompat(collisions:Int):Null<FlxColor>
+  {
+      if (debugBoundingBoxColor != null)
+          return debugBoundingBoxColor;
+
+      if (collisions == FlxObject.NONE)
+          return debugBoundingBoxColorNotSolid;
+
+      return immovable ? debugBoundingBoxColorPartial : debugBoundingBoxColorSolid;
+  }
+
   override public function drawDebugOnCamera(camera:FlxCamera):Void
   {
     if (polygon != null && polygon.length >= 6 && polygon.length % 2 == 0)
@@ -411,7 +424,7 @@ class FunkinButton extends FunkinSprite implements IFlxInput
 
       final gfx:Graphics = beginDrawDebug(camera);
 
-      final boundingBoxColor:Null<FlxColor> = getDebugBoundingBoxColor(allowCollisions);
+      final boundingBoxColor:Null<FlxColor> = getDebugBoundingBoxColorCompat(allowCollisions);
 
       if (boundingBoxColor != null) drawDebugPolygonColor(gfx, polygon, boundingBoxColor);
 
@@ -425,7 +438,7 @@ class FunkinButton extends FunkinSprite implements IFlxInput
 
       final gfx:Graphics = beginDrawDebug(camera);
 
-      final boundingBoxColor:Null<FlxColor> = getDebugBoundingBoxColor(allowCollisions);
+      final boundingBoxColor:Null<FlxColor> = getDebugBoundingBoxColorCompat(allowCollisions);
 
       if (boundingBoxColor != null) drawDebugCircleColor(gfx, boundingBoxColor);
 

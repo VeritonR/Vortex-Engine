@@ -26,6 +26,107 @@ import sys.thread.Thread;
  */
 class SoundLoader
 {
+
+	#if (windows && cpp && lime)
+	static var lastMusicDecode:{
+		path:String,
+		modified:Float,
+		size:Int,
+		sound:cpp.vm.WeakRef<Sound>
+	} = null;
+	#end
+
+	public static function decodeMusicFile(path:String):Sound
+	{
+		#if (windows && cpp && lime)
+
+		// Only optimize music files.
+		if(path == null ||
+			('/' + path.replace('\\', '/'))
+			.toLowerCase().indexOf('/music/') == -1)
+		{
+			return Sound.fromFile(path);
+		}
+
+		var fullPath:String = null;
+		var modified:Float = 0;
+		var size:Int = 0;
+
+		try
+		{
+			fullPath = sys.FileSystem.fullPath(path);
+
+			var stat = sys.FileSystem.stat(fullPath);
+
+			modified = stat.mtime.getTime();
+			size = stat.size;
+
+			if(lastMusicDecode != null
+				&& lastMusicDecode.path == fullPath
+				&& lastMusicDecode.modified == modified
+				&& lastMusicDecode.size == size)
+			{
+				var cached:Sound = lastMusicDecode.sound.get();
+
+				if(cached != null)
+				{
+					var source:lime.media.AudioBuffer =
+						@:privateAccess cached.__buffer;
+
+					if(source != null
+						&& source.src == null
+						&& source.data != null
+						&& source.data.length > 0)
+					{
+						var buffer = new lime.media.AudioBuffer();
+
+						buffer.channels = source.channels;
+						buffer.sampleRate = source.sampleRate;
+						buffer.bitsPerSample = source.bitsPerSample;
+
+						// Independent copy of the decoded PCM.
+						buffer.data = lime.utils.UInt8Array.fromBytes(
+							source.data.toBytes().sub(
+								source.data.byteOffset,
+								source.data.byteLength
+							)
+						);
+
+						var sound:Sound =
+							Sound.fromAudioBuffer(buffer);
+
+						lastMusicDecode.sound =
+							new cpp.vm.WeakRef<Sound>(sound);
+
+						return sound;
+					}
+				}
+			}
+		}
+		catch(e:Dynamic)
+		{
+			// Fall back to the original decoding method.
+			fullPath = null;
+		}
+
+		var sound:Sound = Sound.fromFile(path);
+
+		if(sound != null && fullPath != null)
+		{
+			lastMusicDecode = {
+				path: fullPath,
+				modified: modified,
+				size: size,
+				sound: new cpp.vm.WeakRef<Sound>(sound)
+			};
+		}
+
+		return sound;
+
+		#else
+		return Sound.fromFile(path);
+		#end
+	}
 	/**
 	 * If these bytes are a sound lime can decode: an empty or broken audio file crashes the game inside lime itself, where nothing
 	 * can catch it (a mod with a "Voices.ogg" of 0 bytes, Vs Tails.exe's Chasing). OGG (Vorbis), WAV, MP3 and FLAC are let through.

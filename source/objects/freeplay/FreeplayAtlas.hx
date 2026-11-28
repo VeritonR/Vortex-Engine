@@ -3,6 +3,9 @@ package objects.freeplay;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxFrame;
 import flxanimate.data.AnimationData.Loop;
+import flxanimate.animate.FlxElement;
+import flxanimate.animate.SymbolParameters;
+import flixel.math.FlxMatrix;
 
 /**
  * Texture atlas with named animations, made out of the frame labels of its main timeline or out of its symbols.
@@ -87,14 +90,24 @@ class FreeplayAtlas extends FlxAnimate
 		return addAnimByFrameLabel(name, label);
 	}
 
-	/**
-	 * Adds an animation out of a symbol, drawn with the symbol's origin on the sprite's position.
-	 */
 	public function addSymbolAnim(name:String, symbol:String):Bool
 	{
-		if(!loaded || !anim.symbolDictionary.exists(symbol)) return false;
+		if(!loaded || !anim.symbolDictionary.exists(symbol))
+			return false;
 
-		anim.addBySymbol(name, symbol + '\\', 0, true); //the slash makes the library look for that exact name
+		var params = new FlxElement(
+			new SymbolParameters(Loop),
+			new FlxMatrix(1, 0, 0, 1, 0, 0)
+		);
+
+		params.symbol.name = symbol;
+
+		@:privateAccess
+		anim.animsMap.set(name, {
+			instance: params,
+			frameRate: 0.0
+		});
+
 		return hasAnim(name);
 	}
 

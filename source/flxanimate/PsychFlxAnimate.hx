@@ -144,14 +144,21 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		origin = anim.curInstance.symbol.transformationPoint;
 	}
 
-	/**
-	 * `loadAtlasEx()` with the files already parsed (the atlases kept by `Paths.loadAnimateAtlas()`): the spritemap and "Animation.json".
-	 */
 	public function loadAtlasParsed(img:FlxGraphicAsset, spriteMap:Dynamic, animation:Dynamic)
 	{
-		anim._loadAtlas(cast normalizeAtlas(animation));
-		frames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(spriteMap), img);
+		var start:Float = haxe.Timer.stamp();
+		var normalized = normalizeAtlas(animation);
+		var afterNormalize:Float = haxe.Timer.stamp();
+		anim._loadAtlas(cast normalized);
+		var afterLoad:Float = haxe.Timer.stamp();
+		frames = FlxAnimateFrames.fromSpriteMap(
+			cast normalizeSpriteMap(spriteMap), img
+		);
+
 		origin = anim.curInstance.symbol.transformationPoint;
+
+		var finish:Float = haxe.Timer.stamp();
+
 	}
 
 	/**

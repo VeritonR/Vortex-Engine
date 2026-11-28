@@ -379,20 +379,64 @@ class FlxLayer extends FlxObject implements IFilterable
 	public static function fromJSON(layer:Layers)
 	{
 		if (layer == null) return null;
-		var frames = [];
+
 		var l = new FlxLayer(layer.LN);
+
 		if (layer.LT != null || layer.Clpb != null)
 		{
-			l.type = (layer.LT != null) ? Clipper : Clipped(layer.Clpb);
+			l.type = (layer.LT != null)
+				? Clipper
+				: Clipped(layer.Clpb);
 		}
+
 		if (layer.FR != null)
 		{
+			var appendOnly:Bool = true;
+
 			for (frame in layer.FR)
 			{
-				l.add(FlxKeyFrame.fromJSON(frame));
+				var keyFrame:FlxKeyFrame = FlxKeyFrame.fromJSON(frame);
+
+				if (appendOnly
+					&& keyFrame != null
+					&& keyFrame.duration > 0
+					&& keyFrame.index == l.length)
+				{
+					if (keyFrame.name != null)
+						l._labels.set(keyFrame.name, keyFrame);
+
+					l._keyframes.push(keyFrame);
+					keyFrame._parent = l;
+				}
+				else
+				{
+					// Preserve original behavior for irregular timelines.
+					appendOnly = false;
+					l.add(keyFrame);
+				}
 			}
 		}
 
 		return l;
 	}
+
+	//public static function fromJSON(layer:Layers)
+	//{
+	//	if (layer == null) return null;
+	//	var frames = [];
+	//	var l = new FlxLayer(layer.LN);
+	//	if (layer.LT != null || layer.Clpb != null)
+	//	{
+	//		l.type = (layer.LT != null) ? Clipper : Clipped(layer.Clpb);
+	//	}
+	//	if (layer.FR != null)
+	//	{
+	//		for (frame in layer.FR)
+	//		{
+	//			l.add(FlxKeyFrame.fromJSON(frame));
+	//		}
+	//	}
+	//
+	//	return l;
+	//}
 }

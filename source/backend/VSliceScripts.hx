@@ -583,6 +583,24 @@ class VSliceScripts
 		tweenReplacements.set('flixel.tweens.FlxTween', safeTween);
 		HxcRuntime.staticReplacements.set('tween', tweenReplacements);
 
+		HxcRuntime.staticReplacements.set('fromFile', [
+		'openfl.media.Sound' => function(
+			_:Dynamic, path:String
+		):openfl.media.Sound
+		{
+			var start:Float = haxe.Timer.stamp();
+
+			var sound:openfl.media.Sound =
+				backend.SoundLoader.decodeMusicFile(path);
+
+			var time:Int = Std.int(
+				(haxe.Timer.stamp() - start) * 1000
+			);
+
+			return sound;
+		}
+	]);
+
 		// (scripts check what their objects are with these too, and the classes they made are only known to the runtime)
 		var typeCheck:Dynamic = function(std:Dynamic, value:Dynamic, type:Dynamic):Bool return HxcRuntime.isOfType(value, type);
 		HxcRuntime.staticReplacements.set('isOfType', ['Std' => typeCheck]);
@@ -3272,6 +3290,7 @@ class VSliceScripts
 		var oldMod:String = Mods.currentModDirectory;
 		for (mod in mods)
 		{
+			var modStart:Float = haxe.Timer.stamp();
 			var known:Array<String> = [for (name in HxcRuntime.classes.keys()) name];
 
 			// (the scripts of all the mods are loaded together for the menus, and mods that were made apart share names of classes
@@ -3281,25 +3300,65 @@ class VSliceScripts
 			HxcRuntime.quietReplace = true;
 			var loaded:Int = loadModScripts(mod);
 			HxcRuntime.quietReplace = false;
+			var scriptsReady:Float = haxe.Timer.stamp();
+
 			if(loaded < 1) continue;
 
+
+			var snapshotStart:Float = haxe.Timer.stamp();
 			var credits:Array<Dynamic> = CreditsDataHandler.snapshot();
-			for (cls in HxcRuntime.listSubclasses(Module))
+			var snapshotEnd:Float = haxe.Timer.stamp();
+			var candidates = HxcRuntime.listSubclasses(Module);
+			var searchEnd:Float = haxe.Timer.stamp();
+
+			for (cls in candidates)
 			{
 				if(known.contains(cls.name)) continue;
 
+				var instanceStart:Float = haxe.Timer.stamp();
 				var module:HxcInstance = HxcRuntime.instantiate(cls, [cls.name]);
-				if(module == null || module.base == null) continue;
+				var instanceEnd:Float = haxe.Timer.stamp();
+
+				var instanceTime:Int = Std.int(
+					(instanceEnd - instanceStart) * 1000
+				);
+
+				if(module == null || module.base == null)
+				{
+					continue;
+				}
 
 				recallModule(module);
+
 				var kept = formerModules.get(memoryKey(module));
-				var former:HxcInstance = (kept != null) ? #if cpp kept.get() #else kept #end : null;
+
+				var former:HxcInstance = (kept != null)
+					? #if cpp kept.get() #else kept #end
+					: null;
+
 				if(former != null) former.passTo(module);
+
 				formerModules.remove(memoryKey(module));
+
 				modules.push(module);
 				moduleMods.set(module, mod);
+
+				var restoreEnd:Float = haxe.Timer.stamp();
+
+				var restoreTime:Int = Std.int(
+					(restoreEnd - instanceEnd) * 1000
+				);
+
 			}
+
+			var collectStart:Float = haxe.Timer.stamp();
+
 			CreditsDataHandler.collect(mod, credits);
+
+			var collectEnd:Float = haxe.Timer.stamp();
+			
+			var modFinish:Float = haxe.Timer.stamp();
+
 		}
 		Mods.currentModDirectory = oldMod;
 		modules.sort(moduleOrder);

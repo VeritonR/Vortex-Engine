@@ -83,6 +83,17 @@ class WeekData {
 
 	public static function reloadWeekFiles(isStoryMode:Null<Bool> = false)
 	{
+		var weekProfileLast:Float = haxe.Timer.stamp();
+
+		function profileWeeks(label:String):Void
+		{
+			var now:Float = haxe.Timer.stamp();
+
+			trace('[Vortex Weeks] $label: ${Std.int((now - weekProfileLast) * 1000)}ms');
+
+			weekProfileLast = now;
+		}
+
 		weeksList = [];
 		weeksLoaded.clear();
 		#if MODS_ALLOWED

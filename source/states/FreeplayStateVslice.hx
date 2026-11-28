@@ -219,7 +219,8 @@ class FreeplayStateVslice extends MusicBeatState
 	var lastPreviewInst:openfl.media.Sound = null;
 
 	// The instrumental of the song the menu stopped on is read by another thread (see backend.SoundLoader), starting a bit before it's time to play it
-	static inline final PRELOAD_DELAY:Float = 0.15;
+	//static inline final PRELOAD_DELAY:Float = 0.15;
+	static inline final PRELOAD_DELAY:Float = 0.35;
 	var preloadTimer:FlxTimer = new FlxTimer();
 	var loadingPreview:String = null; //the preview that was asked for, it may be there already
 	var loadingPreviewId:Int = 0;
@@ -238,10 +239,29 @@ class FreeplayStateVslice extends MusicBeatState
 	inline function get_currentCapsule():FreeplayCapsule
 		return capsules.get(curSelected);
 
+	var loadProfileStart:Float = 0;
+	var loadProfileLast:Float = 0;
+
+	inline function profileLoadStep(label:String):Void
+	{
+		var now:Float = haxe.Timer.stamp();
+
+		var stepTime:Int = Std.int((now - loadProfileLast) * 1000);
+		var totalTime:Int = Std.int((now - loadProfileStart) * 1000);
+
+		loadProfileLast = now;
+	}
+
 	override function create()
 	{
+		loadProfileStart = haxe.Timer.stamp();
+		loadProfileLast = loadProfileStart;
+
 		Paths.clearStoredMemory();
+		profileLoadStep("Clear stored memory");
+
 		Paths.clearUnusedMemory();
+		profileLoadStep("Clear unused memory");
 
 		// done here instead of on super.create(), which would replace the cameras after the sprites were given theirs
 		initPsychCamera();
@@ -252,12 +272,15 @@ class FreeplayStateVslice extends MusicBeatState
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
+		profileLoadStep("Reload week files");
 		FreeplayData.clearCache();
+		FreeplayCapsule.clearIconSearch();
 		FreeplayCapsule.clearIconSearch();
 
 		#if HSCRIPT_ALLOWED
 		// The scripts of V-Slice mods: their modules, and what they have for the players, the card and the DJ
 		backend.VSliceScripts.startMenu(this, true, true);
+		profileLoadStep("Start V-Slice scripts");
 		#end
 
 		#if DISCORD_ALLOWED
@@ -286,6 +309,7 @@ class FreeplayStateVslice extends MusicBeatState
 		style = FreeplayData.getStyle(curPlayer);
 
 		loadSongs();
+		profileLoadStep("Load songs");
 		checkPlayedSong();
 
 		blurShader = new GaussianBlurShader(1);
@@ -296,14 +320,20 @@ class FreeplayStateVslice extends MusicBeatState
 		FlxG.cameras.add(rankCamera, false);
 
 		createCard();
+		profileLoadStep("Create card");
 		createDifficulties();
+		profileLoadStep("Create difficulties");
 		createSongArea();
+		profileLoadStep("Create song area");
 		createTopBar();
+		profileLoadStep("Create top bar");
 		createOverlays();
+		profileLoadStep("Create overlays");
 
 		applyExitMovers();
 
 		generateSongList(currentFilter, true, false, enteredFromCharSelect);
+		profileLoadStep("Generate song list");
 
 		if(prepForNewRank) rankCamera.fade(FlxColor.BLACK, 0.001, false, null, true);
 
@@ -312,6 +342,7 @@ class FreeplayStateVslice extends MusicBeatState
 		else dj.onIntroDone.add(onDJIntroDone);
 
 		super.create();
+		profileLoadStep("Super create");
 
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.menuOpened(this);
@@ -776,14 +807,26 @@ class FreeplayStateVslice extends MusicBeatState
 	// ------------------------------------------------------------------------------------------
 	// Interface
 	// ------------------------------------------------------------------------------------------
-
 	function createCard():Void
 	{
+		var cardStart:Float = haxe.Timer.stamp();
+		var cardLast:Float = cardStart;
+
+		function profileCard(label:String):Void
+		{
+			var now:Float = haxe.Timer.stamp();
+
+			trace('[Vortex Card] $label: ${Std.int((now - cardLast) * 1000)}ms | Total: ${Std.int((now - cardStart) * 1000)}ms');
+
+			cardLast = now;
+		}
+
 		backingCard = FreeplayData.withMod(curPlayer.mod, () -> FreeplayBackingCard.make(curPlayer));
 		backingCard.tintBacking = tintBacking;
 		backingCard.instance = this;
 		add(backingCard);
 		backingCard.create();
+		profileCard("Backing card");
 
 		if(curPlayer.freeplayDJ != null)
 		{
@@ -798,16 +841,19 @@ class FreeplayStateVslice extends MusicBeatState
 			if(dj != null && !dj.loaded) dj = FlxDestroyUtil.destroy(dj);
 			if(dj != null) add(dj);
 		}
+		profileCard("Freeplay DJ");
 
 		var bgAsset:String = FreeplayData.withMod(curPlayer.mod, () -> Paths.fileExists('images/${style.bgAsset}.png', IMAGE) ? style.bgAsset : 'freeplay/freeplayBGweek1-bf');
 		backingImage = new FlxSprite(backingCard.pinkBack.width * 0.74, 0);
 		backingImage.loadGraphic(FreeplayData.withMod(curPlayer.mod, () -> Paths.image(bgAsset)));
 		backingImage.antialiasing = ClientPrefs.data.antialiasing;
 		backingImage.visible = false;
+		profileCard("Background image");
 
 		// hides what goes behind the image until it shows up
 		blackOverlay = new FlxSprite(FlxG.width).makeGraphic(Std.int(backingImage.width), Std.int(backingImage.height), FlxColor.BLACK);
 		add(blackOverlay);
+		profileCard("Black overlay");
 
 		// same texture size on both, so the shader cuts them at the same angle
 		backingImage.setGraphicSize(0, FlxG.height + 1);
@@ -829,6 +875,7 @@ class FreeplayStateVslice extends MusicBeatState
 			backingCard.skipIntroTween();
 		}
 		else FlxTween.tween(blackOverlay, {x: backingImage.x}, 0.7, {ease: FlxEase.quintOut});
+		profileCard("Shaders and tweens");
 	}
 
 	function tintBacking(duration:Float, from:FlxColor, to:FlxColor, ?ease:EaseFunction):Void
@@ -883,6 +930,18 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function createTopBar():Void
 	{
+		var topBarStart:Float = haxe.Timer.stamp();
+		var topBarLast:Float = topBarStart;
+
+		function profileTopBar(label:String):Void
+		{
+			var now:Float = haxe.Timer.stamp();
+
+			var stepTime:Int = Std.int((now - topBarLast) * 1000);
+			var totalTime:Int = Std.int((now - topBarStart) * 1000);
+
+			topBarLast = now;
+		}
 		var antialias:Bool = ClientPrefs.data.antialiasing;
 
 		fnfHighscoreSpr = new FlxSprite(FlxG.width - 420, 70);
@@ -891,6 +950,7 @@ class FreeplayStateVslice extends MusicBeatState
 		fnfHighscoreSpr.antialiasing = antialias;
 		fnfHighscoreSpr.visible = false;
 		add(fnfHighscoreSpr);
+		profileTopBar("Highscore sprite");
 
 		// it shines every now and then
 		new FlxTimer().start(FlxG.random.float(12, 50), function(timer:FlxTimer)
@@ -902,20 +962,25 @@ class FreeplayStateVslice extends MusicBeatState
 		fpScoreDisplay = FreeplayData.withMod(curPlayer.mod, () -> new FreeplayScore(FlxG.width - 353, 120, 7, style));
 		fpScoreDisplay.visible = false;
 		add(fpScoreDisplay);
+		profileTopBar("Score display");
+		
 
 		clearBoxSprite = new FlxSprite(FlxG.width - 115, 65).loadGraphic(Paths.image('freeplay/clearBox'));
 		clearBoxSprite.antialiasing = antialias;
 		clearBoxSprite.visible = false;
 		add(clearBoxSprite);
+		profileTopBar("Clear box");
 
 		txtCompletion = new FreeplayClearText(FlxG.width - 95, 87);
 		txtCompletion.visible = false;
 		add(txtCompletion);
+		profileTopBar("Completion text");
 
 		letterSort = new FreeplayLetterSort(400, 75);
 		letterSort.visible = false;
 		letterSort.changeSelectionCallback = onLetterChanged;
 		add(letterSort);
+		profileTopBar("Letter sort");
 
 		diffSelLeft = FreeplayData.withMod(curPlayer.mod, () -> new DifficultySelector(20, 70, false, style));
 		diffSelRight = FreeplayData.withMod(curPlayer.mod, () -> new DifficultySelector(325, 70, true, style));
@@ -923,12 +988,15 @@ class FreeplayStateVslice extends MusicBeatState
 		diffSelRight.visible = false;
 		add(diffSelLeft);
 		add(diffSelRight);
+		profileTopBar("Difficulty selectors");
 
 		overhangStuff = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		overhangStuff.scale.set(FlxG.width, 164);
 		overhangStuff.updateHitbox();
 		overhangStuff.y = -164;
 		add(overhangStuff);
+		profileTopBar("Overhang");
+		
 
 		topLeftCornerText = new FlxText(8, 8, 0, 'FREEPLAY', 48);
 		topLeftCornerText.font = Paths.font('vcr.ttf');
@@ -947,6 +1015,7 @@ class FreeplayStateVslice extends MusicBeatState
 		ostName.antialiasing = antialias;
 		ostName.visible = false;
 		add(ostName);
+		profileTopBar("Top bar texts");
 
 		// both texts flash with an outline when they show up
 		if(ClientPrefs.data.shaders)
@@ -955,6 +1024,7 @@ class FreeplayStateVslice extends MusicBeatState
 			topLeftCornerText.shader = strokeShader;
 			ostName.shader = strokeShader;
 		}
+		profileTopBar("Stroke shader");
 
 		if(PlayableCharacters.countUnlocked() > 1)
 		{
@@ -976,6 +1046,7 @@ class FreeplayStateVslice extends MusicBeatState
 				FlxTween.tween(charSelectHint, {y: charSelectHint.y + 100}, 0.8, {ease: FlxEase.quartOut});
 			}
 		}
+		profileTopBar("Character hint and tweens");
 	}
 
 	function createOverlays():Void
@@ -1221,10 +1292,13 @@ class FreeplayStateVslice extends MusicBeatState
 				list.push(song);
 		}
 
-		// If the available songs changed, rebuild the list.
 		if(!isSameList(list, filteredSongs))
 		{
-			generateSongList(currentFilter, true, false);
+			var keepSelection:Bool = list.contains(currentSong);
+
+			// generateSongList(currentFilter, true, false);
+			generateSongList(currentFilter, true, false, keepSelection);
+
 			return;
 		}
 
@@ -1394,6 +1468,8 @@ class FreeplayStateVslice extends MusicBeatState
 		var file:String = null;
 		if(song == null) file = SoundLoader.getFile('music/freeplayRandom');
 		else file = FreeplayData.withMod(song.folder, () -> SoundLoader.getFile(getSongInstKey(song), 'songs'));
+
+		var previewLoadStart:Float = haxe.Timer.stamp();
 
 		loadingPreviewId = SoundLoader.load(file, function(sound:openfl.media.Sound)
 		{
@@ -1769,6 +1845,7 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			if(difficulty < 0) throw 'The song doesn\'t have the difficulty "$currentDifficulty"';
 
+			var chartLoadStart:Float = haxe.Timer.stamp();
 			Song.loadFromJson(Highscore.formatSong(songLowercase, difficulty), songLowercase);
 			if(PlayState.SONG == null) throw 'Missing file: $songLowercase/' + Highscore.formatSong(songLowercase, difficulty) + '.json';
 

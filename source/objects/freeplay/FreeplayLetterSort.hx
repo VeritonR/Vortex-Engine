@@ -41,6 +41,7 @@ class FreeplayLetterSort extends FlxSpriteGroup
 
 		for (i in 0...5)
 		{
+			var letterStart:Float = haxe.Timer.stamp();
 			var letter:FreeplayLetter = new FreeplayLetter(i * 80, -10, i, curSelection);
 			add(letter);
 			letters.push(letter);
