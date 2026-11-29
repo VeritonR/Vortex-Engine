@@ -155,6 +155,46 @@ class GameOverSubState
 	public function remove(object:FlxBasic, splice:Bool = false):FlxBasic return real.remove(object, splice);
 	public function insert(position:Int, object:FlxBasic):FlxBasic return real.insert(position, object);
 
+	/**
+	 * What's on the game over (V-Slice's is a group): scripts go through it and add their things to it.
+	 */
+	public var members(get, never):Array<FlxBasic>;
+	function get_members():Array<FlxBasic> return real.members;
+
+	/**
+	 * Puts what's on the game over in the order of their `zIndex` (V-Slice's, after a script added something behind the character).
+	 */
+	public function refresh():Void
+	{
+		real.sort(funkin.util.SortUtil.byZIndex, flixel.util.FlxSort.ASCENDING);
+	}
+
+	/**
+	 * Puts the camera on the character again (V-Slice's characters call it when their death animation moves them).
+	 */
+	public function setCameraTarget():Void
+	{
+		var bf:Character = real.boyfriend;
+		if(bf == null || real.camFollow == null) return;
+		var middle = bf.getGraphicMidpoint();
+		real.camFollow.setPosition(middle.x + bf.cameraPosition[0], middle.y + bf.cameraPosition[1]);
+		middle.put();
+		FlxG.camera.follow(real.camFollow, LOCKON, 0.01);
+	}
+
+	/**
+	 * The zoom the camera goes to, little by little (V-Slice's: its stage's zoom times the character's death zoom). Null until a script
+	 * sets it: the engine's game over keeps the song's zoom.
+	 */
+	public var targetCameraZoom(get, set):Float;
+	function get_targetCameraZoom():Float return (real.targetCameraZoom != null) ? real.targetCameraZoom : FlxG.camera.zoom;
+	function set_targetCameraZoom(value:Float):Float return real.targetCameraZoom = value;
+
+	/**
+	 * Closes the game over (V-Slice's scripts close it themselves for deaths of their own).
+	 */
+	public function close():Void real.close();
+
 	public function startDeathMusic(startingVolume:Float = 1, force:Bool = false):Void
 	{
 		if(FlxG.sound.music == null || real.isEnding) return;

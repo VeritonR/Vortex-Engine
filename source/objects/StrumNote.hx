@@ -36,7 +36,7 @@ class StrumNote extends FlxSprite
 	private var noteData:Int = 0;
 
 	/**
-	 * The direction of the receptor, 0 to 3 (its `ID` isn't, flixel gives every object one of its own).
+	 * The direction of the receptor, 0 to 3 (its `ID` too, like on Psych, but scripts can change that one).
 	 */
 	public var noteDirection(get, never):Int;
 	inline function get_noteDirection():Int return noteData;
@@ -152,8 +152,9 @@ class StrumNote extends FlxSprite
 		noteData = leData;
 		this.player = player;
 		this.noteData = leData;
-		this.ID = noteData;
 		super(x, y);
+		// (after flixel gave it its own: scripts put the receptors in place by it, "x + ID * 130")
+		this.ID = noteData;
 
 		var skin:String = null;
 		if(PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
@@ -333,12 +334,23 @@ class StrumNote extends FlxSprite
 	public var hasStyleLook(default, null):Bool = false;
 
 	/**
+	 * Where V-Slice has the middle of the receptor with the look of a note style, from the corner of its lane (see `Note.styleCenter`):
+	 * 28.6 pixels before the lane, plus the style's "offsets", plus half of the first picture of its spritesheet. Null with the engine's look.
+	 */
+	public var styleAnchor:FlxPoint = null;
+
+	// (the engine's look, for a note with a style's look on one: V-Slice's own style's, which it looks like)
+	public static inline final ENGINE_ANCHOR_X:Float = -28.6 + 235 * 0.7 / 2;
+	public static inline final ENGINE_ANCHOR_Y:Float = 230 * 0.7 / 2;
+
+	/**
 	 * Gives the receptor back the engine's own look after a note style gave it another, with its middle where it is.
 	 */
 	public function restoreEngineLook():Void
 	{
 		if(!hasStyleLook) return;
 		hasStyleLook = false;
+		styleAnchor = null;
 
 		if(baseRoom != null)
 		{

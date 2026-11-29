@@ -4,6 +4,60 @@
 
 ### V-Slice mods
 
+- Saving a BPM edit in the chart editor preserves V-Slice time signatures and beat tuplets at their original timestamps.
+- V-Slice modules hear the beats and steps of the menu music (`onBeatHit`, `onStepHit`) on the menus too, like on V-Slice. The main menu follows the menu music's beat even after a song.
+- Phones vibrate when a V-Slice mod asks for it (`HapticUtil`). **Vibrations** in Mobile Options chooses what for: off, the notes only, or everything.
+- More of V-Slice's script API works instead of doing nothing:
+  - `FunkinMemory`: `isTextureCached` checks whether an image is loaded, and the purge and clear functions free the images and sounds nothing uses.
+  - `Assets.hasLibrary` and `getLibrary` answer for real libraries only. `PolymodHandler.forceReloadAssets` forgets what was read of the mods and reloads the modules.
+  - `FunkinSprite.replaceSymbolGraphic` swaps (and restores) the image of a symbol in a texture atlas. `BitmapDataUtil.resize` resizes images.
+  - Note styles build splashes, hold covers and receptor animations on sprites made by scripts.
+  - `SongRegistry` reads charts (`parseEntryChartData` and the other chart parsers), lists base game and mod songs and tells which songs have a script.
+  - `NoteDirection` values have `name`, `nameUpper`, `color` and `colorName`. Ranks have the methods of `ScoringRank` (icon, colors, delays).
+  - `Countdown` shows the images and plays the sounds of a step, and moves to the next step. `PlayStatePlaylist.reset`, `PlayState.togglePauseButton` and `Stage.fetchAssetPaths` work.
+  - `Paths.xml`, `ui`, `getLibrary`, `getLibraryPath` and `stripLibrary`, the rest of `Preferences`, `FunkinSound.paused` and `Stage.dispatchToCharacters`.
+  - Stage props (`Bopper`) have `forceAnimationForDuration`, `resetPosition`, `ignoreExclusionPref` and the event functions scripts call on `super`. Health icons have `isPixel` and `toggleOldIcon`.
+  - Notes have `length`, `yOffset`, `desaturate` and `setHue`, which change the note's color palette.
+  - The public `AlbumRoll` is the album that Freeplay shows.
+  - Chart events and notes are read and written with the short names of V-Slice's chart files.
+  - `Strumline` has `getNotesMayHit`, `getNotesOnScreen`, `getHoldNotesHitOrMissed`, `mayGhostTap`, `getNoteSprite`, `getHoldNoteSprite`, `addNoteData`, `pressKey`, `releaseKey`, `isConfirm`, `fadeOutArrow` and `resetScrollSpeed`.
+  - `Controls` names keys like V-Slice in dialogues and prompts ("[ENTER]", with the V-Slice key names) and lists the keys and buttons of an action. `InputUtil` checks key combinations and names controller buttons.
+  - `SongEventRegistry` lists the events (the built-in ones too, with their titles), gives their schema and goes through a list of events like V-Slice's (`queryEvents`, `handleSkippedEvents`, `resetEvents`).
+  - `Highscore.talliesLevel` adds up the songs of the week already played in Story Mode.
+  - `FlxVideo` plays a video when it's made and calls `finishCallback` at the end, with pause, resume, restart and finish.
+  - Freeplay's song data has `isNew`, `songCharacter`, `songStartingBpm`, `difficultyRating`, `idAndVariation` and `toggleFavorite`.
+  - `Save` reads a song's rank, tells if a score is a new best, keeps scores and ranks set by scripts (`setSongScore`, `applySongRank`, `setLevelScore`) and favorites songs (V-Slice's `"song:variation"` ids too).
+  - `SongDataUtils` filters, moves, flips, mirrors and subtracts lists of notes and events.
+  - `NoteKindManager` lists the note kinds and their parameters. `ScriptEventDispatcher.callEventOnAllTargets` sends an event to a list of objects.
+  - `Countdown.countdownStep` says which step the countdown is at. Strumlines have `vwooshNotes` and `vwooshInNotes`. `FunkinSound.setMusic`.
+  - `CharacterDataParser` has V-Slice's character defaults and `getCharPixelIconAsset`, and the registries have their data versions.
+- V-Slice mods' `import.hxc` files work like on V-Slice: their imports and `using`s (such as `using StringTools`, which gives strings `contains`, `trim`, `startsWith`...) count for every script of their package, wherever the file is in the mod and in whatever order it's read. Without them, string functions failed in every script of mods that rely on them.
+- `ModuleHandler.getModule()` finds any module that was made, like on V-Slice where all of them always exist: a module asked for before it was made for the current screen came back null.
+- A V-Slice module that checks `FlxG.state is PlayState` no longer sees the song's screen before `PlayState.instance` exists.
+- Songs' scripts can read `_metadata` (each variation's metadata) and `_data`. `NoteSprite.DIRECTION_COLORS` and `animate.FlxAnimate` are there for scripts.
+- More of V-Slice's script API that mods use:
+  - The game over has `refresh()` (layers by `zIndex`), `setCameraTarget()`, `targetCameraZoom` (the camera zooms to it little by little), `members` and `close()`. Characters with death screens of their own use them.
+  - `PlayState.instance.moveToGameOver()`, `openPauseSubState()` and `onStrumlineNoteIncoming` (for strumlines a script makes).
+  - `VideoCutscene.vid`, `blackScreen` and `onCutsceneFinish()`, for scripts that end a video their own way.
+  - `AlbumRegistry` and `FreeplayStyleRegistry` read their entries from the mods' files (and the base game's) when asked for one: they had none.
+  - `Constants.GHOST_TAPPING` follows the Ghost Tapping option.
+- Scripts can use `FlxG.cameras.insert()` (newer flixel's) to put a camera of their own between others, like above the HUD. A mod that does it when its song starts stopped there, and the rest of its setup never happened.
+- Options V-Slice mods add to the pause menu (`PauseSubState.PAUSE_MENU_ENTRIES_STANDARD`) show up on the engine's pause menu where the mod put them, shown or hidden by their filter, and run the mod's callback when picked.
+- `Reflect.field`, `getProperty`, `setField`, `setProperty` and `hasField` in scripts see the variables of script objects, and keep fields the engine's objects don't have.
+- Script errors name what's missing: `Tried to call a function that does not exist: "contains" of a String`, and `Invalid access to field X (of something that is null)`.
+- Notes with the look of a V-Slice note style reach their receptors where V-Slice puts them, for any style. V-Slice places a note in the middle of a 104-pixel lane and its receptor 28.6 pixels before the lane plus the style's offsets, both measured by the first picture of their spritesheet, and each mod's art is drawn for that. The engine centered the note on the receptor instead, so some styles (round or bubble notes) were off by up to 17 pixels. The same placement holds with the touch layout at any Arrow Size, in upscroll and downscroll and on any screen. A style given to a note after the touch layout sized it keeps that size, and long notes with the touch layout start from the middle of the bigger receptors.
+- What a V-Slice module keeps in its variables (a shader made by a script, with its functions) keeps working on the next menus. The scripts were loaded again for each menu, and those objects stopped being script objects: calling their functions failed from the second menu on.
+- V-Slice songs in x/8 time (6/8, 7/8...) are played with V-Slice's beats, an eighth note each: characters dance, icons bop and the camera zooms on them. Saving a BPM edit writes the file's own BPM back.
+- A V-Slice song that changes its BPM in the middle of a section keeps the beat after the change. The change only started on the next section, so characters, icons and camera bops were late for the rest of the song (half a beat when it was halfway). Saving a BPM edit also keeps such a change at its own time.
+
+- Modules retain their fields and subscriptions across menus, songs and retries. Reloading the mod configuration disposes of the old modules.
+- Song lookups use the requested variation’s script, with the default song as fallback. The engine reads character and note-style data from older 2.0 and 2.1 song metadata.
+- Scripts can read the official story levels in order and query completion of a mod level by difficulty, including weeks with custom title graphics.
+- V-Slice conductors read time signatures and tempo changes for scripted beat, step and measure timing.
+
+- Scripts can list difficulties by playable character, check which characters have been seen and receive selection, confirmation and cancellation events in Character Select.
+- Fixed installed and enabled mod lists, song completion checks by difficulty and variation, and waveform access for each side of a vocal track.
+
 - Mods that put a main menu of their own over the game's work: the main menu has V-Slice's `uiStateMachine`, and stops taking keys while the mod's menu is on. It was a black screen.
 - A mod's files (pictures, sounds, shaders, data) are found from its scripts' timers, tweens and videos while another mod is the current one, like on V-Slice, which puts every mod's files together. A mod's title screen was all black with the HaxeFlixel logo in the middle, and its transition to a song failed.
 - The modules of the menus are one object for the whole game, like on V-Slice: what a module hooked to the game (a signal like `FlxG.signals.preUpdate`, a timer) goes on with the module as it is now, and it can unhook it. A mod's title screen kept taking ENTER after it was left, and the menus could only be used with the mouse.
@@ -65,6 +119,11 @@
   - Each different error of that code is shown once: the same one on every frame covered the screen.
   - `getLuaObject('name', true)`, Psych 0.7's, works.
 - The darken blend mode is done by the cameras, like on V-Slice, on texture atlases and sprites: the graphics card's takes transparent pixels as black, and what was around a darkened shape came out as a black box (behind the Dad's fingers when Boyfriend's Freeplay DJ waits too long). So is lighten on phones, which their graphics cards don't have.
+- Each mod has its own scores and ranks: two mods with a song of the same name (two ports of the same mod) each showed the rank got on the other. The scores from before are kept by the mod that has that song, the first time it's played; a song that more than one mod has starts with none, since it can't be known which one they were got on.
+- Old Psych mods (0.7.3 and older) whose Lua scripts return `Function_Stop` on `goodNoteHitPre`/`opponentNoteHitPre` play normally again: on those versions it only kept HScript from being told about the hit, and since Psych 1.0 it calls the hit off, so every note was missed. Songs with charts from before Psych 1.0 keep the old meaning; the others, and V-Slice scripts (whose cancelled hits were being hit anyway), call the hit off.
+- Old Psych mods that give a sprite and a variable the same tag work like on Psych 0.7.3, which kept `modchartSprites` and `modchartTexts` apart from the variables of `setVar()`: the sprite a video was drawn on (with the video as the variable) didn't get its scale, so the video was small on the screen, and taking it away when the video ended gave "null function destroy". The videos of those versions (hxCodec's `FlxVideo`) can also be paused and resumed after they were disposed, which scripts do on every pause ("invalid access to field pause").
+- `runHaxeCode` gives Lua only what it can read: code that ended on a list of objects (`obj.cameras = [camera]`) made Lua stop the function that called it, with "attempt to index a string value".
+- The receptors' `ID` is their direction (0 to 3) again, like on Psych: it was set before flixel gave each object one of its own, which took its place, and scripts that put the receptors in place by it ("x + ID * 130") sent them off the screen.
 - "Enable All" on the mods menu enabled every mod and "Disable All", shown in its place, took the same click and disabled them again: it did nothing, or disabled the mods that were on.
 
 ### Performance

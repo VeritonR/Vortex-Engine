@@ -60,15 +60,93 @@ class FunkinMemory
 			cacheTexture(style.buildComboNumSpritePath(digit));
 	}
 
-	public static function isTextureCached(key:String):Bool return true;
-	// (what was loaded for a song is let go by the engine when it's left: there's nothing for scripts to empty)
-	public static function purgeCache(?callGarbageCollector:Bool):Void {}
+	/**
+	 * If an image is loaded. V-Slice's scripts give it the path of the file (`Paths.image('thing')` there), the ones here can also give
+	 * the image itself (what `Paths.image()` gives here, loaded already).
+	 */
+	public static function isTextureCached(key:Dynamic):Bool
+	{
+		if(key == null) return false;
+		if(Std.isOfType(key, flixel.graphics.FlxGraphic)) return (cast key:flixel.graphics.FlxGraphic).bitmap != null;
+		if(!Std.isOfType(key, String)) return false;
+
+		var path:String = key;
+		if(FlxG.bitmap.get(path) != null) return true;
+		return backend.Paths.currentTrackedAssets.exists('images/' + stripPath(path, 'images/') + '.png');
+	}
+
+	/*
+	 * V-Slice keeps what the last song and this one loaded, and these let go of what neither uses. Here the engine already lets go of what
+	 * the screen before loaded, when a new one opens; what these do is the same for what's still kept and nothing shows: images that no
+	 * sprite draws and that weren't asked for on this screen, sounds that weren't either. Nothing that's on screen is taken away.
+	 */
+	public static function purgeCache(?callGarbageCollector:Bool = false):Void
+	{
+		preparePurgeTextureCache();
+		purgeTextureCache();
+		preparePurgeSoundCache();
+		purgeSoundCache();
+		if(callGarbageCollector) openfl.system.System.gc();
+	}
+
+	// (V-Slice decides there what will be let go and lets go of it in the next one: both are the second here)
 	public static function preparePurgeTextureCache():Void {}
-	public static function purgeTextureCache():Void {}
 	public static function preparePurgeSoundCache():Void {}
-	public static function purgeSoundCache():Void {}
-	public static function clearFreeplay():Void {}
-	public static function clearStickers():Void {}
+
+	public static function purgeTextureCache():Void
+	{
+		dropImages(null);
+	}
+
+	public static function purgeSoundCache():Void
+	{
+		var used:Map<String, Bool> = [for (key in backend.Paths.localTrackedAssets) key => true];
+		for (key in [for (key in backend.Paths.currentTrackedSounds.keys()) key])
+		{
+			if(used.exists(key) || backend.Paths.dumpExclusions.contains(key)) continue;
+			openfl.Assets.cache.clear(key);
+			backend.Paths.currentTrackedSounds.remove(key);
+		}
+	}
+
+	/**
+	 * Lets go of Freeplay's images that nothing draws, and of the sounds nothing uses (V-Slice's own clears them when Freeplay is left).
+	 */
+	public static function clearFreeplay():Void
+	{
+		dropImages('freeplay');
+		purgeSoundCache();
+	}
+
+	public static function clearStickers():Void
+	{
+		dropImages('stickers');
+	}
+
+	// The images that no sprite draws, aren't kept on purpose and weren't asked for on this screen. Only the ones with that in their name, if given
+	@:access(backend.Paths)
+	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
+	static function dropImages(word:String):Void
+	{
+		var used:Map<String, Bool> = [for (key in backend.Paths.localTrackedAssets) key => true];
+		var names:haxe.ds.ObjectMap<flixel.graphics.FlxGraphic, String> = new haxe.ds.ObjectMap();
+		for (name => image in backend.Paths.currentTrackedAssets) if(image != null) names.set(image, name);
+		for (key in [for (key in FlxG.bitmap._cache.keys()) key])
+		{
+			if(word != null && !key.contains(word)) continue;
+			if(key.contains('fonts') || backend.Paths.dumpExclusions.contains(key)) continue;
+
+			var graphic:flixel.graphics.FlxGraphic = FlxG.bitmap.get(key);
+			if(graphic == null || graphic.persist || graphic.useCount > 0) continue;
+
+			var tracked:String = names.get(graphic);
+			if(tracked != null && used.exists(tracked)) continue;
+			if(tracked == null && word == null) continue; //(images the engine made itself, not loaded from a file)
+
+			if(tracked != null) backend.Paths.currentTrackedAssets.remove(tracked);
+			backend.Paths.destroyGraphic(graphic);
+		}
+	}
 
 	// These are given whole paths on V-Slice ("shared:assets/shared/images/thing.png")
 	static function stripPath(key:String, folder:String):String

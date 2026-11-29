@@ -348,6 +348,67 @@ class AtlasSprite extends FlxAnimate
 		return found;
 	}
 
+	// The sprite of the spritemap each swapped symbol showed, as it was (see `replaceSymbolGraphic()`)
+	var originalFrames:Map<String, flixel.graphics.frames.FlxFrame> = [];
+
+	/**
+	 * V-Slice's `replaceSymbolGraphic()`: the image a symbol shows (its sprite of the spritemap) is swapped for another one, wherever the
+	 * symbol is. With `adjustScale` it's stretched to take the space of the old one, without it it keeps its own size. A null image puts the
+	 * original back. False if the atlas has no symbol by that name with a sprite in it.
+	 */
+	public function replaceSymbolGraphic(symbolName:String, graphic:flixel.graphics.FlxGraphic, adjustScale:Bool = true):Bool
+	{
+		if(!loaded || frames == null) return false;
+
+		var symbol:FlxSymbol = anim.symbolDictionary.get(symbolName);
+		if(symbol == null) return false;
+
+		var spriteName:String = null;
+		for (layer in symbol.timeline.getList())
+		{
+			@:privateAccess
+			for (keyFrame in layer._keyframes)
+			{
+				for (element in keyFrame.getList())
+				{
+					if(element.bitmap == null) continue;
+					spriteName = element.bitmap;
+					break;
+				}
+				if(spriteName != null) break;
+			}
+			if(spriteName != null) break;
+		}
+
+		var frame:flixel.graphics.frames.FlxFrame = (spriteName != null) ? frames.getByName(spriteName) : null;
+		if(frame == null) return false;
+
+		var original:flixel.graphics.frames.FlxFrame = originalFrames.get(spriteName);
+		if(original == null)
+		{
+			original = frame.copyTo();
+			originalFrames.set(spriteName, original);
+		}
+
+		if(graphic == null)
+		{
+			original.copyTo(frame);
+			return true;
+		}
+
+		graphic.imageFrame.frame.copyTo(frame);
+		frame.name = spriteName;
+		if(adjustScale && frame.frame.width > 0 && frame.frame.height > 0)
+		{
+			@:privateAccess
+			{
+				frame.tileMatrix[0] = original.frame.width / frame.frame.width;
+				frame.tileMatrix[3] = original.frame.height / frame.frame.height;
+			}
+		}
+		return true;
+	}
+
 	public function getFirstElement(symbolName:String):FlxElement
 	{
 		var elements:Array<FlxElement> = getSymbolElements(symbolName);

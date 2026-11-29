@@ -165,7 +165,7 @@
 	<define name="x86_BUILD" if="32bits" />
 
 	<!-- Temporary console for Release profiling -->
-	<setenv name="SHOW_CONSOLE" value="1" if="windows" />
+	<!-- <setenv name="SHOW_CONSOLE" value="1" if="windows" /> -->
 	
 	<!-- ______________________________ Haxedefines _____________________________ -->
 

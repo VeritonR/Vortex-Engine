@@ -11,6 +11,38 @@ class NoteKindManager
 	 */
 	public static var noteKinds:NoteKindList = new NoteKindList();
 
+	public static function listNoteKinds():Array<String> return backend.VSliceScripts.noteKindNames();
+
+	/**
+	 * The parameters a note kind has (`[{name, description, type, data}]`), for the chart editor and scripts.
+	 */
+	public static function getParams(noteKind:Null<String>):Array<Dynamic>
+	{
+		var kind:NoteKind = getNoteKind(noteKind);
+		var params:Array<Dynamic> = (kind != null) ? Reflect.getProperty(kind, 'params') : null;
+		return (params != null) ? params : [];
+	}
+
+	/**
+	 * The note styles the kinds of these notes have (each once).
+	 */
+	public static function listNoteStylesByNoteData(songNoteDatas:Array<funkin.data.song.SongData.SongNoteData>):Array<funkin.play.notes.notestyle.NoteStyle>
+	{
+		var results:Array<funkin.play.notes.notestyle.NoteStyle> = [];
+		for (data in songNoteDatas)
+		{
+			var style = getNoteStyle(data.kind, null);
+			if(style != null && !results.contains(style)) results.push(style);
+		}
+		return results;
+	}
+
+	// (the note kinds are the mod's scripts, made with the song)
+	public static function initialize():Void {}
+	public static function clearNoteKindCache():Void {}
+	public static function registerBaseNoteKinds():Void {}
+	public static function registerScriptedNoteKinds():Void {}
+
 	public static function getNoteKind(?noteKind:String):NoteKind
 	{
 		return (noteKind != null) ? backend.VSliceScripts.getNoteKind(noteKind) : null;

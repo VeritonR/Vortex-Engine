@@ -22,13 +22,13 @@
 
 | | |
 |---|---|
-| 🧩 **V-Slice mod support** | Play mods made for the official game (Polymod, `.hxc` scripts) next to your Psych mods, with no porting. |
+| 🧩 **V-Slice mod support** | Play mods made for the official game (Polymod, `.hxc` scripts) next to your Psych mods. Songs with V-Slice 2.0 and 2.1 metadata can use their original characters and note styles. |
 | 📱 **Android** | The whole engine on phones (Android 7 and newer, 32 and 64-bit), with mods, Lua, HScript, V-Slice scripts and videos, and touch controls for songs and menus. |
 | 📄 **Codename Engine charts** | Codename charts play like Psych ones (strumlines, events, BPM changes), and the chart editor converts them. |
 | 🌐 **Online multiplayer** | Host or join a match by IP and play a song against a friend: each player sings one side. The port opens by itself (UPnP), there's a chat, and a missing mod can be sent to the other player. |
 | 🎓 **Tutorials** | A "Tutorial" button on the menus and editors: Boyfriend zooms into each part of the screen and explains it. Mods can add their own. |
 | 📸 **Screenshots & Gallery** | `F3` takes a screenshot anywhere, with a flash and a preview; the Gallery shows them and saves copies. |
-| 🎤 **V-Slice menus for everyone** | Freeplay with the DJ, Character Select, the Results screen and the sticker transition, for Psych songs too. |
+| 🎤 **V-Slice menus for everyone** | Freeplay with the DJ, Character Select, the Results screen and the sticker transition, for Psych songs too. Mods can react when you highlight a character, confirm or cancel. |
 | 🎮 **New gameplay options** | Play as Opponent, Health Drain, Break Timer, Lane Underlay, Ghost Notes, Hold Note Covers and more. |
 | 👥 **Extra characters** | Add more singers to a song in the chart editor (a duet, a third character...) and pick who sings each note, with no script. |
 | 🛠️ **Better editors** | Box selection in the chart editor, mouse tools and undo in the other editors, plus a new Character Select / Results editor. |
@@ -269,6 +269,7 @@ The engine runs on phones: Android 7 and newer, 32 and 64-bit, with mods, Lua, H
 * **Mods** go in `Android/media/com.team.vortexengine/mods` on the phone's storage (no permissions needed). That folder has the game's files too, copied on the first launch.
 * **Touch controls** (Options → More → **Mobile Options**): **Arrows** (touch your own arrows, laid out like V-Slice on phones), **Hitbox** (the screen split in one lane per arrow, each with a frame of its color) or **Buttons** (a button per arrow at the sides, which you can move and resize), with a pause button, their opacity, the arrows' size and upscroll. Extra keys songs work with all of them.
 * **Menus:** drag to scroll, tap to pick, a back button and an on-screen pad. Dialogues and cutscenes go on with a tap and have a Skip button, and keys a mod's script asks for (a dodge on SPACE) get a button of their own while it uses them.
+* **Vibrations** (Mobile Options): what the phone vibrates for when a V-Slice mod asks for it (off, the notes only, or everything).
 * **Render Resolution** draws the game at fewer lines than the screen has (720p by default) for weaker phones, and **Texture Quality** can halve big images.
 * Mods made for computers mostly work as they are: images too big for the phone's graphics card are made smaller instead of black, and file names don't care about capital letters.
 

@@ -7,7 +7,19 @@ import objects.StrumNote;
  */
 class Strumline
 {
-	public var isPlayer(default, null):Bool;
+	public var isPlayer(default, set):Bool;
+	// (which side this is stays: on V-Slice a script turns it off for the botplay it gives, which the engine does by itself when
+	// `PlayState.isBotPlayMode` is set; the side was how this strumline finds its notes)
+	function set_isPlayer(value:Bool):Bool
+	{
+		if(!sideSet)
+		{
+			sideSet = true;
+			isPlayer = value;
+		}
+		return isPlayer;
+	}
+	var sideSet:Bool = false;
 
 	/**
 	 * V-Slice's: the phone vibrating on the notes (scripts that hit notes themselves ask it to: VS Fliqpy's own Bot Play).
@@ -517,6 +529,8 @@ class Strumline
 	@:access(states.PlayState)
 	public function isKeyHeld(direction:Dynamic):Bool
 	{
+		var held:Array<Int> = scriptKeys.get(directionIndex(direction));
+		if(held != null && held.length > 0) return true;
 		if(game == null || game.keysArray == null || isPlayer == game.playAsOpponent) return false;
 		var key:String = game.keysArray[Std.int(direction) % game.keysArray.length];
 		return key != null && game.controls.pressed(key);
@@ -779,6 +793,160 @@ class Strumline
 	// (what V-Slice makes the receptors smaller with on phones, and its time to tap without a note there: nothing here)
 	public var strumlineScale(default, null):FlxPoint = FlxPoint.get(1, 1);
 	public var ghostTapTimer:Float = 0;
+
+	// ------------------------------------------------------------------------------------------
+	// V-Slice's ways of going through the side's notes
+	// ------------------------------------------------------------------------------------------
+
+	// The side's notes on the screen (not their long notes' pieces)
+	function sideNotes():Array<objects.Note>
+	{
+		var found:Array<objects.Note> = [];
+		if(game != null && game.notes != null)
+			for (note in game.notes.members)
+				if(note != null && note.exists && note.alive && !note.isSustainNote && note.mustPress == isPlayer) found.push(note);
+		return found;
+	}
+
+	/**
+	 * The notes of the side that can be hit right now.
+	 */
+	public function getNotesMayHit():Array<NoteSprite>
+		return [for (note in sideNotes()) if(note.canBeHit && !note.wasGoodHit && !note.tooLate) NoteSprite.get(note)];
+
+	/**
+	 * The notes of the side on the screen that weren't hit.
+	 */
+	public function getNotesOnScreen():Array<NoteSprite>
+		return [for (note in sideNotes()) if(!note.wasGoodHit) NoteSprite.get(note)];
+
+	/**
+	 * The long notes of the side being held or let go.
+	 */
+	public function getHoldNotesHitOrMissed():Array<SustainTrail>
+	{
+		var found:Array<SustainTrail> = [];
+		if(game == null || game.notes == null) return found;
+		for (note in game.notes.members)
+		{
+			if(note == null || !note.exists || note.isSustainNote || note.mustPress != isPlayer || note.sustainLength <= 0) continue;
+			var trail:SustainTrail = SustainTrail.get(note);
+			if(trail != null && (trail.hitNote || trail.missedNote)) found.push(trail);
+		}
+		return found;
+	}
+
+	/**
+	 * If tapping now isn't a miss: no note to hit, no long note going and no note hit just before.
+	 */
+	public function mayGhostTap():Bool
+		return getNotesMayHit().length == 0 && getHoldNotesHitOrMissed().length == 0 && ghostTapTimer <= 0;
+
+	/**
+	 * The note of one of the side's `noteData`, or its long note (null if it isn't on the screen, or has no long note).
+	 */
+	public function getNoteSprite(target:funkin.data.song.SongData.SongNoteData):NoteSprite
+	{
+		var note:objects.Note = noteFor(target);
+		return (note != null) ? NoteSprite.get(note) : null;
+	}
+
+	public function getHoldNoteSprite(target:funkin.data.song.SongData.SongNoteData):SustainTrail
+	{
+		if(target == null || target.length <= 0) return null;
+		var note:objects.Note = noteFor(target);
+		return (note != null) ? SustainTrail.get(note) : null;
+	}
+
+	function noteFor(target:funkin.data.song.SongData.SongNoteData):objects.Note
+	{
+		if(target == null || game == null) return null;
+		for (list in [(game.notes != null) ? game.notes.members : [], game.unspawnNotes])
+			for (note in list)
+				if(note != null && !note.isSustainNote && note.mustPress == isPlayer && NoteSprite.get(note).noteData == target) return note;
+		return null;
+	}
+
+	/**
+	 * Adds a note to the side, which comes when its time does (`spawnNote` of the song: its long note too).
+	 */
+	public function addNoteData(note:funkin.data.song.SongData.SongNoteData, sort:Bool = true):Void
+	{
+		if(note == null || game == null) return;
+		var kind:String = (note.kind != null && note.kind.length > 0 && note.kind != 'normal') ? backend.VSliceConvert.psychNoteType(note.kind) : '';
+		var made:objects.Note = game.spawnNote(note.time, note.data % backend.ExtraKeys.keyCount, isPlayer, note.length, kind);
+		if(made != null) NoteSprite.get(made).noteData = note;
+		_noteData = null;
+	}
+
+	// Keys scripts say are held, for each direction (V-Slice's `pressKey()` and `releaseKey()`: `isKeyHeld()` goes by them too)
+	var scriptKeys:Map<Int, Array<Int>> = [];
+
+	public function pressKey(direction:Dynamic, keyCode:Int = 0):Void
+	{
+		var index:Int = directionIndex(direction);
+		if(!scriptKeys.exists(index)) scriptKeys.set(index, []);
+		scriptKeys.get(index).push(keyCode);
+	}
+
+	public function releaseKey(direction:Dynamic, ?keyCode:Int):Void
+	{
+		var held:Array<Int> = scriptKeys.get(directionIndex(direction));
+		if(held == null) return;
+		if(keyCode == null) held.resize(0);
+		else held.remove(keyCode);
+	}
+
+	/**
+	 * If the receptor of a direction is lit up by a hit.
+	 */
+	public function isConfirm(direction:Dynamic):Bool
+	{
+		var strum:StrumNote = getByDirection(direction);
+		return strum != null && strum.animation.curAnim != null && strum.animation.curAnim.name.startsWith('confirm');
+	}
+
+	public function fadeOutArrow(index:Int, arrow:FlxSprite):Void
+	{
+		if(arrow != null) FlxTween.tween(arrow, {y: arrow.y - 10, alpha: 0}, 0.5, {ease: FlxEase.circIn});
+	}
+
+	/**
+	 * Back to the chart's speed, or to the one given.
+	 */
+	public function resetScrollSpeed(?newScrollSpeed:Float):Void
+	{
+		scrollSpeed = (newScrollSpeed != null) ? newScrollSpeed : ((game != null) ? game.songSpeed : 1.0);
+	}
+
+	// (V-Slice's: its group sorted by `zIndex`. The receptors are the engine's)
+	public function refresh():Void {}
+
+	/**
+	 * The side's notes on the screen fly off it and go away (V-Slice does it when a song restarts).
+	 */
+	public function vwooshNotes():Void
+	{
+		var away:Float = isDownscroll ? -FlxG.height : FlxG.height;
+		for (note in sideNotes())
+		{
+			FlxTween.cancelTweensOf(note, ['offsetY']);
+			FlxTween.tween(note, {offsetY: note.offsetY + away}, 0.5, {ease: FlxEase.expoIn, onComplete: (_) -> killNote(note)});
+		}
+	}
+
+	/**
+	 * The side's notes on the screen come in from a little away from their place.
+	 */
+	public function vwooshInNotes():Void
+	{
+		for (note in sideNotes())
+		{
+			FlxTween.cancelTweensOf(note, ['offsetY']);
+			note.offsetY = isDownscroll ? -200 : 200;
+			FlxTween.tween(note, {offsetY: 0}, 0.5, {ease: FlxEase.expoOut});
+		}
+	}
 
 	function directionIndex(direction:Dynamic):Int
 	{

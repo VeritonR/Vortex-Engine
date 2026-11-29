@@ -61,5 +61,15 @@ class PlayStatePlaylist
 	static function get_campaignDifficulty():String
 		return Paths.formatToSongPath(Difficulty.getString(null, false));
 
-	public static function reset():Void {}
+	/**
+	 * Back to no week: not Story Mode, no songs left, no score (V-Slice's menus call it before Freeplay starts a song).
+	 */
+	public static function reset():Void
+	{
+		states.PlayState.isStoryMode = false;
+		states.PlayState.storyPlaylist = [];
+		states.PlayState.campaignScore = 0;
+		states.PlayState.campaignMisses = 0;
+		states.PlayState.campaignTitle = null;
+	}
 }

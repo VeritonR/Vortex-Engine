@@ -5,6 +5,7 @@ APIStuff.hx
 ### VS Code
 export/*
 source_backup/*
+backup before this  work/*
 .vscode/*
 .haxelib/
 # (only the issue templates go to GitHub: the workflow would build the game on every push)
@@ -27,5 +28,7 @@ vs_Community.exe
 # Android release signing (keystore password)
 android-signing.xml
 
-# Claude Code project notes (kept on this computer only)
+# Claude Code and codex project notes (kept on this computer only)
 CLAUDE.md
+AGENTS.md
+auditoria-vslice/*

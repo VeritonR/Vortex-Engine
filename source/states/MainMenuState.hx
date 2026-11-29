@@ -93,14 +93,15 @@ class MainMenuState extends MusicBeatState
 	}
 	#end
 
-	/**
-	 * V-Slice's: what the menu is doing (`Idle`, `Interacting`...). The menu only takes keys and touches while it `canInteract()`:
-	 * scripts that put a menu of their own over it move it to `Interacting` so it doesn't (VS Fliqpy's main menu), and back to `Idle`.
-	 */
 	public var uiStateMachine:funkin.ui.UIStateMachine = new funkin.ui.UIStateMachine();
 
 	override function create()
 	{
+		PlayState.isStoryMode = false;
+		// (the menu music's beats, not the ones of the last song played)
+		Conductor.bpmChangeMap = [];
+		Conductor.bpm = TitleState.menuMusicBPM;
+
 		// (like V-Slice: entering while the screen fades in, which still takes keys)
 		uiStateMachine.transition(funkin.ui.UIStateMachine.UIState.EnteringMainMenu);
 		super.create();
@@ -271,6 +272,9 @@ class MainMenuState extends MusicBeatState
 	var timeNotMoving:Float = 0;
 	override function update(elapsed:Float)
 	{
+		// (the beats of the menu's music, like V-Slice's main menu has: its mods' modules bop things with them)
+		if (FlxG.sound.music != null && FlxG.sound.music.playing) Conductor.songPosition = FlxG.sound.music.time;
+
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 

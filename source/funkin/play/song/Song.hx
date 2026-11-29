@@ -141,6 +141,26 @@ class Song extends funkin.modding.ScriptedBase
 	}
 
 	/**
+	 * V-Slice's metadata of each variation, by the variation's id (`_metadata.get('erect').playData.previewStart`): song scripts read
+	 * what their file says from it. `_data` is the default variation's.
+	 */
+	public var _metadata(get, never):Map<String, Dynamic>;
+	function get__metadata():Map<String, Dynamic>
+	{
+		var found:Map<String, Dynamic> = new Map();
+		#if MODS_ALLOWED
+		var data = songData();
+		if(data != null)
+			for (variation in data.variations)
+				if(variation.metadata != null) found.set((variation.id != null) ? variation.id : 'default', variation.metadata);
+		#end
+		return found;
+	}
+
+	public var _data(get, never):Dynamic;
+	function get__data():Dynamic return _metadata.get('default');
+
+	/**
 	 * The metadata files of the song's variations, as they're written.
 	 */
 	public function getRawMetadata():Array<Dynamic>

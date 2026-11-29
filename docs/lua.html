@@ -80,6 +80,8 @@
 				<span class="link-note">https://shadowmario.github.io/psychengine.lua/</span>
 			</div>
 		</div>
+		<p><strong>V-Slice (.hxc) scripts.</strong> Use <code>funkin.data.song.SongRegistry.instance.listAllDifficulties(playerId)</code> for a player’s difficulty IDs and <code>funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(playerId)</code> for their saved seen flag. In Character Select, <code>onCharacterSelect</code>, <code>onCharacterConfirm</code> and <code>onCharacterDeselect</code> receive an event with <code>characterId</code>.</p>
+		<p>For song metadata, call <code>SongRegistry.instance.fetchEntryMetadataVersion(id, variation)</code> and pass the result to <code>parseEntryMetadataWithMigration(id, variation, version)</code>. The same registry exposes <code>parseEntryMetadata</code>, <code>parseEntryMetadataRaw</code> and <code>parseEntryMetadataRawWithMigration</code>. Use <code>LevelRegistry.instance.listSortedLevelIds()</code> for story order. Modules keep their state between songs and menus until the configuration reloads or <code>ModuleHandler.clearModuleCache()</code> is called.</p>
 		<p class="search-empty">No function matches that search.</p>
 
 		<!-- ======================================================== detecting -->

@@ -362,15 +362,19 @@ class FreeplayData
 	}
 
 	// Reading these through Highscore would save the game for every song that was never played
+	// (the name scores are read from: a mod's own, or the ones from before they were kept by mod, see `Highscore.readName()`)
+	public static function readKey(song:String, difficulty:String):String
+		return getScoreKey(Highscore.readName(song, (name) -> Highscore.songScores.exists(getScoreKey(name, difficulty)) || Highscore.songRanks.exists(getScoreKey(name, difficulty))), difficulty);
+
 	public static function getScore(song:String, difficulty:String):Int
 	{
-		var key:String = getScoreKey(song, difficulty);
+		var key:String = readKey(song, difficulty);
 		return Highscore.songScores.exists(key) ? Highscore.songScores.get(key) : 0;
 	}
 
 	public static function getRating(song:String, difficulty:String):Float
 	{
-		var key:String = getScoreKey(song, difficulty);
+		var key:String = readKey(song, difficulty);
 		return Highscore.songRating.exists(key) ? Highscore.songRating.get(key) : 0;
 	}
 
@@ -380,7 +384,7 @@ class FreeplayData
 	 */
 	public static function getRank(song:String, difficulty:String):Null<FreeplayRank>
 	{
-		var key:String = getScoreKey(song, difficulty);
+		var key:String = readKey(song, difficulty);
 		if(!Highscore.songRanks.exists(key)) return null;
 
 		var rank:Int = Highscore.songRanks.get(key);
@@ -392,7 +396,7 @@ class FreeplayData
 	 */
 	public static function getClear(song:String, difficulty:String):Float
 	{
-		var key:String = getScoreKey(song, difficulty);
+		var key:String = readKey(song, difficulty);
 		if(Highscore.songClears.exists(key)) return FlxMath.bound(Highscore.songClears.get(key) / 100, 0, 1);
 		return FlxMath.bound(getRating(song, difficulty), 0, 1);
 	}

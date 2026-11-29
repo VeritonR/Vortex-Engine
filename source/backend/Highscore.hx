@@ -17,6 +17,7 @@ class Highscore
 	public static function saveRank(song:String, diff:Int, rank:Int, clear:Int):Void
 	{
 		if(song == null) return;
+		adoptOld(song, diff);
 
 		var daSong:String = formatSong(song, diff);
 		if(songRanks.exists(daSong))
@@ -57,6 +58,7 @@ class Highscore
 	public static function saveScore(song:String, score:Int = 0, ?diff:Int = 0, ?rating:Float = -1):Void
 	{
 		if(song == null) return;
+		adoptOld(song, diff);
 		var daSong:String = formatSong(song, diff);
 
 		if (songScores.exists(daSong))
@@ -122,14 +124,96 @@ class Highscore
 	 * each mix ("variation") has its own scores, like on V-Slice. The default charts and the Erect ones stay under the song's own name
 	 * (their difficulties already tell them apart), the others get the variation after it: "bopeebo-pico".
 	 */
-	public static function scoreName(song:String, ?variation:String):String
+	public static function scoreName(song:String, ?variation:String, ?mod:String):String
 	{
-		if(variation == null || variation.length < 1 || variation == 'default' || variation == 'erect') return song;
-		return '$song-$variation';
+		var name:String = (variation == null || variation.length < 1 || variation == 'default' || variation == 'erect') ? song : '$song-$variation';
+		// (a mod's songs have their own scores: two mods with a song of the same name each showed the other's rank. The game's own,
+		// and the base game's V-Slice songs, keep the plain name)
+		#if MODS_ALLOWED
+		if(mod != null && mod.length > 0 && mod != PolymodCompat.BASE_MOD) name = '$mod$MOD_SEPARATOR$name';
+		#end
+		return name;
+	}
+
+	// Between the mod and the song on the name of a mod's scores ("Sonic Mod@you-cant-run")
+	public static inline final MOD_SEPARATOR:String = '@';
+
+	/**
+	 * The name a song's scores are read from: its mod's own, or, before that mod's song was ever played, the plain name the scores
+	 * were kept under before they were kept by mod, when that's sure to be that song's (no other mod has a song by that name).
+	 *
+	 * @param hasRecord 	If there are scores under a name.
+	 */
+	public static function readName(name:String, hasRecord:String->Bool):String
+	{
+		var at:Int = (name != null) ? name.indexOf(MOD_SEPARATOR) : -1;
+		if(at < 0 || hasRecord(name)) return name;
+		var plain:String = name.substr(at + 1);
+		return (hasRecord(plain) && !sharedName(plain)) ? plain : name;
+	}
+
+	// The first time a mod's song is played, it keeps the scores it had from before they were kept by mod (when they're sure to be
+	// its, see `readName()`): a worse run doesn't take the place of the best one
+	static function adoptOld(song:String, diff:Int):Void
+	{
+		var from:String = readName(song, (name) -> songScores.exists(formatSong(name, diff)) || songRanks.exists(formatSong(name, diff)));
+		if(from == song) return;
+		var old:String = formatSong(from, diff);
+		var daSong:String = formatSong(song, diff);
+		if(songScores.exists(old)) songScores.set(daSong, songScores.get(old));
+		if(songRating.exists(old)) songRating.set(daSong, songRating.get(old));
+		if(songRanks.exists(old)) songRanks.set(daSong, songRanks.get(old));
+		if(songClears.exists(old)) songClears.set(daSong, songClears.get(old));
+		FlxG.save.data.songScores = songScores;
+		FlxG.save.data.songRating = songRating;
+		FlxG.save.data.songRanks = songRanks;
+		FlxG.save.data.songClears = songClears;
+		FlxG.save.flush();
+	}
+
+	/**
+	 * A song's name on the name of its scores, without its mod's (see `scoreName()`).
+	 */
+	public static function songOfScoreName(name:String):String
+	{
+		var at:Int = (name != null) ? name.indexOf(MOD_SEPARATOR) : -1;
+		return (at < 0) ? name : name.substr(at + 1);
+	}
+
+	// If more than one installed mod has a song by that name (or that name without its mix, "bopeebo-pico": "bopeebo")
+	static var sharedNames:Map<String, Bool> = [];
+	static function sharedName(name:String):Bool
+	{
+		#if MODS_ALLOWED
+		var key:String = Paths.formatToSongPath(name);
+		if(sharedNames.exists(key)) return sharedNames.get(key);
+
+		var candidates:Array<String> = [key];
+		var dash:Int = key.lastIndexOf('-');
+		if(dash > 0) candidates.push(key.substr(0, dash));
+		var count:Int = 0;
+		for (mod in Mods.getModDirectories())
+		{
+			for (song in candidates)
+			{
+				if(FileSystem.exists(Paths.mods('$mod/data/songs/$song')) || FileSystem.exists(Paths.mods('$mod/data/$song'))
+					|| FileSystem.exists(Paths.mods('$mod/songs/$song')))
+				{
+					count++;
+					break;
+				}
+			}
+		}
+		sharedNames.set(key, count > 1);
+		return count > 1;
+		#else
+		return false;
+		#end
 	}
 
 	public static function getScore(song:String, diff:Int):Int
 	{
+		song = readName(song, (name) -> songScores.exists(formatSong(name, diff)));
 		var daSong:String = formatSong(song, diff);
 		if (!songScores.exists(daSong))
 			setScore(daSong, 0);
@@ -139,6 +223,7 @@ class Highscore
 
 	public static function getRating(song:String, diff:Int):Float
 	{
+		song = readName(song, (name) -> songScores.exists(formatSong(name, diff)));
 		var daSong:String = formatSong(song, diff);
 		if (!songRating.exists(daSong))
 			setRating(daSong, 0);

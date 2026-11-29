@@ -79,7 +79,10 @@ class MusicBeatSubstate extends FlxSubState
 		if (oldStep != curStep)
 		{
 			if(curStep > 0)
+			{
 				stepHit();
+				#if HSCRIPT_ALLOWED backend.VSliceScripts.menuStep(this, curBeat, curStep); #end
+			}
 
 			if(PlayState.SONG != null)
 			{

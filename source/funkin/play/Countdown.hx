@@ -5,6 +5,20 @@ package funkin.play;
  */
 class Countdown
 {
+	/**
+	 * The step the countdown is at: BEFORE it starts, THREE, TWO, ONE, GO, and AFTER it's over.
+	 */
+	public static var countdownStep(get, never):String;
+	static function get_countdownStep():String
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(game == null || !@:privateAccess game.startedCountdown) return CountdownStep.BEFORE;
+		if(!game.startingSong) return CountdownStep.AFTER;
+		var timer:flixel.util.FlxTimer = countdownTimer();
+		var ticks:Int = (timer != null) ? timer.elapsedLoops : 0;
+		return [CountdownStep.BEFORE, CountdownStep.THREE, CountdownStep.TWO, CountdownStep.ONE, CountdownStep.GO][ticks] ?? CountdownStep.AFTER;
+	}
+
 	public static var soundSuffix:String = '';
 	public static var graphicSuffix:String = '';
 
@@ -63,6 +77,77 @@ class Countdown
 	{
 		var timer:flixel.util.FlxTimer = countdownTimer();
 		if(timer != null && !timer.finished) timer.reset();
+	}
+
+	/**
+	 * The note style the next calls take their images and sounds from (the song's), forgotten with `reset()`.
+	 */
+	static var noteStyle:funkin.play.notes.notestyle.NoteStyle = null;
+
+	public static function reset():Void
+	{
+		noteStyle = null;
+	}
+
+	static function style():funkin.play.notes.notestyle.NoteStyle
+	{
+		if(noteStyle != null) return noteStyle;
+		var game:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(game != null) noteStyle = game.noteStyle;
+		if(noteStyle == null) noteStyle = funkin.data.notestyle.NoteStyleRegistry.instance.fetchDefault();
+		return noteStyle;
+	}
+
+	/**
+	 * Shows the image of a step of the countdown ("THREE", "TWO", "ONE", "GO") of the song's note style on the HUD, fading out in a beat,
+	 * like the countdown does (scripts that make a countdown of their own call it).
+	 */
+	public static function showCountdownGraphic(step:Dynamic):Void
+	{
+		var name:String = Std.string(step);
+		var noteStyle = style();
+		var game:states.PlayState = states.PlayState.instance;
+		if(noteStyle == null || game == null) return;
+
+		var sprite:funkin.graphics.FunkinSprite = noteStyle.buildCountdownSprite(name);
+		if(sprite == null) return;
+
+		var ease:Float->Float = flixel.tweens.FlxEase.cubeInOut;
+		if(noteStyle.isCountdownSpritePixel(name)) ease = (t:Float) -> Math.floor(t * 8) / 8;
+		FlxTween.tween(sprite, {alpha: 0}, backend.Conductor.crochet / 1000, {ease: ease, onComplete: (_) -> sprite.destroy()});
+
+		sprite.cameras = [game.camHUD];
+		game.add(sprite);
+		sprite.screenCenter();
+		var offsets:Array<Float> = noteStyle.getCountdownSpriteOffsets(name);
+		sprite.x += offsets[0];
+		sprite.y += offsets[1];
+	}
+
+	/**
+	 * Plays the sound of a step of the countdown of the song's note style.
+	 */
+	public static function playCountdownSound(step:Dynamic):FlxSound
+	{
+		var noteStyle = style();
+		var sound:Dynamic = (noteStyle != null) ? noteStyle.getCountdownSoundPath(Std.string(step)) : null;
+		if(sound == null) return null;
+		return funkin.audio.FunkinSound.playOnce(sound, 0.6);
+	}
+
+	/**
+	 * The step after one: BEFORE, THREE, TWO, ONE, GO, AFTER.
+	 */
+	public static function decrement(step:Dynamic):String
+	{
+		return switch(Std.string(step))
+		{
+			case 'BEFORE': CountdownStep.THREE;
+			case 'THREE': CountdownStep.TWO;
+			case 'TWO': CountdownStep.ONE;
+			case 'ONE': CountdownStep.GO;
+			default: CountdownStep.AFTER;
+		}
 	}
 
 	static function countdownTimer():flixel.util.FlxTimer

@@ -227,6 +227,10 @@ class NoteStyle
 
 	static final DIRECTION_NAMES:Array<String> = ['left', 'down', 'up', 'right'];
 
+	// (V-Slice's Strumline: a lane's width, and how far before the lane a receptor is put)
+	static inline final STRUMLINE_SIZE:Float = 104;
+	static inline final INITIAL_OFFSET:Float = -0.275 * 104;
+
 	// One of the style's parts ("note", "noteStrumline", "holdNote", "noteSplash"): the first of the style and its fallbacks that has
 	// a picture for it
 	function part(name:String):Dynamic
@@ -424,7 +428,6 @@ class NoteStyle
 		var anim:Dynamic = partAnimation('note', DIRECTION_NAMES[direction]);
 		if(anim == null || anim.prefix == null) return false;
 
-		var oldWidth:Float = note.width;
 		note.frames = frames;
 		if(!addAnimation(note, name, anim)) return false;
 
@@ -437,7 +440,7 @@ class NoteStyle
 		}
 
 		var scale:Float = sheetScale('note', frames.frames[0].sourceSize.x);
-		note.scale.set(scale, scale);
+		note.scale.set(scale * note.touchScale, scale * note.touchScale);
 		note.animation.play(name, true);
 		note.updateHitbox();
 		note.centerOffsets();
@@ -445,8 +448,13 @@ class NoteStyle
 		note.antialiasing = !isPartPixel('note') && ClientPrefs.data.antialiasing;
 		if(note.rgbShader != null) note.rgbShader.enabled = false;
 
-		// (its middle stays where it was: the engine's notes are as wide as the room its receptors have for them)
-		note.offsetX += (oldWidth - note.width) / 2;
+		// Where V-Slice puts it (see `Note.styleCenter`): its strumline centers the note in a lane of 104 pixels by the width of the first
+		// picture of the spritesheet (`NoteSprite.updateHitbox()` before its animation plays), 2 pixels to the left, and 28.6 pixels down
+		if(!note.hasStyleLook) note.engineOffsetX = note.offsetX;
+		var first = frames.frames[0].sourceSize;
+		if(note.styleCenter == null) note.styleCenter = FlxPoint.get();
+		note.styleCenter.set(STRUMLINE_SIZE / 2 - 2 + (note.frameWidth - first.x) * scale / 2, -INITIAL_OFFSET + note.frameHeight * scale / 2);
+		note.offsetX = 0;
 		return true;
 	}
 
@@ -487,7 +495,6 @@ class NoteStyle
 		var direction:Int = note.noteData % 4;
 		var color:String = objects.Note.colArray[direction];
 		var isEnd:Bool = note.animation.curAnim == null || StringTools.endsWith(note.animation.curAnim.name, 'holdend');
-		var oldWidth:Float = note.width;
 		var oldHeight:Float = note.height;
 
 		note.frames = frames;
@@ -497,13 +504,17 @@ class NoteStyle
 
 		// the pieces keep the length they were given for the song's speed, the end keeps the style's size
 		var scale:Float = partScale('holdNote') * (partSizedByWidth('holdNote') ? 0.7 : 1);
-		note.scale.x = scale;
+		note.scale.x = scale * note.touchScale;
 		note.scale.y = isEnd ? scale : oldHeight / note.frameHeight;
 		note.updateHitbox();
 		note.antialiasing = !isPartPixel('holdNote') && ClientPrefs.data.antialiasing;
 		if(note.rgbShader != null) note.rgbShader.enabled = false;
 
-		note.offsetX += (oldWidth - note.width) / 2;
+		// (V-Slice's long notes are in the middle of the lane: `SustainTrail`'s x is the lane's plus half of it, minus half of their width)
+		if(!note.hasStyleLook) note.engineOffsetX = note.offsetX;
+		if(note.styleCenter == null) note.styleCenter = FlxPoint.get();
+		note.styleCenter.set(STRUMLINE_SIZE / 2, Math.NaN);
+		note.offsetX = 0;
 		return true;
 	}
 
@@ -527,8 +538,16 @@ class NoteStyle
 		if(animations[0].data == null) return false;
 
 		var built:Array<{name:String, data:Dynamic}> = [for (anim in animations) if(anim.data != null) anim];
+		var scale:Float = sheetScale('noteStrumline', frames.frames[0].sourceSize.x);
 		strum.takeLook(frames, function(sprite:FlxSprite) for (anim in built) addAnimation(sprite, anim.name, anim.data),
-			sheetScale('noteStrumline', frames.frames[0].sourceSize.x), isPartPixel('noteStrumline'), getStrumlineSize());
+			scale, isPartPixel('noteStrumline'), getStrumlineSize());
+
+		// Where V-Slice has its middle, for its notes to go where they go from it (see `StrumNote.styleAnchor`): `INITIAL_OFFSET` before the
+		// lane, with the style's offsets, and its hitbox the size of the spritesheet's first picture (`updateHitbox()` before it plays one)
+		var first = frames.frames[0].sourceSize;
+		var offsets:Array<Float> = getStrumlineOffsets();
+		if(strum.styleAnchor == null) strum.styleAnchor = FlxPoint.get();
+		strum.styleAnchor.set(INITIAL_OFFSET + offsets[0] + first.x * scale / 2, offsets[1] + first.y * scale / 2);
 		return true;
 	}
 
@@ -673,11 +692,42 @@ class NoteStyle
 	public function applyStrumlineFrames(target:Dynamic):Void
 	{
 		var strum:objects.StrumNote = Std.downcast(target, objects.StrumNote);
-		if(strum != null && !usesEngineLook('noteStrumline')) applyToStrum(strum);
+		if(strum != null)
+		{
+			if(!usesEngineLook('noteStrumline')) applyToStrum(strum);
+			return;
+		}
+
+		// a sprite a script made to look like a receptor
+		var sprite:FlxSprite = Std.downcast(target, FlxSprite);
+		var frames:FlxAtlasFrames = (sprite != null) ? framesOf(getStrumlineAssetPath()) : null;
+		if(frames == null) return;
+		sprite.frames = frames;
+		sprite.antialiasing = !isPartPixel('noteStrumline');
 	}
 
-	// (given with the frames, by `applyStrumlineFrames()`)
-	public function applyStrumlineAnimations(target:Dynamic, ?direction:Dynamic):Void {}
+	/**
+	 * Adds "static", "press", "confirm" and "confirm-hold" of a direction to a sprite with the strumline's frames. The engine's receptors
+	 * already get them with their frames, by `applyStrumlineFrames()`.
+	 */
+	public function applyStrumlineAnimations(target:Dynamic, ?direction:Dynamic):Void
+	{
+		if(Std.isOfType(target, objects.StrumNote)) return;
+		var sprite:FlxSprite = Std.downcast(target, FlxSprite);
+		if(sprite == null || sprite.frames == null) return;
+		funkin.util.assets.FlxAnimationUtil.addAtlasAnimations(sprite, getStrumlineAnimationData(directionOf(direction)));
+	}
+
+	// A direction given as its number or its name ("left", "down", "up", "right")
+	static function directionOf(direction:Dynamic):Int
+	{
+		if(Std.isOfType(direction, String))
+		{
+			var index:Int = DIRECTION_NAMES.indexOf(Std.string(direction).toLowerCase());
+			return (index > -1) ? index : 0;
+		}
+		return (direction != null && Std.isOfType(direction, Int)) ? (cast direction:Int) : 0;
+	}
 
 	/*
 	 * The spritesheets of the style, loaded (V-Slice's: scripts call them to have a style ready before giving it to a strumline,
@@ -703,8 +753,104 @@ class NoteStyle
 	static function framesOf(path:String):FlxAtlasFrames
 		return (path != null && path.length > 0) ? Paths.getSparrowAtlas(path) : null;
 
-	public function buildSplashSprite(target:Dynamic):Void {}
-	public function buildHoldCoverSprite(target:Dynamic):Void {}
+	/**
+	 * Makes a sprite a note splash of the style, like V-Slice's do to theirs: its frames, the animations of the four directions
+	 * ("splashLEFT0", "splashLEFT1"...), its scale, transparency and blend mode. The engine's own splashes are made elsewhere.
+	 */
+	public function buildSplashSprite(target:Dynamic):Void
+	{
+		var sprite:FlxSprite = Std.downcast(target, FlxSprite);
+		if(sprite == null) return;
+		var frames:FlxAtlasFrames = buildSplashFrames();
+		if(frames == null) return;
+
+		sprite.frames = frames;
+		sprite.antialiasing = !isPartPixel('noteSplash');
+		for (side in ['left', 'right', 'up', 'down'])
+		{
+			var animations:Array<Dynamic> = partAnimation('noteSplash', side + 'Splashes');
+			if(animations == null) continue;
+			for (index => animation in animations)
+			{
+				if(animation == null) continue;
+				var named:Dynamic = Reflect.copy(animation);
+				named.name = 'splash' + side.toUpperCase() + index;
+				funkin.util.assets.FlxAnimationUtil.addAtlasAnimation(sprite, named);
+			}
+		}
+
+		if(hasField(sprite, 'splashFramerate')) Reflect.setProperty(sprite, 'splashFramerate', getSplashFramerate());
+		if(hasField(sprite, 'splashFramerateVariance')) Reflect.setProperty(sprite, 'splashFramerateVariance', getSplashFramerateVariance());
+		var alpha:Dynamic = partValue('noteSplash', 'alpha');
+		sprite.alpha = (alpha != null) ? alpha : 1.0;
+		var blend:Dynamic = partAnimation('noteSplash', 'blendMode');
+		sprite.blend = cast ((blend != null) ? Std.string(blend) : 'normal');
+
+		var scale:Float = getSplashScale();
+		sprite.scale.set(scale, scale);
+		sprite.updateHitbox();
+	}
+
+	/**
+	 * Makes a sprite a hold cover of the style (V-Slice's are a group with the sprite in `glow`): the frames of the four directions
+	 * together, "holdCoverStartPurple", "holdCoverPurple" (looped), "holdCoverEndPurple"... for each one, and its scale.
+	 */
+	public function buildHoldCoverSprite(target:Dynamic):Void
+	{
+		var sprite:FlxSprite = Std.downcast(target, FlxSprite);
+		var glow:FlxSprite = Std.downcast(Reflect.getProperty(target, 'glow'), FlxSprite);
+		if(glow == null) glow = sprite;
+		if(glow == null) return;
+
+		var frames:flixel.graphics.frames.FlxFramesCollection = null;
+		var added:Array<FlxAtlasFrames> = [];
+		for (direction in 0...4)
+		{
+			var directionFrames:FlxAtlasFrames = framesOf(getHoldCoverDirectionAssetPath(direction));
+			if(directionFrames == null || added.contains(directionFrames)) continue;
+			added.push(directionFrames);
+			frames = (frames == null) ? directionFrames : funkin.util.assets.FlxAnimationUtil.combineFramesCollections(frames, directionFrames);
+		}
+		if(frames == null) return;
+
+		var pixel:Bool = isPartPixel('holdNoteCover');
+		glow.frames = frames;
+		glow.antialiasing = !pixel;
+		var scale:Float = partScale('holdNoteCover');
+		if(sprite != null)
+		{
+			sprite.antialiasing = !pixel;
+			if(sprite != glow)
+			{
+				sprite.scale.set(scale, scale);
+				sprite.updateHitbox();
+			}
+		}
+		if(sprite == glow) glow.scale.set(scale, scale);
+		glow.updateHitbox();
+
+		var colors:Array<String> = ['Purple', 'Blue', 'Green', 'Red'];
+		for (direction in 0...4)
+		{
+			var animations:Dynamic = partAnimation('holdNoteCover', DIRECTION_NAMES[direction]);
+			if(animations == null) continue;
+			for (pair in [['start', 'holdCoverStart'], ['hold', 'holdCover'], ['end', 'holdCoverEnd']])
+			{
+				var animation:Dynamic = Reflect.field(animations, pair[0]);
+				if(animation == null) continue;
+				var named:Dynamic = Reflect.copy(animation);
+				named.name = pair[1] + colors[direction];
+				if(pair[0] == 'hold') named.looped = true;
+				funkin.util.assets.FlxAnimationUtil.addAtlasAnimation(glow, named);
+			}
+		}
+	}
+
+	static function hasField(object:Dynamic, field:String):Bool
+	{
+		var cls:Class<Dynamic> = Type.getClass(object);
+		return cls != null && Type.getInstanceFields(cls).contains(field);
+	}
 
 	public function isNoteAnimated():Bool return partValue('note', 'animated') == true;
 	public function getNoteScale():Float return partScale('note');

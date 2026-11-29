@@ -377,7 +377,30 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		return (atlas != null) ? cast atlas.getFramesWithKeyword(keyword) : [];
 	}
 
-	public function replaceSymbolGraphic(symbol:String, graphic:Dynamic, ?adjustScale:Bool):Void {}
+	/**
+	 * Swaps the image a symbol of the texture atlas shows, wherever it is (null puts the original back). It's given an image, a bitmap
+	 * or the path of a file.
+	 */
+	public function replaceSymbolGraphic(symbol:String, ?graphic:Dynamic, ?adjustScale:Bool = true):Void
+	{
+		if(atlas == null) return;
+
+		var image:FlxGraphic = null;
+		if(Std.isOfType(graphic, FlxGraphic)) image = graphic;
+		else if(Std.isOfType(graphic, openfl.display.BitmapData)) image = FlxG.bitmap.add(cast(graphic, openfl.display.BitmapData));
+		else if(Std.isOfType(graphic, String))
+		{
+			image = FlxG.bitmap.get(graphic);
+			if(image == null)
+			{
+				var bitmap:openfl.display.BitmapData = funkin.Assets.getBitmapData(graphic);
+				if(bitmap != null) image = FlxG.bitmap.add(bitmap, false, graphic);
+			}
+		}
+		if(graphic != null && image == null) return;
+
+		atlas.replaceSymbolGraphic(symbol, image, adjustScale != false);
+	}
 
 	public function getFrameLabelList():Array<String>
 	{

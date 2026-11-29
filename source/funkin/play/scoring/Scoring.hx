@@ -120,6 +120,103 @@ class ScoringRank
 	public static var GREAT:String = 'GREAT';
 	public static var GOOD:String = 'GOOD';
 	public static var SHIT:String = 'SHIT';
+
+	/**
+	 * What V-Slice's ranks have (`rank.getFreeplayRankIconAsset()`...): here a rank is its name, scripts get these on it (see `hxc.HxcInterp.get()`).
+	 */
+	public static final METHODS:Array<String> = ['getMusicDelay', 'getBFDelay', 'getFlashDelay', 'getHighscoreDelay', 'getFreeplayRankIconAsset',
+		'getHorTextAsset', 'getVerTextAsset', 'getRankingFreeplayColor'];
+
+	public static function method(rank:String, name:String):Dynamic
+	{
+		return switch(name)
+		{
+			case 'getMusicDelay': () -> getMusicDelay(rank);
+			case 'getBFDelay': () -> getBFDelay(rank);
+			case 'getFlashDelay': () -> getFlashDelay(rank);
+			case 'getHighscoreDelay': () -> getHighscoreDelay(rank);
+			case 'getFreeplayRankIconAsset': () -> getFreeplayRankIconAsset(rank);
+			case 'getHorTextAsset': () -> getHorTextAsset(rank);
+			case 'getVerTextAsset': () -> getVerTextAsset(rank);
+			case 'getRankingFreeplayColor': () -> getRankingFreeplayColor(rank);
+			default: null;
+		}
+	}
+
+	public static function getMusicDelay(rank:String):Float
+	{
+		return switch(rank)
+		{
+			case 'PERFECT_GOLD' | 'PERFECT': 95 / 24;
+			case 'EXCELLENT': 0;
+			case 'GREAT': 5 / 24;
+			case 'GOOD': 3 / 24;
+			default: 2 / 24;
+		}
+	}
+
+	public static function getBFDelay(rank:String):Float
+		return (rank == 'EXCELLENT') ? 97 / 24 : 95 / 24;
+
+	public static function getFlashDelay(rank:String):Float
+	{
+		return switch(rank)
+		{
+			case 'PERFECT_GOLD' | 'PERFECT': 129 / 24;
+			case 'EXCELLENT': 122 / 24;
+			case 'GREAT': 109 / 24;
+			case 'GOOD': 107 / 24;
+			default: 186 / 24;
+		}
+	}
+
+	public static function getHighscoreDelay(rank:String):Float
+	{
+		return switch(rank)
+		{
+			case 'PERFECT_GOLD' | 'PERFECT' | 'EXCELLENT': 140 / 24;
+			case 'GREAT': 129 / 24;
+			case 'GOOD': 127 / 24;
+			default: 207 / 24;
+		}
+	}
+
+	public static function getFreeplayRankIconAsset(rank:String):String
+	{
+		return switch(rank)
+		{
+			case 'PERFECT_GOLD': 'PERFECTSICK';
+			case 'PERFECT' | 'EXCELLENT' | 'GREAT' | 'GOOD': rank;
+			default: 'LOSS';
+		}
+	}
+
+	// (the name on the results screen's images: PERFECT_GOLD is PERFECT there, SHIT is LOSS)
+	static function textName(rank:String):String
+	{
+		return switch(rank)
+		{
+			case 'PERFECT_GOLD' | 'PERFECT': 'PERFECT';
+			case 'EXCELLENT' | 'GREAT' | 'GOOD': rank;
+			default: 'LOSS';
+		}
+	}
+
+	public static function getHorTextAsset(rank:String):String return 'resultScreen/rankText/rankScroll' + textName(rank);
+	public static function getVerTextAsset(rank:String):String return 'resultScreen/rankText/rankText' + textName(rank);
+
+	public static function getRankingFreeplayColor(rank:String):FlxColor
+	{
+		return switch(rank)
+		{
+			case 'GOOD': 0xFFEF8764;
+			case 'GREAT': 0xFFEAF6FF;
+			case 'EXCELLENT': 0xFFFDCB42;
+			case 'PERFECT': 0xFFFF58B4;
+			case 'PERFECT_GOLD': 0xFFFFB619;
+			default: 0xFF6044FF;
+		}
+	}
 }
 
 // (V-Slice's, for scripts: see the import of it on V-Slice)

@@ -45,6 +45,8 @@ class NoteSplash extends FlxSprite
 {
 	public var rgbShader:PixelSplashShaderRef;
 	public var texture:String;
+	var requestedTexture:String = null;
+	var resolvedTexture:String = null;
 	public var config(default, set):NoteSplashConfig;
 	public var babyArrow:StrumNote;
 	public var noteData:Int = 0;
@@ -90,6 +92,8 @@ class NoteSplash extends FlxSprite
 			if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) splash = PlayState.SONG.splashSkin;
 		}
 
+		requestedTexture = splash;
+
 		texture = splash;
 		frames = Paths.getSparrowAtlas(texture);
 		if (frames == null)
@@ -102,7 +106,8 @@ class NoteSplash extends FlxSprite
 				frames = Paths.getSparrowAtlas(texture);
 			}
 		}
-
+		
+		resolvedTexture = texture;
 		var path:String = 'images/$texture';
 		if (configs.exists(path))
 		{
@@ -227,7 +232,17 @@ class NoteSplash extends FlxSprite
 			else if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) loadedTexture = PlayState.SONG.splashSkin;
 			if (splashTexture != null) loadedTexture = splashTexture;
 
-			if (texture != loadedTexture) loadSplash(loadedTexture);
+		// if (texture != loadedTexture) loadSplash(loadedTexture);
+
+		if (texture != loadedTexture)
+			{
+				if (requestedTexture != loadedTexture
+					|| resolvedTexture != texture
+					|| frames == null)
+				{
+					loadSplash(loadedTexture);
+				}
+			}
 		}
 
 		setPosition(x, y);

@@ -8,6 +8,9 @@ import funkin.play.notes.notestyle.NoteStyle;
  */
 class NoteStyleRegistry
 {
+	public static final NOTE_STYLE_DATA_VERSION:String = '1.1.0';
+	public static final NOTE_STYLE_DATA_VERSION_RULE:String = '>=1.0.0 <1.2.0';
+
 	public static var instance(get, never):NoteStyleRegistry;
 	static var _instance:NoteStyleRegistry = null;
 	static function get_instance():NoteStyleRegistry

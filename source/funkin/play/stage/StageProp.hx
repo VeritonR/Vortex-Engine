@@ -32,7 +32,48 @@ class StageProp extends FunkinSprite
 	 */
 	public var canPlayOtherAnims:Bool = true;
 
+	/**
+	 * Animations that still play while one that asked not to be interrupted is playing (the ones starting with these).
+	 */
+	public var ignoreExclusionPref:Array<String> = [];
+
+	/**
+	 * Where the prop was put, for `resetPosition()` (V-Slice's stages set it when they make their props).
+	 */
+	public var originalPosition:FlxPoint = new FlxPoint(0, 0);
+
+	/**
+	 * If it's pixel art (V-Slice's stages turn its smoothing off for those themselves).
+	 */
+	public var isPixel:Bool = false;
+
 	var hasDanced:Bool = false;
+	var forceAnimationTimer:FlxTimer = null;
+
+	public function resetPosition():Void
+	{
+		x = originalPosition.x;
+		y = originalPosition.y;
+	}
+
+	/**
+	 * Plays an animation that nothing else interrupts for some seconds.
+	 */
+	public function forceAnimationForDuration(name:String, duration:Float):Void
+	{
+		while(name != null && !hasAnimation(name))
+		{
+			var dash:Int = name.lastIndexOf('-');
+			name = (dash < 0) ? null : name.substring(0, dash);
+		}
+		if(name == null) return;
+
+		super.playAnimation(name, false, false, false);
+		applyAnimationOffsets(name);
+		canPlayOtherAnims = false;
+		if(forceAnimationTimer == null) forceAnimationTimer = new FlxTimer();
+		forceAnimationTimer.start(duration, (_) -> canPlayOtherAnims = true, 1);
+	}
 
 	public function new()
 	{
@@ -48,7 +89,7 @@ class StageProp extends FunkinSprite
 			name = (dash < 0) ? null : name.substring(0, dash);
 		}
 		if(name == null) return;
-		if(!canPlayOtherAnims && !(restart && getCurrentAnimation() == name)) return;
+		if(!canPlayOtherAnims && !(restart && getCurrentAnimation() == name) && !isExcluded(name)) return;
 
 		super.playAnimation(name, restart, ignoreOther, reversed);
 		if(ignoreOther) canPlayOtherAnims = false;
@@ -125,9 +166,44 @@ class StageProp extends FunkinSprite
 		if(!canPlayOtherAnims && isAnimationFinished()) canPlayOtherAnims = true;
 	}
 
+	// (an animation that plays over one that asked not to be interrupted, see `ignoreExclusionPref`)
+	function isExcluded(name:String):Bool
+	{
+		if(ignoreExclusionPref == null) return false;
+		for (start in ignoreExclusionPref) if(start != null && name.startsWith(start)) return true;
+		return false;
+	}
+
+	override function destroy():Void
+	{
+		if(forceAnimationTimer != null) forceAnimationTimer.cancel();
+		forceAnimationTimer = null;
+		super.destroy();
+	}
+
 	public function onAdd(event:ScriptEvent):Void {}
 	public function onScriptEvent(event:ScriptEvent):Void {}
 	public function onCreate(event:ScriptEvent):Void {}
 	public function onDestroy(event:ScriptEvent):Void {}
 	public function onUpdate(event:UpdateScriptEvent):Void {}
+
+	// (what V-Slice's `Bopper` hears, for the scripts that call them on `super`: the engine makes the prop dance on its beats itself)
+	public function onStepHit(event:SongTimeScriptEvent):Void {}
+	public function onBeatHit(event:SongTimeScriptEvent):Void {}
+	public function onPause(event:Dynamic):Void {}
+	public function onResume(event:ScriptEvent):Void {}
+	public function onSongStart(event:ScriptEvent):Void {}
+	public function onSongEnd(event:ScriptEvent):Void {}
+	public function onGameOver(event:ScriptEvent):Void {}
+	public function onNoteIncoming(event:Dynamic):Void {}
+	public function onNoteHit(event:Dynamic):Void {}
+	public function onNoteHoldDrop(event:Dynamic):Void {}
+	public function onNoteMiss(event:Dynamic):Void {}
+	public function onSongEvent(event:Dynamic):Void {}
+	public function onNoteGhostMiss(event:Dynamic):Void {}
+	public function onCountdownStart(event:Dynamic):Void {}
+	public function onCountdownStep(event:Dynamic):Void {}
+	public function onCountdownEnd(event:Dynamic):Void {}
+	public function onSongLoaded(event:Dynamic):Void {}
+	public function onSongRetry(event:Dynamic):Void {}
 }

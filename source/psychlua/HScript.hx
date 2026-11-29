@@ -208,22 +208,15 @@ class HScript extends Iris
 
 		// Functions & Variables
 		set('setVar', function(name:String, value:Dynamic) {
-			MusicBeatState.getVariables().set(name, value);
+			MusicBeatState.setVariable(name, value);
 			return value;
 		});
 		set('getVar', function(name:String) {
-			var result:Dynamic = null;
-			if(MusicBeatState.getVariables().exists(name)) result = MusicBeatState.getVariables().get(name);
-			return result;
+			return MusicBeatState.getVariable(name);
 		});
 		set('removeVar', function(name:String)
 		{
-			if(MusicBeatState.getVariables().exists(name))
-			{
-				MusicBeatState.getVariables().remove(name);
-				return true;
-			}
-			return false;
+			return MusicBeatState.removeVariable(name);
 		});
 		set('debugPrint', function(text:String, ?color:FlxColor = null) {
 			if(color == null) color = FlxColor.WHITE;
@@ -389,11 +382,11 @@ class HScript extends Iris
 				final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
 				if (retVal != null)
 				{
-					return (LuaUtils.isLuaSupported(retVal.returnValue)) ? retVal.returnValue : null;
+					return (LuaUtils.isLuaReadable(retVal.returnValue)) ? retVal.returnValue : null;
 				}
 				else if (funk.hscript.returnValue != null)
 				{
-					return funk.hscript.returnValue;
+					return LuaUtils.isLuaReadable(funk.hscript.returnValue) ? funk.hscript.returnValue : null;
 				}
 			}
 			return null;
@@ -405,7 +398,7 @@ class HScript extends Iris
 				final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
 				if (retVal != null)
 				{
-					return (LuaUtils.isLuaSupported(retVal.returnValue)) ? retVal.returnValue : null;
+					return (LuaUtils.isLuaReadable(retVal.returnValue)) ? retVal.returnValue : null;
 				}
 			}
 			else

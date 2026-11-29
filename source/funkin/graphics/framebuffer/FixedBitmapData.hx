@@ -76,8 +76,35 @@ class BitmapDataUtil
 		return bitmap;
 	}
 
-	// Images can't change their size here, what's drawn on one of another size is cut or leaves the rest empty
-	public static function resize(bitmap:BitmapData, width:Int, height:Int):Void {}
+	/**
+	 * Changes the size of an image, like V-Slice's: one on the graphics card gets a new empty texture of that size, one that can be read
+	 * has its pixels stretched to it (V-Slice's are drawn on again after).
+	 */
+	@:access(openfl.display.BitmapData)
+	public static function resize(bitmap:BitmapData, width:Int, height:Int):Void
+	{
+		if(bitmap == null || width < 1 || height < 1 || (bitmap.width == width && bitmap.height == height)) return;
+
+		if(bitmap.readable && bitmap.image != null) bitmap.image.resize(width, height);
+		bitmap.__resize(width, height);
+		if(!bitmap.readable && bitmap.__texture != null) resizeTexture(bitmap.__texture, width, height);
+	}
+
+	@:access(openfl.display3D.textures.TextureBase)
+	@:access(openfl.display3D.Context3D)
+	public static function resizeTexture(texture:openfl.display3D.textures.TextureBase, width:Int, height:Int):Void
+	{
+		if(texture == null || (texture.__width == width && texture.__height == height)) return;
+
+		var context:openfl.display3D.Context3D = texture.__context;
+		if(context == null) return;
+		texture.__width = width;
+		texture.__height = height;
+
+		context.__bindGLTexture2D(texture.__textureID);
+		context.gl.texImage2D(context.gl.TEXTURE_2D, 0, texture.__internalFormat, width, height, 0, texture.__format, context.gl.UNSIGNED_BYTE, null);
+		context.__bindGLTexture2D(null);
+	}
 
 	public static function copy(source:BitmapData, destination:BitmapData):Void
 	{

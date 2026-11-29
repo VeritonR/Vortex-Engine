@@ -279,6 +279,28 @@ class LuaUtils
 	public static function isLuaSupported(value:Any):Bool {
 		return (value == null || isOfTypes(value, [Bool, Int, Float, String, Array]) || Type.typeof(value) == ValueType.TObject);
 	}
+
+	/**
+	 * If Lua can be given that value, with what's in it: a list or a structure of objects (`[camera]`, the value code ending on
+	 * `obj.cameras = [camera]` gives `runHaxeCode`) made Lua stop the function that got it, with "attempt to index a string value".
+	 */
+	public static function isLuaReadable(value:Dynamic, depth:Int = 0):Bool
+	{
+		if(value == null || isOfTypes(value, [Bool, Int, Float, String])) return true;
+		if(depth > 8) return false;
+		if(Std.isOfType(value, Array))
+		{
+			var list:Array<Dynamic> = value;
+			for (item in list) if(!isLuaReadable(item, depth + 1)) return false;
+			return true;
+		}
+		if(Type.typeof(value) == ValueType.TObject)
+		{
+			for (field in Reflect.fields(value)) if(!isLuaReadable(Reflect.field(value, field), depth + 1)) return false;
+			return true;
+		}
+		return false;
+	}
 	
 	public static function getTargetInstance()
 	{

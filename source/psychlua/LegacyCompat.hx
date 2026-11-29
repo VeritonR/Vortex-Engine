@@ -410,9 +410,43 @@ class VariablesView implements haxe.Constraints.IMap<String, Dynamic>
 	inline function all():Map<String, Dynamic> return owner.variables;
 
 	public function get(k:String):Null<Dynamic> return all().get(prefix + k);
-	public function set(k:String, v:Dynamic):Void all().set(prefix + k, v);
 	public function exists(k:String):Bool return all().exists(prefix + k);
-	public function remove(k:String):Bool return all().remove(prefix + k);
+
+	public function set(k:String, v:Dynamic):Void
+	{
+		if(kept())
+		{
+			// (the variable of `setVar()` that had this tag stays one, apart: see MusicBeatState.legacyObjects)
+			var old:Dynamic = all().get(k);
+			if(old != null && old != v && !owner.legacyObjects.exists(k) && !owner.legacyVariables.exists(k)) owner.legacyVariables.set(k, old);
+			owner.legacyObjects.set(k, v);
+		}
+		all().set(prefix + k, v);
+	}
+
+	public function remove(k:String):Bool
+	{
+		if(kept() && owner.legacyObjects.exists(k))
+		{
+			// (the variable of the same tag is found by Lua's functions again, like on the older versions)
+			var object:Dynamic = owner.legacyObjects.get(k);
+			owner.legacyObjects.remove(k);
+			if(all().get(k) == object)
+			{
+				all().remove(k);
+				if(owner.legacyVariables.exists(k))
+				{
+					all().set(k, owner.legacyVariables.get(k));
+					owner.legacyVariables.remove(k);
+				}
+				return true;
+			}
+		}
+		return all().remove(prefix + k);
+	}
+
+	// (the sprites and texts: the maps older versions kept apart from the variables of `setVar()`)
+	inline function kept():Bool return prefix.length < 1 && kind != null;
 	public function clear():Void for (k in [for (k in keys()) k]) remove(k);
 	public function copy():haxe.Constraints.IMap<String, Dynamic> return new VariablesView(owner, prefix, kind);
 	public function toString():String return Std.string([for (k in keys()) k]);

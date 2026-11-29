@@ -1029,7 +1029,8 @@ class DirectPlay
 			var current:Dynamic = Reflect.field(ClientPrefs.data, name);
 			var value:Dynamic = text;
 			if(Std.isOfType(current, Bool)) value = (text.toLowerCase() == 'true' || text == '1');
-			else if(Std.isOfType(current, Int)) value = Std.parseInt(text);
+			// (a whole number is an Int to `Std.isOfType()` even on a Float option: "1.5" was read as 1)
+			else if(Std.isOfType(current, Int) && text.indexOf('.') < 0) value = Std.parseInt(text);
 			else if(Std.isOfType(current, Float)) value = Std.parseFloat(text);
 			Reflect.setField(ClientPrefs.data, name, value);
 

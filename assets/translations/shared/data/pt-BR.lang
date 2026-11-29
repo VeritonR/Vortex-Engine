@@ -555,6 +555,12 @@ da tela e as notas sobem (senão elas ficam embaixo)."
 setting_computer_interface: "Interface de Computador"
 description_computer_interface: "Se marcado, o celular mostra as músicas como no computador: as setas onde
 a música coloca, e os mods de V-Slice fazem o que fazem no computador em vez do celular."
+setting_vibrations: "Vibrações"
+setting_vibrations-off: "Desligado"
+setting_vibrations-notes_only: "Só Notas"
+setting_vibrations-all: "Tudo"
+description_vibrations: "Para que o celular vibra, quando um mod de V-Slice pede:
+Só Notas: só as notas acertadas. Tudo: também os menus e botões dele."
 setting_render_resolution: "Resolução de Renderização"
 description_render_resolution: "Quantas linhas de pixels o jogo desenha, esticadas até a tela pelo celular.
 Menor é mais rápido: 720p é a do jogo, Native a da tela (a mais lenta)."

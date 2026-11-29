@@ -281,8 +281,14 @@ class PlayState
 	// Set by scripts that pause and resume things themselves, so the game doesn't take the next frame for a pause
 	public var justUnpaused:Bool = false;
 
-	// The button phones have to pause the game, there's none here
-	public function togglePauseButton(visible:Bool = false):Void {}
+	/**
+	 * Shows or hides the pause button of the touch controls (V-Slice's scripts hide it during their cutscenes).
+	 */
+	@:access(states.PlayState.touchNotes)
+	public function togglePauseButton(visible:Bool = false):Void
+	{
+		if(game != null && game.touchNotes != null) game.touchNotes.pauseShown = visible;
+	}
 
 	public var cameraZoomTween:FlxTween = null;
 	public var cameraFollowTween:FlxTween = null;
@@ -987,6 +993,37 @@ class PlayState
 		game.startCountdown();
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.countdownForced = false;
+		#end
+	}
+
+	/**
+	 * The game over, right now (V-Slice's scripts kill the player themselves with it: a stage's hazard).
+	 */
+	public function moveToGameOver():Void
+	{
+		@:privateAccess game.doDeathCheck(true);
+	}
+
+	/**
+	 * Opens the pause menu, like pausing does.
+	 */
+	public function openPauseSubState(?_:Dynamic):Void
+	{
+		if(game.canPause && !game.paused) @:privateAccess game.openPauseMenu();
+	}
+
+	// (V-Slice's: its pause menu's things are made by the menu itself here)
+	public function preparePauseUI():Void {}
+
+	/**
+	 * What V-Slice does when a note comes on a strumline, for scripts that give a strumline of their own the song's listener
+	 * (`strumline.onNoteIncoming.add(PlayState.instance.onStrumlineNoteIncoming)`): the scripts are told about the note.
+	 */
+	public function onStrumlineNoteIncoming(note:Dynamic):Void
+	{
+		#if HSCRIPT_ALLOWED
+		var sprite:funkin.play.notes.NoteSprite = Std.isOfType(note, funkin.play.notes.NoteSprite) ? note : (Std.isOfType(note, objects.Note) ? funkin.play.notes.NoteSprite.get(note) : null);
+		if(sprite != null) backend.VSliceScripts.dispatch(new funkin.modding.events.ScriptEvent.NoteScriptEvent(funkin.modding.events.ScriptEventType.NOTE_INCOMING, sprite, 0, 0, false));
 		#end
 	}
 

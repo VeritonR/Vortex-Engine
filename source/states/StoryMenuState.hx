@@ -438,14 +438,25 @@ class StoryMenuState extends MusicBeatState
 		for (num => weekFile in loadedWeeks)
 		{
 			WeekData.setDirectoryFromWeek(weekFile);
-			var weekThing:MenuItem = new MenuItem(0, bgSprite.y + 396, weekFile.fileName);
-			// (a V-Slice level's own title graphic, which its script can change: another one once the week is beaten)
 			var level = levelScriptOf(weekFile);
-			if(level != null)
-			{
-				var title:FlxSprite = level.call('buildTitleGraphic');
-				if(title != null && title.graphic != null) weekThing.loadGraphic(title.graphic);
-			}
+		var title:FlxSprite = null;
+
+		if(level != null)
+			title = level.call('buildTitleGraphic');
+
+		var hasVSliceTitle:Bool =
+			title != null && title.graphic != null;
+
+			var weekThing:MenuItem = new MenuItem(
+				0,
+				bgSprite.y + 396,
+				weekFile.fileName,
+				!hasVSliceTitle
+			);
+
+		if(hasVSliceTitle)
+			weekThing.loadGraphic(title.graphic);
+
 			weekThing.y += ((weekThing.height + 20) * num);
 			weekThing.ID = num;
 			weekThing.targetY = itemTargetY;

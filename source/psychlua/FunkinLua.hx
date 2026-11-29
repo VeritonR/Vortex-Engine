@@ -312,11 +312,11 @@ class FunkinLua {
 		});
 
 		Lua_helper.add_callback(lua, "setVar", function(varName:String, value:Dynamic) {
-			MusicBeatState.getVariables().set(varName, ReflectionFunctions.parseSingleInstance(value));
+			MusicBeatState.setVariable(varName, ReflectionFunctions.parseSingleInstance(value));
 			return value;
 		});
 		Lua_helper.add_callback(lua, "getVar", function(varName:String) {
-			return MusicBeatState.getVariables().get(varName);
+			return MusicBeatState.getVariable(varName);
 		});
 
 		Lua_helper.add_callback(lua, "addLuaScript", function(luaFile:String, ?ignoreAlreadyRunning:Bool = false) {

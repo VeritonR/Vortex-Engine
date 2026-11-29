@@ -7,6 +7,9 @@ import funkin.ui.transition.stickers.StickerPack;
  */
 class StickerRegistry
 {
+	public static final STICKER_DATA_VERSION:String = '1.0.0';
+	public static final STICKER_DATA_VERSION_RULE:String = '1.0.x';
+
 	public static var instance(get, never):StickerRegistry;
 	static var _instance:StickerRegistry = null;
 	static function get_instance():StickerRegistry

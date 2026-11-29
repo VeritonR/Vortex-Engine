@@ -100,15 +100,24 @@ class Save
 	 */
 	public function hasBeatenLevel(levelId:String, ?difficultyList:Array<String>):Bool
 	{
-		return states.StoryMenuState.weekCompleted.get(levelId) == true;
+		#if UNLOCK_EVERYTHING
+		return true;
+		#else
+		if(levelId == null) return false;
+		var week = funkin.data.story.level.LevelRegistry.instance.weekName(levelId);
+		var difficulties = difficultyList == null ? funkin.util.Constants.DEFAULT_DIFFICULTY_LIST : difficultyList;
+		for (difficulty in difficulties)
+			if(levelScore(week, difficulty) != null) return true;
+		// Older saves can have just the completion flag, with no record of which difficulty was played.
+		return difficultyList == null && states.StoryMenuState.weekCompleted.get(week) == true;
+		#end
 	}
 
 	public function hasBeatenSong(songId:String, ?difficultyList:Array<String>, ?variation:String):Bool
 	{
-		var key:String = Paths.formatToSongPath(songId);
-		for (name => score in backend.Highscore.songScores)
-			if(score > 0 && (name == key || name.startsWith('$key-')))
-				return true;
+		if(difficultyList == null) difficultyList = funkin.util.Constants.DEFAULT_DIFFICULTY_LIST;
+		for (difficulty in difficultyList)
+			if(getSongScore(songId, difficulty, variation) != null) return true;
 		return false;
 	}
 
@@ -118,7 +127,7 @@ class Save
 	 */
 	public function getSongScore(songId:String, difficultyId:String = 'normal', ?variation:String):Dynamic
 	{
-		var key:String = backend.FreeplayData.getScoreKey(backend.Highscore.scoreName(songId, variation), difficultyId);
+		var key:String = backend.FreeplayData.readKey(scoreNameOf(songId, variation), difficultyId);
 		if(!backend.Highscore.songScores.exists(key) || backend.Highscore.songScores.get(key) <= 0) return null;
 
 		var accuracy:Float = backend.Highscore.songRating.exists(key) ? backend.Highscore.songRating.get(key) : 0;
@@ -130,10 +139,137 @@ class Save
 	 */
 	public function getLevelScore(levelId:String, difficultyId:String = 'normal'):Dynamic
 	{
-		var key:String = backend.FreeplayData.getScoreKey(levelId, difficultyId);
+		if(levelId == null) return null;
+		return levelScore(funkin.data.story.level.LevelRegistry.instance.weekName(levelId), difficultyId);
+	}
+
+	static function levelScore(week:String, difficultyId:String):Dynamic
+	{
+		var key = backend.FreeplayData.getScoreKey(week, difficultyId);
 		if(!backend.Highscore.weekScores.exists(key) || backend.Highscore.weekScores.get(key) <= 0) return null;
 		return {score: backend.Highscore.weekScores.get(key), tallies: emptyTallies()};
 	}
+
+	// ------------------------------------------------------------------------------------------
+	// Scores and ranks written by scripts (`{score, tallies, accuracy}`, like V-Slice's), kept with the engine's own
+	// ------------------------------------------------------------------------------------------
+
+	static final RANK_NAMES:Array<String> = ['SHIT', 'GOOD', 'GREAT', 'EXCELLENT', 'PERFECT', 'PERFECT_GOLD'];
+
+	static function songKey(songId:String, difficultyId:String, ?variation:String):String
+		return backend.FreeplayData.getScoreKey(scoreNameOf(songId, variation), (difficultyId != null) ? difficultyId : 'normal');
+
+	/**
+	 * The rank of the best play of a song (`ScoringRank`'s names: "PERFECT_GOLD"... "SHIT"), null if it has none.
+	 */
+	public function getSongRank(songId:String, difficultyId:String = 'normal', ?variation:String):Null<String>
+	{
+		var rank:Null<Int> = backend.FreeplayData.getRank(scoreNameOf(songId, variation), difficultyId);
+		return (rank != null) ? RANK_NAMES[rank] : null;
+	}
+
+	// The rank of a score, out of its tallies
+	static function rankOf(score:Dynamic):Null<Int>
+	{
+		var tallies:Dynamic = (score != null) ? score.tallies : null;
+		if(tallies == null) return null;
+		return backend.FreeplayData.FreeplayRank.fromTallies(Std.int(num(tallies.sick)), Std.int(num(tallies.good)), Std.int(num(tallies.missed)), Std.int(num(tallies.totalNotes)));
+	}
+
+	static inline function num(value:Dynamic):Float
+		return (value != null && Std.isOfType(value, Float)) ? value : 0;
+
+	public function isSongHighScore(songId:String, difficultyId:String = 'normal', score:Dynamic):Bool
+	{
+		var old:Dynamic = getSongScore(songId, difficultyId);
+		return score != null && (old == null || num(score.score) > num(old.score));
+	}
+
+	public function isSongHighRank(songId:String, difficultyId:String = 'normal', score:Dynamic):Bool
+	{
+		var rank:Null<Int> = rankOf(score);
+		if(rank == null) return false;
+		var old:Null<Int> = backend.FreeplayData.getRank(scoreNameOf(songId, null), difficultyId);
+		return old == null || rank > old;
+	}
+
+	public function isLevelHighScore(levelId:String, difficultyId:String = 'normal', score:Dynamic):Bool
+	{
+		var old:Dynamic = getLevelScore(levelId, difficultyId);
+		return score != null && (old == null || num(score.score) > num(old.score));
+	}
+
+	/**
+	 * Keeps a score as the song's (its rank too, if it's better), like the end of a song does.
+	 */
+	public function setSongScore(songId:String, difficultyId:String, score:Dynamic):Void
+	{
+		if(songId == null || score == null) return;
+		var key:String = songKey(songId, difficultyId);
+		backend.Highscore.songScores.set(key, Std.int(num(score.score)));
+		FlxG.save.data.songScores = backend.Highscore.songScores;
+		if(score.accuracy != null)
+		{
+			backend.Highscore.songRating.set(key, num(score.accuracy));
+			FlxG.save.data.songRating = backend.Highscore.songRating;
+		}
+		applySongRank(songId, difficultyId, score);
+		FlxG.save.flush();
+	}
+
+	public function applySongRank(songId:String, difficultyId:String, newScoreData:Dynamic):Void
+	{
+		var rank:Null<Int> = rankOf(newScoreData);
+		if(songId == null || rank == null) return;
+		var key:String = songKey(songId, difficultyId);
+		var tallies:Dynamic = newScoreData.tallies;
+		var clear:Int = Std.int(backend.FreeplayData.FreeplayRank.getCompletion(Std.int(num(tallies.sick)), Std.int(num(tallies.good)), Std.int(num(tallies.missed)), Std.int(num(tallies.totalNotes))) * 100);
+		if(backend.Highscore.songRanks.exists(key))
+		{
+			var oldRank:Int = backend.Highscore.songRanks.get(key);
+			var oldClear:Int = backend.Highscore.songClears.exists(key) ? backend.Highscore.songClears.get(key) : 0;
+			if(rank < oldRank || (rank == oldRank && clear <= oldClear)) return;
+		}
+		backend.Highscore.songRanks.set(key, rank);
+		backend.Highscore.songClears.set(key, clear);
+		FlxG.save.data.songRanks = backend.Highscore.songRanks;
+		FlxG.save.data.songClears = backend.Highscore.songClears;
+		FlxG.save.flush();
+	}
+
+	public function setLevelScore(levelId:String, difficultyId:String, score:Dynamic):Void
+	{
+		if(levelId == null || score == null) return;
+		var week:String = funkin.data.story.level.LevelRegistry.instance.weekName(levelId);
+		backend.Highscore.weekScores.set(backend.FreeplayData.getScoreKey(week, (difficultyId != null) ? difficultyId : 'normal'), Std.int(num(score.score)));
+		FlxG.save.data.weekScores = backend.Highscore.weekScores;
+		FlxG.save.flush();
+	}
+
+	/**
+	 * Puts a song of the current mod on Freeplay's favorites, or takes it off (`"song"` or V-Slice's `"song:variation"`).
+	 */
+	public function favoriteSong(id:String):Void
+	{
+		if(id != null && !isSongFavorited(id)) backend.FreeplayData.toggleFavorite(favoriteKeyOf(id));
+	}
+
+	public function unfavoriteSong(id:String):Void
+	{
+		if(id == null) return;
+		var name:String = ':' + Paths.formatToSongPath(id.split(':')[0]);
+		var favorites:Array<String> = FlxG.save.data.freeplayFavorites;
+		if(favorites == null) return;
+		for (key in favorites.copy())
+			if(key != null && (key.endsWith(name) || key.indexOf(name + '-') > -1)) backend.FreeplayData.toggleFavorite(key);
+	}
+
+	static function favoriteKeyOf(id:String):String
+		return #if MODS_ALLOWED backend.Mods.currentModDirectory + #end ':' + Paths.formatToSongPath(id.split(':')[0]);
+
+	// The name of a song's scores, the current mod's song's (see `backend.Highscore.scoreName()`)
+	static function scoreNameOf(songId:String, variation:String):String
+		return backend.Highscore.scoreName(songId, variation, #if MODS_ALLOWED backend.Mods.currentModDirectory #else null #end);
 
 	static function emptyTallies():Dynamic
 		return {sick: 0, good: 0, bad: 0, shit: 0, missed: 0, combo: 0, maxCombo: 0, totalNotesHit: 0, totalNotes: 0};
@@ -143,7 +279,7 @@ class Save
 	 */
 	public function isSongFavorited(id:String):Bool
 	{
-		var name:String = ':' + Paths.formatToSongPath(id);
+		var name:String = ':' + Paths.formatToSongPath((id != null) ? id.split(':')[0] : ''); //(V-Slice's are "song:variation")
 		var favorites:Array<String> = FlxG.save.data.freeplayFavorites;
 		if(favorites != null)
 			for (key in favorites)

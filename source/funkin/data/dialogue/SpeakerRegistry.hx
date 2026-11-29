@@ -6,6 +6,9 @@ package funkin.data.dialogue;
  */
 class SpeakerRegistry
 {
+	public static final SPEAKER_DATA_VERSION:String = '1.0.0';
+	public static final SPEAKER_DATA_VERSION_RULE:String = '1.0.x';
+
 	public static var instance(get, never):SpeakerRegistry;
 	static var _instance:SpeakerRegistry = null;
 	static function get_instance():SpeakerRegistry

@@ -7,6 +7,52 @@ import objects.Character;
  */
 class CharacterDataParser
 {
+	// (V-Slice's: the version of its character files, and what a character has when its file doesn't say)
+	public static final CHARACTER_DATA_VERSION:String = '1.0.2';
+	public static final CHARACTER_DATA_VERSION_RULE:String = '1.0.x';
+	public static final DEFAULT_SINGTIME:Float = 8.0;
+	public static final DEFAULT_DANCEEVERY:Float = 1.0;
+	public static final DEFAULT_FLIPX:Bool = false;
+	public static final DEFAULT_FLIPY:Bool = false;
+	public static final DEFAULT_FRAMERATE:Int = 24;
+	public static final DEFAULT_ISPIXEL:Bool = false;
+	public static final DEFAULT_LOOP:Bool = false;
+	public static final DEFAULT_NAME:String = 'Untitled Character';
+	public static final DEFAULT_OFFSETS:Array<Float> = [0, 0];
+	public static final DEFAULT_HEALTHICON_OFFSETS:Array<Int> = [0, 25];
+	public static final DEFAULT_SHOULDBOP:Bool = true;
+	public static final DEFAULT_RENDERTYPE:String = 'sparrow';
+	public static final DEFAULT_SCALE:Float = 1;
+	public static final DEFAULT_SCROLL:Array<Float> = [0, 0];
+	public static final DEFAULT_STARTINGANIM:String = 'idle';
+	public static final DEFAULT_APPLYSTAGEMATRIX:Bool = false;
+	public static final DEFAULT_ANIMTYPE:String = 'framelabel';
+	public static final DEFAULT_ATLASSETTINGS:Dynamic = {swfMode: false, cacheOnLoad: false, filterQuality: 1, applyStageMatrix: false, useRenderTexture: false};
+	
+	// (the characters are read when they're asked for)
+	public static function loadCharacterCache():Void {}
+	
+	/**
+	 * The pixel icon of a character for Freeplay ("freeplay/icons/(character)pixel", or the one of a shorter name: "pico-playable" uses "pico"'s),
+	 * the frame of its image. Null if there's none.
+	 */
+	public static function getCharPixelIconAsset(char:String):flixel.graphics.frames.FlxFrame
+	{
+		if(char == null) return null;
+		var parts:Array<String> = char.split('-');
+		var name:String = '';
+		var found:String = null;
+		for (i in 0...parts.length)
+		{
+			name += parts[i];
+			if(backend.Paths.fileExists('images/freeplay/icons/${name}pixel.png', IMAGE)) found = name;
+			if(i < parts.length - 1) name += '-';
+		}
+		if(found == null) return null;
+		var graphic:flixel.graphics.FlxGraphic = backend.Paths.image('freeplay/icons/${found}pixel');
+		return (graphic != null) ? graphic.imageFrame.frame : null;
+	}
+
 	/**
 	 * Makes a character. It isn't put anywhere: `currentStage.addCharacter(character, type)` is what places it on the stage.
 	 */

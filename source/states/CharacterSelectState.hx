@@ -1,6 +1,8 @@
 package states;
 
 import backend.PlayableCharacters;
+import funkin.modding.events.ScriptEvent.CharacterSelectScriptEvent;
+import funkin.modding.events.ScriptEventType;
 
 import flixel.FlxObject;
 import flixel.graphics.FlxGraphic;
@@ -49,13 +51,13 @@ class CharacterSelectState extends MusicBeatState
 	var curGF:FlxSprite;
 
 	/**
-	 * V-Slice's names: the id of the player that's selected ("locked" on a locked one, "" on an empty slot) and Girlfriend on the side,
+	 * V-Slice's names: the id of the player that's selected ("locked" for an unavailable slot) and Girlfriend on the side,
 	 * whose `danceEvery` scripts change (how many beats between her bops, 2 by default).
 	 */
 	public var curChar(get, never):String;
 	function get_curChar():String
 	{
-		if(curSlot < 0 || curSlot >= slots.length || slots[curSlot] == null) return '';
+		if(curSlot < 0 || curSlot >= slots.length || slots[curSlot] == null) return LOCKED;
 		var player:PlayableCharacter = slots[curSlot];
 		return player.unlocked ? player.id : 'locked';
 	}
@@ -625,6 +627,7 @@ class CharacterSelectState extends MusicBeatState
 		var slot:Int = (cursorX + 1) + (cursorY + 1) * 3;
 		if(slot == curSlot) return;
 
+		var previousId:String = curChar;
 		curSlot = slot;
 		var player:PlayableCharacter = slots[slot];
 
@@ -663,6 +666,10 @@ class CharacterSelectState extends MusicBeatState
 			curGF.visible = true;
 			if(lastGF != curGF) playPreviewAnim(curGF, 'idle');
 		}
+
+		if(player != null && player.unlocked && curPreview != null)
+			funkin.save.Save.instance.addCharacterSeen(player.id);
+		if(playSlide && curChar != previousId) dispatchCharacterEvent(ScriptEventType.CHARACTER_SELECTED);
 
 		// Nametag
 		var graphic:FlxGraphic = null;
@@ -793,6 +800,13 @@ class CharacterSelectState extends MusicBeatState
 		}
 	}
 
+	function dispatchCharacterEvent(type:String):Void
+	{
+		#if HSCRIPT_ALLOWED
+		backend.VSliceScripts.dispatchToMenu(new CharacterSelectScriptEvent(type, curChar), [playerChill, curGF]);
+		#end
+	}
+
 	function confirm()
 	{
 		var player:PlayableCharacter = slots[curSlot];
@@ -808,9 +822,10 @@ class CharacterSelectState extends MusicBeatState
 			return;
 		}
 
-		pressedSelect = true;
 		setCursorConfirmed(true);
 		FlxG.sound.play(Paths.sound('CS_confirm'), 0.5);
+		dispatchCharacterEvent(ScriptEventType.CHARACTER_CONFIRMED);
+		pressedSelect = true;
 
 		FlxTween.cancelTweensOf(FlxG.sound.music);
 		FlxTween.tween(FlxG.sound.music, {pitch: 0.1}, 1, {ease: FlxEase.quadInOut});
@@ -824,9 +839,10 @@ class CharacterSelectState extends MusicBeatState
 
 	function deselect()
 	{
-		pressedSelect = false;
 		selectTimer.cancel();
 		setCursorConfirmed(false);
+		dispatchCharacterEvent(ScriptEventType.CHARACTER_DESELECTED);
+		pressedSelect = false;
 		FlxG.sound.play(Paths.sound('cancelMenu'));
 
 		FlxTween.cancelTweensOf(FlxG.sound.music);

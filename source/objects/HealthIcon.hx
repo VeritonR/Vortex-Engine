@@ -196,6 +196,36 @@ class HealthIcon extends FlxSprite
 	 */
 	public var autoUpdate:Bool = true;
 
+	/**
+	 * If it's pixel art: no smoothing (V-Slice's).
+	 */
+	public var isPixel(default, set):Bool = false;
+	function set_isPixel(value:Bool):Bool
+	{
+		antialiasing = !value && ClientPrefs.data.antialiasing;
+		return isPixel = value;
+	}
+
+	// (V-Slice's: what its icons are turned by while bopping, the tween of the bop and how far the icon is moved from its place. Scripts
+	// read and set them; the engine's icons bop and are placed their own way)
+	public var bopAngle:Float = 0.0;
+	public var bopTween:FlxTween = null;
+	public var iconOffset:FlxPoint = FlxPoint.get();
+
+	/**
+	 * The old Boyfriend icon, or back to the player's own (V-Slice's 9 key on Week 1).
+	 */
+	public function toggleOldIcon():Void
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(char == 'bf-old')
+		{
+			var own:String = (game != null && game.boyfriend != null) ? game.boyfriend.healthIcon : 'bf';
+			changeIcon(own);
+		}
+		else changeIcon('bf-old');
+	}
+
 	public var characterId(get, set):String;
 	function get_characterId():String return char;
 	function set_characterId(value:String):String

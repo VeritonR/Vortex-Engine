@@ -74,4 +74,43 @@ class Preferences
 
 	public static var unlockedFramerate(get, never):Bool;
 	static function get_unlockedFramerate():Bool return false;
+
+	// What the phone vibrates for: 0 nothing, 1 the notes, 2 all (the engine's "Vibrations", see `funkin.util.HapticUtil`)
+	public static var hapticsMode(get, never):Int;
+	static function get_hapticsMode():Int return funkin.util.HapticUtil.hapticsMode;
+	public static var hapticsIntensityMultiplier(get, never):Float;
+	static function get_hapticsIntensityMultiplier():Float return 1.0;
+
+	/**
+	 * How visible the dark lanes behind the arrows are, from 0 to 100 (the engine's "Lane Underlay": 0 when it's off).
+	 */
+	public static var strumlineBackgroundOpacity(get, never):Int;
+	static function get_strumlineBackgroundOpacity():Int
+	{
+		if(!ClientPrefs.data.laneUnderlay) return 0;
+		var game:states.PlayState = states.PlayState.instance;
+		return Std.int(((game != null) ? game.laneUnderlayAlpha : 0.5) * 100);
+	}
+
+	public static var enabledDiscordRPC(get, never):Bool;
+	static function get_enabledDiscordRPC():Bool return ClientPrefs.data.discordRPC;
+
+	public static var debugDisplayBGOpacity(get, never):Int;
+	static function get_debugDisplayBGOpacity():Int return 50;
+
+	public static var autoFullscreen(get, never):Bool;
+	static function get_autoFullscreen():Bool return false;
+
+	// (the phone's screen going off by itself during songs: the engine keeps it on)
+	public static var screenTimeout(get, never):Bool;
+	static function get_screenTimeout():Bool return false;
+
+	// (no ads here)
+	public static var noAds(get, never):Bool;
+	static function get_noAds():Bool return true;
+
+	// (the options are the engine's, already loaded and applied)
+	public static function init():Void {}
+	public static function toggleDiscordRPC(?enabled:Bool):Void {}
+	public static function setDebugDisplayMode(?mode:Dynamic):Void {}
 }

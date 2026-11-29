@@ -18,13 +18,25 @@ class Highscore
 	}
 
 	/**
-	 * The ones of the whole week, on Story Mode. The engine only keeps the week's score, the rest is the current song's.
+	 * The ones of the songs of the week already played, on Story Mode (V-Slice adds each song's when it ends): empty outside of it.
 	 */
 	public static var talliesLevel(get, never):Tallies;
 	static function get_talliesLevel():Tallies
 	{
-		var result:Tallies = new Tallies();
-		if(states.PlayState.isStoryMode) result.score = states.PlayState.campaignScore + result.score;
+		var result:Tallies = new Tallies(false);
+		var week = states.PlayState.campaignTallies;
+		if(!states.PlayState.isStoryMode || week == null) return result;
+
+		result.sick = week.sick;
+		result.good = week.good;
+		result.bad = week.bad;
+		result.shit = week.shit;
+		result.missed = week.missed;
+		result.combo = week.combo;
+		result.maxCombo = week.maxCombo;
+		result.totalNotesHit = week.totalNotesHit;
+		result.totalNotes = week.totalNotes;
+		result.score = states.PlayState.campaignScore;
 		return result;
 	}
 

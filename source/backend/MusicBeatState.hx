@@ -60,6 +60,55 @@ class MusicBeatState extends FlxState
 	public static function getVariables()
 		return getState().variables;
 
+	/**
+	 * Older versions kept what Lua made (`modchartSprites`, `modchartTexts`) apart from the variables of `setVar()`, and scripts
+	 * gave a sprite and a variable the same tag (a video's sprite and the video). The objects put in those maps (see
+	 * `psychlua.LegacyCompat.VariablesView`) stay in `variables`, where Lua's functions find them; a variable given the same tag is
+	 * kept here, where `getVar()` finds it.
+	 */
+	public var legacyObjects:Map<String, Dynamic> = [];
+	public var legacyVariables:Map<String, Dynamic> = [];
+
+	/**
+	 * `setVar()`: a variable, apart from the sprite of the same tag an older version's script put in `modchartSprites`.
+	 */
+	public static function setVariable(name:String, value:Dynamic):Void
+	{
+		var state:MusicBeatState = getState();
+		if(state.legacyObjects.exists(name))
+		{
+			var object:Dynamic = state.legacyObjects.get(name);
+			if(state.variables.get(name) == object && value != object)
+			{
+				state.legacyVariables.set(name, value);
+				return;
+			}
+			state.legacyObjects.remove(name);
+		}
+		state.legacyVariables.remove(name);
+		state.variables.set(name, value);
+	}
+
+	/**
+	 * `getVar()`: a variable, the one of a tag that's also an older version's sprite (see `setVariable()`).
+	 */
+	public static function getVariable(name:String):Dynamic
+	{
+		var state:MusicBeatState = getState();
+		if(state.legacyVariables.exists(name)) return state.legacyVariables.get(name);
+		return state.variables.get(name);
+	}
+
+	/**
+	 * `removeVar()`: takes a variable away. False if there was none.
+	 */
+	public static function removeVariable(name:String):Bool
+	{
+		var state:MusicBeatState = getState();
+		if(state.legacyVariables.remove(name)) return true;
+		return state.variables.remove(name);
+	}
+
 	override function create() {
 		var skip:Bool = FlxTransitionableState.skipNextTransOut;
 		#if MODS_ALLOWED Mods.updatedOnState = false; #end
@@ -153,7 +202,10 @@ class MusicBeatState extends FlxState
 		if (oldStep != curStep)
 		{
 			if(curStep > 0)
+			{
 				stepHit();
+				#if HSCRIPT_ALLOWED backend.VSliceScripts.menuStep(this, curBeat, curStep); #end
+			}
 
 			if(PlayState.SONG != null)
 			{

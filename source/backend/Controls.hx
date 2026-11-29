@@ -92,28 +92,71 @@ class Controls
 	 * Name of the key something is done with, for the texts that tell the player about it: "Skip [ ENTER ]".
 	 * It's given as the name V-Slice knows the thing by ("CUTSCENE_ADVANCE", "ACCEPT", "BACK", "PAUSE", "RESET", "UI_UP", "NOTE_LEFT"...).
 	 */
-	public function getDialogueNameFromToken(token:String, ?shorten:Bool):String
+	/**
+	 * V-Slice's name of the key of an action ("ACCEPT"...) for its dialogues and prompts: "[ENTER]", or "ENTER" with `ignoreSurrounding`.
+	 */
+	public function getDialogueNameFromToken(token:String, ?ignoreSurrounding:Bool = false):String
+	{
+		var keys:Array<FlxKey> = getKeysForAction(token);
+		var found:String = 'N/A';
+		if(keys != null)
+		{
+			for (key in keys)
+			{
+				if(key == FlxKey.NONE) continue;
+				found = funkin.util.InputUtil.getKeyName(key).toUpperCase();
+				break;
+			}
+		}
+		return (ignoreSurrounding == true || found == 'N/A') ? found : '[$found]';
+	}
+
+	public function getDialogueNameFromControl(control:Dynamic, ?ignoreSurrounding:Bool = false):String
+	{
+		return getDialogueNameFromToken(Std.string(control), ignoreSurrounding);
+	}
+
+	// (scripts give V-Slice's actions here, its `getActionFromControl()` gives their names)
+	public function getDialogueName(action:Dynamic, ?ignoreSurrounding:Bool = false):String
+	{
+		return getDialogueNameFromToken(Std.string(action), ignoreSurrounding);
+	}
+
+	public function getActionFromControl(control:Dynamic):String return actionName(Std.string(control));
+
+	/**
+	 * The keys and controller buttons of an action ("note_left", "accept"...).
+	 */
+	public function getKeysForAction(name:Dynamic):Array<FlxKey>
+	{
+		var action:String = actionName(Std.string(name));
+		var keys:Array<FlxKey> = (keyboardBinds != null) ? keyboardBinds.get(action) : null;
+		if(keys == null) keys = FIXED_KEYS.get(action);
+		return (keys != null) ? [for (key in keys) if(key != FlxKey.NONE) key] : [];
+	}
+
+	public function getButtonsForAction(name:Dynamic):Array<FlxGamepadInputID>
+	{
+		var buttons:Array<FlxGamepadInputID> = (gamepadBinds != null) ? gamepadBinds.get(actionName(Std.string(name))) : null;
+		return (buttons != null) ? [for (button in buttons) if(button != FlxGamepadInputID.NONE) button] : [];
+	}
+
+	// V-Slice's action (or control) as the engine names its binds: "NOTE_LEFT" and "note_left" are "note_left" (cutscenes go on with ACCEPT)
+	static function actionName(token:String):String
 	{
 		var name:String = (token != null) ? token.toLowerCase() : '';
-		switch(name)
-		{
-			case 'cutscene_advance': name = 'accept';
-			case 'freeplay_favorite': name = 'accept';
-		}
-
-		var keys:Array<FlxKey> = (keyboardBinds != null) ? keyboardBinds.get(name) : null;
-		if(keys == null || keys.length < 1) return '???';
-
-		for (key in keys)
-			if(key != FlxKey.NONE)
-				return InputFormatter.getKeyName(key).toUpperCase();
-		return '???';
+		return (name == 'cutscene_advance') ? 'accept' : name;
 	}
 
-	public function getDialogueNameFromControl(control:Dynamic, ?shorten:Bool):String
-	{
-		return getDialogueNameFromToken(Std.string(control), shorten);
-	}
+	// (the keys of V-Slice's Freeplay, which aren't options here: the same ones as V-Slice's)
+	static final FIXED_KEYS:Map<String, Array<FlxKey>> = [
+		'freeplay_favorite' => [FlxKey.F],
+		'freeplay_left' => [FlxKey.Q],
+		'freeplay_right' => [FlxKey.E],
+		'freeplay_char_select' => [FlxKey.TAB],
+		'freeplay_jump_to_top' => [FlxKey.HOME],
+		'freeplay_jump_to_bottom' => [FlxKey.END]
+	];
 
 	//Gamepad & Keyboard stuff
 	public var keyboardBinds:Map<String, Array<FlxKey>>;

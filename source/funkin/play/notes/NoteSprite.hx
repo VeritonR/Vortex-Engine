@@ -71,6 +71,9 @@ class NoteSprite
 	/**
 	 * The same object is returned for the same note every time.
 	 */
+	// (V-Slice's: the colors of the four directions, which its animations are named by. Private there, but scripts read it)
+	public static final DIRECTION_COLORS:Array<String> = ['purple', 'blue', 'green', 'red'];
+
 	public static function get(note:Note):NoteSprite
 	{
 		if(note == null) return null;
@@ -252,6 +255,79 @@ class NoteSprite
 
 	public var height(get, never):Float;
 	function get_height():Float return note.height;
+
+	/**
+	 * The length of the note's hold, in milliseconds (0 for a note without one).
+	 */
+	public var length(get, set):Float;
+	function get_length():Float return (noteData != null) ? noteData.length : note.sustainLength;
+	function set_length(value:Float):Float
+	{
+		if(noteData != null) noteData.length = value;
+		return note.sustainLength = value;
+	}
+
+	// (moves the note up or down from where it goes, like V-Slice's)
+	public var yOffset(get, set):Float;
+	function get_yOffset():Float return note.offsetY;
+	function set_yOffset(value:Float):Float return note.offsetY = value;
+
+	/**
+	 * Takes most of the color out of the note, like V-Slice's do to the holds that were let go.
+	 */
+	public function desaturate():Void
+	{
+		note.extraData.set('vsliceSaturation', 0.2);
+		applyHSV();
+	}
+
+	/**
+	 * Changes the hue of the note, V-Slice's way (1: as it is; it also gets lighter or darker with it).
+	 */
+	public function setHue(hue:Float):Void
+	{
+		note.extraData.set('vsliceHue', hue);
+		applyHSV();
+	}
+
+	// The engine's notes are colored by their palette (the Note Colors' options): the hue and saturation are applied to its three colors,
+	// the way V-Slice's shader does to each pixel. Notes without one get V-Slice's shader
+	function applyHSV():Void
+	{
+		var hue:Float = note.extraData.exists('vsliceHue') ? note.extraData.get('vsliceHue') : 1.0;
+		var saturation:Float = note.extraData.exists('vsliceSaturation') ? note.extraData.get('vsliceSaturation') : 1.0;
+
+		if(note.rgbShader != null && note.rgbShader.enabled)
+		{
+			var base:Array<FlxColor> = note.extraData.get('vsliceHSVBase');
+			if(base == null)
+			{
+				base = [note.rgbShader.r, note.rgbShader.g, note.rgbShader.b];
+				note.extraData.set('vsliceHSVBase', base);
+			}
+			note.rgbShader.r = shifted(base[0], hue, saturation);
+			note.rgbShader.g = shifted(base[1], hue, saturation);
+			note.rgbShader.b = shifted(base[2], hue, saturation);
+			return;
+		}
+
+		var hsv:funkin.graphics.shaders.HSVShader = note.extraData.get('vsliceHSVShader');
+		if(hsv == null)
+		{
+			hsv = new funkin.graphics.shaders.HSVShader();
+			note.extraData.set('vsliceHSVShader', hsv);
+		}
+		hsv.hue = hue;
+		hsv.saturation = saturation;
+		note.shader = hsv;
+	}
+
+	static function shifted(color:FlxColor, hue:Float, saturation:Float):FlxColor
+	{
+		var h:Float = ((color.hue / 360) * hue) % 1;
+		var v:Float = Math.min(1, color.brightness * (hue * 0.5 + 0.5));
+		return FlxColor.fromHSB(h * 360, Math.min(1, color.saturation * saturation), v, color.alphaFloat);
+	}
 
 	public function toString():String
 	{

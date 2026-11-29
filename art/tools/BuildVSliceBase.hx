@@ -144,6 +144,8 @@ class BuildVSliceBase
 				resolveJson('$SRC/preload/data/levels/$file', 'story menu');
 				levels.push(file.substr(0, file.length - 5));
 			}
+			else if(file.endsWith('.json'))
+				setCopied('registry/levels/$file', '$SRC/preload/data/levels/$file'); // Scripts also read levels played by Psych.
 		}
 
 		// Every stage of the base game, with its script: mods' scripts change to any of them in the middle of a song

@@ -35,6 +35,7 @@ typedef SwagSong =
 	@:optional var vortexCharacters:Array<Dynamic>; //Vortex Engine: the song's extra characters, see objects.ExtraCharacter
 	@:optional var vortexStrumlines:Dynamic; //Vortex Engine: where the receptors of each side are, see states.PlayState.layoutStrums()
 	@:optional var hideGirlfriend:Bool; //Vortex Engine: the song has no girlfriend (Codename Engine charts without her strumline)
+	@:optional var oldPsychChart:Bool; //Vortex Engine: the chart is from before Psych 1.0, its mod's scripts were made for the old Psych (see states.PlayState.hitCalledOff())
 }
 
 typedef SwagSection =
@@ -46,6 +47,7 @@ typedef SwagSection =
 	@:optional var gfSection:Bool;
 	@:optional var bpm:Float;
 	@:optional var changeBPM:Bool;
+	@:optional var continuesSection:Bool; //(the rest of the last section's beats, of V-Slice songs, see `VSliceConvert.convertChart()`)
 }
 
 class Song
@@ -211,6 +213,7 @@ class Song
 					{
 						trace('converting chart $nameForError with format $fmt to psych_v1 format...');
 						songJson.format = 'psych_v1_convert';
+						songJson.oldPsychChart = true;
 						convert(songJson);
 					}
 			}

@@ -260,9 +260,16 @@ class GameOverSubstate extends MusicBeatSubstate
 		super.create();
 	}
 
+	/**
+	 * The zoom the camera goes to little by little, set by V-Slice scripts (see `funkin.play.GameOverSubState.targetCameraZoom`).
+	 */
+	public var targetCameraZoom:Null<Float> = null;
+
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+		// (V-Slice's: half a second to get most of the way there)
+		if(targetCameraZoom != null) FlxG.camera.zoom = flixel.math.FlxMath.lerp(targetCameraZoom, FlxG.camera.zoom, Math.exp(-elapsed * 6));
 
 		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
 

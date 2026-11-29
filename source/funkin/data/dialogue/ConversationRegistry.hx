@@ -6,6 +6,9 @@ package funkin.data.dialogue;
  */
 class ConversationRegistry
 {
+	public static final CONVERSATION_DATA_VERSION:String = '1.0.0';
+	public static final CONVERSATION_DATA_VERSION_RULE:String = '1.0.x';
+
 	public static var instance(get, never):ConversationRegistry;
 	static var _instance:ConversationRegistry = null;
 	static function get_instance():ConversationRegistry

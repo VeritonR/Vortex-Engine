@@ -625,7 +625,7 @@ class FreeplayState extends MusicBeatState
 	{
 		var song = songs[curSelected];
 		#if MODS_ALLOWED
-		return Highscore.scoreName(song.songName, backend.PolymodCompat.getVariationId(song.folder, song.songName, Difficulty.getString(curDifficulty, false)));
+		return Highscore.scoreName(song.songName, backend.PolymodCompat.getVariationId(song.folder, song.songName, Difficulty.getString(curDifficulty, false)), song.folder);
 		#else
 		return song.songName;
 		#end

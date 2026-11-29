@@ -213,8 +213,34 @@ abstract class BaseRegistry<T:(IRegistryEntry<J> & Constructible<EntryConstructo
    */
   public function fetchEntry(id:String, ?params:Null<P>):Null<T>
   {
+    // (Vortex: the entries aren't all read when the game starts, each one is read from the files the first time it's asked for:
+    // the mod's, another mod's or the base game's. V-Slice's list of the game's own files doesn't have the mods' here)
+    // (read again for another mod: each one can have its own with the same id)
+    #if MODS_ALLOWED
+    if (entriesMod != backend.Mods.currentModDirectory)
+    {
+      entriesMod = backend.Mods.currentModDirectory;
+      missingEntries.clear();
+      for (key in [for (k in entries.keys()) k]) if (!scriptedEntryIds.exists(key)) entries.remove(key);
+    }
+    #end
+    if (id != null && id.length > 0 && !entries.exists(id) && !missingEntries.exists(id))
+    {
+      var made:Null<T> = null;
+      try
+      {
+        made = createEntry(id);
+      }
+      catch (e:Dynamic) {}
+      if (made != null) entries.set(id, made);
+      else missingEntries.set(id, true);
+    }
     return entries.get(id);
   }
+
+  // The ids asked for that have no file (looked for once)
+  var missingEntries:Map<String, Bool> = [];
+  var entriesMod:Null<String> = null;
 
   /**
    * A list of all entries included in the base game.
@@ -254,7 +280,10 @@ abstract class BaseRegistry<T:(IRegistryEntry<J> & Constructible<EntryConstructo
   function loadEntryFile(id:String):JsonFile
   {
     var entryFilePath:String = Paths.json('${dataFilePath}/${id}');
-    var rawJson:String = openfl.Assets.getText(entryFilePath).trim();
+    // (Vortex: the mods' files too, not only the game's)
+    var text:Null<String> = funkin.Assets.getText(entryFilePath);
+    if (text == null) throw 'No file for "$id" ($entryFilePath)';
+    var rawJson:String = text.trim();
     return {
       fileName: entryFilePath,
       contents: rawJson

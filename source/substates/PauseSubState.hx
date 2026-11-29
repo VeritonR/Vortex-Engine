@@ -54,8 +54,14 @@ class PauseSubState extends MusicBeatSubstate
 	/**
 	 * The option that's selected, from 0.
 	 */
-	public var currentEntry(get, never):Int;
+	public var currentEntry(get, set):Int;
 	inline function get_currentEntry() return curSelected;
+	// (V-Slice's scripts move the cursor with it, then call `changeSelection(0)`)
+	function set_currentEntry(value:Int):Int
+	{
+		if(menuItems != null && menuItems.length > 0) curSelected = Std.int(Math.max(0, Math.min(menuItems.length - 1, value)));
+		return curSelected;
+	}
 
 	/**
 	 * The options, each with its text and what picks it (`entry.callback(pauseMenu)`).
@@ -91,6 +97,28 @@ class PauseSubState extends MusicBeatSubstate
 	}
 	var scriptEntries:Array<Dynamic> = null;
 	var scriptItems:Array<String> = null;
+	// The options V-Slice mods added to its pause menu's list, by their text (see create())
+	var extraEntries:Map<String, Dynamic> = [];
+
+	// The options V-Slice mods put on its pause menu's list, where they put them and if their `filter` shows them now (see
+	// funkin.play.PauseSubState.extraEntries()): made again with the menu, a mod's "Enable Botplay" becomes its "Disable Botplay"
+	function addExtraEntries():Void
+	{
+		for (text in extraEntries.keys()) menuItemsOG.remove(text);
+		extraEntries.clear();
+		#if HSCRIPT_ALLOWED
+		if(!backend.VSliceScripts.active) return;
+		for (extra in funkin.play.PauseSubState.extraEntries())
+		{
+			var text:String = Std.string(extra.entry.text);
+			if(menuItemsOG.contains(text)) continue;
+			var at:Int = (extra.before != null) ? menuItemsOG.indexOf(extra.before) : -1;
+			if(at < 0) at = menuItemsOG.contains('Exit to menu') ? menuItemsOG.indexOf('Exit to menu') : menuItemsOG.length;
+			menuItemsOG.insert(at, text);
+			extraEntries.set(text, extra.entry);
+		}
+		#end
+	}
 
 	/**
 	 * Back to the menu's own options (V-Slice's: the ones of the mode it's in).
@@ -124,6 +152,7 @@ class PauseSubState extends MusicBeatSubstate
 	public function regenerateMenu(?targetMode:Dynamic):Void
 	{
 		scriptEntries = null;
+		if(!backend.NetworkManager.connected) addExtraEntries();
 		menuItems = (targetMode != null && Std.string(targetMode) == 'Difficulty') ? difficultyChoices : menuItemsOG;
 		deleteSkipTimeText();
 		regenMenu();
@@ -158,6 +187,7 @@ class PauseSubState extends MusicBeatSubstate
 
 		// Online, the song is the other player's too: it can only go on, or both go back to the lobby
 		if(backend.NetworkManager.connected) menuItemsOG = ['Resume', 'Exit to Lobby'];
+		else addExtraEntries();
 		menuItems = menuItemsOG;
 
 		for (i in 0...Difficulty.list.length) {
@@ -421,6 +451,13 @@ class PauseSubState extends MusicBeatSubstate
 
 		var accepted:Bool = pickedByScript || (allowInput && controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode));
 		pickedByScript = false;
+		if (accepted && menuItems == menuItemsOG && extraEntries.exists(daSelected))
+		{
+			// (an option a V-Slice mod put on the menu: its callback gets the menu)
+			var entry:Dynamic = extraEntries.get(daSelected);
+			if(entry.callback != null && Reflect.isFunction(entry.callback)) Reflect.callMethod(null, entry.callback, [this]);
+			return;
+		}
 		if (accepted && scriptEntries != null && menuItems == scriptItems)
 		{
 			// (an option a script gave the menu: its callback gets the menu)

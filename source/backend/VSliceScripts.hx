@@ -377,6 +377,8 @@ class VSliceScripts
 
 	static function setupRuntime():Void
 	{
+		// (what the modules keep stays theirs when the scripts are loaded again, see `HxcRuntime.keptObjects()`)
+		HxcRuntime.keptScripts = () -> [for (module in sessionModules) module];
 		HxcRuntime.customImports.set('flixel.util.FlxColor', psychlua.HScript.CustomFlxColor);
 		HxcRuntime.customImports.set('flixel.effects.FlxFlicker', funkin.effects.ScriptFlicker); //(flixel's own crashes the way the base game uses it)
 		HxcRuntime.customImports.set('flixel.ui.FlxBar', funkin.ui.ScriptBar); //(flixel's own can't follow a variable of a script)
@@ -507,7 +509,7 @@ class VSliceScripts
 			}
 
 			// V-Slice's sounds have the shape of their audio, what its waveforms draw (`FlxG.sound.music.waveformData`, the boomboxes of mods)
-			if(name == 'waveformData' && Std.isOfType(object, flixel.sound.FlxSound)) return waveformOf(cast object);
+			if(name == 'waveformData' && Std.isOfType(object, flixel.sound.FlxSound)) return funkin.audio.waveform.WaveformDataParser.cachedWaveform(cast object);
 
 			// The animations of newer versions of the library tell about their frames and their end with signals: "sprite.animation.onFrameChange.add(...)"
 			if(Std.isOfType(object, flixel.animation.FlxAnimationController)) return getAnimationSignal(cast object, name);
@@ -605,10 +607,33 @@ class VSliceScripts
 		var typeCheck:Dynamic = function(std:Dynamic, value:Dynamic, type:Dynamic):Bool return HxcRuntime.isOfType(value, type);
 		HxcRuntime.staticReplacements.set('isOfType', ['Std' => typeCheck]);
 		HxcRuntime.staticReplacements.set('is', ['Std' => typeCheck]);
+
+		// `Reflect` on what scripts have, the way they read and write it themselves: a script object's variables are kept by the runtime
+		// (Reflect alone saw none of them), and a field an object of the engine doesn't have is kept for it like `object.thing = x` does
+		// (a mod sets "isPlayer" on the receptors, which V-Slice's have and the engine's don't, and calling Reflect for it failed)
+		HxcRuntime.staticReplacements.set('field', ['Reflect' => function(_:Dynamic, object:Dynamic, name:String):Dynamic return HxcRuntime.getValue(object, name)]);
+		HxcRuntime.staticReplacements.set('getProperty', ['Reflect' => function(_:Dynamic, object:Dynamic, name:String):Dynamic return HxcRuntime.getValue(object, name)]);
+		var scriptSet:Dynamic = function(_:Dynamic, object:Dynamic, name:String, value:Dynamic):Void
+		{
+			if(object == null || name == null) return;
+			var instance:HxcInstance = HxcRuntime.getInstance(object);
+			if(instance != null) instance.setField(name, value);
+			else if(Type.getClass(object) == null || HxcRuntime.hasNativeField(object, name)) Reflect.setProperty(object, name, value);
+			else HxcRuntime.setExtra(object, name, value);
+		};
+		HxcRuntime.staticReplacements.set('setField', ['Reflect' => scriptSet]);
+		HxcRuntime.staticReplacements.set('setProperty', ['Reflect' => scriptSet]);
+		HxcRuntime.staticReplacements.set('hasField', ['Reflect' => function(_:Dynamic, object:Dynamic, name:String):Bool
+		{
+			if(object == null || name == null) return false;
+			var instance:HxcInstance = HxcRuntime.getInstance(object);
+			if(instance != null && instance.hasMember(name)) return true;
+			return Reflect.hasField(object, name) || HxcRuntime.getExtra(object, name) != null;
+		}]);
 		HxcRuntime.customImports.set('polymod.hscript.HScriptedClass', hxc.HScriptedClass);
 		HxcRuntime.customImports.set('funkin.data.song.SongTimeChange', funkin.data.song.SongData.SongTimeChange);
 		HxcRuntime.customImports.set('StringTools', hxc.ScriptStringTools);
-		HxcRuntime.customImports.set('funkin.graphics.video.FlxVideo', funkin.graphics.video.FunkinVideoSprite);
+		HxcRuntime.customImports.set('funkin.graphics.video.FlxVideo', funkin.graphics.video.FlxVideo);
 		HxcRuntime.globals.set('HScriptedClass', hxc.HScriptedClass);
 
 		// (where newer V-Slice keeps `Paths`: the same class)
@@ -722,6 +747,29 @@ class VSliceScripts
 			}
 		});
 		HxcRuntime.memberExtras.set('flixel.FlxCamera', cameraExtras);
+
+		// (newer flixel's: a camera put at a place of the list instead of on top, `FlxG.cameras.insert(camera, index, defaultDrawTarget)`.
+		// V-Slice's mods put a camera of their own right above the HUD with it)
+		var cameraListExtras:Map<String, Dynamic> = [];
+		cameraListExtras.set('insert', Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var front:flixel.system.frontEnds.CameraFrontEnd = args[0];
+			var camera:FlxCamera = args[1];
+			var position:Int = (args.length > 2 && args[2] != null) ? Std.int(args[2]) : front.list.length;
+			var defaultDrawTarget:Bool = (args.length > 3 && args[3] != null) ? args[3] == true : true;
+			if(front == null || camera == null) return camera;
+			if(position < 0) position += front.list.length;
+			if(position < 0) position = 0;
+			if(position >= front.list.length) return front.add(camera, defaultDrawTarget);
+
+			@:privateAccess FlxG.game.addChildAt(camera.flashSprite, FlxG.game.getChildIndex(front.list[position].flashSprite));
+			front.list.insert(position, camera);
+			if(defaultDrawTarget) @:privateAccess front.defaults.push(camera);
+			for (i in position...front.list.length) front.list[i].ID = i;
+			front.cameraAdded.dispatch(camera);
+			return camera;
+		}));
+		HxcRuntime.memberExtras.set('flixel.system.frontEnds.CameraFrontEnd', cameraListExtras);
 
 		// V-Slice's flixel-addons calls a shader's images "BitmapData" (`setBitmapData()`), this one "Sampler2D" (Vs Impostor's heat wave)
 		var shaderExtras:Map<String, Dynamic> = [];
@@ -911,6 +959,10 @@ class VSliceScripts
 
 		// V-Slice's texture atlas library can draw a sprite inside of an atlas' frames, the one used here can't
 		HxcRuntime.customImports.set('animate.internal.elements.FlxSpriteElement', funkin.graphics.SpriteElement);
+		#if flxanimate
+		// (its sprite class, which scripts check things against: `Std.isOfType(sprite, FlxAnimate)` is true for the texture atlases here)
+		HxcRuntime.customImports.set('animate.FlxAnimate', flxanimate.FlxAnimate);
+		#end
 
 		#if flxanimate
 		// and scripts go through the atlas' symbols with that library's names (QT Rewired's collab characters swap a placeholder
@@ -1079,7 +1131,7 @@ class VSliceScripts
 			game.add(facade.subtitles);
 		}
 
-		dispatchToModules(new ScriptEvent(ScriptEventType.CREATE));
+		createNewModules();
 		callEvent(stageScript, new ScriptEvent(ScriptEventType.CREATE));
 		for (character in characterScripts.copy())
 			if(!createdCharacters.contains(character))
@@ -1254,6 +1306,14 @@ class VSliceScripts
 		facade = new funkin.play.PlayState(game);
 		funkin.play.PlayState.instance = facade;
 		active = true;
+		if(songData != null && Std.isOfType(songData.timeChanges, Array))
+		{
+			var changes:Array<Dynamic> = songData.timeChanges;
+			// Single-tempo 4/4 songs can use the engine's native beat hooks directly.
+			if(changes.length > 1 || (changes.length == 1 && changes[0] != null
+				&& ((changes[0].n != null && changes[0].n != 4) || (changes[0].d != null && changes[0].d != 4))))
+				funkin.Conductor.instance.mapTimeChanges(changes);
+		}
 
 		// things a script imports that don't exist here will fail when it uses them, better to say which ones up front
 		var missing:Array<String> = [];
@@ -1287,10 +1347,8 @@ class VSliceScripts
 		var credits:Array<Dynamic> = CreditsDataHandler.snapshot();
 		for (cls in HxcRuntime.listSubclasses(Module))
 		{
-			var module:HxcInstance = HxcRuntime.instantiate(cls, [cls.name]);
-			if(module == null || module.base == null) continue;
-
-			recallModule(module);
+			var module = sessionModule(cls);
+			if(module == null) continue;
 			modules.push(module);
 		}
 		modules.sort(moduleOrder);
@@ -1455,23 +1513,7 @@ class VSliceScripts
 		var variation:String = (data != null && data.variation != null) ? data.variation : 'default';
 		facade.currentVariation = variation;
 
-		var fallback:HxcInstance = null;
-		for (cls in modFirst(HxcRuntime.listSubclasses(VSliceSongScript)))
-		{
-			var script:HxcInstance = HxcRuntime.instantiate(cls, ['unknown']);
-			if(script == null || script.base == null) continue;
-
-			var song:VSliceSongScript = cast script.base;
-			if(Paths.formatToSongPath(song.id) != songKey) continue;
-
-			if(song.variation == variation)
-			{
-				songScript = script;
-				break;
-			}
-			if(song.variation == 'default' && fallback == null) fallback = script;
-		}
-		if(songScript == null) songScript = fallback;
+		songScript = findSongScript(songKey, variation);
 
 		var song:VSliceSongScript = (songScript != null) ? cast songScript.base : new VSliceSongScript(songKey, {variation: variation});
 		if(states.PlayState.SONG != null) song.songName = states.PlayState.SONG.song;
@@ -1764,23 +1806,6 @@ class VSliceScripts
 		return declared == null || declared == id;
 	}
 
-	// The shapes of the sounds' audio already worked out, by the sound (it's done once for each: a whole song takes a moment). The last
-	// few, the music changes every song
-	static var waveforms:Array<{sound:openfl.media.Sound, data:funkin.audio.waveform.WaveformData}> = [];
-
-	static function waveformOf(sound:flixel.sound.FlxSound):funkin.audio.waveform.WaveformData
-	{
-		var audio:openfl.media.Sound = null;
-		@:privateAccess audio = sound._sound;
-		if(audio == null) return null;
-		for (known in waveforms) if(known.sound == audio) return known.data;
-
-		var data:funkin.audio.waveform.WaveformData = funkin.audio.waveform.WaveformDataParser.interpretFlxSound(sound);
-		waveforms.push({sound: audio, data: data}); //(null too: a sound played from its file has no audio to look at, it's not tried again)
-		if(waveforms.length > 3) waveforms.shift();
-		return data;
-	}
-
 	public static function makeStageScript(id:String):Stage
 	{
 		if(!active) return null;
@@ -2038,46 +2063,46 @@ class VSliceScripts
 		return note != null && !note.isSustainNote && note.noteType != null && kindStyles.exists(note.noteType);
 	}
 
-	// On V-Slice a module lives for as long as the game is open, and mods count on what it remembers ("the intro video was
-	// already shown", so it isn't shown every time the title screen comes back). Here the modules are made again for each menu
-	// and each song: the plain values their variables had (numbers, texts, true or false) are kept and given back to the new ones
-	static var moduleMemory:Map<String, Map<String, Dynamic>> = [];
+	// A module and the listeners it registered belong to the current mod configuration.
+	// The list receiving events still follows the song or menu being played.
+	static var sessionModules:Map<String, HxcInstance> = [];
+	static var pendingModuleCreate:haxe.ds.ObjectMap<HxcInstance, Bool> = new haxe.ds.ObjectMap();
 
-	static function memoryKey(module:HxcInstance):String
+	static function sessionModule(cls:HxcClass):HxcInstance
 	{
-		return module.cls.module.path + '#' + module.cls.name;
+		var key = cls.module.path + '#' + cls.name;
+		var module = sessionModules.get(key);
+		if(module != null)
+		{
+			HxcRuntime.classes.set(cls.name, module.cls);
+			return module;
+		}
+
+		module = HxcRuntime.instantiate(cls, [cls.name]);
+		if(module == null || module.base == null) return null;
+		sessionModules.set(key, module);
+		pendingModuleCreate.set(module, true);
+		return module;
 	}
 
-	// (only what the modules of the menus leave: a song is made again from the start when it's restarted, and modules of a song
-	// that remember having set something up for it, without what they set up, break there. Theirs start over with the song)
-	static var modulesOfMenu:Bool = false;
-
-	// The objects of the menus' modules before they were loaded again, which hand over to the new ones (see HxcInstance.passTo()).
-	// Not kept alive by this: one nothing else holds on to (a signal, a timer) has nothing to hand over, and keeping every one of them
-	// doubled how long the garbage collector took while songs were played (~80 ms instead of ~36, with 18 V-Slice mods)
-	static var formerModules:Map<String, #if cpp cpp.vm.WeakRef<HxcInstance> #else HxcInstance #end> = [];
-
-	static function rememberModules():Void
+	static function createNewModules():Void
 	{
-		if(!modulesOfMenu) return;
-
 		for (module in modules)
 		{
-			if(module == null || module.cls == null) continue;
-			moduleMemory.set(memoryKey(module), module.plainFields());
-			formerModules.set(memoryKey(module), #if cpp new cpp.vm.WeakRef<HxcInstance>(module) #else module #end);
-			// (and its class': on V-Slice it's never loaded again either, a module that keeps a setting in both has them agree)
-			moduleMemory.set(memoryKey(module) + '#statics', module.cls.plainStatics());
+			var base:Module = cast module.base;
+			if(base.active && wantsState(base) && pendingModuleCreate.remove(module))
+				callEvent(module, new ScriptEvent(ScriptEventType.CREATE));
 		}
 	}
 
-	static function recallModule(module:HxcInstance):Void
+	public static function clearModuleCache():Void
 	{
-		var keptStatics:Map<String, Dynamic> = moduleMemory.get(memoryKey(module) + '#statics');
-		if(keptStatics != null) module.cls.restoreStatics(keptStatics);
-
-		var kept:Map<String, Dynamic> = moduleMemory.get(memoryKey(module));
-		if(kept != null) module.restoreFields(kept);
+		var previous = sessionModules;
+		sessionModules = [];
+		pendingModuleCreate = new haxe.ds.ObjectMap();
+		modules = [];
+		for (module in previous)
+			callEvent(module, new ScriptEvent(ScriptEventType.DESTROY));
 	}
 
 	// A tween of something that isn't there closes the game on flixel ("The object does not have the property..."), from inside
@@ -2137,8 +2162,10 @@ class VSliceScripts
 	static function clear():Void
 	{
 		kindStyles = [];
-		rememberModules();
-		modulesOfMenu = false;
+		funkin.data.story.level.LevelRegistry.instance.clearCache();
+		songScripts = [];
+		pendingSongClasses = null;
+		searchedSongs = [];
 		active = false;
 		modulesOnly = false;
 		modules = [];
@@ -2165,6 +2192,7 @@ class VSliceScripts
 		funkin.play.GameOverSubState.reset();
 		funkin.play.PauseSubState.reset();
 		funkin.play.cutscene.VideoCutscene.reset();
+		mappedStep = mappedBeat = mappedMeasure = null;
 		funkin.Conductor.reset();
 	}
 
@@ -2179,7 +2207,7 @@ class VSliceScripts
 	 */
 	public static function destroy():Void
 	{
-		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY));
+		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), false);
 
 		// (V-Slice kills the stage as the song is left, stage scripts clean up after themselves there)
 		if(active && stageScript != null && stageScript.hasMethod('kill')) stageScript.call('kill');
@@ -2371,6 +2399,37 @@ class VSliceScripts
 		return stopped;
 	}
 
+	static var mappedStep:Null<Int>;
+	static var mappedBeat:Null<Int>;
+	static var mappedMeasure:Null<Int>;
+
+	static function updateMappedTime():Void
+	{
+		var clock = funkin.Conductor.instance;
+		if(!clock.hasSongMap || !@:privateAccess game.startedCountdown || game.paused) return;
+		var step = clock.currentStep;
+		var beat = clock.currentBeat;
+		var measure = clock.currentMeasure;
+		if(step != mappedStep)
+		{
+			mappedStep = step;
+			funkin.Conductor.dispatchSongStep();
+			dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_STEP_HIT, beat, step));
+		}
+		if(beat != mappedBeat)
+		{
+			mappedBeat = beat;
+			danceExtras(beat);
+			funkin.Conductor.dispatchSongBeat();
+			dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_BEAT_HIT, beat, step));
+		}
+		if(measure != mappedMeasure)
+		{
+			mappedMeasure = measure;
+			funkin.Conductor.dispatchSongMeasure();
+		}
+	}
+
 	static function callbackOf(name:String, args:Array<Dynamic>):Bool
 	{
 		if(args == null) args = [];
@@ -2379,6 +2438,7 @@ class VSliceScripts
 		{
 			case 'onUpdate':
 				if(firstUpdate) StepLog.add('First update of the song');
+				updateMappedTime();
 				SongSequence.updateAll();
 				// (online, what scripts take while the other player holds a long note is their "health drain" for a computer
 				// opponent, on top of what each of that player's hits already costs: given back, see PlayState.opponentNoteHit())
@@ -2399,13 +2459,16 @@ class VSliceScripts
 				dispatchToModules(new ScriptEvent(ScriptEventType.STATE_CREATE));
 
 			case 'onStepHit':
+				if(funkin.Conductor.instance.hasSongMap) return false;
 				funkin.Conductor.dispatchSongStep();
 				dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_STEP_HIT, game.curBeat, game.curStep));
 
 			case 'onSectionHit':
+				if(funkin.Conductor.instance.hasSongMap) return false;
 				funkin.Conductor.dispatchSongMeasure();
 
 			case 'onBeatHit':
+				if(funkin.Conductor.instance.hasSongMap) return false;
 				//(the zooms on the beat are PlayState's, see funkin.play.PlayState.cameraZoomRate)
 				danceExtras(game.curBeat);
 				funkin.Conductor.dispatchSongBeat();
@@ -3315,42 +3378,11 @@ class VSliceScripts
 			{
 				if(known.contains(cls.name)) continue;
 
-				var instanceStart:Float = haxe.Timer.stamp();
-				var module:HxcInstance = HxcRuntime.instantiate(cls, [cls.name]);
-				var instanceEnd:Float = haxe.Timer.stamp();
-
-				var instanceTime:Int = Std.int(
-					(instanceEnd - instanceStart) * 1000
-				);
-
-				if(module == null || module.base == null)
-				{
-					continue;
-				}
-
-				recallModule(module);
-
-				var kept = formerModules.get(memoryKey(module));
-
-				var former:HxcInstance = (kept != null)
-					? #if cpp kept.get() #else kept #end
-					: null;
-
-				if(former != null) former.passTo(module);
-
-				formerModules.remove(memoryKey(module));
-
+				var module = sessionModule(cls);
+				if(module == null) continue;
 				modules.push(module);
 				moduleMods.set(module, mod);
-
-				var restoreEnd:Float = haxe.Timer.stamp();
-
-				var restoreTime:Int = Std.int(
-					(restoreEnd - instanceEnd) * 1000
-				);
-
 			}
-
 			var collectStart:Float = haxe.Timer.stamp();
 
 			CreditsDataHandler.collect(mod, credits);
@@ -3362,7 +3394,7 @@ class VSliceScripts
 		}
 		Mods.currentModDirectory = oldMod;
 		modules.sort(moduleOrder);
-		modulesOfMenu = true;
+		createNewModules();
 
 		if(everyMod) applyScriptedPlayers();
 
@@ -3391,58 +3423,89 @@ class VSliceScripts
 	{
 		if(menuState != state || modules.length < 1) return;
 
-		dispatchToModules(new ScriptEvent(ScriptEventType.CREATE));
 		if(menuIsState) dispatchToModules(new ScriptEvent(ScriptEventType.STATE_CREATE));
 		if(menuIsState) dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_END, state));
 		else dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_END, state));
 		StepLog.add('Menu scripts started');
 	}
 
-	// The song scripts of the menu's mods, by song and variation, to ask them things about their songs
-	static var menuSongScripts:Map<String, HxcInstance> = null;
+	// The registry and the event dispatcher share each scripted song within the loaded set of mods.
+	static var songScripts:Map<String, HxcInstance> = [];
+	static var pendingSongClasses:Array<{cls:HxcClass, id:String}>;
+	static var searchedSongs:Map<String, Bool> = [];
 
-	/**
-	 * If a song's script says it's new, for the "NEW" of Freeplay's capsules (`Song.isSongNew()`: false unless the script says
-	 * otherwise, the base game's Spaghetti is new until it's beaten). Only while a menu has the mods' scripts loaded.
-	 */
-	public static function isSongNew(songId:String, difficulty:String, variation:String):Bool
+	static function findSongScript(songId:String, variation:String):HxcInstance
 	{
-		if(menuState == null || songId == null) return false;
-
-		if(menuSongScripts == null)
+		if(songId == null || (menuState == null && !active)) return null;
+		if(pendingSongClasses == null)
 		{
-			menuSongScripts = [];
-
-			// (the base game's songs have their scripts in the engine's own V-Slice content, which menus don't load: only its songs')
 			#if MODS_ALLOWED
-			var baseSongs:String = Paths.mods(PolymodCompat.BASE_MOD + '/scripts/songs');
-			if(FileSystem.exists(baseSongs))
+			if(menuState != null)
 			{
-				HxcRuntime.quietReplace = true;
-				try
+				var baseSongs = Paths.mods(PolymodCompat.BASE_MOD + '/scripts/songs');
+				if(FileSystem.exists(baseSongs))
 				{
-					HxcRuntime.loadFolder(baseSongs);
+					var loaded = HxcRuntime.classes.copy();
+					HxcRuntime.quietReplace = true;
+					try HxcRuntime.loadFolder(baseSongs) catch(e:Dynamic) {}
+					HxcRuntime.quietReplace = false;
+					// A mod can replace a base class with a class of the same name.
+					for (name => cls in loaded) HxcRuntime.classes.set(name, cls);
 				}
-				catch(e:Dynamic) {}
-				HxcRuntime.quietReplace = false;
 			}
 			#end
+			var classes = HxcRuntime.listSubclasses(VSliceSongScript);
+			if(menuState == null) classes = modFirst(classes);
+			pendingSongClasses = [for (cls in classes) {
+				var declared = cls.constructorId();
+				{cls: cls, id: declared == null ? null : Paths.formatToSongPath(declared)}
+			}];
+		}
 
-			for (cls in HxcRuntime.listSubclasses(VSliceSongScript))
+		var id = Paths.formatToSongPath(songId);
+		if(!searchedSongs.exists(id))
+		{
+			searchedSongs.set(id, true);
+			for (candidate in pendingSongClasses.copy())
 			{
-				var script:HxcInstance = HxcRuntime.instantiate(cls, ['unknown']);
+				if(candidate.id != null && candidate.id != id) continue;
+				if(!pendingSongClasses.remove(candidate)) continue; // A constructor may also query the registry.
+				var script = HxcRuntime.instantiate(candidate.cls, ['unknown']);
 				if(script == null || script.base == null) continue;
-
 				var song:VSliceSongScript = cast script.base;
-				var key:String = Paths.formatToSongPath(song.id) + '|' + ((song.variation != null) ? song.variation : 'default');
-				if(!menuSongScripts.exists(key)) menuSongScripts.set(key, script);
+				var key = Paths.formatToSongPath(song.id) + '|' + song.variation;
+				if(!songScripts.exists(key)) songScripts.set(key, script);
 			}
 		}
 
-		var id:String = Paths.formatToSongPath(songId);
+		var script = songScripts.get(id + '|' + variation);
+		return script != null ? script : songScripts.get(id + '|default');
+	}
+
+	/**
+	 * The name of the script class of a song's variation (`SongRegistry.getScriptedEntryClassName()`), null if it has none of its own.
+	 */
+	public static function songScriptClassName(id:String, variation:String):String
+	{
+		if(id == null) return null;
 		if(variation == null || variation.length < 1) variation = 'default';
-		var script:HxcInstance = menuSongScripts.get('$id|$variation');
-		if(script == null) script = menuSongScripts.get('$id|default');
+		var script = findSongScript(id, variation);
+		if(script == null || script.cls == null) return null;
+		var song:VSliceSongScript = cast script.base;
+		if(song == null || (song.variation != variation && !(variation == 'default' && (song.variation == null || song.variation.length < 1)))) return null;
+		return script.cls.fullName;
+	}
+
+	public static function registeredSong(id:String, variation:String):VSliceSongScript
+	{
+		var script = findSongScript(id, variation);
+		return script != null ? cast script.base : null;
+	}
+
+	public static function isSongNew(songId:String, difficulty:String, variation:String):Bool
+	{
+		if(menuState == null) return false;
+		var script = findSongScript(songId, variation);
 		if(script == null || script.findMethod('isSongNew') == null) return false;
 
 		try
@@ -3462,6 +3525,17 @@ class VSliceScripts
 	public static function substateUpdate(elapsed:Float):Void
 	{
 		if(active && menuState == null && modules.length > 0) dispatchToModules(new UpdateScriptEvent(elapsed));
+	}
+
+	/**
+	 * A step of the menu's music went by (`MusicBeatState`/`MusicBeatSubstate`): V-Slice's menus tell their modules about each step and
+	 * beat of it too, for things that bop with the music. Only for the menu the modules are on.
+	 */
+	public static function menuStep(state:Dynamic, beat:Int, step:Int):Void
+	{
+		if(menuState == null || menuState != state || modules.length < 1 || states.LoadingState.isBusy()) return;
+		dispatchToModules(new SongTimeScriptEvent(ScriptEventType.SONG_STEP_HIT, beat, step));
+		if(step % 4 == 0) dispatchToModules(new SongTimeScriptEvent(ScriptEventType.SONG_BEAT_HIT, beat, step));
 	}
 
 	public static function menuUpdate(elapsed:Float):Void
@@ -3524,7 +3598,6 @@ class VSliceScripts
 	static function finishMenu():Void
 	{
 		menuState = null;
-		menuSongScripts = null;
 		scriptedSprites = [];
 		clear();
 		HxcRuntime.clear();
@@ -3842,6 +3915,11 @@ class VSliceScripts
 		for (module in modules)
 			if(cast(module.base, Module).moduleId == id)
 				return cast module.base;
+		// On V-Slice every module there is exists all the time: one asked for in another's constructor, before it was made for this screen,
+		// or one of a mod the song doesn't run the modules of, is still there (`ModuleHandler.getModule('X').thing` was null here)
+		for (module in sessionModules)
+			if(module != null && module.base != null && cast(module.base, Module).moduleId == id)
+				return cast module.base;
 		return null;
 	}
 
@@ -3881,12 +3959,40 @@ class VSliceScripts
 	public static function getSongEvent(id:String):SongEvent
 	{
 		var found:HxcInstance = songEvents.get(id);
-		return (found != null) ? cast found.base : null;
+		if(found != null) return cast found.base;
+		return builtInEvent(id);
+	}
+
+	// V-Slice's own events, which its registry has as objects too (scripts read their title and schema): the engine does them
+	static var builtInEvents:Map<String, SongEvent> = [];
+	static final BUILT_IN_EVENTS:Array<String> = ['FocusCamera', 'PlayAnimation', 'ScrollSpeed', 'SetCameraBop', 'SetHealthIcon', 'SetTargetBopSpeed', 'ZoomCamera'];
+
+	static function builtInEvent(id:String):SongEvent
+	{
+		if(id == null || !BUILT_IN_EVENTS.contains(id)) return null;
+		var event:SongEvent = builtInEvents.get(id);
+		if(event == null)
+		{
+			event = switch(id)
+			{
+				case 'FocusCamera': new funkin.play.event.FocusCameraSongEvent();
+				case 'PlayAnimation': new funkin.play.event.PlayAnimationSongEvent();
+				case 'ScrollSpeed': new funkin.play.event.ScrollSpeedEvent();
+				case 'SetCameraBop': new funkin.play.event.SetCameraBopSongEvent();
+				case 'SetHealthIcon': new funkin.play.event.SetHealthIconSongEvent();
+				case 'SetTargetBopSpeed': new funkin.play.event.SetTargetBopSpeedEvent.SetTargetBopSpeedSongEvent();
+				default: new funkin.play.event.ZoomCameraSongEvent();
+			}
+			builtInEvents.set(id, event);
+		}
+		return event;
 	}
 
 	public static function listSongEvents():Array<String>
 	{
-		return [for (id in songEvents.keys()) id].concat(['FocusCamera', 'ZoomCamera', 'SetCameraBop', 'SetHealthIcon', 'SetTargetBopSpeed']);
+		var ids:Array<String> = [for (id in songEvents.keys()) id];
+		for (id in BUILT_IN_EVENTS) if(!ids.contains(id)) ids.push(id);
+		return ids;
 	}
 }
 #end

@@ -62,6 +62,14 @@ of the screen and the notes go up (they're at the bottom otherwise).",
 			BOOL);
 		addOption(option);
 
+		var option:Option = new Option('Vibrations',
+			"What the phone vibrates for, when a V-Slice mod asks for it:
+Notes Only: just the notes that are hit. All: also its menus and buttons.",
+			'vibrations',
+			STRING,
+			['Off', 'Notes Only', 'All']);
+		addOption(option);
+
 		#if mobile
 		var option:Option = new Option('Render Resolution',
 			"How many lines of pixels the game is drawn at, stretched to the screen by the phone.

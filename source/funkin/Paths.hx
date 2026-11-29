@@ -21,15 +21,44 @@ class Paths
 	static function set_currentLevel(value:String):String return backend.Paths.currentLevel = value;
 
 	// "shared:images/thing" -> "images/thing", the libraries of V-Slice are just folders here
-	static function stripLibrary(key:String):String
+	public static function stripLibrary(key:String):String
 	{
+		if(key == null) return null;
 		var index:Int = key.indexOf(':');
 		return (index > -1) ? key.substr(index + 1) : key;
 	}
 
+	/**
+	 * The library of a path ("shared:images/thing": "shared"), "preload" when it has none.
+	 */
+	public static function getLibrary(key:String):String
+	{
+		var index:Int = (key != null) ? key.indexOf(':') : -1;
+		return (index > -1) ? key.substr(0, index) : 'preload';
+	}
+
+	/**
+	 * Where a file of a library is: here the libraries are folders, it's where the file really is (the current mod's, another mod's
+	 * or the game's), whatever library it's asked of.
+	 */
+	public static function getLibraryPath(file:String, library:String = 'preload'):String
+	{
+		return anyModPath(stripLibrary(file));
+	}
+
+	public static function xml(key:String, ?library:String):String
+	{
+		return anyModPath('data/${stripLibrary(key)}.xml');
+	}
+
+	public static function ui(key:String, ?library:String):String
+	{
+		return xml('ui/$key', library);
+	}
+
 	// The library something was asked from when it's one of the base game's weeks and the thing isn't found without it:
 	// the engine only looks inside the folder of the week being played by itself
-	static function getLibrary(key:String, library:String, file:String, type:openfl.utils.AssetType):String
+	static function libraryOf(key:String, library:String, file:String, type:openfl.utils.AssetType):String
 	{
 		var index:Int = key.indexOf(':');
 		if(index > -1) library = key.substr(0, index);
@@ -41,7 +70,7 @@ class Paths
 	public static function image(key:String, ?library:String):FlxGraphic
 	{
 		var name:String = stripLibrary(key);
-		return fromItsMod('images/$name.png', () -> backend.Paths.image(name, getLibrary(key, library, 'images/$name.png', IMAGE)));
+		return fromItsMod('images/$name.png', () -> backend.Paths.image(name, libraryOf(key, library, 'images/$name.png', IMAGE)));
 	}
 
 	public static function getSparrowAtlas(key:String, ?library:String):FlxAtlasFrames
@@ -69,7 +98,7 @@ class Paths
 	public static function sound(key:String, ?library:String):Sound
 	{
 		var name:String = stripLibrary(key);
-		return fromItsMod('sounds/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('sounds/$name', getLibrary(key, library, 'sounds/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
+		return fromItsMod('sounds/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('sounds/$name', libraryOf(key, library, 'sounds/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
 	}
 
 	/**
@@ -83,7 +112,7 @@ class Paths
 	public static function music(key:String, ?library:String):Sound
 	{
 		var name:String = stripLibrary(key);
-		var sound:Sound = fromItsMod('music/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('music/$name', getLibrary(key, library, 'music/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
+		var sound:Sound = fromItsMod('music/$name.${backend.Paths.SOUND_EXT}', () -> backend.Paths.returnSound('music/$name', libraryOf(key, library, 'music/$name.${backend.Paths.SOUND_EXT}', SOUND), true, false));
 
 		// V-Slice keeps each music in a folder of its own ("freakyMenu/freakyMenu"), the engine's are on their own ("freakyMenu")
 		var parts:Array<String> = name.split('/');
@@ -91,7 +120,7 @@ class Paths
 		{
 			parts.pop();
 			var plain:String = parts.join('/');
-			sound = backend.Paths.returnSound('music/$plain', getLibrary(key, library, 'music/$plain.${backend.Paths.SOUND_EXT}', SOUND), true, false);
+			sound = backend.Paths.returnSound('music/$plain', libraryOf(key, library, 'music/$plain.${backend.Paths.SOUND_EXT}', SOUND), true, false);
 		}
 		return sound;
 	}

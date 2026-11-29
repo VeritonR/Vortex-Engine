@@ -9,6 +9,21 @@ import openfl.media.Sound;
 class FunkinSound extends FlxSound
 {
 	/**
+	 * If it was paused (and not stopped), like V-Slice's.
+	 */
+	public var paused(get, never):Bool;
+	function get_paused():Bool return @:privateAccess this._paused;
+
+	/**
+	 * Makes a sound the game's music (`FlxG.sound.music`), like V-Slice's.
+	 */
+	public static function setMusic(newMusic:FlxSound):Void
+	{
+		FlxG.sound.music = newMusic;
+		if(newMusic != null) FlxG.sound.list.remove(newMusic);
+	}
+
+	/**
 	 * Sounds made by scripts (`new FunkinSound().loadEmbedded(...)`) go with the others, so they stop when leaving the song.
 	 */
 	public function new()

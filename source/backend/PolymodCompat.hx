@@ -138,6 +138,7 @@ class PolymodCompat
 	 */
 	public static function clearCache():Void
 	{
+		#if HSCRIPT_ALLOWED funkin.data.story.level.LevelRegistry.instance.clearCache(); #end
 		dataCache = [];
 		otherModFiles = [];
 		chartFiles = [];
@@ -304,13 +305,15 @@ class PolymodCompat
 		return list;
 	}
 
-	public static function listDataIds(kind:String):Array<String>
+	public static function listDataIds(kind:String, ?owners:Array<String>):Array<String>
 	{
 		var ids:Array<String> = [];
-		var mod:String = Mods.currentModDirectory;
-		if(!isPolymod(mod)) return ids;
-
-		var owners:Array<String> = (mod == BASE_MOD) ? [mod] : [mod, BASE_MOD];
+		if(owners == null)
+		{
+			var mod = Mods.currentModDirectory;
+			if(!isPolymod(mod)) return ids;
+			owners = (mod == BASE_MOD) ? [mod] : [mod, BASE_MOD];
+		}
 		for (owner in owners)
 		{
 			if(!isPolymod(owner)) continue;
@@ -375,7 +378,15 @@ class PolymodCompat
 	 * so every song can have its own list of difficulties.
 	 */
 	// The base game's levels, in the order V-Slice puts them (`LevelRegistry.listBaseGameEntryIds()`)
+	@:allow(funkin.data.story.level.LevelRegistry)
 	static final BASE_LEVELS:Array<String> = ['tutorial', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6', 'week7', 'weekend1', 'sserafim'];
+
+	public static function levelWeekName(mod:String, levelId:String, data:Dynamic):String
+	{
+		var title = VSliceConvert.stripLibrary(VSliceConvert.str(data.titleAsset, ''));
+		if(title.startsWith('storymenu/') && title.length > 'storymenu/'.length) return title.substr('storymenu/'.length);
+		return '$mod/levels/$levelId';
+	}
 
 	public static function getWeeks(mod:String):Array<PolymodWeek>
 	{
@@ -416,7 +427,7 @@ class PolymodCompat
 					var chartPath:String = songFolder + '$id-chart$suffix.json';
 					if(!FileSystem.exists(chartPath)) continue;
 
-					var metadata:Dynamic = parseFile(songFolder + file);
+					var metadata:Dynamic = readSongMetadata(songFolder + file);
 					if(metadata == null || metadata.playData == null) continue;
 
 					var difficulties:Array<String> = [for (diff in VSliceConvert.list(metadata.playData.difficulties)) Std.string(diff)];
@@ -513,9 +524,7 @@ class PolymodCompat
 				if(difficulties.length < 1) difficulties = songs[0].variations[0].difficulties.copy();
 
 				// Story Mode loads "storymenu/(week name)" as the week's image, which matches where V-Slice keeps the level titles
-				var weekName:String = '$mod/levels/$levelId';
-				var titleAsset:String = VSliceConvert.stripLibrary(VSliceConvert.str(level.titleAsset, ''));
-				if(titleAsset.startsWith('storymenu/') && titleAsset.length > 'storymenu/'.length) weekName = titleAsset.substr('storymenu/'.length);
+				var weekName = levelWeekName(mod, levelId, level);
 
 				var levelName:String = VSliceConvert.str(level.name, levelId);
 				var weekFile:WeekFile = makeWeek([for (song in songs) ([song.name, song.icon, color] : Array<Dynamic>)], levelName, difficulties, true);
@@ -749,6 +758,7 @@ class PolymodCompat
 		// Paths.inst() and Paths.voices() read the file names from here, they're relative to the "songs" folder
 		song.vslice = {
 			key: key,
+			timeChanges: metadata.timeChanges,
 			eventKinds: eventKinds,
 			// the events' values as they're written, which Psych's events only keep as two texts (scripts get these, see VSliceScripts)
 			eventValues: [for (event in VSliceConvert.list((chart != null) ? chart.events : null)) if(event != null) {t: event.t, e: event.e, v: event.v}],
@@ -925,12 +935,14 @@ class PolymodCompat
 
 			// as they are on the disk right now
 			var chart:Dynamic = parseFile(chartPath);
-			var metadata:Dynamic = parseFile(metadataPath);
+			var original:Dynamic = parseFile(metadataPath);
+			var metadata:Dynamic = migrateMetadata(original, metadataPath);
 			if(chart == null || metadata == null) return {message: 'Could not read the V-Slice files of the song!', error: true};
 
 			var fresh:SwagSong = buildChart(source.mod, source.songData, source.variation, source.difficultyId, metadata, chart);
 			if(fresh == null) return {message: 'The song\'s files do not have the difficulty "${source.difficultyId}" anymore!', error: true};
 
+			var priorPlayer:String = metadata.playData != null && metadata.playData.characters != null ? metadata.playData.characters.player : null;
 			var result = VSliceConvert.updateChart(metadata, chart, source.difficultyId, fresh, song);
 			if(!result.chartChanged && !result.metadataChanged) return {message: 'Nothing was changed, the V-Slice files were left as they are.', error: false};
 
@@ -943,6 +955,7 @@ class PolymodCompat
 			}
 			if(result.metadataChanged)
 			{
+				if(original != metadata) metadata = legacyEditorMetadata(original, metadata, priorPlayer, result.changes);
 				backupFile(metadataPath);
 				File.saveContent(metadataPath, states.editors.content.PsychJsonPrinter.print(metadata, ['characters', 'difficulties', 'timeChanges']));
 				saved.push(haxe.io.Path.withoutDirectory(metadataPath));
@@ -1170,6 +1183,61 @@ class PolymodCompat
 	}
 
 	// ------------------------------------------------------------------------------------------
+
+	// Keep the raw JSON's extra fields for editors, and expose the current schema to the chart converter.
+	static function readSongMetadata(path:String):Dynamic return migrateMetadata(parseFile(path), path);
+
+	static function legacyEditorMetadata(original:Dynamic, edited:Dynamic, priorPlayer:String, changes:Array<String>):Dynamic
+	{
+		var chars:Dynamic = edited.playData.characters;
+		var older:Dynamic = original.playData.playableChars;
+		if(older != null && (changes.contains('player') || changes.contains('opponent') || changes.contains('girlfriend')))
+		{
+			// Renaming one of several playable entries can change which entry 2.0 selects.
+			// The current schema can express the chosen player unambiguously and keeps the old map as extra data.
+			if(changes.contains('player') && Reflect.fields(older).length > 1) return edited;
+			var entry = priorPlayer == null ? null : Reflect.field(older, priorPlayer);
+			if(entry == null) entry = {g: chars.girlfriend, o: chars.opponent, i: chars.instrumental};
+			if(changes.contains('girlfriend')) Reflect.setField(entry, 'g', chars.girlfriend);
+			if(changes.contains('opponent')) Reflect.setField(entry, 'o', chars.opponent);
+			if(changes.contains('player') && priorPlayer != null) Reflect.deleteField(older, priorPlayer);
+			Reflect.setField(older, chars.player, entry);
+		}
+		if(changes.contains('BPM')) original.timeChanges = edited.timeChanges;
+		if(changes.contains('stage')) original.playData.stage = edited.playData.stage;
+		if(changes.contains('song name')) original.songName = edited.songName;
+		// In 2.1 the characters object already uses the current layout.
+		return original;
+	}
+
+	static function migrateMetadata(raw:Dynamic, path:String):Dynamic
+	{
+		#if HSCRIPT_ALLOWED
+		if(raw == null || raw.playData == null || !Std.isOfType(raw.version, String)) return raw;
+		var version:String = raw.version;
+		if(!StringTools.startsWith(version, '2.0.') && !StringTools.startsWith(version, '2.1.')) return raw;
+		var metadata:funkin.data.song.SongData.SongMetadata;
+		try metadata = funkin.data.song.SongRegistry.instance.parseEntryMetadataRawWithMigration(Json.stringify(raw), path, version)
+		catch(e:Dynamic) {return raw;}
+		if(metadata == null) return raw;
+		raw = Reflect.copy(raw);
+		raw.playData = Reflect.copy(raw.playData);
+		raw.version = funkin.data.song.SongRegistry.SONG_METADATA_VERSION;
+		raw.charter = metadata.charter;
+		var play:Dynamic = raw.playData;
+		play.noteStyle = metadata.playData.noteStyle;
+		play.ratings = {};
+		Reflect.setField(play.ratings, 'default', 1);
+		play.album = null;
+		if(StringTools.startsWith(version, '2.0.'))
+		{
+			var characters = metadata.playData.characters;
+			play.characters = {player: characters.player, girlfriend: characters.girlfriend, opponent: characters.opponent,
+				instrumental: characters.instrumental, playerVocals: characters.playerVocals, opponentVocals: characters.opponentVocals};
+		}
+		#end
+		return raw;
+	}
 
 	static function parseFile(path:String):Dynamic
 	{

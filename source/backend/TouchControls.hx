@@ -221,10 +221,13 @@ class TouchControls
 			return;
 		}
 		var scale:Float = playerScale();
+		note.touchScale = scale;
 		note.scale.x *= scale;
 		if(!note.isSustainNote) note.scale.y *= scale;
 		note.updateHitbox();
+		// (a note style's look is placed from its receptor's middle, already times this: see `Note.styleCenter`)
 		note.offsetX *= scale;
+		note.engineOffsetX *= scale;
 	}
 
 	/**

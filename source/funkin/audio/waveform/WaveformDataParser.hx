@@ -37,6 +37,24 @@ class WaveformDataParser
   @:native('int8_min')
   static final INT8_MIN:Int = -128;
 
+	// The shapes of the sounds' audio already worked out, by the sound (it's done once for each: a whole song takes a moment). The last
+	// few, the music changes every song
+	static var waveforms:Array<{sound:openfl.media.Sound, data:Null<WaveformData>}> = [];
+
+	public static function cachedWaveform(sound:Null<flixel.sound.FlxSound>):Null<WaveformData>
+	{
+		if(sound == null) return null;
+		var audio:Null<openfl.media.Sound> = null;
+		@:privateAccess audio = sound._sound;
+		if(audio == null) return null;
+		for (known in waveforms) if(known.sound == audio) return known.data;
+
+		var data:Null<WaveformData> = interpretFlxSound(sound);
+		waveforms.push({sound: audio, data: data}); //(null too: a sound played from its file has no audio to look at, it's not tried again)
+		if(waveforms.length > 3) waveforms.shift();
+		return data;
+	}
+
   public static function interpretFlxSound(sound:Null<flixel.sound.FlxSound>):Null<WaveformData>
   {
     if (sound == null) return null;

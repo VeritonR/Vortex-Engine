@@ -267,7 +267,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 
 			favIcon.visible = song.isFavorite();
 			favIconBlurred.visible = favIcon.visible;
-			newText.visible = song.isNew(difficulty);
+			newText.visible = song.isDifficultyNew(difficulty);
 			checkClip();
 		}
 		updateSelected();

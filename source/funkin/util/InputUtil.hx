@@ -8,6 +8,36 @@ import flixel.input.keyboard.FlxKey;
 class InputUtil
 {
 	/**
+	 * If every one of the keys is held, and one of them was pressed just now (a key combination, done once).
+	 */
+	public static function allPressedWithDebounce(keyArray:Array<FlxKey>):Bool
+		return allPressed(keyArray) && FlxG.keys.anyJustPressed(keyArray);
+
+	public static function allPressed(keyArray:Array<FlxKey>):Bool
+		return !anyNotPressed(keyArray);
+
+	public static function anyNotPressed(keyArray:Array<FlxKey>):Bool
+	{
+		for (key in keyArray)
+			if(FlxG.keys.checkStatus(key, RELEASED) || FlxG.keys.checkStatus(key, JUST_RELEASED)) return true;
+		return false;
+	}
+
+	/**
+	 * The name of a button of a controller ("A", "LB"...), its label when the controller has one.
+	 */
+	public static function getButtonName(id:Int, gamepad:flixel.input.gamepad.FlxGamepad):String
+	{
+		var label:String = (gamepad != null) ? gamepad.getInputLabel(id) : null;
+		if(label == null || label.length < 1) label = flixel.input.gamepad.FlxGamepadInputID.toStringMap.get(id);
+		return (label == null || label.length < 1) ? '[?]' : label.toUpperCase();
+	}
+
+	public static function getPadName(gamepad:flixel.input.gamepad.FlxGamepad):ControllerName return ControllerName.getName(gamepad);
+	public static function getPadNameById(id:Int):ControllerName return ControllerName.getNameById(id);
+	public static function parsePadName(name:String):ControllerName return ControllerName.parseName(name);
+
+	/**
 	 * The short name of a key, like V-Slice shows them ("#+" for the numpad's plus, "BckSpc"...): its own list.
 	 */
 	public static function getKeyName(id:Int):String

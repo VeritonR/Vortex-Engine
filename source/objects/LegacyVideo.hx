@@ -94,10 +94,11 @@ class LegacyVideo extends Sprite
 		if(finishCallback != null) finishCallback();
 	}
 
-	public function stop():Void video.stop();
-	public function pause():Void video.pause();
-	public function resume():Void video.resume();
-	public function togglePaused():Void video.togglePaused();
+	// (hxCodec's did nothing once the video was disposed: scripts pause every video of theirs when the song is paused)
+	public function stop():Void if(video != null) video.stop();
+	public function pause():Void if(video != null) video.pause();
+	public function resume():Void if(video != null) video.resume();
+	public function togglePaused():Void if(video != null) video.togglePaused();
 
 	/**
 	 * Takes the video off the screen and frees it.

@@ -153,7 +153,7 @@ class Mods
 				#end
 				if(rawJson != null && rawJson.length > 0) return tjson.TJSON.parse(rawJson);
 			} catch(e:Dynamic) {
-				trace(e);
+				trace('Invalid mod metadata: $path | $e');
 			}
 		}
 		return PolymodCompat.getPack(folder); // V-Slice mods have a "_polymod_meta.json" instead

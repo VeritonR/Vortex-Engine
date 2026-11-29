@@ -5,6 +5,11 @@ package funkin.modding.module;
  */
 class ModuleHandler
 {
+	public static function clearModuleCache():Void
+	{
+		backend.VSliceScripts.clearModuleCache();
+	}
+
 	public static function getModule(moduleId:String):Module
 	{
 		return backend.VSliceScripts.getModule(moduleId);
@@ -26,4 +31,9 @@ class ModuleHandler
 	{
 		backend.VSliceScripts.dispatchToModules(event);
 	}
+
+	// (V-Slice's after a hot reload: here the modules are made again by the next screen, and get CREATE then)
+	public static function loadModuleCache():Void {}
+	public static function callOnCreate():Void {}
+	public static function buildModuleCallbacks():Void {}
 }

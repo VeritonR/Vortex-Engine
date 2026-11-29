@@ -8,6 +8,9 @@ import funkin.ui.freeplay.charselect.PlayableCharacter;
  */
 class PlayerRegistry
 {
+	public static final PLAYER_DATA_VERSION:String = '1.0.0';
+	public static final PLAYER_DATA_VERSION_RULE:String = '1.0.x';
+
 	public static var instance:PlayerRegistry = new PlayerRegistry();
 
 	public function new() {}
@@ -51,9 +54,27 @@ class PlayerRegistry
 		return PlayableCharacters.countUnlocked();
 	}
 
-	// The engine doesn't keep track of which characters the player has already seen being unlocked
-	public function hasNewCharacter():Bool return false;
-	public function listNewCharacters():Array<String> return [];
+	public function isCharacterSeen(characterId:String):Bool
+	{
+		#if UNLOCK_EVERYTHING
+		return true;
+		#else
+		var seen:Array<String> = funkin.save.Save.instance.charactersSeen.value;
+		return seen.contains(characterId);
+		#end
+	}
+
+	public function hasNewCharacter():Bool
+	{
+		for (player in PlayableCharacters.list())
+			if(player.unlocked && !isCharacterSeen(player.id)) return true;
+		return false;
+	}
+
+	public function listNewCharacters():Array<String>
+	{
+		return [for (player in PlayableCharacters.list()) if(player.unlocked && !isCharacterSeen(player.id)) player.id];
+	}
 
 	/**
 	 * The player a character of a chart belongs to ("bf-christmas" -> "bf"), null if it's nobody's.

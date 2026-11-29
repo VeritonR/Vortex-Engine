@@ -525,6 +525,23 @@ class Note extends FlxSprite
 	public var hasStyleLook:Bool = false;
 
 	/**
+	 * Where V-Slice puts the middle of the note with the look of a note style, from the corner of its receptor's lane (in the style's
+	 * size): its strumline places notes and receptors by its own rules (the note in the middle of a lane of 104 pixels, the receptor
+	 * 28.6 pixels before the lane with the style's "offsets", both by the size of the first picture of their spritesheet), and each
+	 * style's pictures are made to look right that way. The note goes that far from its receptor's middle here too (see
+	 * `followStrumNote()` and `StrumNote.styleAnchor`). Long notes only have `x` (their middle). Null with the engine's own look.
+	 */
+	public var styleCenter:FlxPoint = null;
+
+	// The `offsetX` the engine's look had, given back by `restoreEngineLook()` (a style's look is placed by `styleCenter`)
+	public var engineOffsetX:Float = 0;
+
+	/**
+	 * How much bigger the touch layout made the note (see `backend.TouchControls.fitNote()`): a note style's look given after keeps it.
+	 */
+	public var touchScale:Float = 1;
+
+	/**
 	 * Gives the note back the engine's own look after a V-Slice note style gave it another (see `funkin.play.notes.notestyle.NoteStyle.applyToNote()`),
 	 * staying where it is on its receptor and as long as it is.
 	 */
@@ -539,17 +556,22 @@ class Note extends FlxSprite
 
 		reloadNote(texture);
 		if(texture == null || texture.length < 1) rgbShader.enabled = !(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) && !coloredSkin;
+		// (the touch layout's size, see `touchScale`: only the width of the long notes, like `TouchControls.fitNote()`)
+		scale.x *= touchScale;
+		if(!isSustainNote) scale.y *= touchScale;
 		if(isSustainNote)
 		{
-			scale.y = isEnd ? scale.x : oldHeight / frameHeight;
+			scale.y = isEnd ? scale.x / touchScale : oldHeight / frameHeight;
 			updateHitbox();
 		}
 		else
 		{
+			updateHitbox();
 			centerOffsets();
 			centerOrigin();
 		}
-		offsetX += (oldWidth - width) / 2;
+		styleCenter = null;
+		offsetX = engineOffsetX;
 	}
 
 	/**
@@ -692,6 +714,11 @@ class Note extends FlxSprite
 		if(copyAlpha)
 			alpha = strumAlpha * multAlpha;
 
+		// A note style's look goes where V-Slice puts it from its receptor's middle (see `styleCenter`), times the touch layout's size
+		var styleScale:Float = (myStrum.touchHome != null) ? myStrum.touchScale : 1;
+		var anchorX:Float = (myStrum.styleAnchor != null) ? myStrum.styleAnchor.x : StrumNote.ENGINE_ANCHOR_X;
+		var anchorY:Float = (myStrum.styleAnchor != null) ? myStrum.styleAnchor.y : StrumNote.ENGINE_ANCHOR_Y;
+
 		if(copyX)
 		{
 			// V-Slice puts a note where it goes when it shows up and leaves it there: when one of its scripts moves the note
@@ -701,21 +728,31 @@ class Note extends FlxSprite
 			else
 			#end
 			{
-				x = strumX + offsetX + Math.cos(angleDir) * distance;
+				if(styleCenter != null)
+					x = myStrum.x + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + Math.cos(angleDir) * distance;
+				else
+					x = strumX + offsetX + Math.cos(angleDir) * distance;
 				followedX = x;
 			}
 		}
 
 		if(copyY)
 		{
-			y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
-			if(myStrum.downScroll && isSustainNote)
+			if(styleCenter != null && !isSustainNote && !Math.isNaN(styleCenter.y))
+				y = myStrum.y + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + Math.sin(angleDir) * distance;
+			else
 			{
-				if(PlayState.isPixelStage)
+				y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
+				if(myStrum.downScroll && isSustainNote)
 				{
-					y -= PlayState.daPixelZoom * 9.5;
+					if(PlayState.isPixelStage)
+					{
+						y -= PlayState.daPixelZoom * 9.5;
+					}
+					y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
 				}
-				y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
+				// (the touch layout's receptors are bigger than the ones Psych starts the long notes from the middle of: from theirs)
+				if(isSustainNote && myStrum.touchHome != null) y += myStrum.y + myStrum.height / 2 - (strumY + Note.swagWidth / 2);
 			}
 		}
 	}

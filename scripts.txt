@@ -1,8 +1,21 @@
 =====================================================================================================================
   VORTEX ENGINE - WHAT LUA AND HSCRIPT (.hx) CAN DO THAT ONLY VORTEX HAS
 =====================================================================================================================
-Only what Vortex Engine adds is here. Everything from Psych Engine 1.0.4 (Lua and HScript) and from V-Slice (.hxc scripts,
-Polymod) works as on their own wikis and is not repeated.
+This guide covers Vortex additions to Psych Engine 1.0.4 scripting.
+
+V-Slice (.hxc) module and registry APIs:
+  ModuleHandler.clearModuleCache() disposes of module instances. Normal state changes keep the same module.
+  SongRegistry.instance.fetchEntry(songId, {variation: "pico"}) selects that variation's script when available.
+  SongRegistry.instance.fetchEntryMetadataVersion(songId, variation) reads the version of the metadata on disk.
+  parseEntryMetadata(songId, variation) and parseEntryMetadataRaw(text, fileName, variation) read current metadata.
+  parseEntryMetadataWithMigration(songId, variation, version) and parseEntryMetadataRawWithMigration(text, fileName,
+    version, variation) on the same registry also read versions 2.0.x and 2.1.x.
+  LevelRegistry.instance.listSortedLevelIds() lists official weeks in game order followed by mod levels alphabetically.
+
+  funkin.data.song.SongRegistry.instance.listAllDifficulties(playerId) returns an array of difficulty IDs for that player.
+  funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(playerId) checks the saved seen flag.
+  Character Select modules receive onCharacterSelect(event), onCharacterConfirm(event) and onCharacterDeselect(event).
+  Read event.characterId for the selected player ID, or "locked" on an empty slot.
 
 In HScript, "game" is the PlayState (the same as PlayState.instance). Every "setProperty('name', value)" below is
 "game.name = value;" in HScript.

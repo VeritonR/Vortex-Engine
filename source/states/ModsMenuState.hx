@@ -787,7 +787,7 @@ class ModsMenuState extends MusicBeatState
 
 	function reload()
 	{
-		saveTxt();
+		saveTxt(true);
 		FlxG.autoPause = ClientPrefs.data.autoPause;
 		FlxTransitionableState.skipNextTransIn = true;
 		FlxTransitionableState.skipNextTransOut = true;
@@ -795,7 +795,7 @@ class ModsMenuState extends MusicBeatState
 		MusicBeatState.switchState(new ModsMenuState(curMod != null ? curMod.folder : null));
 	}
 	
-	function saveTxt()
+	function saveTxt(forceReload:Bool = false)
 	{
 		var fileStr:String = '';
 		for (mod in modsList.all)
@@ -810,6 +810,10 @@ class ModsMenuState extends MusicBeatState
 		}
 
 		var path:String = 'modsList.txt';
+		#if HSCRIPT_ALLOWED
+		if(forceReload || !FileSystem.exists(path) || File.getContent(path) != fileStr)
+			backend.VSliceScripts.clearModuleCache();
+		#end
 		File.saveContent(path, fileStr);
 		Mods.parseList();
 		Mods.loadTopMod();

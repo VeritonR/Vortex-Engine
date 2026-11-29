@@ -81,7 +81,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	// What the menu was on the last time it was open
 	static var rememberedSong:String = null; //null for "Random"
-	static var rememberedDifficulty:String = null;
+	@:allow(objects.freeplay.FreeplaySong) static var rememberedDifficulty:String = null;
 
 	/**
 	 * V-Slice's name for the song the menu was on, by the song's id (null for "Random"). A script setting it has the menu open on that song.

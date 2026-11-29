@@ -11,33 +11,51 @@ class PolymodHandler
 	public static var modFileSystem:ModFileSystem = new ModFileSystem();
 
 	public static var loadedModDirs(get, never):Array<String>;
-	static function get_loadedModDirs():Array<String> return getAllModDirs();
+	static function get_loadedModDirs():Array<String> return [for (metadata in getEnabledMods()) metadata.dirName];
 
 	public static var loadedModIds(get, never):Array<String>;
-	static function get_loadedModIds():Array<String> return getAllModIds();
+	static function get_loadedModIds():Array<String> return [for (metadata in getEnabledMods()) metadata.id];
 
 	/**
 	 * The V-Slice mods that are turned on.
 	 */
 	public static function getEnabledMods():Array<Dynamic>
 	{
-		var found:Array<Dynamic> = [];
 		#if MODS_ALLOWED
-		for (mod in backend.Mods.parseList().enabled)
+		return readMetadata(backend.Mods.parseList().enabled);
+		#else
+		return [];
+		#end
+	}
+
+	static function readMetadata(dirs:Array<String>):Array<Dynamic>
+	{
+		var found:Array<Dynamic> = [];
+		for (mod in dirs)
 		{
 			var metadata:Dynamic = modFileSystem.getMetadata(mod);
 			if(metadata != null) found.push(metadata);
 		}
-		#end
 		return found;
 	}
 
-	public static function getAllMods():Array<Dynamic> return getEnabledMods();
-	public static function getAllModIds():Array<String> return [for (metadata in getEnabledMods()) metadata.id];
-	public static function getAllModDirs():Array<String> return [for (metadata in getEnabledMods()) metadata.dirName];
+	public static function getAllMods():Array<Dynamic> return readMetadata(backend.Mods.getModDirectories());
+	public static function getAllModIds():Array<String> return [for (metadata in getAllMods()) metadata.id];
+	public static function getAllModDirs():Array<String> return [for (metadata in getAllMods()) metadata.dirName];
 
-	// Mods are read from their files as they're needed, there's nothing to load again
-	public static function forceReloadAssets():Void {}
+	/**
+	 * V-Slice's "hot reload": what was read of the mods' files is forgotten, so changes made to them show up. The modules get DESTROY and
+	 * are made again (and get CREATE) on the next screen, like after V-Slice's. Mods are read from their files as they're needed, so
+	 * there's nothing else to load again.
+	 */
+	public static function forceReloadAssets():Void
+	{
+		funkin.modding.module.ModuleHandler.clearModuleCache();
+		backend.PolymodCompat.clearCache();
+		funkin.data.notestyle.NoteStyleRegistry.instance.clearCache();
+		funkin.Assets.forgetFiles();
+		modFileSystem = new ModFileSystem();
+	}
 }
 
 class ModFileSystem

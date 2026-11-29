@@ -1,22 +1,13 @@
 package funkin.ui.freeplay;
 
 /**
- * The album art of V-Slice's Freeplay menu. The engine's Freeplay shows its own (see `states.FreeplayStateVslice`), this is so
- * the scripts that name it can be loaded.
+ * The album art of V-Slice's Freeplay menu: the engine's own (the one its Freeplay shows, see `states.FreeplayStateVslice`), for the
+ * scripts that make one. `albumId`, `playIntro()`, `skipIntro()`, `showTitle()`, `showStars()` and `setDifficultyStars()` work like V-Slice's.
  */
-class AlbumRoll extends FlxSpriteGroup
+class AlbumRoll extends objects.freeplay.FreeplayAlbumRoll
 {
-	public var albumId(default, set):String = null;
-	function set_albumId(value:String):String return albumId = value;
-
 	public function new()
 	{
 		super();
 	}
-
-	public function playIntro():Void {}
-	public function skipIntro():Void {}
-	public function showTitle():Void {}
-	public function showStars():Void {}
-	public function setDifficultyStars(?difficulty:Int):Void {}
 }

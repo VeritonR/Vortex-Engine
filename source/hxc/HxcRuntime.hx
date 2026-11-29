@@ -236,6 +236,10 @@ class HxcRuntime
 			return instance != null && instance.cls != null && instance.cls.getChain().contains(cast type);
 		}
 
+		// (the song's screen isn't V-Slice's PlayState to scripts until the song's scripts start: on V-Slice it has its `PlayState.instance`
+		// from the moment it's made, and modules check `FlxG.state is PlayState` to read `PlayState.instance.currentSong` right after)
+		if(type == funkin.play.PlayState && funkin.play.PlayState.instance == null && Std.isOfType(value, states.PlayState)) return false;
+
 		try
 		{
 			if(Std.isOfType(value, type)) return true;
@@ -285,16 +289,84 @@ class HxcRuntime
 	 */
 	public static function clear():Void
 	{
+		var kept:Array<KeptObject> = keptObjects();
 		narrowWorlds(classes);
 		HxcInterp.forgetDefaults();
 		classes = [];
 		scriptTypes = [];
 		waitingModules = [];
+		packageImports = [];
 		attached = new haxe.ds.ObjectMap();
 		attachedCount = 0;
 		reportedErrors = [];
 		extraFields = new haxe.ds.ObjectMap();
 		extraCount = 0;
+
+		for (item in kept)
+		{
+			if(item.instance != null) attach(item.object, item.instance);
+			if(item.extra != null)
+			{
+				extraFields.set(item.object, item.extra);
+				extraCount++;
+			}
+		}
+	}
+
+	/**
+	 * The scripts that outlive `clear()` (the modules, which last from one screen to the next like on V-Slice). What they keep in their
+	 * variables stays theirs: a scripted shader a module made (`ScriptedFlxRuntimeShader.init()`) was forgotten as a script object when
+	 * the next menu loaded the scripts again, and calling its functions failed from then on.
+	 */
+	public static var keptScripts:Void->Array<HxcInstance> = null;
+
+	// What those keep (in their variables and the lists there, and what those objects keep in turn), with the script of each and the
+	// variables scripts gave it
+	static function keptObjects():Array<KeptObject>
+	{
+		var result:Array<KeptObject> = [];
+		if(keptScripts == null || (attachedCount < 1 && extraCount < 1)) return result;
+
+		var seen:haxe.ds.ObjectMap<Dynamic, Bool> = new haxe.ds.ObjectMap();
+		var queue:Array<HxcInstance> = [];
+		function keep(object:Dynamic):Void
+		{
+			// (by their class: `Std.isOfType()` isn't right on what scripts keep, with the shaders made by scripts it was true for String and Array)
+			if(object == null || !Reflect.isObject(object) || Type.getClass(object) == String || seen.exists(object)) return;
+			var instance:HxcInstance = (attachedCount > 0) ? attached.get(object) : null;
+			var extra:Map<String, Dynamic> = (extraCount > 0) ? extraFields.get(object) : null;
+			if(instance == null && extra == null) return;
+
+			seen.set(object, true);
+			result.push({object: object, instance: instance, extra: extra});
+			if(instance != null) queue.push(instance);
+		}
+
+		for (script in keptScripts())
+		{
+			if(script == null) continue;
+			if(script.base != null) keep(script.base);
+			queue.push(script);
+		}
+
+		var visited:haxe.ds.ObjectMap<HxcInstance, Bool> = new haxe.ds.ObjectMap();
+		while(queue.length > 0)
+		{
+			var script:HxcInstance = queue.pop();
+			if(visited.exists(script)) continue;
+			visited.set(script, true);
+			@:privateAccess
+			for (name => value in script.fields) //(by key and value: going through the values alone gave nulls here)
+			{
+				if(Type.getClass(value) == Array)
+				{
+					var list:Array<Dynamic> = value;
+					for (item in list) keep(item);
+				}
+				else keep(value);
+			}
+		}
+		return result;
 	}
 
 	// The scripts' objects outlive the loading of their files (a mod keeps one in ModStore, from one screen to the next): each file
@@ -338,8 +410,21 @@ class HxcRuntime
 	public static function loadFolder(folder:String):Int
 	{
 		var count:Int = 0;
-		for (path in findFiles(folder)) count += loadFile(path);
+		// (the "import.hxc" files first: what they import is for the scripts of their package, see `packageImports`)
+		var files:Array<String> = findFiles(folder);
+		for (path in files) if(isImportFile(path)) loadFile(path);
+		for (path in files) if(!isImportFile(path)) count += loadFile(path);
 		return count;
+	}
+
+	/**
+	 * If a file is one of V-Slice's "import.hx" (or "import.hxc"): the imports and `using`s of every script of its package and the
+	 * ones inside it, not a script of its own (Polymod's, see `packageImports`).
+	 */
+	public static function isImportFile(path:String):Bool
+	{
+		var name:String = haxe.io.Path.withoutDirectory(path).toLowerCase();
+		return name == 'import.hx' || name == 'import.hxc';
 	}
 
 	/**
@@ -359,7 +444,7 @@ class HxcRuntime
 			var lower:String = file.toLowerCase();
 			if((lower.endsWith('.hxc') || lower.endsWith('.hx')) && !FileSystem.isDirectory(path))
 			{
-				if(lower.endsWith('.hxc') || isClassScript(path)) found.push(path);
+				if(lower.endsWith('.hxc') || isClassScript(path) || isImportFile(path)) found.push(path);
 			}
 			else if((skip == null || !skip.contains(file)) && FileSystem.isDirectory(path)) findFiles(path, null, found);
 		}
@@ -469,7 +554,7 @@ class HxcRuntime
 		var decls:Array<ModuleDecl> = parsed.decls;
 
 		var module:HxcModule = new HxcModule(origin);
-		module.usings = parsed.usings;
+		module.usings = parsed.usings.copy();
 
 		for (decl in decls)
 		{
@@ -505,6 +590,25 @@ class HxcRuntime
 			}
 		}
 
+		// An "import.hx": what it imports goes to the scripts of its package (and the ones inside it) loaded after it
+		#if sys
+		if(isImportFile(origin))
+		{
+			packageImports.push(module);
+			// (and to the ones loaded before it: mods keep these anywhere, V-Slice reads them before the scripts. A mod's own "source" folder
+			// had them, read after its "scripts" one)
+			var done:Array<HxcModule> = [];
+			for (cls in classes)
+			{
+				if(cls == null || cls.module == null || done.contains(cls.module)) continue;
+				done.push(cls.module);
+				applyPackageImport(module, cls.module);
+			}
+			return 0;
+		}
+		#end
+		applyPackageImports(module);
+
 		// Enums declared on the file are visible to its classes like something they imported
 		if(parsed.moduleExprs.length > 0)
 		{
@@ -531,6 +635,41 @@ class HxcRuntime
 			}
 		}
 		return module.classes.length;
+	}
+
+	/**
+	 * V-Slice's "import.hx" files (Polymod's): each one's imports and `using`s are given to every script whose package starts with the
+	 * file's (all of them for a file without a package). Mods put `using StringTools;` and the classes they use everywhere there instead
+	 * of in each script (`text.contains("a")` failed in all of their scripts without it). Forgotten with the classes, see `clear()`.
+	 */
+	static var packageImports:Array<HxcModule> = [];
+
+	static function applyPackageImports(module:HxcModule):Void
+	{
+		if(packageImports.length < 1) return;
+		for (shared in packageImports) applyPackageImport(shared, module);
+	}
+
+	static function applyPackageImport(shared:HxcModule, module:HxcModule):Void
+	{
+		var pack:String = (module.pack != null) ? module.pack : '';
+		{
+			var key:String = (shared.pack != null) ? shared.pack : '';
+			if(key.length > 0 && !pack.startsWith(key)) return;
+
+			// (the script's own come first)
+			for (name => value in shared.imports)
+				if(!module.imports.exists(name)) module.imports.set(name, value);
+			for (path => name in shared.importNames)
+				if(!module.imports.exists(name) && !module.importNames.exists(path))
+				{
+					module.importNames.set(path, name);
+					module.unusedImports.push(path);
+					if(!waitingModules.contains(module)) waitingModules.push(module);
+				}
+			for (name in shared.usings)
+				if(!module.usings.contains(name)) module.usings.push(name);
+		}
 	}
 
 	// A type declared on a script, by the path another one imports it with (also "package.File.Type")
@@ -1216,4 +1355,6 @@ class HxcClass
 		return 'HxcClass($name)';
 	}
 }
+// (see `HxcRuntime.keptObjects()`)
+typedef KeptObject = {object:Dynamic, instance:HxcInstance, extra:Map<String, Dynamic>};
 #end

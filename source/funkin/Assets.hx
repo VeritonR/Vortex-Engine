@@ -148,6 +148,14 @@ class Assets
 	static var listed:Array<String> = null;
 	static var listedMod:String = null;
 
+	// (`list()` reads the folders again the next time, see `PolymodHandler.forceReloadAssets()`)
+	@:allow(funkin.modding.PolymodHandler)
+	static function forgetFiles():Void
+	{
+		listed = null;
+		listedMod = null;
+	}
+
 	/**
 	 * Every file of the game and of the current mod, the way V-Slice names them: "assets/(folder)/(file)", whatever folder they're really in.
 	 * Scripts go through it to find what a folder has (`Assets.list().filter(path -> path.startsWith('assets/sounds/cartoons/'))`).
@@ -197,24 +205,44 @@ class Assets
 	}
 	#end
 
-	// The libraries of V-Slice are just folders here
+	/**
+	 * If V-Slice has a library by that name: the ones of its game ("shared", "songs", "videos", the weeks...), or a folder of the game or of
+	 * the current mod with it. The libraries of V-Slice are just folders here, the game's files are all in one.
+	 */
 	public static function hasLibrary(name:String):Bool
 	{
-		return true;
+		if(name == null || name.length < 1) return false;
+		if(BASE_LIBRARIES.contains(name) || openfl.utils.Assets.hasLibrary(name)) return true;
+		#if sys
+		if(FileSystem.exists('assets/$name') && FileSystem.isDirectory('assets/$name')) return true;
+		#if MODS_ALLOWED
+		var mod:String = backend.Mods.currentModDirectory;
+		if(mod != null && mod.length > 0)
+		{
+			var folder:String = backend.Paths.mods('$mod/$name');
+			if(FileSystem.exists(folder) && FileSystem.isDirectory(folder)) return true;
+		}
+		#end
+		#end
+		return false;
 	}
+	static final BASE_LIBRARIES:Array<String> = ['default', 'preload', 'songs', 'shared', 'videos', 'tutorial', 'week1', 'week2', 'week3', 'week4',
+		'week5', 'week6', 'week7', 'weekend1'];
 
 	/**
 	 * V-Slice loads a library before its files are used (`Assets.loadLibrary("videos")`, YOURSELF's): here they're folders, there's
-	 * nothing to load, it's done right away.
+	 * nothing to load, it's done right away. It gives the library the game's files are in (null when there's no library by that name).
 	 */
 	public static function loadLibrary(name:String):lime.app.Future<openfl.utils.AssetLibrary>
 	{
-		return lime.app.Future.withValue(null);
+		return lime.app.Future.withValue(Std.downcast(getLibrary(name), openfl.utils.AssetLibrary));
 	}
 
 	public static function getLibrary(name:String):lime.utils.AssetLibrary
 	{
-		return null;
+		var library:lime.utils.AssetLibrary = openfl.utils.Assets.getLibrary(name);
+		if(library == null && hasLibrary(name)) library = openfl.utils.Assets.getLibrary('default');
+		return library;
 	}
 
 	// (V-Slice's ones that load in the background: the files are read right away here, the future is done when it's given)

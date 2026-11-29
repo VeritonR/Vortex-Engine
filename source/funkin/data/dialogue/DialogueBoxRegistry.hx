@@ -6,6 +6,9 @@ package funkin.data.dialogue;
  */
 class DialogueBoxRegistry
 {
+	public static final DIALOGUEBOX_DATA_VERSION:String = '1.1.0';
+	public static final DIALOGUEBOX_DATA_VERSION_RULE:String = '>=1.0.0 <1.2.0';
+
 	public static var instance(get, never):DialogueBoxRegistry;
 	static var _instance:DialogueBoxRegistry = null;
 	static function get_instance():DialogueBoxRegistry

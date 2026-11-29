@@ -236,7 +236,23 @@ class Stage extends funkin.modding.ScriptedBase
 	// While the sprites the stage already has are being given to the script's `addProp()`: its `super.addProp()` has nothing left to add
 	var announcingProps:Bool = false;
 
-	public function fetchAssetPaths():Array<String> return [];
+	/**
+	 * The images of the stage's props, as V-Slice gives them ("assets/shared/images/thing.png"). Scripted stages add theirs.
+	 */
+	public function fetchAssetPaths():Array<String>
+	{
+		var result:Array<String> = [];
+		var props:Array<Dynamic> = (_data != null && Std.isOfType(_data.props, Array)) ? _data.props : [];
+		for (prop in props)
+		{
+			if(prop == null || prop.assetPath == null) continue;
+			var path:String = Std.string(prop.assetPath);
+			if(path.startsWith('#')) continue; //(a color, not an image)
+			var colon:Int = path.indexOf(':');
+			result.push(funkin.Paths.file('images/' + ((colon > -1) ? path.substr(colon + 1) : path) + '.png'));
+		}
+		return result;
+	}
 
 	/**
 	 * V-Slice's map of the stage's sprites by their name (`currentStage.namedProps.exists('thing')`): here they're the song's
@@ -531,6 +547,20 @@ class Stage extends funkin.modding.ScriptedBase
 	{
 		if(pop == true && character != null) remove(character);
 		return character;
+	}
+
+	/**
+	 * Tells the characters of the stage's script about something: Dad, Boyfriend, Girlfriend, then the others (V-Slice's order).
+	 */
+	public function dispatchToCharacters(event:funkin.modding.events.ScriptEvent):Void
+	{
+		for (id in ['dad', 'bf', 'gf']) dispatchToCharacter(id, event);
+	}
+
+	public function dispatchToCharacter(characterId:String, event:funkin.modding.events.ScriptEvent):Void
+	{
+		var character:Character = getCharacter(characterId);
+		if(character != null) funkin.modding.events.ScriptEventDispatcher.callEvent(character, event);
 	}
 
 	public function getCharacter(id:String):Character

@@ -113,6 +113,40 @@ class VideoCutscene
 		}
 	}
 
+	/**
+	 * The video of the cutscene on the screen (V-Slice's: its `bitmap` says when it ends, `vid.bitmap.onEndReached`), null without one.
+	 */
+	public static var vid(get, never):Dynamic;
+	static function get_vid():Dynamic
+	{
+		#if VIDEOS_ALLOWED
+		return (isPlaying() && game.videoCutscene.videoSprite != null) ? game.videoCutscene.videoSprite : null;
+		#else
+		return null;
+		#end
+	}
+
+	/**
+	 * The black behind the video (V-Slice's scripts fade it out themselves when they end a video their own way).
+	 */
+	public static var blackScreen(get, set):FlxSprite;
+	static var ownBlackScreen:FlxSprite = null;
+	static function get_blackScreen():FlxSprite
+	{
+		if(ownBlackScreen != null) return ownBlackScreen;
+		return (game != null && game.videoCutscene != null) ? game.videoCutscene.cover : null;
+	}
+	static function set_blackScreen(value:FlxSprite):FlxSprite return ownBlackScreen = value;
+
+	/**
+	 * What's done when a cutscene of that type is over (the countdown starts, the song ends...), for scripts that end a video themselves.
+	 */
+	public static function onCutsceneFinish(?type:Dynamic):Void
+	{
+		if(type != null) cutsceneType = Std.string(type);
+		finish();
+	}
+
 	public static function isPlaying():Bool
 	{
 		return playing && game != null && game.videoCutscene != null;

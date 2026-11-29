@@ -94,9 +94,11 @@ class VoicesGroup
 		return (voice != null) ? voice.length : 0;
 	}
 
-	// (waveforms aren't made here: V-Slice's are for its editors)
-	public function getPlayerVoiceWaveform():Dynamic return null;
-	public function getOpponentVoiceWaveform():Dynamic return null;
+	public function getPlayerVoiceWaveform():Null<funkin.audio.waveform.WaveformData>
+		return funkin.audio.waveform.WaveformDataParser.cachedWaveform(getPlayerVoice());
+
+	public function getOpponentVoiceWaveform():Null<funkin.audio.waveform.WaveformData>
+		return funkin.audio.waveform.WaveformDataParser.cachedWaveform(getOpponentVoice());
 
 	public function forEach(func:FlxSound->Void):Void
 	{

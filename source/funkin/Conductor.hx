@@ -1,6 +1,9 @@
 package funkin;
 
 import flixel.util.FlxSignal;
+import funkin.data.song.SongData.SongTimeChange;
+
+private typedef TempoPoint = { var change:SongTimeChange; var measure:Float; var beatMs:Float; }
 
 /**
  * V-Slice's Conductor. `Conductor.instance` is the song's: Psych's own Conductor, with the names V-Slice gives to things.
@@ -29,11 +32,18 @@ class Conductor
 
 	// For the ones scripts make
 	var ownPosition:Float = 0;
-	var ownChanges:Array<{time:Float, bpm:Float}> = null; //null until it's given a tempo
+	var ownChanges:Array<TempoPoint> = [];
 	var forcedBpm:Null<Float> = null;
 	var lastStep:Int = -1;
 	var lastBeat:Int = -1;
 	var lastMeasure:Int = -1;
+
+	@:allow(backend.VSliceScripts)
+	var hasSongMap(get, never):Bool;
+	inline function get_hasSongMap():Bool return isSong && ownChanges.length > 0;
+
+	var usePsychTime(get, never):Bool;
+	inline function get_usePsychTime():Bool return isSong && ownChanges.length == 0;
 
 	var isSong(get, never):Bool;
 	inline function get_isSong():Bool return this == instance;
@@ -66,12 +76,11 @@ class Conductor
 	}
 
 	/**
-	 * Forgets what scripts were listening to, they don't outlive their song.
+	 * Replace the song conductor. The static signals keep their subscribers across songs.
 	 */
 	public static function reset():Void
 	{
-		for (signal in [stepHit, beatHit, measureHit, instance.onStepHit, instance.onBeatHit, instance.onMeasureHit])
-			signal.removeAll();
+		instance = new Conductor();
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -92,66 +101,75 @@ class Conductor
 	 */
 	public function mapTimeChanges(songTimeChanges:Array<Dynamic>):Void
 	{
-		if(isSong || songTimeChanges == null) return;
+		if(songTimeChanges == null) return;
 
 		ownChanges = [];
-		for (change in songTimeChanges)
+		var changes:Array<SongTimeChange> = [];
+		for (raw in songTimeChanges)
 		{
-			if(change == null) continue;
-
-			var time:Dynamic = (change.t != null) ? change.t : change.timeStamp;
-			var bpm:Dynamic = change.bpm;
-			if(Std.isOfType(bpm, Float) && bpm > 0) ownChanges.push({time: Std.isOfType(time, Float) ? time : 0, bpm: bpm});
+			if(raw == null || !Std.isOfType(raw.bpm, Float) || raw.bpm <= 0) continue;
+			var time:Dynamic = raw.t != null ? raw.t : raw.timeStamp;
+			var num:Dynamic = raw.n != null ? raw.n : raw.timeSignatureNum;
+			var den:Dynamic = raw.d != null ? raw.d : raw.timeSignatureDen;
+			var tuplets:Dynamic = raw.bt != null ? raw.bt : raw.beatTuplets;
+			changes.push(new SongTimeChange(Std.isOfType(time, Float) ? Math.max(time, 0) : 0, raw.bpm,
+				Std.isOfType(num, Int) && num > 0 ? num : 4, Std.isOfType(den, Int) && den > 0 ? den : 4,
+				0, Std.isOfType(tuplets, Array) ? tuplets : null));
 		}
-		ownChanges.sort((a, b) -> (a.time < b.time) ? -1 : ((a.time > b.time) ? 1 : 0));
-		if(ownChanges.length > 0) ownChanges[0].time = Math.min(ownChanges[0].time, 0);
-		else ownChanges = null;
+		haxe.ds.ArraySort.sort(changes, (a, b) -> Reflect.compare(a.timeStamp, b.timeStamp));
+		var previous:TempoPoint = null;
+		for (change in changes)
+		{
+			var measure:Float = 0;
+			if(previous == null) change.timeStamp = 0;
+			else
+			{
+				var elapsedBeats = (change.timeStamp - previous.change.timeStamp) / previous.beatMs;
+				change.beatTime = flixel.math.FlxMath.roundDecimal(previous.change.beatTime + elapsedBeats, 4);
+				measure = previous.measure + elapsedBeats / previous.change.timeSignatureNum;
+			}
+			previous = {change: change, measure: measure, beatMs: 60000 / change.bpm * 4 / change.timeSignatureDen};
+			ownChanges.push(previous);
+		}
+	}
+
+	function tempoAt(ms:Float):TempoPoint
+	{
+		if(forcedBpm != null || ownChanges.length == 0) return null;
+		var found = ownChanges[0];
+		for (point in ownChanges)
+		{
+			if(point.change.timeStamp > ms) break;
+			found = point;
+		}
+		return found;
 	}
 
 	function ownBpmAt(ms:Float):Float
 	{
-		if(forcedBpm != null) return forcedBpm;
-		if(ownChanges == null) return 100;
-
-		var bpm:Float = ownChanges[0].bpm;
-		for (change in ownChanges)
-		{
-			if(change.time > ms) break;
-			bpm = change.bpm;
-		}
-		return bpm;
+		var point = tempoAt(ms);
+		return point != null ? point.change.bpm : (forcedBpm != null ? forcedBpm : 100);
 	}
 
 	function ownStepsAt(ms:Float):Float
 	{
-		if(forcedBpm != null || ownChanges == null) return ms / (15000 / ownBpmAt(0));
-
-		var steps:Float = 0;
-		for (index => change in ownChanges)
-		{
-			var end:Float = (index + 1 < ownChanges.length) ? ownChanges[index + 1].time : Math.POSITIVE_INFINITY;
-			if(index > 0 && ms <= change.time) break;
-
-			steps += (Math.min(ms, end) - change.time) / (15000 / change.bpm);
-		}
-		return steps;
+		var point = tempoAt(ms);
+		if(point == null) return ms / (15000 / ownBpmAt(ms));
+		return 4 * (point.change.beatTime + (ms - point.change.timeStamp) / point.beatMs);
 	}
 
-	function ownTimeOfStep(stepTime:Float):Float
+	function ownTimeAt(value:Float, measure:Bool):Float
 	{
-		if(forcedBpm != null || ownChanges == null) return stepTime * (15000 / ownBpmAt(0));
-
-		var steps:Float = 0;
-		for (index => change in ownChanges)
+		if(forcedBpm != null || ownChanges.length == 0)
+			return value * (measure ? 240000 : 15000) / ownBpmAt(0);
+		var found = ownChanges[0];
+		for (point in ownChanges)
 		{
-			var stepLength:Float = 15000 / change.bpm;
-			if(index + 1 >= ownChanges.length) return change.time + (stepTime - steps) * stepLength;
-
-			var segment:Float = (ownChanges[index + 1].time - change.time) / stepLength;
-			if(stepTime < steps + segment) return change.time + (stepTime - steps) * stepLength;
-			steps += segment;
+			if((measure ? point.measure : point.change.beatTime * 4) > value) break;
+			found = point;
 		}
-		return 0;
+		var beats = measure ? (value - found.measure) * found.change.timeSignatureNum : value / 4 - found.change.beatTime;
+		return found.change.timeStamp + beats * found.beatMs;
 	}
 
 	/**
@@ -175,11 +193,11 @@ class Conductor
 		}
 
 		if(songPos == null) songPos = (FlxG.sound.music != null) ? FlxG.sound.music.time : 0;
-		ownPosition = songPos;
+		ownPosition = songPos + (applyOffsets ? combinedOffset : 0);
 
-		var step:Int = Math.floor(ownStepsAt(songPos));
+		var step:Int = currentStep;
 		var beat:Int = Math.floor(step / 4);
-		var measure:Int = Math.floor(step / 16);
+		var measure:Int = currentMeasure;
 
 		var stepChanged:Bool = (step != lastStep);
 		var beatChanged:Bool = (beat != lastBeat);
@@ -201,44 +219,52 @@ class Conductor
 	function get_songPosition():Float return isSong ? backend.Conductor.songPosition : ownPosition;
 
 	public var bpm(get, never):Float;
-	function get_bpm():Float return isSong ? backend.Conductor.bpm : ownBpmAt(ownPosition);
+	function get_bpm():Float return usePsychTime ? backend.Conductor.bpm : ownBpmAt(songPosition);
 
 	public var startingBPM(get, never):Float;
 	function get_startingBPM():Float
 	{
-		if(!isSong) return ownBpmAt(0);
+		if(!usePsychTime) return ownBpmAt(0);
 		return (states.PlayState.SONG != null) ? states.PlayState.SONG.bpm : backend.Conductor.bpm;
 	}
 
 	public var beatLengthMs(get, never):Float;
-	function get_beatLengthMs():Float return isSong ? backend.Conductor.crochet : 60000 / bpm;
+	function get_beatLengthMs():Float return usePsychTime ? backend.Conductor.crochet : 60000 / bpm * 4 / timeSignatureDenominator;
 
 	public var stepLengthMs(get, never):Float;
-	function get_stepLengthMs():Float return isSong ? backend.Conductor.stepCrochet : 15000 / bpm;
+	function get_stepLengthMs():Float return usePsychTime ? backend.Conductor.stepCrochet : beatLengthMs / 4;
 
 	public var measureLengthMs(get, never):Float;
-	function get_measureLengthMs():Float return beatLengthMs * 4;
+	function get_measureLengthMs():Float return beatLengthMs * timeSignatureNumerator;
 
 	public var timeSignatureNumerator(get, never):Int;
-	function get_timeSignatureNumerator():Int return 4;
+	function get_timeSignatureNumerator():Int
+	{
+		var point = tempoAt(songPosition);
+		return point == null ? 4 : point.change.timeSignatureNum;
+	}
 
 	public var timeSignatureDenominator(get, never):Int;
-	function get_timeSignatureDenominator():Int return 4;
+	function get_timeSignatureDenominator():Int
+	{
+		var point = tempoAt(songPosition);
+		return point == null ? 4 : point.change.timeSignatureDen;
+	}
 
 	public var beatsPerMeasure(get, never):Float;
-	function get_beatsPerMeasure():Float return 4;
+	function get_beatsPerMeasure():Float return timeSignatureNumerator;
 
 	public var stepsPerMeasure(get, never):Int;
-	function get_stepsPerMeasure():Int return 16;
+	function get_stepsPerMeasure():Int return timeSignatureNumerator * 4;
 
 	public var currentStepTime(get, never):Float;
-	function get_currentStepTime():Float return isSong ? backend.Conductor.getStep(backend.Conductor.songPosition) : ownStepsAt(ownPosition);
+	function get_currentStepTime():Float return getTimeInSteps(songPosition);
 
 	public var currentBeatTime(get, never):Float;
 	function get_currentBeatTime():Float return currentStepTime / 4;
 
 	public var currentMeasureTime(get, never):Float;
-	function get_currentMeasureTime():Float return currentStepTime / 16;
+	function get_currentMeasureTime():Float return getTimeInMeasures(songPosition);
 
 	public var currentStep(get, never):Int;
 	function get_currentStep():Int return Math.floor(currentStepTime);
@@ -247,26 +273,26 @@ class Conductor
 	function get_currentBeat():Int return Math.floor(currentStep / 4);
 
 	public var currentMeasure(get, never):Int;
-	function get_currentMeasure():Int return Math.floor(currentStep / 16);
+	function get_currentMeasure():Int return Math.floor(currentMeasureTime);
 
 	public function getTimeInSteps(ms:Float):Float
 	{
-		return isSong ? backend.Conductor.getStep(ms) : ownStepsAt(ms);
+		return usePsychTime ? backend.Conductor.getStep(ms) : ownStepsAt(ms);
 	}
 
 	public function getStepTimeInMs(stepTime:Float):Float
 	{
-		return isSong ? songTimeOfStep(stepTime) : ownTimeOfStep(stepTime);
+		return usePsychTime ? songTimeOfStep(stepTime) : ownTimeAt(stepTime, false);
 	}
 
 	public function getBeatTimeInMs(beatTime:Float):Float
 	{
-		return isSong ? songTimeOfStep(beatTime * 4) : ownTimeOfStep(beatTime * 4);
+		return usePsychTime ? songTimeOfStep(beatTime * 4) : ownTimeAt(beatTime * 4, false);
 	}
 
 	public function getMeasureTimeInMs(measureTime:Float):Float
 	{
-		return isSong ? songTimeOfStep(measureTime * 16) : ownTimeOfStep(measureTime * 16);
+		return usePsychTime ? songTimeOfStep(measureTime * 16) : ownTimeAt(measureTime, true);
 	}
 
 	// When a step of the song is, with its tempo changes (like V-Slice, which goes through its time changes)
@@ -279,7 +305,9 @@ class Conductor
 
 	public function getTimeInMeasures(ms:Float):Float
 	{
-		return getTimeInSteps(ms) / 16;
+		var point = tempoAt(ms);
+		if(point == null) return getTimeInSteps(ms) / 16;
+		return point.measure + (ms - point.change.timeStamp) / (point.beatMs * point.change.timeSignatureNum);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -314,12 +342,13 @@ class Conductor
 	public function getTimeChange(ms:Float):funkin.data.song.SongData.SongTimeChange
 	{
 		if(ms < 0) ms = 0;
-		if(isSong)
+		if(usePsychTime)
 		{
 			var change = backend.Conductor.getBPMFromSeconds(ms);
 			return new funkin.data.song.SongData.SongTimeChange(change.songTime, change.bpm, 4, 4, change.stepTime / 4);
 		}
-		return new funkin.data.song.SongData.SongTimeChange(0, ownBpmAt(ms));
+		var point = tempoAt(ms);
+		return point != null ? point.change : new SongTimeChange(0, ownBpmAt(ms));
 	}
 
 	/**
@@ -327,11 +356,12 @@ class Conductor
 	 */
 	public function getTypeLengthAtMs(ms:Float, type:String = 'beat'):Float
 	{
-		var beat:Float = 60000 / (isSong ? backend.Conductor.getBPMFromSeconds(ms).bpm : ownBpmAt(ms));
+		var point = tempoAt(ms);
+		var beat:Float = point != null ? point.beatMs : 60000 / (isSong ? backend.Conductor.getBPMFromSeconds(ms).bpm : ownBpmAt(ms));
 		return switch(type)
 		{
 			case 'step': beat / 4;
-			case 'measure': beat * 4;
+			case 'measure': beat * (point == null ? 4 : point.change.timeSignatureNum);
 			default: beat;
 		}
 	}

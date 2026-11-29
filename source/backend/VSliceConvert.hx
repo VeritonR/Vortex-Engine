@@ -40,7 +40,7 @@ class VSliceConvert
 		}
 	}
 
-	static function psychNoteType(kind:String):String
+	public static function psychNoteType(kind:String):String
 	{
 		return switch(kind)
 		{
@@ -108,7 +108,7 @@ class VSliceConvert
 		var timeChanges:Array<Dynamic> = list(metadata.timeChanges).copy();
 		ArraySort.sort(timeChanges, sortByTime);
 
-		var songBpm:Float = (timeChanges.length > 0) ? validBpm(timeChanges[0].bpm) : 100;
+		var songBpm:Float = (timeChanges.length > 0) ? beatBpm(timeChanges[0]) : 100;
 
 		var endTime:Float = 0;
 		for (note in notes) endTime = Math.max(endTime, num(note.t, 0) + num(note.l, 0));
@@ -136,7 +136,7 @@ class VSliceConvert
 
 			if(focus < 0 || keepFocusEvents)
 			{
-				var converted:Array<Dynamic> = convertEvent(event, songBpm);
+				var converted:Array<Dynamic> = convertEvent(event, beatBpmAt(timeChanges, num(event.t, 0)));
 				if(converted != null) psychEvents.push([num(event.t, 0), [converted]]);
 			}
 		}
@@ -150,12 +150,26 @@ class VSliceConvert
 		var nextFocus:Int = 0;
 		var focused:Int = 1; //the base game starts on the opponent
 		var time:Float = 0;
+		var groupStep:Int = 0; //steps since the last 4 beats started, counted on like V-Slice's steps
 		do
 		{
-			while(nextChange < timeChanges.length && num(timeChanges[nextChange].t, 0) <= time + 1)
-				bpm = validBpm(timeChanges[nextChange++].bpm);
+			// (a change up to half a step away starts here: Psych counts sections in whole steps)
+			while(nextChange < timeChanges.length && num(timeChanges[nextChange].t, 0) < time + 7500 / bpm)
+				bpm = beatBpm(timeChanges[nextChange++]);
 
-			var sectionLength:Float = 240000 / bpm; //4 beats
+			// Sections are 4 beats, and a change of BPM in the middle of one cuts it there: the rest of those 4 beats is another section
+			// with the new BPM. Psych only changes the BPM where a section starts, so the change went to the next one and every beat
+			// after it was late (half a beat for the rest of the song, for one in the middle of a section).
+			// V-Slice counts steps on through its changes and bops the camera every 4 beats of them, so those sections keep that grid.
+			var sectionSteps:Int = 16 - groupStep;
+			var tempo:Int = nextChange;
+			while(tempo < timeChanges.length && Math.abs(beatBpm(timeChanges[tempo]) - bpm) < 0.0001) tempo++;
+			if(tempo < timeChanges.length)
+			{
+				var stepsUntil:Int = Math.round((num(timeChanges[tempo].t, 0) - time) / (15000 / bpm));
+				if(stepsUntil >= 1 && stepsUntil < sectionSteps) sectionSteps = stepsUntil;
+			}
+			var sectionLength:Float = sectionSteps * 15000 / bpm;
 
 			// events placed in the middle of a section snap to the closest section start
 			while(nextFocus < focusEvents.length && focusEvents[nextFocus].t < time + sectionLength / 2)
@@ -163,10 +177,12 @@ class VSliceConvert
 
 			var section:Dynamic = {
 				sectionNotes: [],
-				sectionBeats: 4,
+				sectionBeats: sectionSteps / 4,
 				mustHitSection: (focused == 0)
 			};
 			if(focused == 2) section.gfSection = true;
+			if(groupStep > 0) section.continuesSection = true; //(the rest of the 4 beats of the last one, see `PlayState.sectionHit()`)
+			groupStep = (groupStep + sectionSteps) % 16;
 			if(bpm != lastBpm)
 			{
 				section.changeBPM = true;
@@ -178,7 +194,7 @@ class VSliceConvert
 			sectionTimes.push(time);
 			time += sectionLength;
 		}
-		while(time <= endTime);
+		while(time <= endTime || groupStep != 0); //(the last one ends its 4 beats, the chart editor makes the next ones like it)
 
 		var curSection:Int = 0;
 		for (note in notes)
@@ -880,8 +896,6 @@ class VSliceConvert
 
 		if(eventsChanged || cameraChanged)
 		{
-			var songBpm:Float = validBpm(edited.bpm);
-
 			// the ones that are the sections' camera, and the ones that are events on the converted chart (in the same order as there)
 			var sectionFocus:Array<Dynamic> = [];
 			var converted:Array<Dynamic> = [];
@@ -914,7 +928,7 @@ class VSliceConvert
 				{
 					var same:Array<Dynamic> = originals.get(Json.stringify(row));
 					if(same != null && same.length > 0) others.push(same.shift());
-					else others.push(unconvertEvent(row[0], row[1], row[2], row[3], songBpm));
+					else others.push(unconvertEvent(row[0], row[1], row[2], row[3], bpmAt(edited, row[0])));
 				}
 				result.changes.push('events');
 			}
@@ -935,20 +949,7 @@ class VSliceConvert
 		var newBpms:Array<Array<Dynamic>> = bpmChanges(edited);
 		if(!sameRows(bpmChanges(fresh), newBpms))
 		{
-			var old:Array<Dynamic> = list(metadata.timeChanges).copy();
-			ArraySort.sort(old, sortByTime);
-
-			var timeChanges:Array<Dynamic> = [];
-			for (num => change in newBpms)
-			{
-				// time signatures and whatever else the first one has go with all of them
-				var entry:Dynamic = (old.length > 0 && old[0] != null) ? Reflect.copy(old[0]) : {};
-				if(num > 0) Reflect.deleteField(entry, 'b');
-				entry.t = change[0];
-				entry.bpm = change[1];
-				timeChanges.push(entry);
-			}
-			metadata.timeChanges = timeChanges;
+			metadata.timeChanges = mergeTempoChanges(list(metadata.timeChanges), newBpms);
 
 			result.metadataChanged = true;
 			result.changes.push('BPM');
@@ -1065,6 +1066,17 @@ class VSliceConvert
 		}
 	}
 
+	// The BPM of a Psych chart at a time of it
+	static function bpmAt(song:Dynamic, time:Float):Float
+	{
+		var found:Float = validBpm(song.bpm);
+		eachSection(song, function(section:Dynamic, start:Float, bpm:Float)
+		{
+			if(start <= time) found = bpm;
+		});
+		return found;
+	}
+
 	// Where the camera of a Psych chart goes from a character to another, as [time, character]
 	static function focusChanges(song:Dynamic):Array<Array<Dynamic>>
 	{
@@ -1079,6 +1091,44 @@ class VSliceConvert
 			rows.push([time, focus]);
 		});
 		return rows;
+	}
+
+	// BPM edits change the tempo curve. Keep the source's meter changes and custom fields at their own timestamps.
+	static function mergeTempoChanges(original:Array<Dynamic>, tempos:Array<Array<Dynamic>>):Array<Dynamic>
+	{
+		var anchors = [for (entry in original) if(entry != null) entry];
+		ArraySort.sort(anchors, sortByTime);
+		var result:Array<Dynamic> = [];
+		var previous:Dynamic = null;
+		var bpm:Float = tempos[0][1];
+		var i = 0;
+		var j = 0;
+		while(i < anchors.length || j < tempos.length)
+		{
+			var anchorTime = i < anchors.length ? num(anchors[i].t, 0) : Math.POSITIVE_INFINITY;
+			var tempoTime:Float = j < tempos.length ? tempos[j][0] : Math.POSITIVE_INFINITY;
+			// (`convertChart()` starts a change on the closest step, up to half of one away: it's still that change, at its own time)
+			if(Math.abs(anchorTime - tempoTime) <= 7500 / bpm + 1) tempoTime = anchorTime;
+			var time = Math.min(anchorTime, tempoTime);
+			if(tempoTime <= anchorTime) bpm = tempos[j++][1];
+
+			var entry:Dynamic = {};
+			if(anchorTime <= tempoTime)
+			{
+				previous = anchors[i++];
+				entry = Reflect.copy(previous);
+			}
+			else if(previous != null)
+				for (field in ['n', 'd', 'bt'])
+					if(Reflect.hasField(previous, field)) Reflect.setField(entry, field, Reflect.field(previous, field));
+
+			if(time > 0) Reflect.deleteField(entry, 'b'); // Its old beat index may have moved with the BPM edit.
+			entry.t = time;
+			// (Psych's BPM is of the beats of the time signature, see `beatBpm()`: the file's is of quarter notes)
+			entry.bpm = bpm * 4 / denominatorOf(entry);
+			result.push(entry);
+		}
+		return result;
 	}
 
 	// The BPM of a Psych chart and where it changes, as [time, bpm]
@@ -1175,6 +1225,32 @@ class VSliceConvert
 
 		var values:Array<Dynamic> = list(value);
 		return [num(values[0], defaultX), num(values[1], defaultY)];
+	}
+
+	/*
+	 * The BPM Psych plays a time change of a V-Slice chart with: of the beats of its time signature. V-Slice's beat is a quarter note in
+	 * x/4 and an eighth note in x/8 (`Conductor.beatLengthMs`: `60000 / bpm * 4 / denominator`), and characters dance, icons bop and the
+	 * camera zooms on its beats: 120 BPM in 6/8 is 240 beats a minute. It's turned back into the file's when saving, see `mergeTempoChanges()`.
+	 */
+	static function beatBpm(change:Dynamic):Float
+		return validBpm(change.bpm) * denominatorOf(change) / 4;
+
+	static function denominatorOf(change:Dynamic):Float
+	{
+		var denominator:Float = num(change.d, 4);
+		return (denominator > 0) ? denominator : 4;
+	}
+
+	// The one at a time of the chart (its changes sorted by time)
+	static function beatBpmAt(changes:Array<Dynamic>, time:Float):Float
+	{
+		var found:Dynamic = (changes.length > 0) ? changes[0] : null;
+		for (change in changes)
+		{
+			if(num(change.t, 0) > time) break;
+			found = change;
+		}
+		return (found != null) ? beatBpm(found) : 100;
 	}
 
 	static function validBpm(value:Dynamic):Float

@@ -593,7 +593,7 @@ class HxcInterp extends FlowInterp
 
 	override function get(o:Dynamic, f:String):Dynamic
 	{
-		if(o == null) error(EInvalidAccess(f));
+		if(o == null) error(ECustom('Invalid access to field $f (of something that is null)'));
 
 		if(Std.isOfType(o, HxcSuper)) return cast(o, HxcSuper).getField(f, level);
 		if(Std.isOfType(o, HxcClass)) return cast(o, HxcClass).getStatic(f);
@@ -604,6 +604,22 @@ class HxcInterp extends FlowInterp
 		if(backend.TouchControls.watchingKeys && Std.isOfType(o, flixel.input.FlxBaseKeyList)) backend.TouchControls.askedKey(f);
 		// (a phone with the Computer Interface option is a computer to scripts, see backend.TouchControls.phoneInterface())
 		if(f == 'onMobile' && o == (flixel.FlxG:Dynamic)) return backend.TouchControls.phoneInterface();
+		// V-Slice's `NoteDirection` is a number with these (`NoteDirection.LEFT.name`, `note.direction.colorName`), numbers have nothing else
+		if(Std.isOfType(o, Int))
+		{
+			var direction:Int = o;
+			switch(f)
+			{
+				case 'name': return funkin.play.notes.NoteDirection.getName(direction);
+				case 'nameUpper': return funkin.play.notes.NoteDirection.getNameUpper(direction);
+				case 'colorName': return funkin.play.notes.NoteDirection.getColorName(direction);
+				case 'color': return funkin.util.Constants.COLOR_NOTES[funkin.play.notes.NoteDirection.fromInt(direction)];
+				default:
+			}
+		}
+		// (and its `ScoringRank` is a name with these)
+		if(Std.isOfType(o, String) && funkin.play.scoring.Scoring.ScoringRank.METHODS.contains(f))
+			return funkin.play.scoring.Scoring.ScoringRank.method(o, f);
 		var value:Dynamic = HxcRuntime.readMember(o, f);
 		if(value == null) value = HxcRuntime.getExtra(o, f);
 		if(value == null)
@@ -650,7 +666,31 @@ class HxcInterp extends FlowInterp
 				if(value != null) return value;
 			}
 		}
+		// (which function, and of what: "a function that does not exist" alone doesn't say what a mod is missing)
+		if(func == null && !Std.isOfType(o, HxcSuper)) error(ECustom('Tried to call a function that does not exist: "$f" of ' + describeValue(o)));
 		return call(o, func, args);
+	}
+
+	/**
+	 * What something a script has is, for the errors: "a String", "an object of funkin.play.PlayState", "the class X"...
+	 */
+	public static function describeValue(value:Dynamic):String
+	{
+		if(value == null) return 'null';
+		if(Std.isOfType(value, HxcClass)) return 'the script class ' + cast(value, HxcClass).name;
+		if(Std.isOfType(value, Class)) return 'the class ' + Type.getClassName(value);
+		var scripted:HxcInstance = HxcRuntime.getInstance(value);
+		if(scripted != null && scripted.cls != null) return 'an object of the script class ' + scripted.cls.name;
+		return switch(Type.typeof(value))
+		{
+			case TInt | TFloat: 'a number';
+			case TBool: 'a Bool';
+			case TObject: 'a structure';
+			case TFunction: 'a function';
+			case TEnum(e): 'a value of ' + Type.getEnumName(e);
+			case TClass(c): (c == String) ? 'a String' : ((c == Array) ? 'an Array' : 'an object of ' + Type.getClassName(c));
+			default: Std.string(Type.typeof(value));
+		}
 	}
 
 	override function set(o:Dynamic, f:String, v:Dynamic):Dynamic

@@ -5082,7 +5082,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			var percent:Float = ratingPercent;
 			if(Math.isNaN(percent)) percent = 0;
 			// (each mix of a V-Slice song keeps its own scores)
-			var scoreSong:String = Highscore.scoreName(Song.loadedSongName, (SONG != null && SONG.vslice != null) ? SONG.vslice.variation : null);
+			var scoreSong:String = Highscore.scoreName(Song.loadedSongName, (SONG != null && SONG.vslice != null) ? SONG.vslice.variation : null, #if MODS_ALLOWED Mods.currentModDirectory #else null #end);
 			isNewHighscore = (!cpuControlled && !practiceMode && songScore > Highscore.getScore(scoreSong, storyDifficulty));
 			Highscore.saveScore(scoreSong, songScore, storyDifficulty, percent);
 
@@ -6378,6 +6378,22 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	public function otherSideHolding():Bool
 		return backend.NetworkManager.connected && Math.abs(Conductor.songPosition - lastOtherHoldTime) < 150;
 
+	// If the last callOnHScript() was stopped by a V-Slice script (see hitCalledOff())
+	var vsliceStopped:Bool = false;
+
+	/**
+	 * If a script called off a note's hit, returning `Function_Stop` on `goodNoteHitPre`/`opponentNoteHitPre`.
+	 * That's what it does since Psych 1.0; on Psych 0.7.3 and older it only kept HScript from being told about the hit, and old mods
+	 * return it with that in mind (on every note of a song, to keep their HScript out of it): with the hit called off, the notes
+	 * were never hit and the one playing missed them all. So the songs of those mods, whose charts are from before Psych 1.0, keep
+	 * that old meaning. V-Slice scripts always call the hit off (their `event.cancel()`).
+	 */
+	function hitCalledOff(result:Dynamic):Bool
+	{
+		if(result != LuaUtils.Function_Stop) return false;
+		return vsliceStopped || SONG == null || SONG.oldPsychChart != true;
+	}
+
 	function opponentNoteHit(note:Note):Void
 	{
 		// (a note whose hit a V-Slice script called off comes back every frame until it's gone: what it costs is taken once)
@@ -6405,12 +6421,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(guardHealth && note.isSustainNote) lastOtherHoldTime = Conductor.songPosition;
 		var healthBefore:Float = health;
 		var luaPre = note.mustPress ? 'goodNoteHitPre' : 'opponentNoteHitPre';
+		vsliceStopped = false;
 		var result:Dynamic = callOnLuas(luaPre, [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript(luaPre, [note]);
 		if(guardHealth && health < healthBefore) health = healthBefore;
-
-		//old mods (like pe 0.7.3) use this to make yours mechanics, but on PE 1.0.4 this line stop the whole code, on pe 0.7.3 this not happens, I will keep this line disconnected until I find a better solution..
-		//  if(result == LuaUtils.Function_Stop) return;
+		if(hitCalledOff(result)) return;
 
 		// (Health Drain: only for a hit that happens, not one a script called off: those notes are the one playing's to hit on some
 		// songs)
@@ -6521,12 +6536,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// With the opponent being the one played, these are the notes that were just hit right: they don't cost health
 		var healthBefore:Float = health;
 		var luaPre = note.mustPress ? 'goodNoteHitPre' : 'opponentNoteHitPre';
+		vsliceStopped = false;
 		var result:Dynamic = callOnLuas(luaPre, [notes.members.indexOf(note), leData, leType, isSus]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript(luaPre, [note]);
 		if(playAsOpponent && health < healthBefore) health = healthBefore;
-
-		//old mods (like pe 0.7.3) use this to make yours mechanics, but on PE 1.0.4 this line stop the whole code, on pe 0.7.3 this not happens, I will keep this line disconnected until I find a better solution..
-		//if(result == LuaUtils.Function_Stop) return;
+		if(hitCalledOff(result)) return;
 
 		note.wasGoodHit = true;
 
@@ -7249,7 +7263,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if (generatedMusic && !endingSong && !isCameraOnForcedPos)
 				moveCameraSection();
 
-			if (camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms && camBopEvery < 0)
+			// (not on a section that's the rest of the last one, cut where a V-Slice song changes its BPM, see `VSliceConvert.convertChart()`)
+			if (camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms && camBopEvery < 0 && SONG.notes[curSection].continuesSection != true)
 			{
 				FlxG.camera.zoom += 0.015 * camZoomingMult * camBopIntensity;
 				camHUD.zoom += 0.03 * camZoomingMult * camBopIntensity;
@@ -7410,7 +7425,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		#if HSCRIPT_ALLOWED
 		// Scripts of V-Slice mods (.hxc) hear about everything through here too, and can stop the same things
-		if(backend.VSliceScripts.onCallback(funcToCall, args)) returnVal = LuaUtils.Function_Stop;
+		if(backend.VSliceScripts.onCallback(funcToCall, args))
+		{
+			returnVal = LuaUtils.Function_Stop;
+			vsliceStopped = true;
+		}
 
 		if(exclusions == null) exclusions = new Array();
 		if(excludeValues == null) excludeValues = new Array();
@@ -7694,7 +7713,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(!note.copyAlpha && note.alpha < GUARD_NOTE_ALPHA) note.copyAlpha = true;
 
 		// (somewhere else than over its receptor, or not coming at all)
-		if(Math.abs(note.offsetX) > Note.swagWidth * 1.5) note.offsetX = note.isSustainNote ? (strum.width - strum.hitboxShift.x * 2 - note.width) / 2 : 0;
+		if(Math.abs(note.offsetX) > Note.swagWidth * 1.5) note.offsetX = (note.isSustainNote && note.styleCenter == null) ? (strum.width - strum.hitboxShift.x * 2 - note.width) / 2 : 0;
 		if(!note.copyX && Math.abs(note.x - (strum.psychX + note.offsetX)) > Note.swagWidth) note.copyX = true;
 		if(!note.copyY) note.copyY = true;
 

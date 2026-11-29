@@ -33,6 +33,75 @@ class PauseSubState
 		return musicSuffix = value;
 	}
 
+	/**
+	 * V-Slice's lists of the pause menu's options (`{text, callback, filter}`): mods add their own to them
+	 * (`PAUSE_MENU_ENTRIES_STANDARD.insert(at, {text: 'Enable Botplay', callback: toggle, filter: () -> ...})`). The ones of V-Slice
+	 * here do what the engine's options do; the others a mod adds to the standard list show up on the engine's menu, where they are
+	 * on the list (see `extraEntries()`), and their callback is given the menu when they're picked.
+	 */
+	public static var PAUSE_MENU_ENTRIES_STANDARD:Array<Dynamic> = [
+		{text: 'Resume', callback: resume},
+		{text: 'Restart Song', callback: restartPlayState},
+		{text: 'Change Difficulty', callback: (state) -> switchMode(state, 'Difficulty')},
+		{text: 'Enable Practice Mode', callback: enablePracticeMode, filter: () -> states.PlayState.instance != null && !states.PlayState.instance.practiceMode},
+		{text: 'Exit to Menu', callback: quitToMenu}
+	];
+	public static var PAUSE_MENU_ENTRIES_CHARTING:Array<Dynamic> = [
+		{text: 'Resume', callback: resume},
+		{text: 'Restart Song', callback: restartPlayState},
+		{text: 'Return to Chart Editor', callback: quitToChartEditor}
+	];
+	public static var PAUSE_MENU_ENTRIES_DIFFICULTY:Array<Dynamic> = [{text: 'Back', callback: (state) -> switchMode(state, 'Standard')}];
+	public static var PAUSE_MENU_ENTRIES_VIDEO_CUTSCENE:Array<Dynamic> = [
+		{text: 'Resume', callback: resume},
+		{text: 'Skip Cutscene', callback: skipVideoCutscene},
+		{text: 'Restart Cutscene', callback: restartVideoCutscene}
+	];
+	public static var PAUSE_MENU_ENTRIES_CONVERSATION:Array<Dynamic> = [
+		{text: 'Resume', callback: resume},
+		{text: 'Skip Dialogue', callback: skipConversation},
+		{text: 'Restart Dialogue', callback: restartConversation}
+	];
+
+	// The options of V-Slice's own lists, which the engine's menu has its own of
+	static final BUILT_IN:Array<String> = ['Resume', 'Restart Song', 'Change Difficulty', 'Enable Practice Mode', 'Exit to Menu',
+		'Return to Chart Editor', 'Back', 'Skip Cutscene', 'Restart Cutscene', 'Skip Dialogue', 'Restart Dialogue'];
+	// (V-Slice's name => the engine's, for where the mods' options go)
+	static final ENGINE_NAMES:Map<String, String> = ['Resume' => 'Resume', 'Restart Song' => 'Restart Song',
+		'Change Difficulty' => 'Change Difficulty', 'Exit to Menu' => 'Exit to menu'];
+
+	/**
+	 * The options mods added to the standard list that are to be shown now (their `filter` says yes), each with the engine's option it
+	 * goes before (the next of V-Slice's own after it on the list, null for the end).
+	 */
+	public static function extraEntries():Array<{entry:Dynamic, before:String}>
+	{
+		var found:Array<{entry:Dynamic, before:String}> = [];
+		var list:Array<Dynamic> = PAUSE_MENU_ENTRIES_STANDARD;
+		if(list == null) return found;
+		for (index => entry in list)
+		{
+			if(entry == null || entry.text == null || BUILT_IN.contains(Std.string(entry.text))) continue;
+			if(entry.filter != null && Reflect.isFunction(entry.filter))
+			{
+				var shown:Dynamic = try Reflect.callMethod(null, entry.filter, []) catch(e:Dynamic) false;
+				if(shown != true) continue;
+			}
+			var before:String = null;
+			for (next in (index + 1)...list.length)
+			{
+				var name:String = (list[next] != null && list[next].text != null) ? ENGINE_NAMES.get(Std.string(list[next].text)) : null;
+				if(name != null)
+				{
+					before = name;
+					break;
+				}
+			}
+			found.push({entry: entry, before: before});
+		}
+		return found;
+	}
+
 	public static function reset():Void
 	{
 		if(musicSuffix.length > 0) musicSuffix = '';

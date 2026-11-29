@@ -54,6 +54,7 @@ import states.TitleState;
 	public var touchButtonsRight:Array<Float> = [0, 0]; //(the right column)
 	public var touchButtonSize:Float = 1; //'Buttons': how big the buttons are (times their own size)
 	public var touchUpscroll:Bool = false; //the touch controls' arrows at the top, the notes going up (they're at the bottom otherwise)
+	public var vibrations:String = 'All'; //what the phone vibrates for when V-Slice mods ask: 'Off', 'Notes Only' or 'All' (see funkin.util.HapticUtil)
 	public var computerInterface:Bool = false; //a phone shows songs as a computer does: no touch layout, and V-Slice mods' scripts see a computer (see backend.TouchControls.touchLayout())
 	public var renderResolution:String = '720p'; //phones: the lines of pixels the game is drawn at (see backend.MobileGraphics)
 	public var camZooms:Bool = true;

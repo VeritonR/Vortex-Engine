@@ -23,12 +23,15 @@ class SongData {}
  */
 class SongTimeChange implements ICloneable<SongTimeChange>
 {
-	public var timeStamp:Float;
-	public var beatTime:Float;
+	public static final DEFAULT_SONGTIMECHANGE:SongTimeChange = new SongTimeChange(0, 100);
+	public static final DEFAULT_SONGTIMECHANGES:Array<SongTimeChange> = [DEFAULT_SONGTIMECHANGE];
+
+	@:alias("t") public var timeStamp:Float;
+	@:optional @:alias("b") public var beatTime:Float;
 	public var bpm:Float;
-	public var timeSignatureNum:Int;
-	public var timeSignatureDen:Int;
-	public var beatTuplets:Array<Int>;
+	@:default(4) @:optional @:alias("n") public var timeSignatureNum:Int;
+	@:default(4) @:optional @:alias("d") public var timeSignatureDen:Int;
+	@:optional @:alias("bt") public var beatTuplets:Array<Int>;
 
 	public function new(timeStamp:Float, bpm:Float, timeSignatureNum:Int = 4, timeSignatureDen:Int = 4, beatTime:Float = 0, ?beatTuplets:Array<Int>)
 	{
@@ -53,9 +56,14 @@ class SongTimeChange implements ICloneable<SongTimeChange>
  */
 class SongEventData implements ICloneable<SongEventData>
 {
+	// (the names of the chart files, which `SongRegistry.parseEntryChartData()` reads these from and `SongChartData.serialize()` writes)
+	@:alias("t")
 	public var time:Float;
+	@:alias("e")
 	public var eventKind:String;
+	@:alias("v") @:optional
 	public var value:Dynamic;
+	@:jignored
 	public var activated:Bool = false;
 
 	public function new(time:Float, eventKind:String, value:Dynamic = null)
@@ -149,10 +157,15 @@ class SongEventData implements ICloneable<SongEventData>
  */
 class SongNoteData implements ICloneable<SongNoteData>
 {
+	@:alias("t")
 	public var time:Float;
+	@:alias("d")
 	public var data:Int; //0 to 3 is the player and 4 to 7 the opponent
+	@:alias("l") @:default(0) @:optional
 	public var length:Float;
+	@:alias("k") @:default('') @:optional
 	public var kind:String;
+	@:alias("p") @:default([]) @:optional
 	public var params:Array<Dynamic>;
 
 	public function new(time:Float, data:Int, length:Float = 0, kind:String = '', ?params:Array<Dynamic>)
@@ -189,6 +202,7 @@ class SongNoteData implements ICloneable<SongNoteData>
 		return backend.Conductor.getStep(time);
 	}
 
+	@:jignored
 	public var isHoldNote(get, never):Bool;
 	inline function get_isHoldNote():Bool
 		return length > 0;

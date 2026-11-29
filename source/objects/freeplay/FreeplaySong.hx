@@ -235,7 +235,39 @@ class FreeplaySong
 	/**
 	 * If the song's script says it's new (V-Slice's `Song.isSongNew()`, "NEW" on its capsule). Only V-Slice songs have one.
 	 */
-	public function isNew(difficulty:String):Bool
+	// V-Slice's names for these (`FreeplaySongData`), for the difficulty the menu is on
+	public var isNew(get, never):Bool;
+	function get_isNew():Bool return isDifficultyNew(currentDifficulty());
+	public var songCharacter(get, never):String;
+	function get_songCharacter():String return (opponent != null) ? opponent : '';
+	public var songStartingBpm(get, never):Float;
+	function get_songStartingBpm():Float return bpm;
+	public var difficultyRating(get, never):Int;
+	function get_difficultyRating():Int return rating;
+	public var idAndVariation(get, never):String;
+	function get_idAndVariation():String
+	{
+		var id:String = #if MODS_ALLOWED (vslice != null) ? vslice.id : #end Paths.formatToSongPath(name);
+		var variationId:String = #if MODS_ALLOWED (variation != null) ? variation.id : #end 'default';
+		return '$id:$variationId';
+	}
+
+	/**
+	 * Favorites the song, or takes it off the favorites. Returns if it's one now.
+	 */
+	public function toggleFavorite():Bool
+	{
+		FreeplayData.toggleFavorite(favoriteKey);
+		return isFav;
+	}
+
+	static function currentDifficulty():String
+	{
+		var difficulty:String = @:privateAccess states.FreeplayStateVslice.rememberedDifficulty;
+		return (difficulty != null) ? difficulty : 'normal';
+	}
+
+	public function isDifficultyNew(difficulty:String):Bool
 	{
 		#if HSCRIPT_ALLOWED
 		if(vslice != null) return backend.VSliceScripts.isSongNew(vslice.id, difficulty, (variation != null) ? variation.id : 'default');
@@ -259,10 +291,10 @@ class FreeplaySong
 			for (curVariation in PolymodCompat.getPlayableVariations(vslice))
 				for (diff in curVariation.difficulties)
 					if(Paths.formatToSongPath(diff) == difficulty)
-						return backend.Highscore.scoreName(name, curVariation.id);
+						return backend.Highscore.scoreName(name, curVariation.id, folder);
 		}
 		#end
-		return name;
+		return backend.Highscore.scoreName(name, null, folder);
 	}
 
 	public function getScore(difficulty:String):Int

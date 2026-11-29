@@ -5,6 +5,10 @@ package funkin.util;
  */
 class Constants
 {
+	// (V-Slice's: if tapping without a note is no miss, which is a build flag there and the player's option here)
+	public static var GHOST_TAPPING(get, never):Bool;
+	static function get_GHOST_TAPPING():Bool return ClientPrefs.data.ghostTapping;
+
 	public static var TITLE:String = "Friday Night Funkin'";
 	public static var VERSION:String = '0.8.0';
 	public static var GENERATED_BY:String = 'Vortex Engine';
