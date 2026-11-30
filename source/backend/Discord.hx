@@ -104,7 +104,7 @@ class DiscordClient
 	 * The engine's site, where the pictures of its status are (Discord shows pictures from a link: the engine's app has none of its own).
 	 */
 	public static final SITE:String = 'https://veritonr.github.io/Vortex-Engine/';
-	public static final SERVER:String = 'https://discord.gg/QKjMSpeHW';
+	public static final SERVER:String = 'https://discord.gg/V6Qc84zYku';
 	static final PICTURES:String = SITE + 'img/rpc/';
 
 	/**

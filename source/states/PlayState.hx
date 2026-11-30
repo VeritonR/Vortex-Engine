@@ -2279,7 +2279,12 @@ public var cameraSpeed:Float = 1;
 			if (strum == null) continue;
 			strum.scrollBlend = blend;
 			strum.downScroll = (eased > 0.5);
-			if (moving) strum.y = FlxMath.lerp(top, bottom, eased);
+			if (moving)
+			{
+				var before:Float = strum.y;
+				strum.y = FlxMath.lerp(top, bottom, eased);
+				strum.moveHome(0, strum.y - before);
+			}
 		}
 	}
 
@@ -2742,6 +2747,10 @@ public var cameraSpeed:Float = 1;
 		if(backend.VSliceScripts.active && funkin.play.PlayState.instance != null)
 			(player == 1 ? funkin.play.PlayState.instance.chartPlayerStrumline : funkin.play.PlayState.instance.chartOpponentStrumline).styleReceptors();
 		#end
+
+		// (where the strumline put them: V-Slice's notes come from there, see StrumNote.homeX)
+		for (strum in (player == 1 ? playerStrums : opponentStrums).members)
+			if(strum != null) strum.setHome();
 	}
 
 	// The room a receptor of the song's note style takes on V-Slice, for the songs of its mods (see `StrumNote.vsliceHitbox`)

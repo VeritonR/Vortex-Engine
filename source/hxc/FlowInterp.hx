@@ -76,7 +76,7 @@ class FlowInterp extends Interp
 				for (c in cases)
 				{
 					for (v in c.values)
-						if((!Type.enumEq(Tools.expr(v), EIdent("_")) && expr(v) == val) && (c.ifExpr == null || expr(c.ifExpr) == true))
+						if(caseMatches(v, val) && (c.ifExpr == null || expr(c.ifExpr) == true))
 						{
 							match = true;
 							break;
@@ -118,6 +118,25 @@ class FlowInterp extends Interp
 			default:
 		}
 		return super.expr(e);
+	}
+
+	/**
+	 * If a value of a `case` is the value of the switch. `case 'bf' | 'boyfriend':` is one of a few: the library read it as the bits
+	 * of both put together (no text ever matched it, and `case 1 | 2:` matched 3).
+	 */
+	function caseMatches(pattern:Expr, value:Dynamic):Bool
+	{
+		switch(Tools.expr(pattern))
+		{
+			case EIdent("_"):
+				return false; //(the default, see the library's parser)
+			case EBinop("|", first, second):
+				return caseMatches(first, value) || caseMatches(second, value);
+			case EParent(inner):
+				return caseMatches(inner, value);
+			default:
+				return expr(pattern) == value;
+		}
 	}
 
 	// `i++` on a local variable: the library's own version never changes those (only the others), so `while(i < 10) i++;` never ended

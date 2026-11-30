@@ -130,21 +130,52 @@ class SongRegistry
 		#if MODS_ALLOWED
 		if(id == null) return null;
 		var suffix = variation == null || variation == 'default' ? '' : '-' + variation;
-		for (mod in backend.PolymodCompat.songMods())
-		{
-			var path = backend.PolymodCompat.findFile(mod, 'data/songs/$id/$id-metadata$suffix.json');
-			if(path == null) continue;
-			try
-			{
-				var text = sys.io.File.getContent(path);
-				if(text.fastCodeAt(0) == 0xFEFF) text = text.substr(1);
-				return backend.PolymodMerge.applyToPath(path, text);
-			}
-			catch(e:Dynamic) {return null;}
-		}
+		return songFileText('data/songs/$id/$id-metadata$suffix.json');
+		#else
+		return null;
 		#end
+	}
+
+	#if MODS_ALLOWED
+	// Where each song file was found, in the first mod that has it ("" for nowhere). Scripts ask about files of mixes that may not
+	// be there over and over (one asks for every song of every week, for each mix, each time a key is pressed): each was a look
+	// through every mod and its libraries, and the game stood still for seconds
+	static var located:Map<String, String> = [];
+
+	/**
+	 * Forgets where the songs' files were found (the mods changed).
+	 */
+	public static function forgetFiles():Void
+		located = [];
+
+	static function songFileText(key:String):String
+	{
+		var path:String = located.get(key);
+		if(path == null)
+		{
+			path = '';
+			for (mod in backend.PolymodCompat.songMods())
+			{
+				var found = backend.PolymodCompat.findFile(mod, key);
+				if(found != null)
+				{
+					path = found;
+					break;
+				}
+			}
+			located.set(key, path);
+		}
+		if(path.length < 1) return null;
+		try
+		{
+			var text = sys.io.File.getContent(path);
+			if(text.fastCodeAt(0) == 0xFEFF) text = text.substr(1);
+			return backend.PolymodMerge.applyToPath(path, text);
+		}
+		catch(e:Dynamic) {}
 		return null;
 	}
+	#end
 
 	public function fetchEntryMetadataVersion(id:String, ?variation:String):Null<Version>
 	{
@@ -203,19 +234,63 @@ class SongRegistry
 		#if MODS_ALLOWED
 		if(id == null) return null;
 		var suffix = variation == null || variation == 'default' ? '' : '-' + variation;
-		for (mod in backend.PolymodCompat.songMods())
-		{
-			var path = backend.PolymodCompat.findFile(mod, 'data/songs/$id/$id-chart$suffix.json');
-			if(path == null) continue;
-			try
-			{
-				var text = sys.io.File.getContent(path);
-				if(text.fastCodeAt(0) == 0xFEFF) text = text.substr(1);
-				return backend.PolymodMerge.applyToPath(path, text);
-			}
-			catch(e:Dynamic) {return null;}
-		}
+		return songFileText('data/songs/$id/$id-chart$suffix.json');
+		#else
+		return null;
 		#end
+	}
+
+	/**
+	 * A chart file read straight into its classes, a few times quicker than json2object's reader (a chart of thousands of notes took
+	 * it about 40 milliseconds). Null for anything that isn't plainly a chart of V-Slice's format, which json2object's reader goes
+	 * through instead, with what it says about it.
+	 */
+	static function quickChart(contents:String):SongChartData
+	{
+		try
+		{
+			var raw:Dynamic = haxe.Json.parse(contents);
+			if(raw == null || !Std.isOfType(raw.version, String) || !Std.isOfType(raw.events, Array) || raw.scrollSpeed == null
+				|| raw.notes == null || Std.isOfType(raw.notes, Array) || !Std.isOfType(raw.generatedBy, String)) return null;
+
+			var scrollSpeed:Map<String, Float> = [];
+			for (diff in Reflect.fields(raw.scrollSpeed))
+			{
+				var speed:Dynamic = Reflect.field(raw.scrollSpeed, diff);
+				if(!Std.isOfType(speed, Float)) return null;
+				scrollSpeed.set(diff, speed);
+			}
+
+			var events:Array<funkin.data.song.SongData.SongEventData> = [];
+			for (event in (raw.events:Array<Dynamic>))
+			{
+				if(event == null || !Std.isOfType(event.t, Float) || !Std.isOfType(event.e, String)) return null;
+				events.push(new funkin.data.song.SongData.SongEventData(event.t, event.e, event.v));
+			}
+
+			var notes:Map<String, Array<funkin.data.song.SongData.SongNoteData>> = [];
+			for (diff in Reflect.fields(raw.notes))
+			{
+				var list:Dynamic = Reflect.field(raw.notes, diff);
+				if(!Std.isOfType(list, Array)) return null;
+				var parsed:Array<funkin.data.song.SongData.SongNoteData> = [];
+				for (note in (list:Array<Dynamic>))
+				{
+					if(note == null || !Std.isOfType(note.t, Float) || !Std.isOfType(note.d, Int)) return null;
+					var length:Float = Std.isOfType(note.l, Float) ? note.l : 0;
+					var kind:String = Std.isOfType(note.k, String) ? note.k : '';
+					var params:Array<Dynamic> = Std.isOfType(note.p, Array) ? note.p : null;
+					parsed.push(new funkin.data.song.SongData.SongNoteData(note.t, note.d, length, kind, params));
+				}
+				notes.set(diff, parsed);
+			}
+
+			var chart:SongChartData = new SongChartData(scrollSpeed, events, notes);
+			chart.version = Std.string(raw.version);
+			chart.generatedBy = raw.generatedBy;
+			return chart;
+		}
+		catch(e:Dynamic) {}
 		return null;
 	}
 
@@ -232,6 +307,12 @@ class SongRegistry
 	public function parseEntryChartDataRaw(contents:String, ?fileName:String = 'raw', ?variation:String):Null<SongChartData>
 	{
 		if(contents == null) return null;
+		var quick:SongChartData = quickChart(contents);
+		if(quick != null)
+		{
+			quick.variation = variation == null ? 'default' : variation;
+			return quick;
+		}
 		var parser = new json2object.JsonParser<SongChartData>();
 		parser.ignoreUnknownVariables = true;
 		parser.fromJson(contents, fileName);

@@ -57,6 +57,24 @@ class HxcParser extends Parser
 		for (flag in currentDefines()) preprocesorValues.set(flag, true);
 	}
 
+	override function parseField():FieldDecl
+	{
+		var field = super.parseField();
+
+		if(field != null)
+		{
+			switch(field.kind)
+			{
+				case KFunction(_):
+					maybe(TSemicolon);
+
+				default:
+			}
+		}
+
+		return field;
+	}
+
 	// `for (key => value in map)`, Haxe 4's loop over keys and values, which the library doesn't read: made into the loop it stands for,
 	// over `keyValueIterator()` (what Haxe does with it too)
 	var keyValueLoops:Int = 0;

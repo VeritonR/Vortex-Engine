@@ -1699,8 +1699,10 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		#if sys
 		// (the spritemaps of a mod made for phones are ".astc" images, see backend.AstcDecoder)
 		var astc:String = backend.AstcDecoder.astcOf(path);
+		var dds:String = backend.DdsDecoder.ddsOf(path); //(or ".dds" ones, see backend.DdsDecoder)
 		if(FileSystem.exists(path)) bitmap = backend.AstcDecoder.bitmapFromAnyFile(path, true);
 		else if(astc != null && FileSystem.exists(astc)) bitmap = backend.AstcDecoder.bitmapFromFile(astc, true);
+		else if(dds != null && FileSystem.exists(dds)) bitmap = backend.DdsDecoder.bitmapFromFile(dds);
 		else
 		#end
 		if(OpenFlAssets.exists(path, IMAGE)) bitmap = OpenFlAssets.getBitmapData(path);

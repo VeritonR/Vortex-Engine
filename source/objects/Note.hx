@@ -686,8 +686,11 @@ class Note extends FlxSprite
 
 	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1)
 	{
-		var strumX:Float = myStrum.psychX;
-		var strumY:Float = myStrum.psychY;
+		// (from where the receptor's strumline put it, on V-Slice's songs: see StrumNote.notesFromHome)
+		var baseX:Float = myStrum.noteX;
+		var baseY:Float = myStrum.noteY;
+		var strumX:Float = baseX + myStrum.hitboxShift.x;
+		var strumY:Float = baseY + myStrum.hitboxShift.y;
 		var strumAngle:Float = myStrum.angle;
 		var strumAlpha:Float = myStrum.alpha;
 		var strumDirection:Float = myStrum.direction;
@@ -729,7 +732,7 @@ class Note extends FlxSprite
 			#end
 			{
 				if(styleCenter != null)
-					x = myStrum.x + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + Math.cos(angleDir) * distance;
+					x = baseX + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + Math.cos(angleDir) * distance;
 				else
 					x = strumX + offsetX + Math.cos(angleDir) * distance;
 				followedX = x;
@@ -739,7 +742,7 @@ class Note extends FlxSprite
 		if(copyY)
 		{
 			if(styleCenter != null && !isSustainNote && !Math.isNaN(styleCenter.y))
-				y = myStrum.y + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + Math.sin(angleDir) * distance;
+				y = baseY + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + Math.sin(angleDir) * distance;
 			else
 			{
 				y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
@@ -752,14 +755,14 @@ class Note extends FlxSprite
 					y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
 				}
 				// (the touch layout's receptors are bigger than the ones Psych starts the long notes from the middle of: from theirs)
-				if(isSustainNote && myStrum.touchHome != null) y += myStrum.y + myStrum.height / 2 - (strumY + Note.swagWidth / 2);
+				if(isSustainNote && myStrum.touchHome != null) y += baseY + myStrum.height / 2 - (strumY + Note.swagWidth / 2);
 			}
 		}
 	}
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
-		var center:Float = myStrum.psychY + offsetY + Note.swagWidth / 2;
+		var center:Float = myStrum.noteY + myStrum.hitboxShift.y + offsetY + Note.swagWidth / 2;
 		if((playable || !ignoreNote) && (wasGoodHit || (prevNote.wasGoodHit && !canBeHit)))
 		{
 			var swagRect:FlxRect = clipRect;

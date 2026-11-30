@@ -153,11 +153,13 @@ class AstcDecoder
 	}
 
 	/**
-	 * A picture file's image as the game keeps it, whether it's an ".astc" file or any of the kinds lime reads (PNG, JPG...).
+	 * A picture file's image as the game keeps it, whether it's an ".astc" file, a ".dds" one (see `DdsDecoder`) or any of the kinds
+	 * lime reads (PNG, JPG...).
 	 */
 	public static function bitmapFromAnyFile(path:String, ?allowGPU:Bool = false):BitmapData
 	{
 		if(isAstc(path)) return bitmapFromFile(path, allowGPU);
+		if(DdsDecoder.isDds(path)) return DdsDecoder.bitmapFromFile(path); //(".dds" ones too, see DdsDecoder)
 		return BitmapData.fromFile(backend.MobileStorage.forLime(path));
 	}
 
@@ -167,6 +169,7 @@ class AstcDecoder
 	public static function imageFromAnyFile(path:String):lime.graphics.Image
 	{
 		if(isAstc(path)) return imageFromFile(path);
+		if(DdsDecoder.isDds(path)) return DdsDecoder.imageFromFile(path);
 		return lime.graphics.Image.fromFile(backend.MobileStorage.forLime(path));
 	}
 

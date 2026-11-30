@@ -60,16 +60,28 @@ class Level extends funkin.modding.ScriptedBase
 		return [for (song in getSongs()) getSongDisplayName(song, difficultyId)];
 	}
 
+	// V-Slice's: the name of the song's default variation. Not the first one found (a mod's mix of a song of the base game, "Bopeebo
+	// (Eighter Mix)", named the base game's song on its week)
 	static function getSongDisplayName(songId:String, difficulty:String):String
 	{
 		#if MODS_ALLOWED
-		var found = backend.PolymodCompat.findSong(songId);
-		if(found != null && found.song != null)
+		var key:String = backend.Paths.formatToSongPath(songId);
+		var anyName:String = null;
+		for (mod in backend.PolymodCompat.songMods())
 		{
-			var metadata:Dynamic = (found.song.variations.length > 0) ? found.song.variations[0].metadata : null;
-			if(metadata != null && metadata.songName != null) return Std.string(metadata.songName);
-			return found.song.name;
+			var song = @:privateAccess backend.PolymodCompat.getData(mod).songs.get(key);
+			if(song == null) continue;
+			for (variation in song.variations)
+				if(variation.id == 'default' && variation.metadata != null && variation.metadata.songName != null)
+					return Std.string(variation.metadata.songName);
+			if(anyName == null) anyName = song.name;
 		}
+		// (the engine's own songs, which are Psych's: their name on the base game's weeks)
+		for (week in backend.WeekData.weeksLoaded)
+			if(week != null && (week.folder == null || week.folder.length < 1))
+				for (entry in week.songs)
+					if(entry != null && backend.Paths.formatToSongPath(Std.string(entry[0])) == key) return Std.string(entry[0]);
+		if(anyName != null) return anyName;
 		#end
 		return 'Unknown';
 	}
@@ -151,6 +163,19 @@ class Level extends funkin.modding.ScriptedBase
 		return props;
 	}
 
+	/**
+	 * A level's file the way V-Slice's reader gives it (`LevelData`): its props with what they leave out filled in. Scripts copy
+	 * a level's props to make their own (`new LevelProp(data)`), which went wrong with an animation that had no offsets.
+	 */
+	public static function dataWithDefaults(data:Dynamic):Dynamic
+	{
+		if(data == null || !Std.isOfType(data.props, Array)) return data;
+		var copy:Dynamic = Reflect.copy(data);
+		copy.props = [for (prop in (data.props:Array<Dynamic>)) withDefaults(prop)];
+		if(copy.visible == null) copy.visible = true;
+		return copy;
+	}
+
 	// What V-Slice's reader of the file fills in for what a prop leaves out (`LevelPropData`'s defaults)
 	static function withDefaults(prop:Dynamic):Dynamic
 	{
@@ -214,7 +239,7 @@ class LevelScript
 		}
 		#end
 		if(level == null) level = new Level(id);
-		level._data = data;
+		level._data = Level.dataWithDefaults(data);
 	}
 
 	public function call(name:String, ?args:Array<Dynamic>):Dynamic

@@ -79,6 +79,7 @@
 - V-Slice's menu pieces that mods load by name come with the game (the checkbox of its options, the back and pause buttons): a mod's options menu showed every checkbox ticked, whatever it was set to.
 - Scripts that change the stage in the middle of a song can change to any of the base game's stages (the week 2 mansion, the week 7 battlefield...): the stage was left empty, and every stage and character change after that failed. Songs that start on one of those stages still play on the engine's own version.
 - Mods made for phones work on computers and phones: their images are `.astc` files (the format V-Slice turns its images into for phones), and the engine reads them like PNGs. Their stages and characters were black or invisible.
+- Images in `.dds` files (DirectX's compressed textures: DXT1, DXT3 and DXT5, and ones with no compression) are read like PNGs too, in place of a PNG a mod doesn't have, like the `.astc` ones: some V-Slice mods made for 0.9 have their images like that.
 - A stage a script puts in place of another starts with no characters, and the old stage takes its characters and what scripts put on it with it, like on V-Slice: mods' stage changers destroyed the characters they had kept to bring back later, which came back invisible or stopped the next character change with an error.
 - Images a mod asks for in one of the base game's libraries (`Paths.image('bg', 'week7')`) are found in the base game's V-Slice art, like the ones asked for without one.
 - Notes a script hits itself (`strumline.hitNote()`, after calling off the hit to score it its own way) keep their long note, held like on V-Slice: the trail went away the moment the note was hit.
@@ -105,6 +106,18 @@
 - The props of V-Slice stages and the sprites of V-Slice scripts with blend modes the game can't draw by itself (overlay, hard light, difference, invert) are done by the cameras, like V-Slice's, and so are the ones of V-Slice's own version of OpenFL (hue, color, saturation, luminosity, soft light, color dodge, color burn, exclusion). They were drawn as plain pictures: a stage with a red "hue" layer over the characters was all washed in red.
 - Texts of V-Slice's menus that aren't bold stand beside the bold ones, like on V-Slice: the values of the number and list settings of its options menu were under their names.
 - Notes scripts make (`new NoteSprite(...)`) take the time of the `noteData` they're given and can be added to the song, and `GRhythmUtil` reads the time of the conductor it's given: a mod's notes of its own key never showed up.
+- V-Slice scripts' `switch` reads `case 'bf' | 'boyfriend':` as either of them, like Haxe: it was read as the bits of both put together, so no text ever matched (Change Character events of a mod gave every character to the opponent's place: the player and the girlfriend never changed) and `case 1 | 2:` matched 3.
+- On the songs of V-Slice mods, notes come from where their strumline put their receptor, like on V-Slice, not from the receptor itself: scripts move a receptor by itself (to make room for a lane of their own, to swap the sides) and move the notes after it themselves, by how far it went, so they were moved twice (beside their receptors, or off the screen). Moving the whole strumline moves its notes too, like V-Slice's group.
+- V-Slice scripts that change Story Mode (one that lets the weeks be played with another character's mixes) work on the engine's Story Mode:
+  - It has what those scripts use of V-Slice's: `exitingMenu` (the menu stops taking keys while a script moves through the weeks itself: both moved, two weeks a key, and ENTER started the week twice), `selectedLevel`, `selectLevel()` (which a script can put a function of its own in place of), `currentLevel`, `currentLevelId` (which can be set), `levelBackground`, `levelTitleText`, `currentLevelTitle` and `difficultySprite`, and `levelList` can be given in another order or with weeks left out.
+  - The base game's weeks look like V-Slice's levels once a script asks for the level, its characters or its background: the color of the level behind its `LevelProp`s. On the Psych look the week's picture covered the color, and its characters weren't props a script could change. The V-Slice content that comes with the engine has the characters and titles of those levels now.
+  - Levels have what V-Slice's reader fills in for what their props leave out (an animation with no offsets), which scripts copy to make props of their own.
+  - The songs on a level are named by their default variation, like on V-Slice: a mod's mix of a base game song named it ("Bopeebo (Eighter Mix)").
+  - Picking a week no longer closes the game with an error when the screen's transition ends while the song is loading.
+- `LoadingState.loadPlayState()` plays the `targetVariation` it's given (it played the chart of the character picked on Character Select), from the mod that has it, and in Story Mode the next songs of the week keep it, like V-Slice's playlist. Its week list holds the songs after the one opened, like V-Slice's.
+- Song files V-Slice scripts ask for (`SongRegistry.parseEntryMetadata()`, `parseEntryChartData()`) are looked for once, and charts are read about 9 times quicker (straight into their classes, json2object's reader only for what isn't plainly a chart): a script that checks every song of every week for a mix froze the game for 5 seconds each time.
+- A V-Slice mod's level with the id of one of the base game's weeks takes its place in Story Mode, like on V-Slice (where the mod's `data/levels/tutorial.json` is the tutorial from then on): the mod's week shows up where the base game's was, which stays on Freeplay. Both were there with the same id, and the mod's script gave the base game's week its look: the mod's week on the screen, and ENTER started the base game's.
+- `FlxG.mouse.deltaWheel` (V-Slice's flixel) works for scripts.
 
 ### Extra keys
 
@@ -124,6 +137,8 @@
 - Old Psych mods that give a sprite and a variable the same tag work like on Psych 0.7.3, which kept `modchartSprites` and `modchartTexts` apart from the variables of `setVar()`: the sprite a video was drawn on (with the video as the variable) didn't get its scale, so the video was small on the screen, and taking it away when the video ended gave "null function destroy". The videos of those versions (hxCodec's `FlxVideo`) can also be paused and resumed after they were disposed, which scripts do on every pause ("invalid access to field pause").
 - `runHaxeCode` gives Lua only what it can read: code that ended on a list of objects (`obj.cameras = [camera]`) made Lua stop the function that called it, with "attempt to index a string value".
 - The receptors' `ID` is their direction (0 to 3) again, like on Psych: it was set before flixel gave each object one of its own, which took its place, and scripts that put the receptors in place by it ("x + ID * 130") sent them off the screen.
+- The Discord button of the game's status on Discord opens the server's new permanent invite: the old one had expired.
+- Phones: a song could close with "Null Object Reference" (`TouchControls.holdLayout()`) when it was drawn once more while the screens changed, with its receptors already taken apart.
 - "Enable All" on the mods menu enabled every mod and "Disable All", shown in its place, took the same click and disabled them again: it did nothing, or disabled the mods that were on.
 
 ### Performance
@@ -173,4 +188,4 @@ A hotfix for phones, with a few improvements to the touch controls.
 
 ---
 
-💬 **Join the Vortex Engine Discord server:** https://discord.gg/QKjMSpeHW
+💬 **Join the Vortex Engine Discord server:** https://discord.gg/V6Qc84zYku

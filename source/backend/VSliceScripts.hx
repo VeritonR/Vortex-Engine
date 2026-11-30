@@ -867,6 +867,12 @@ class VSliceScripts
 		strumDirection.set('objects.StrumNote', function(strum:objects.StrumNote):Dynamic return strum.noteDirection);
 		HxcRuntime.memberGetters.set('direction', strumDirection);
 
+		// V-Slice's flixel (The Funkin' Crew's) has how far the mouse wheel turned this frame as a point (`FlxG.mouse.deltaWheel.y`): scripts
+		// scroll their lists with it. This one has it as a number, `wheel` (up is more than 0 in both)
+		var mouseWheel:Map<String, Dynamic> = [];
+		mouseWheel.set('flixel.input.mouse.FlxMouse', function(mouse:flixel.input.mouse.FlxMouse):Dynamic return {x: 0.0, y: (mouse != null) ? mouse.wheel : 0});
+		HxcRuntime.memberGetters.set('deltaWheel', mouseWheel);
+
 		// V-Slice's characters have their data (`_data`): scripts look at its "renderType" to know if one is a texture atlas, and use
 		// its animations to make sprites of their own (QT Rewired's KB, his eyes). What the character's file has, with what a Psych
 		// character's has instead when there's no such file

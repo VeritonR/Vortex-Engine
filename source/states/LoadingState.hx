@@ -695,16 +695,28 @@ class LoadingState extends MusicBeatState
 		}
 		var key:String = Paths.formatToSongPath(id);
 
-		// the week that has it: the current mod's first
+		// (the variation asked for, V-Slice's `targetVariation`: see PolymodCompat.playlistVariation)
+		var variation:String = (params.targetVariation != null) ? Std.string(params.targetVariation) : null;
+		#if MODS_ALLOWED
+		backend.PolymodCompat.playlistVariation = (variation != null && variation != 'default') ? variation : null;
+		#end
+
+		// the week that has it: with the variation asked for, the current mod's first
 		var week:WeekData = null;
 		var weekIndex:Int = -1;
 		WeekData.reloadWeekFiles(false);
-		for (pass in 0...2)
+		for (pass in 0...3)
 		{
 			for (index => weekName in WeekData.weeksList)
 			{
 				var candidate:WeekData = WeekData.weeksLoaded.get(weekName);
-				if(candidate == null || (pass == 0 && candidate.folder != Mods.currentModDirectory)) continue;
+				if(candidate == null || (pass == 1 && candidate.folder != Mods.currentModDirectory)) continue;
+				#if MODS_ALLOWED
+				if(pass == 0 && (backend.PolymodCompat.playlistVariation == null
+					|| !backend.PolymodCompat.hasVariation(candidate.folder, key, backend.PolymodCompat.playlistVariation))) continue;
+				#else
+				if(pass == 0) continue;
+				#end
 
 				for (entry in candidate.songs)
 					if(Paths.formatToSongPath(Std.string(entry[0])) == key)
@@ -750,6 +762,10 @@ class LoadingState extends MusicBeatState
 		if(params.playbackRate != null) ClientPrefs.data.gameplaySettings.set('songspeed', FlxMath.bound(params.playbackRate, 0.5, 3));
 		if(params.startTimestamp != null) PlayState.startOnTime = Math.max(0, params.startTimestamp);
 		if(!PlayState.isStoryMode) PlayState.storyPlaylist = [key];
+		// (V-Slice's week list has the songs after the one being opened, which its scripts take out of it first: the engine's has
+		// the one being played first, and takes it out when it's over)
+		else if(PlayState.storyPlaylist == null) PlayState.storyPlaylist = [key];
+		else if(PlayState.storyPlaylist.length < 1 || Paths.formatToSongPath(PlayState.storyPlaylist[0]) != key) PlayState.storyPlaylist.insert(0, key);
 		return true;
 	}
 
@@ -1267,6 +1283,14 @@ class LoadingState extends MusicBeatState
 						var astc:backend.PngDecoder.PngPixels = backend.AstcDecoder.decode(bytes, file);
 						if(astc == null) return null;
 						addReadFile({file: file, key: requestKey, bytes: null, png: astc, isSound: false});
+						return true;
+					}
+					if(backend.DdsDecoder.isDds(file))
+					{
+						// (a ".dds" image, see backend.DdsDecoder)
+						var dds:backend.PngDecoder.PngPixels = backend.DdsDecoder.decode(bytes, file);
+						if(dds == null) return null;
+						addReadFile({file: file, key: requestKey, bytes: null, png: dds, isSound: false});
 						return true;
 					}
 					var png:backend.PngDecoder.PngPixels = backend.PngDecoder.decode(bytes);

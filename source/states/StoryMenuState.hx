@@ -55,15 +55,99 @@ class StoryMenuState extends MusicBeatState
 	// The level of a week, null for the weeks that aren't V-Slice's
 	function levelScriptOf(week:WeekData):funkin.ui.story.Level.LevelScript
 	{
-		if(week == null || week.vsliceLevelId == null) return null;
+		if(week == null) return null;
+		var levelId:String = week.vsliceLevelId;
+		var levelData:Dynamic = week.vsliceLevel;
+		if(levelId == null)
+		{
+			// (the base game's own weeks, with the look of V-Slice's levels: see useVSliceLook())
+			levelData = vsliceLook ? nativeLevelData(week) : null;
+			if(levelData == null) return null;
+			levelId = week.fileName;
+		}
 		if(!levelScripts.exists(week.fileName))
 		{
 			var lastMod:String = Mods.currentModDirectory;
 			WeekData.setDirectoryFromWeek(week);
-			levelScripts.set(week.fileName, new funkin.ui.story.Level.LevelScript(week.vsliceLevelId, week.vsliceLevel));
+			levelScripts.set(week.fileName, new funkin.ui.story.Level.LevelScript(levelId, levelData));
 			Mods.currentModDirectory = lastMod;
 		}
 		return levelScripts.get(week.fileName);
+	}
+
+	/**
+	 * V-Slice mods' levels that have the id of one of the base game's weeks take its place, like on V-Slice, where a mod's
+	 * "data/levels/tutorial.json" is the tutorial's level from then on: Story Mode shows the mod's where the base game's was, and not
+	 * the base game's (which stays on Freeplay). Both were there with the same id, and the mod's scripts, which know the weeks by it,
+	 * gave the base game's week the look of their own. By the base game's week's file name, the mod's week that's in its place.
+	 */
+	var replacedWeeks:Map<String, WeekData> = [];
+	var replacingWeeks:Array<WeekData> = [];
+
+	function findReplacedWeeks():Void
+	{
+		replacedWeeks = [];
+		replacingWeeks = [];
+		#if MODS_ALLOWED
+		var baseWeeks:Map<String, WeekData> = [];
+		for (name in WeekData.weeksList)
+		{
+			var week:WeekData = WeekData.weeksLoaded.get(name);
+			if(week != null && isBaseGameWeek(week) && !baseWeeks.exists(levelIdOf(week))) baseWeeks.set(levelIdOf(week), week);
+		}
+		for (name in WeekData.weeksList)
+		{
+			var week:WeekData = WeekData.weeksLoaded.get(name);
+			if(week == null || week.vsliceLevelId == null || isBaseGameWeek(week) || week.hideStoryMode) continue;
+			var base:WeekData = baseWeeks.get(week.vsliceLevelId);
+			if(base == null || replacedWeeks.exists(base.fileName)) continue;
+			replacedWeeks.set(base.fileName, week);
+			replacingWeeks.push(week);
+		}
+		#end
+	}
+
+	// (the engine's own weeks, and the levels of V-Slice's base game that come with it)
+	static function isBaseGameWeek(week:WeekData):Bool
+		return week.folder == null || week.folder.length < 1 #if MODS_ALLOWED || week.folder == backend.PolymodCompat.BASE_MOD #end;
+
+	/**
+	 * If the base game's weeks look like V-Slice's levels (the color of the level behind its characters, `LevelProp`s): V-Slice
+	 * scripts that change Story Mode work on that look (they give the player another character, the background another color), and
+	 * on the Psych one the weeks' pictures covered the color and the characters weren't props they could change. On from the first
+	 * time a script asks for the level, its props or its background; the engine's look until then.
+	 */
+	var vsliceLook:Bool = false;
+
+	function useVSliceLook():Void
+	{
+		#if MODS_ALLOWED
+		if(vsliceLook || loadedWeeks == null || loadedWeeks.length < 1) return;
+		vsliceLook = true;
+		var level = levelScriptOf(loadedWeeks[curWeek]);
+		if(level == null) return;
+		showLevelBackground(level);
+		updateText();
+		#end
+	}
+
+	// V-Slice's level of one of the base game's weeks (the engine's own, not a mod's week of the same name), null if it has none.
+	// The base game's file itself, with what mods add to it ("_merge"): a mod's level of the same id is a week of its own here
+	function nativeLevelData(week:WeekData):Dynamic
+	{
+		#if MODS_ALLOWED
+		if(week.folder != null && week.folder.length > 0) return null;
+		var path:String = Paths.mods(backend.PolymodCompat.BASE_MOD + '/registry/levels/${week.fileName}.json');
+		if(!FileSystem.exists(path)) return null;
+		try
+		{
+			var raw:String = File.getContent(path);
+			if(raw.length > 0 && raw.fastCodeAt(0) == 0xFEFF) raw = raw.substr(1);
+			return haxe.Json.parse(backend.PolymodMerge.apply('data/levels/${week.fileName}.json', raw));
+		}
+		catch(e:Dynamic) {}
+		#end
+		return null;
 	}
 
 	// The background of a V-Slice level: its color on the usual yellow rectangle, or its image
@@ -74,6 +158,7 @@ class StoryMenuState extends MusicBeatState
 		{
 			var given:Dynamic = level.call('getBackgroundColor');
 			if(given != null) color = given;
+			bgSprite.visible = false; //(the color is the background: a Psych week's picture covered it)
 		}
 		else if(level != null)
 		{
@@ -179,15 +264,20 @@ class StoryMenuState extends MusicBeatState
 		grpLocks = new FlxTypedGroup<FlxSprite>();
 		add(grpLocks);
 
+		findReplacedWeeks();
 		for (i in 0...WeekData.weeksList.length)
 		{
 			var weekFile:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-			var isLocked:Bool = weekIsLocked(WeekData.weeksList[i]);
+			// (a mod's level that takes the place of one of the base game's weeks goes where that one was, see findReplacedWeeks())
+			if(weekFile != null && replacedWeeks.exists(weekFile.fileName)) weekFile = replacedWeeks.get(weekFile.fileName);
+			else if(weekFile != null && replacingWeeks.contains(weekFile)) continue;
+			var isLocked:Bool = weekIsLocked(weekFile.fileName);
 			var level = levelScriptOf(weekFile);
 			if(level != null && level.call('isVisible') == false) continue; //(a V-Slice level that isn't shown)
 			if(!isLocked || !weekFile.hiddenUntilUnlocked) loadedWeeks.push(weekFile);
 		}
-		levelList = [for (week in loadedWeeks) week.fileName];
+	 	// levelList = [for (week in loadedWeeks) week.fileName];
+		levelList = [for (week in loadedWeeks) levelIdOf(week)];
 		// (a week a script asked to open on, V-Slice's `rememberedLevelId`)
 		if(rememberedLevelId != null)
 			for (num => week in loadedWeeks)
@@ -262,7 +352,8 @@ class StoryMenuState extends MusicBeatState
 
 	override function closeSubState() {
 		persistentUpdate = true;
-		changeWeek();
+		// (not once a week was picked: the song is being loaded, and the list of weeks may be another one by then)
+		if(!selectedLevel) changeWeek();
 		super.closeSubState();
 	}
 
@@ -293,7 +384,7 @@ class StoryMenuState extends MusicBeatState
 
 		// FlxG.watch.addQuick('font', scoreText.font);
 
-		if (!movedBack && !selectedWeek)
+		if (!movedBack && !selectedWeek && !exitingMenu)
 		{
 			var changeDiff = false;
 			if (controls.UI_UP_P)
@@ -346,10 +437,10 @@ class StoryMenuState extends MusicBeatState
 				//FlxG.sound.play(Paths.sound('scrollMenu'));
 			}
 			else if (controls.ACCEPT)
-				selectWeek();
+				selectLevel();
 		}
 
-		if (controls.BACK && !movedBack && !selectedWeek)
+		if (controls.BACK && !movedBack && !selectedWeek && !exitingMenu)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			movedBack = true;
@@ -377,9 +468,25 @@ class StoryMenuState extends MusicBeatState
 	/**
 	 * V-Slice's names for what's selected: the week's id ("week1") and the difficulty's ("hard").
 	 */
-	public var currentLevelId(get, never):String;
+	public var currentLevelId(get, set):String;
 	function get_currentLevelId():String
 		return (loadedWeeks != null && curWeek >= 0 && curWeek < loadedWeeks.length) ? levelIdOf(loadedWeeks[curWeek]) : null;
+
+	function set_currentLevelId(value:String):String
+	{
+		updateData();
+
+		for (index => week in loadedWeeks)
+		{
+			if(levelIdOf(week) == value || week.fileName == value)
+			{
+				curWeek = index;
+				break;
+			}
+		}
+
+		return get_currentLevelId();
+	}
 
 	// (a V-Slice level's own id, "fool", which is what its scripts know it by; the week's name for the others)
 	static function levelIdOf(week:WeekData):String
@@ -403,7 +510,60 @@ class StoryMenuState extends MusicBeatState
 	 * The characters shown over the week (V-Slice's "props" of the level).
 	 */
 	public var levelProps(get, never):Dynamic;
-	function get_levelProps():Dynamic return (vsliceProps != null && vsliceProps.visible) ? vsliceProps : grpWeekCharacters;
+	function get_levelProps():Dynamic
+	{
+		useVSliceLook();
+		return (vsliceProps != null && vsliceProps.visible) ? vsliceProps : grpWeekCharacters;
+	}
+
+	// V-Slice Story Menu compatibility properties.
+	public var currentLevel(get, never):funkin.ui.story.Level;
+
+	function get_currentLevel():funkin.ui.story.Level
+	{
+		useVSliceLook();
+		if(curWeek < 0 || curWeek >= loadedWeeks.length)
+			return null;
+
+		var level = levelScriptOf(loadedWeeks[curWeek]);
+
+		if(level != null)
+			return level.level;
+
+		return funkin.data.story.level.LevelRegistry.instance
+			.fetchEntry(currentLevelId);
+	}
+
+	public var levelBackground(get, never):FlxSprite;
+
+	function get_levelBackground():FlxSprite
+	{
+		useVSliceLook();
+		return bgYellow;
+	}
+
+	public var levelTitleText(get, never):FlxText;
+
+	function get_levelTitleText():FlxText
+		return txtWeekTitle;
+
+	public var currentLevelTitle(get, never):MenuItem;
+
+	function get_currentLevelTitle():MenuItem
+	{
+		if(grpWeekText == null)
+			return null;
+
+		if(curWeek < 0 || curWeek >= grpWeekText.members.length)
+			return null;
+
+		return grpWeekText.members[curWeek];
+	}
+
+	public var difficultySprite(get, never):FlxSprite;
+
+	function get_difficultySprite():FlxSprite
+		return sprDifficulty;
 
 	/**
 	 * The week the menu was last on, by its id: the menu opens on it (set before it opens to pick another).
@@ -413,22 +573,71 @@ class StoryMenuState extends MusicBeatState
 	/**
 	 * The weeks in the order `levelList` has them (the ones it doesn't name are left out).
 	 */
-	public function updateData():Void
+	 public function updateData():Void
 	{
-		var byName:Map<String, WeekData> = [for (week in loadedWeeks) week.fileName => week];
+		var byName:Map<String, WeekData> = [];
+
 		for (name in WeekData.weeksList)
-			if(!byName.exists(name) && WeekData.weeksLoaded.exists(name)) byName.set(name, WeekData.weeksLoaded.get(name));
-		var current:WeekData = (curWeek >= 0 && curWeek < loadedWeeks.length) ? loadedWeeks[curWeek] : null;
-		loadedWeeks = [for (name in levelList) if(byName.exists(name)) byName.get(name)];
-		if(loadedWeeks.length == 0) loadedWeeks = [for (week in byName) week];
-		curWeek = (current != null && loadedWeeks.indexOf(current) > -1) ? loadedWeeks.indexOf(current) : 0;
+		{
+			var week:WeekData = WeekData.weeksLoaded.get(name);
+			if(week == null) continue;
+			// (by its id, a level that took a base game week's place is that week: "tutorial" is the mod's, see findReplacedWeeks())
+			if(replacedWeeks.exists(week.fileName)) week = replacedWeeks.get(week.fileName);
+
+			byName.set(week.fileName, week);
+
+			var id:String = levelIdOf(week);
+			if(!byName.exists(id))
+				byName.set(id, week);
+		}
+
+		var current:WeekData =
+			(curWeek >= 0 && curWeek < loadedWeeks.length)
+			? loadedWeeks[curWeek]
+			: null;
+
+		var updated:Array<WeekData> = [];
+
+		for (name in levelList)
+		{
+			var week:WeekData = byName.get(name);
+
+			if(week != null && !updated.contains(week))
+				updated.push(week);
+		}
+
+		// Keep a valid selection if a script provides
+		// an empty list or unknown level IDs.
+		if(updated.length == 0)
+		{
+			levelList = [for (week in loadedWeeks) levelIdOf(week)];
+			return;
+		}
+
+		loadedWeeks = updated;
+
+		var index:Int = loadedWeeks.indexOf(current);
+		curWeek = index >= 0 ? index : 0;
 	}
+
+	//public function updateData():Void
+	//{
+	//	var byName:Map<String, WeekData> = [for (week in loadedWeeks) week.fileName => week];
+	//	for (name in WeekData.weeksList)
+	//		if(!byName.exists(name) && WeekData.weeksLoaded.exists(name)) byName.set(name, WeekData.weeksLoaded.get(name));
+	//	var current:WeekData = (curWeek >= 0 && curWeek < loadedWeeks.length) ? loadedWeeks[curWeek] : null;
+	//	loadedWeeks = [for (name in levelList) if(byName.exists(name)) byName.get(name)];
+	//	if(loadedWeeks.length == 0) loadedWeeks = [for (week in byName) week];
+	//	curWeek = (current != null && loadedWeeks.indexOf(current) > -1) ? loadedWeeks.indexOf(current) : 0;
+	//}
 
 	/**
 	 * Makes the weeks' titles (and the locks of the locked ones) again, in the order of the weeks.
 	 */
 	public function buildLevelTitles():Void
 	{
+		updateData();
+		
 		for (item in grpWeekText.members.copy()) item.destroy();
 		grpWeekText.clear();
 		for (lock in grpLocks.members.copy()) lock.destroy();
@@ -490,6 +699,31 @@ class StoryMenuState extends MusicBeatState
 	var movedBack:Bool = false;
 	var selectedWeek:Bool = false;
 	var stopspamming:Bool = false;
+
+	/**
+	 * V-Slice's: while it's on, the menu doesn't take any key (a script that moves through the weeks itself turns it on, and so does
+	 * leaving the menu).
+	 */
+	public var exitingMenu:Bool = false;
+
+	/**
+	 * V-Slice's: a week was picked (a script that starts its own week sets it, and the menu stops taking keys).
+	 */
+	public var selectedLevel(get, set):Bool;
+	function get_selectedLevel():Bool return selectedWeek || stopspamming;
+	function set_selectedLevel(value:Bool):Bool
+	{
+		selectedWeek = value;
+		if(!value) stopspamming = false;
+		return value;
+	}
+
+	/**
+	 * V-Slice's: starts the selected week. Scripts put a function of their own in its place (to start another version of it), and
+	 * the menu calls whatever is there when ENTER is pressed.
+	 */
+	public dynamic function selectLevel():Void
+		selectWeek();
 
 	function selectWeek()
 	{
@@ -553,6 +787,7 @@ class StoryMenuState extends MusicBeatState
 	
 				PlayState.storyDifficulty = curDifficulty;
 	
+				#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 				Song.loadFromJson(PlayState.storyPlaylist[0].toLowerCase() + diffic, PlayState.storyPlaylist[0].toLowerCase());
 				PlayState.campaignScore = 0;
 				PlayState.campaignMisses = 0;
@@ -713,6 +948,7 @@ class StoryMenuState extends MusicBeatState
 
 	function weekIsLocked(name:String):Bool {
 		var leWeek:WeekData = WeekData.weeksLoaded.get(name);
+		if(leWeek == null) return false; //(the weeks were read again: a song is being loaded)
 		var level = levelScriptOf(leWeek);
 		if(level != null && level.call('isUnlocked') == false) return true;
 		return (!leWeek.startUnlocked && leWeek.weekBefore.length > 0 && (!weekCompleted.exists(leWeek.weekBefore) || !weekCompleted.get(leWeek.weekBefore)));

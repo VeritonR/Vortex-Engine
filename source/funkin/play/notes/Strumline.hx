@@ -442,7 +442,11 @@ class Strumline
 
 		var change:Float = value - x;
 		for (strum in strums)
-			if(strum != null) strum.x += change;
+			if(strum != null)
+			{
+				strum.x += change;
+				strum.moveHome(change, 0); //(its notes go with the whole strumline, like V-Slice's group)
+			}
 		if(strums.length > 0) placeX = value;
 		return value;
 	}
@@ -473,8 +477,10 @@ class Strumline
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;
+			var before:Float = strum.x;
 			if(split || played) strum.x = value + ((index < middleOffsets.length) ? middleOffsets[index] : index * NOTE_SPACING);
 			else strum.x = value + MIDDLE_X + index * NOTE_SPACING - strum.width / 2;
+			strum.moveHome(strum.x - before, 0);
 		}
 		placeX = value;
 		return true;
@@ -491,7 +497,11 @@ class Strumline
 	{
 		var change:Float = value - y;
 		for (strum in strums)
-			if(strum != null) strum.y += change;
+			if(strum != null)
+			{
+				strum.y += change;
+				strum.moveHome(0, change);
+			}
 		if(strums.length > 0) placeY = value;
 		return value;
 	}
@@ -972,9 +982,12 @@ class Strumline
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;
+			var beforeX:Float = strum.x;
+			var beforeY:Float = strum.y;
 			strum.x = group.x + getXPos(index) + INITIAL_OFFSET;
 			strum.y = group.y;
 			if(noteStyle != null) noteStyle.applyStrumlineOffsets(strum);
+			strum.moveHome(strum.x - beforeX, strum.y - beforeY); //(on V-Slice the notes are spaced that way too)
 		}
 	}
 
@@ -1117,8 +1130,11 @@ class Strumline
 		for (strum in strums)
 		{
 			if(strum == null) continue;
+			var beforeX:Float = strum.x;
+			var beforeY:Float = strum.y;
 			if(own) strum.restoreEngineLook();
 			else style.applyToStrum(strum);
+			strum.moveHome(strum.x - beforeX, strum.y - beforeY); //(a look that sits somewhere else on its receptor)
 		}
 	}
 

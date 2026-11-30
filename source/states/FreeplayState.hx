@@ -389,6 +389,7 @@ class FreeplayState extends MusicBeatState
 				var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
 				try
 				{
+					#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 					Song.loadFromJson(poop, songLowercase);
 					if(PlayState.SONG == null) throw 'Missing file: $songLowercase/$poop.json';
 				}
@@ -466,6 +467,7 @@ class FreeplayState extends MusicBeatState
 
 			try
 			{
+				#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 				Song.loadFromJson(poop, songLowercase);
 				PlayState.isStoryMode = false;
 				PlayState.storyDifficulty = curDifficulty;

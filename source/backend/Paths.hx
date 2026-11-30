@@ -538,11 +538,19 @@ class Paths
 		var name:String = key.toLowerCase().endsWith('.png') ? key.substr(0, key.length - 4) : key;
 		if(!name.startsWith('images/')) name = 'images/' + name;
 		var compressed:String = modFolders(name + '.astc');
-		if(compressed == null || !FileSystem.exists(compressed)) return;
+		var dds:Bool = false;
+		if(compressed == null || !FileSystem.exists(compressed))
+		{
+			compressed = modFolders(name + '.dds');
+			if(compressed == null || !FileSystem.exists(compressed)) return;
+			dds = true;
+		}
 
 		var mod:String = (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) ? Mods.currentModDirectory : 'this mod';
 
-		var message:String = 'An image of "' + mod + '" is an ".astc" file that could not be read (' + compressed + '): only 2D images with colors of 8 bits are read, which is what V-Slice makes. Try the PC version of the mod, which has PNG images.';
+		var message:String = dds
+			? 'An image of "' + mod + '" is a ".dds" file that could not be read (' + compressed + '): only DXT1, DXT3, DXT5 and images with no compression are read.'
+			: 'An image of "' + mod + '" is an ".astc" file that could not be read (' + compressed + '): only 2D images with colors of 8 bits are read, which is what V-Slice makes. Try the PC version of the mod, which has PNG images.';
 		trace(message);
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.warn(message);
@@ -904,17 +912,31 @@ class Paths
 	}
 
 	/**
-	 * A PNG a mod only has as an ".astc" image, the format of the version of V-Slice mods made for phones: its ".astc" file, which
-	 * the game opens like a PNG (see `AstcDecoder`). Null when the mod doesn't have it either, or when it isn't a PNG.
+	 * A PNG a mod only has as an ".astc" image, the format of the version of V-Slice mods made for phones, or as a ".dds" one
+	 * (DirectX's): that file, which the game opens like a PNG (see `AstcDecoder` and `DdsDecoder`). Null when the mod doesn't have it
+	 * either, or when it isn't a PNG.
 	 */
 	static function astcInMod(mod:String, key:String):String
 	{
-		var astc:String = AstcDecoder.astcOf(key);
-		if(astc == null || mod == null || mod.length < 1) return null;
+		if(mod == null || mod.length < 1) return null;
+		for (compressed in compressedVersions(key))
+		{
+			var path:String = MobileStorage.realPath(mods(mod + '/' + compressed));
+			if(FileSystem.exists(path)) return path;
+			path = PolymodCompat.findInLibraries(mod, compressed);
+			if(path != null) return path;
+		}
+		return null;
+	}
 
-		var path:String = MobileStorage.realPath(mods(mod + '/' + astc));
-		if(FileSystem.exists(path)) return path;
-		return PolymodCompat.findInLibraries(mod, astc);
+	/**
+	 * The files a PNG can be in its place, compressed: its ".astc" and its ".dds" ("images/bg.png" gives "images/bg.astc" and
+	 * "images/bg.dds"). Empty when it isn't a PNG.
+	 */
+	public static function compressedVersions(png:String):Array<String>
+	{
+		var astc:String = AstcDecoder.astcOf(png);
+		return (astc != null) ? [astc, DdsDecoder.ddsOf(png)] : [];
 	}
 
 	static public function modFolders(key:String)
@@ -975,7 +997,8 @@ class Paths
 			if(!FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
 			{
 				fileToCheck = PolymodCompat.findInBorrowedMods(key);
-				if(fileToCheck == null && AstcDecoder.astcOf(key) != null) fileToCheck = PolymodCompat.findInBorrowedMods(AstcDecoder.astcOf(key));
+				for (compressed in compressedVersions(key))
+					if(fileToCheck == null) fileToCheck = PolymodCompat.findInBorrowedMods(compressed);
 				if(fileToCheck != null) return fileToCheck;
 			}
 		}

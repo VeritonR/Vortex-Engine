@@ -70,7 +70,7 @@ class LevelRegistry
 		if(data == null) return null;
 		// A level's script can look its own data up during construction.
 		var plain = new Level(id);
-		plain._data = data;
+		plain._data = Level.dataWithDefaults(data);
 		entries.set(source.path, plain);
 		var level = new funkin.ui.story.Level.LevelScript(id, data).level;
 		entries.set(source.path, level);

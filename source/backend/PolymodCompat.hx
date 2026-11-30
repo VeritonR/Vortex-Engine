@@ -107,6 +107,7 @@ class PolymodCompat
 		}
 		mods = found;
 		PolymodMerge.clearCache();
+		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
 	}
 
 	// The id a mod gives itself on its "_polymod_meta.json". It's read as it is, not with parseFile(): that one also looks for what
@@ -143,6 +144,7 @@ class PolymodCompat
 		otherModFiles = [];
 		chartFiles = [];
 		PolymodMerge.clearCache();
+		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
 	}
 
 	// What `findInOtherMods()` found for each mod and file ("" for nothing): looked for once, it's asked about over and over
@@ -680,6 +682,12 @@ class PolymodCompat
 			var playable:Array<VSliceVariation> = getPlayableVariations(songData);
 			variations = playable.concat(variations.filter((curVariation) -> !playable.contains(curVariation)));
 		}
+		// (or the one a script asked for, see `playlistVariation`)
+		if(playlistVariation != null)
+		{
+			var asked:Array<VSliceVariation> = variations.filter((curVariation) -> curVariation.id == playlistVariation);
+			variations = asked.concat(variations.filter((curVariation) -> !asked.contains(curVariation)));
+		}
 
 		var variation:VSliceVariation = null;
 		var difficultyId:String = null;
@@ -699,6 +707,26 @@ class PolymodCompat
 		if(variation == null) return null;
 
 		return buildChart(mod, songData, variation, difficultyId, variation.metadata, parseFile(variation.chartPath));
+	}
+
+	/**
+	 * The variation a V-Slice script asked for (`LoadingState.loadPlayState({targetVariation: 'pico'})`): played before any other the
+	 * song has, and kept for the next songs of a Story Mode week, like V-Slice's playlist carries it from song to song (the songs
+	 * without it play their usual chart). Null when a song or a week is picked on the menus.
+	 */
+	public static var playlistVariation:String = null;
+
+	/**
+	 * If one of a mod's songs has a variation.
+	 */
+	public static function hasVariation(mod:String, song:String, variation:String):Bool
+	{
+		if(!isPolymod(mod) || song == null || variation == null) return false;
+		var songData:VSliceSong = getData(mod).songs.get(Paths.formatToSongPath(song));
+		if(songData == null) return false;
+		for (cur in songData.variations)
+			if(cur.id == variation) return true;
+		return false;
 	}
 
 	/**

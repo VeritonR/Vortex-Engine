@@ -1846,6 +1846,7 @@ class FreeplayStateVslice extends MusicBeatState
 			if(difficulty < 0) throw 'The song doesn\'t have the difficulty "$currentDifficulty"';
 
 			var chartLoadStart:Float = haxe.Timer.stamp();
+			#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 			Song.loadFromJson(Highscore.formatSong(songLowercase, difficulty), songLowercase);
 			if(PlayState.SONG == null) throw 'Missing file: $songLowercase/' + Highscore.formatSong(songLowercase, difficulty) + '.json';
 
@@ -1923,6 +1924,7 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			if(difficulty < 0) throw 'The song doesn\'t have the difficulty "$currentDifficulty"';
 
+			#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 			Song.loadFromJson(Highscore.formatSong(songLowercase, difficulty), songLowercase);
 			if(PlayState.SONG == null) throw 'Missing file: $songLowercase/' + Highscore.formatSong(songLowercase, difficulty) + '.json';
 		}

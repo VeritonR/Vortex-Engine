@@ -8,12 +8,15 @@
 
 <p align="center">
   <a href="https://veritonr.github.io/Vortex-Engine/"><img src="https://img.shields.io/badge/Website-Docs%20%26%20Lua%20API-FF2EB0?style=for-the-badge" alt="Vortex Engine website"></a>
-  <a href="https://discord.gg/QKjMSpeHW"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Vortex Engine Discord server"></a>
+  <a href="https://discord.gg/V6Qc84zYku"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Vortex Engine Discord server"></a>
 </p>
 
+> [!IMPORTANT]
+> **The only official place to download Vortex Engine is this GitHub repository ([Releases](https://github.com/VeritonR/Vortex-Engine/releases)).** Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
+
 <p align="center">
-  <img src="docs/img/vortex/title.jpg" width="49%">
-  <img src="docs/img/vortex/mainmenu.jpg" width="49%">
+  <img src="docs/img/vortex/title.png" width="49%">
+  <img src="docs/img/vortex/mainmenu.png" width="49%">
 </p>
 
 ---
@@ -46,7 +49,7 @@ Put a V-Slice mod in the `mods` folder and it shows up in the game like any othe
 * **Utility mods:** a V-Slice mod with scripts and no songs of its own (a custom pause menu, HUD or camera module) runs on the V-Slice songs of every mod, like on V-Slice.
 * **Playable characters:** a mod's playable characters appear in Character Select and bring their own Freeplay DJ and results animations.
 * **Built-in base game content:** the V-Slice versions of the base weeks, stages and characters come with the engine, so mods that depend on them work without the official game installed.
-* **Mods made for phones:** their `.astc` images (the compressed format V-Slice uses on phones) open on computers and phones alike. On phones, the ones that look the same that way go to the graphics card as they are, taking a fraction of its memory.
+* **Mods made for phones:** their `.astc` images (the compressed format V-Slice uses on phones) open on computers and phones alike. On phones, the ones that look the same that way go to the graphics card as they are, taking a fraction of its memory. Images in `.dds` files (DXT1, DXT3, DXT5) open too.
 * Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to the latest 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.
 
 <p align="center">
@@ -80,7 +83,7 @@ Each of these is an option, and Psych mods get them too.
 
 ## 🌐 Online multiplayer
 
-<img src="docs/img/vortex/online.jpg" width="45%" align="right">
+<img src="docs/img/vortex/online.png" width="45%" align="right">
 
 * **Host Game** waits for a friend; **Join Game** connects with the host's IP (port `8888`). `CTRL+V` pastes the IP.
 * **No Radmin or Hamachi needed (when the router allows it):** hosting asks the router to open the port by itself (UPnP) and shows the IP to send to your friend (`C` copies it). If the router can't (UPnP off, or an internet provider that shares one IP between many homes, called CGNAT), the screen says so, and a VPN like Radmin still works.
@@ -193,8 +196,8 @@ Songs can have more or fewer than 4 arrows per side, for mods like Shaggy's 6 an
 ## 🛠️ Editors
 
 <p align="center">
-  <img src="docs/img/vortex/editors.jpg" width="49%">
-  <img src="docs/img/vortex/chart_select.jpg" width="49%">
+  <img src="docs/img/vortex/editors.png" width="49%">
+  <img src="docs/img/vortex/chart_select.png" width="49%">
 </p>
 
 * **Chart Editor:** a music player bar at the bottom (like V-Slice's): drag it to go anywhere in the song, play/pause and skip with its buttons, and see the time left, beat, step, BPM and snap. Drag a box with the mouse to select notes, drag the selection to move it, cut / copy / paste and undo. Music plays when you leave it idle, like in V-Slice (`M` turns it off).
@@ -404,9 +407,26 @@ Put an image at `images/cursor.png` (the game's `assets/shared/images/`, or a mo
 
 ---
 
+## 📌 Notices
+
+### Using Vortex Engine in your own project
+
+* **Give credit.** Forks of Vortex Engine, and projects that take any of its code, must credit **VeritonR** as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.
+* **No viruses or malware.** Don't use Vortex Engine to make or share mods, builds or files with viruses, malware or anything meant to harm the people who play them.
+* **Don't pass yourself off as its creator.** Don't present Vortex Engine, or a copy of it with a new name, as something you made.
+* **Official downloads are only on GitHub.** The only official place to get Vortex Engine is [this repository's Releases page](https://github.com/VeritonR/Vortex-Engine/releases). Other places may have viruses or something malicious.
+
+### About Vortex Engine
+
+* Vortex Engine was **not made to compete with other engines**.
+* It's built on **Psych Engine 1.0.4**, credited below. Everything Vortex adds on top of it was written for Vortex: **no code was copied from other engines or forks**. The only other code it follows is the base game's (**V-Slice**), which is needed so its mods run the way they do there.
+* The libraries it uses belong to their authors and are credited below.
+
+---
+
 ## 💬 Community
 
-Questions, bug reports, mods made with Vortex Engine, or someone to play online with: join the **[Vortex Engine Discord server](https://discord.gg/QKjMSpeHW)**.
+Questions, bug reports, mods made with Vortex Engine, or someone to play online with: join the **[Vortex Engine Discord server](https://discord.gg/V6Qc84zYku)**.
 
 ---
 

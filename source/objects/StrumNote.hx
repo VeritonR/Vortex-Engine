@@ -106,6 +106,50 @@ class StrumNote extends FlxSprite
 	 * its own receptor's corner would be, which is this much inside of `x` and `y` (`psychX`, `psychY`).
 	 */
 	public var hitboxShift(default, null):FlxPoint = FlxPoint.get();
+	/**
+	 * Where its strumline put the receptor, NaN until the song placed it (see `PlayState.generateStaticArrows()`). On V-Slice a note
+	 * comes from there (the strumline's place and the direction's column), not from the receptor: its scripts move a receptor by
+	 * itself (to make room for a lane of their own, to swap the sides) and move the notes after it themselves, by how far it went.
+	 * Moving the whole strumline (`Strumline.x`) moves this too. See `notesFromHome`.
+	 */
+	public var homeX:Float = Math.NaN;
+	public var homeY:Float = Math.NaN;
+
+	/**
+	 * The receptor's place is where its strumline puts it (the song placed it).
+	 */
+	public function setHome():Void
+	{
+		homeX = x;
+		homeY = y;
+	}
+
+	/**
+	 * The strumline moved the receptor that much (its own place moved with it).
+	 */
+	public function moveHome(dx:Float, dy:Float):Void
+	{
+		if(Math.isNaN(homeX)) return;
+		homeX += dx;
+		homeY += dy;
+	}
+
+	/**
+	 * If the notes of this receptor come from where its strumline put it (`homeX`, `homeY`) and not from the receptor itself: on the
+	 * songs of V-Slice mods, like there. Psych's notes follow the receptor.
+	 */
+	public var notesFromHome(get, never):Bool;
+	inline function get_notesFromHome():Bool
+		return #if HSCRIPT_ALLOWED backend.VSliceScripts.active && #else false && #end !Math.isNaN(homeX);
+
+	/**
+	 * Where the notes of this receptor come from (its `x` and `y`, or its place, see `notesFromHome`).
+	 */
+	public var noteX(get, never):Float;
+	inline function get_noteX():Float return notesFromHome ? homeX : x;
+	public var noteY(get, never):Float;
+	inline function get_noteY():Float return notesFromHome ? homeY : y;
+
 	public var psychX(get, never):Float;
 	inline function get_psychX():Float return x + hitboxShift.x;
 	public var psychY(get, never):Float;

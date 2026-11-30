@@ -178,7 +178,8 @@ class TouchControls
 	{
 		for (group in [game.playerStrums, game.opponentStrums])
 		{
-			if(group == null) continue;
+			// (a group already taken apart: the song's screen can be drawn once more while the screens change)
+			if(group == null || group.members == null) continue;
 			for (strum in group.members)
 			{
 				if(strum == null || strum.touchHome == null) continue;

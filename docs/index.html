@@ -13,7 +13,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="assets/style.css?v=3">
+	<link rel="stylesheet" href="assets/style.css?v=4">
 </head>
 <body>
 
@@ -27,7 +27,7 @@
 			<a href="modding.html">Modding</a>
 			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
-			<a href="https://discord.gg/QKjMSpeHW">Discord</a>
+			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
 		</nav>
 	</div>
@@ -43,11 +43,11 @@
 			<div class="buttons">
 				<a class="button primary" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
 				<a class="button" href="lua.html">Lua API</a>
-				<a class="button discord" href="https://discord.gg/QKjMSpeHW">Join the Discord</a>
+				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
 			</div>
 			<div class="hero-shots">
-				<div class="shot"><img src="img/vortex/title.jpg" alt="Vortex Engine's title screen" width="960" height="540" loading="lazy"></div>
-				<div class="shot"><img src="img/vortex/mainmenu.jpg" alt="Vortex Engine's main menu" width="960" height="540" loading="lazy"></div>
+				<div class="shot"><img src="img/vortex/title.png" alt="Vortex Engine's title screen" width="960" height="540" loading="lazy"></div>
+				<div class="shot"><img src="img/vortex/mainmenu.png" alt="Vortex Engine's main menu" width="960" height="540" loading="lazy"></div>
 			</div>
 		</div>
 	</section>
@@ -106,7 +106,7 @@
 						<li><strong>Utility mods:</strong> a mod with scripts and no songs (a pause menu, a HUD, a camera module) runs on the songs of every mod.</li>
 						<li><strong>Playable characters</strong> appear in Character Select with their own Freeplay DJ and results animations. Mods can react when you highlight a character, confirm or cancel. Songs with V-Slice 2.0 and 2.1 metadata can load their original characters and note styles.</li>
 						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
-						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory.</li>
+						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory. Images in <code>.dds</code> files (DXT1, DXT3, DXT5) open too.</li>
 						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.</li>
 					</ul>
 				</div>
@@ -157,7 +157,7 @@
 						<li><strong>Match setup:</strong> win by Score, Misses or Accuracy, with live stats and a results screen for both players.</li>
 					</ul>
 				</div>
-				<figure class="shot"><img src="img/vortex/online.jpg" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/online.png" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
 			</div>
 
 			<h3 id="tunnels" style="margin-top:34px">Playing without a VPN: TCP tunnels</h3>
@@ -308,7 +308,7 @@
 			<span class="eyebrow">Editors and tutorials</span>
 			<h2>Better tools, and a guide on every screen</h2>
 			<div class="grid two" style="margin-top:22px">
-				<figure class="shot"><img src="img/vortex/chart_select.jpg" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor, with a music player bar and box selection.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/chart_select.png" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor, with a music player bar and box selection.</figcaption></figure>
 				<figure class="shot"><img src="img/vortex/charselect_editor.jpg" alt="The Character Select and Results editor" width="960" height="540" loading="lazy"><figcaption>The Character Select and Results editor.</figcaption></figure>
 			</div>
 			<div class="grid three" style="margin-top:22px">
@@ -368,6 +368,37 @@ end</code></pre>
 		</div>
 	</section>
 
+		<!-- ============================================================ notices -->
+	<section class="block" id="notices">
+		<div class="container">
+			<span class="eyebrow">Notices</span>
+			<h2>Before you use or share Vortex Engine</h2>
+			<div class="callout" style="margin-top:22px">
+				<strong>The only official place to download Vortex Engine is its GitHub page</strong>
+				(<a href="https://github.com/VeritonR/Vortex-Engine/releases">Releases</a>). Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
+			</div>
+			<div class="grid two" style="margin-top:22px">
+				<div class="card">
+					<h3>Using Vortex Engine in your own project</h3>
+					<ul class="feature-list">
+						<li><strong>Give credit.</strong> Forks of Vortex Engine, and projects that take any of its code, must credit <strong>VeritonR</strong> as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.</li>
+						<li><strong>No viruses or malware.</strong> Don't use Vortex Engine to make or share mods, builds or files with viruses, malware or anything meant to harm the people who play them.</li>
+						<li><strong>Don't pass yourself off as its creator.</strong> Don't present Vortex Engine, or a copy of it with a new name, as something you made.</li>
+						<li><strong>Official downloads are only on GitHub.</strong> Other places may have viruses or something malicious.</li>
+					</ul>
+				</div>
+				<div class="card">
+					<h3>About Vortex Engine</h3>
+					<ul class="feature-list">
+						<li>Vortex Engine was <strong>not made to compete with other engines</strong>.</li>
+						<li>It's built on <strong>Psych Engine 1.0.4</strong>. Everything Vortex adds on top of it was written for Vortex: <strong>no code was copied from other engines or forks</strong>. The only other code it follows is the base game's (<strong>V-Slice</strong>), which is needed so its mods run the way they do there.</li>
+						<li>The libraries it uses belong to their authors and are credited on the <a href="https://github.com/VeritonR/Vortex-Engine#credits">GitHub page</a>.</li>
+					</ul>
+				</div>
+			</div>
+		</div>
+	</section>
+
 	<!-- ============================================================ community -->
 	<section class="block" id="community">
 		<div class="container" style="text-align:center">
@@ -375,7 +406,7 @@ end</code></pre>
 			<h2>Questions, bugs, mods, or someone to play online with</h2>
 			<p class="lead" style="margin:0 auto 24px">Join the Vortex Engine Discord server.</p>
 			<div class="buttons">
-				<a class="button discord" href="https://discord.gg/QKjMSpeHW">Join the Discord</a>
+				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
 				<a class="button" href="https://github.com/VeritonR/Vortex-Engine">Source on GitHub</a>
 				<a class="button" href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/BUILDING.md">Build instructions</a>
 			</div>
@@ -395,7 +426,7 @@ end</code></pre>
 			<a href="modding.html">Modding</a>
 			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
-			<a href="https://discord.gg/QKjMSpeHW">Discord</a>
+			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>
 	</div>
 </footer>
