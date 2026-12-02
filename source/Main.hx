@@ -249,6 +249,10 @@ class Main extends Sprite
 		@:privateAccess {
 		        sprite.__cacheBitmap = null;
 			sprite.__cacheBitmapData = null;
+			// (and the other two pictures a filter is drawn with: OpenFL only makes them again when they're too small, and one left at the
+			// old window's size, after leaving fullscreen, had the shaders' camera drawn bigger and moved over, part of the stage twice)
+			sprite.__cacheBitmapData2 = null;
+			sprite.__cacheBitmapData3 = null;
 		}
 	}
 

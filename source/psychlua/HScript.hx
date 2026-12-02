@@ -184,6 +184,7 @@ class HScript extends Iris
 		set('Countdown', backend.BaseStage.Countdown);
 		set('PlayState', PlayState);
 		set('Paths', Paths);
+		set('DynamicHitbox', backend.DynamicHitbox); //(DynamicHitbox.useDynamicHitbox(sprite, true): see backend.DynamicHitbox)
 		set('Conductor', Conductor);
 		set('ClientPrefs', ClientPrefs);
 		#if ACHIEVEMENTS_ALLOWED

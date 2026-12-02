@@ -3,6 +3,8 @@ package psychlua;
 #if (!flash && sys)
 import flixel.addons.display.FlxRuntimeShader;
 #end
+import flixel.FlxBasic;
+import flixel.FlxObject;
 import objects.Note;
 import openfl.filters.BitmapFilter;
 import openfl.filters.ShaderFilter;
@@ -17,6 +19,37 @@ class VortexFunctions
 	public static function implement(funk:FunkinLua)
 	{
 		var lua:State = funk.lua;
+
+		// ------------------------------------------------------------------------------------------
+		// Hitboxes in the shape of the sprites (see backend.DynamicHitbox)
+		// ------------------------------------------------------------------------------------------
+
+		// The sprite is only touched by the mouse (or a finger) where it's seen, not on the clear corners of its rectangle:
+		// useDynamicHitbox("button", true) - alphaTolerance (1 to 255) is how seen a pixel has to be to count
+		Lua_helper.add_callback(lua, "useDynamicHitbox", function(obj:String, ?enabled:Bool = true, ?alphaTolerance:Int = 1) {
+			var sprite:FlxSprite = Std.downcast(luaObject(obj), FlxSprite);
+			if(sprite == null)
+			{
+				FunkinLua.luaTrace('useDynamicHitbox: Couldn\'t find object: $obj', false, false, FlxColor.RED);
+				return false;
+			}
+			backend.DynamicHitbox.useDynamicHitbox(sprite, enabled != false, alphaTolerance);
+			return true;
+		});
+
+		// If the mouse is over the object, on the camera it's drawn on (or the one given): with useDynamicHitbox, only where it's seen
+		Lua_helper.add_callback(lua, "mouseOverlaps", function(obj:String, ?camera:String = null) {
+			var object:FlxBasic = Std.downcast(luaObject(obj), FlxBasic);
+			if(object == null) return false;
+			var cam:FlxCamera = null;
+			if(camera != null && camera.length > 0) cam = LuaUtils.cameraFromString(camera);
+			else
+			{
+				var flxObject:FlxObject = Std.downcast(object, FlxObject);
+				if(flxObject != null) cam = flxObject.camera;
+			}
+			return FlxG.mouse.overlaps(object, cam);
+		});
 
 		// ------------------------------------------------------------------------------------------
 		// Stage
@@ -578,6 +611,15 @@ class VortexFunctions
 		windowTweens.push(tween);
 		if(tag != null) variables.set('tween_' + LuaUtils.formatVariable(tag), tween);
 		return tag;
+	}
+
+	// An object of the scripts by its name, or a field of one ("group.members.0"), the way getPixelColor() finds it
+	static function luaObject(name:String):Dynamic
+	{
+		if(name == null || name.length < 1) return null;
+		var split:Array<String> = name.split('.');
+		if(split.length > 1) return LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
+		return LuaUtils.getObjectDirectly(name);
 	}
 
 	public static function restoreWindow():Void

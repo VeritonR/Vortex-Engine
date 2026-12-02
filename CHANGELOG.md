@@ -141,6 +141,10 @@
 - A V-Slice stage's `refresh()` only sorts what's on the stage, like V-Slice's: what a script put on the song's screen itself was sorted with it.
 - A note style given to the receptors by a script in the middle of a song (`applyStrumlineFrames()`) leaves them on their first picture, like on V-Slice: one that was lighting up was measured by its "confirm" picture, bigger, and stood off its lane for the rest of the song, with its notes.
 
+### Hitboxes in the shape of sprites
+
+- Sprites can be touched only where they're seen, not on the clear corners of their rectangle: buttons that aren't rectangles (two halves of a picture cut on the diagonal) don't take each other's clicks. Only for the sprites that ask for it, with `useDynamicHitbox(tag, true)` in Lua or `DynamicHitbox.useDynamicHitbox(sprite, true)` in HScript, V-Slice scripts and the source. Then `FlxG.mouse.overlaps(sprite)`, the touches on phones and the new Lua function `mouseOverlaps(tag)` only count where it's seen. It follows the sprite's animation, scale, angle and flip, and reads images kept only on the graphics card from their files. Texture atlases keep their rectangle.
+
 ### Extra keys
 
 - Songs with extra keys have a middle note of their own (a diamond) with the game's note skin, instead of a second up arrow: its receptor, its note, its long note and its press and confirm animations. With other skins it's still their up arrow.
@@ -153,6 +157,7 @@
 - Starting a V-Slice song over after a game over no longer shows an error of a mod's module (Sonic.exe's "updateGameOver"): the song is made again on a retry, and what a module kept of the last one (the Boyfriend that died) is gone when it gets its first update. Those errors are left quiet on a retry, like the retry itself.
 - "Random Scroll Invert" takes the HUD to the other side with the receptors, like "Downscroll": the health bar, its icons and the score where the receptors aren't, the time bar where they are, and the keystrokes and the other player's score (online) in the other corner. They stayed where they were, under the receptors that came down over them.
 - V-Slice's options menu (the mods' settings) has its "LAG ADJUSTMENT" item, which opens the engine's offsets screen: mods put their own items before it by its name, and without it they went after "EXIT".
+- Leaving fullscreen (or making the window smaller) while a camera has a shader no longer draws that camera bigger and moved over, part of the stage seen twice: of the three pictures a filter is drawn with, only the first was made again at the new size. And a camera a script made bigger (`camGame.height += 10`) keeps that size when the window changes.
 - Chart editor: dragging a note on the song's last section closed the game ("Null Object Reference"), and a note dragged there stopped following the mouse. Moving notes and zooming looked for the section a note is on one too far.
 - The Character Editor's list has the V-Slice characters too (of the mod it was opened with: the song's, or the one picked on the editors' menu, and of the base game), which are in "data/characters": it only had the ones in Psych's "characters" folders, and picking one of those played the cancel sound.
 - Psych mods whose Lua scripts call `runHaxeCode` on every frame with code that runs into an error of the game no longer close the game by themselves a few seconds into the song, with no error:

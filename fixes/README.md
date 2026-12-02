@@ -52,6 +52,12 @@ took 70 ms on a computer, at each change of a mod that changes the stage in the 
 
 One change: it only looks when the layer has those images.
 
+## flixel-5.6.1
+
+`flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). One change: after
+the sprite's rectangle is touched, a sprite that asked for a hitbox in its shape (`backend.DynamicHitbox.useDynamicHitbox()`) is
+only touched where it's seen. Every other sprite is checked like before.
+
 ## openfl-9.3.3
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter

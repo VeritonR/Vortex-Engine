@@ -148,6 +148,8 @@
 		 "fixes/README.md") -->
 	<!-- The same for OpenFL 9.3.3: shaders that don't compile on phones are tried again written by their rules -->
 	<source path="fixes/openfl-9.3.3" />
+	<!-- The same for flixel 5.6.1: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->
+	<source path="fixes/flixel-5.6.1" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
 	<haxelib name="flxanimate"/>
 	<!-- The same for flxanimate (the git version, 768740a): destroying a texture atlas went through every image of the game -->

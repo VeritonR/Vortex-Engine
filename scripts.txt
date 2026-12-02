@@ -452,6 +452,21 @@ tweenShaderFloat(tweenTag, shaderTag, property, value, duration, ease)
                                        // onTweenCompleted(tweenTag, shaderTag) at the end; cancelTween(tweenTag) stops it.
                                        //     tweenShaderFloat('chromaOut', 'chroma', 'amount', 0, 0.5, 'quadOut')
 
+HITBOXES IN THE SHAPE OF THE SPRITES (buttons that aren't rectangles)
+useDynamicHitbox(obj, enabled = true, alphaTolerance = 1)
+                                // the sprite is only touched by the mouse (or a finger) where it's seen, not on the clear
+                                // corners of its rectangle: two buttons cut on the diagonal don't take each other's clicks.
+                                // It follows its animation, scale, angle and flip. alphaTolerance (1 to 255) is how seen a
+                                // pixel has to be to count (128 leaves out soft shadows). Texture atlases keep their rectangle.
+                                // Only the sprites that ask for it; everything else is touched by its rectangle, like always.
+mouseOverlaps(obj, camera)      // Bool: the mouse is over the object, on its own camera (or "game", "hud", "other", a tag).
+                                // With useDynamicHitbox, only where it's seen:
+                                //     useDynamicHitbox('mainStory', true)
+                                //     if mouseClicked() and mouseOverlaps('mainStory') then ... end
+HScript (.hx) and V-Slice scripts (.hxc): DynamicHitbox.useDynamicHitbox(sprite, true) (in .hxc, import backend.DynamicHitbox),
+then FlxG.mouse.overlaps(sprite) and the touches' overlaps() only count where it's seen.
+DynamicHitbox.pixelOverlaps(sprite, worldPoint, camera, alphaTolerance) checks a point without turning it on.
+
 THE GAME'S WINDOW (whatever a song changes is put back when the song is left)
 setWindowTitle(text) / getWindowTitle()
 setWindowPosition(x, y)  getWindowX()  getWindowY()       // not while the game is fullscreen (returns false)

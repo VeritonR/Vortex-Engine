@@ -67,6 +67,7 @@ class GameScaleMode extends RatioScaleMode
 	public static function widen(camera:FlxCamera):Void
 	{
 		wideCamera = camera;
+		padX = padY = 0; //(the camera is new: the game's size, and what it has past it was the last song's)
 		fitWideCamera();
 	}
 
@@ -74,6 +75,10 @@ class GameScaleMode extends RatioScaleMode
 	{
 		var camera:FlxCamera = wideCamera;
 		if(camera == null || FlxG.scaleMode == null || !FlxG.cameras.list.contains(camera)) return;
+
+		// (what a script added to its size is kept: a mod's stage makes it 10 pixels taller, and leaving fullscreen took them away)
+		var extraWidth:Int = Std.int(Math.max(0, camera.width - (FlxG.width + padX * 2)));
+		var extraHeight:Int = Std.int(Math.max(0, camera.height - (FlxG.height + padY * 2)));
 
 		var scale = FlxG.scaleMode.scale;
 		var on:Bool = ClientPrefs.data.wideScreen && scale.x > 0 && scale.y > 0;
@@ -84,7 +89,7 @@ class GameScaleMode extends RatioScaleMode
 		// Its position stays where scripts put it, 0 when they don't: the part past the game on the left is only where it's shown,
 		// see `shownOffset()`. Mods move the stage's camera around 0 (a sway on the beat, `camGame.x = 0` when it ends), and with
 		// the camera's own position at the left edge of the window that took the stage off the left side of the screen
-		camera.setSize(Std.int(FlxG.width + padX * 2), Std.int(FlxG.height + padY * 2));
+		camera.setSize(Std.int(FlxG.width + padX * 2) + extraWidth, Std.int(FlxG.height + padY * 2) + extraHeight);
 		@:privateAccess camera.updateFlashSpritePosition();
 
 		// (the area it keeps its target in is worked out from its size when it starts following it)
