@@ -695,6 +695,10 @@ class NoteStyle
 		if(strum != null)
 		{
 			if(!usesEngineLook('noteStrumline')) applyToStrum(strum);
+			// (on V-Slice new frames leave the receptor with no animation, on its first picture: scripts give it its size right after,
+			// `updateHitbox()`. One that was lighting up kept its "confirm" here, and was measured by that picture, bigger: it stood
+			// off its lane, its notes with it, for the rest of the song)
+			strum.playAnim('static', true);
 			return;
 		}
 

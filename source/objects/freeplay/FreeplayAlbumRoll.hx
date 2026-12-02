@@ -71,10 +71,102 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 		}
 		visible = true;
 
-		if(Paths.fileExists('images/${albumData.artAsset}.png', IMAGE))
-			newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, Paths.image(albumData.artAsset));
+		if(Paths.fileExists('images/${albumData.artAsset}.png', IMAGE)) showAlbumArt(albumData.artAsset);
 
 		buildAlbumTitle(albumData.titleAsset, albumData.titleOffsets);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// The album's picture, read on a thread of its own
+	// ------------------------------------------------------------------------------------------
+
+	// A picture not loaded yet is read from its file and decoded on another thread (the way the loading screen does it, see
+	// `backend.PngDecoder`), and put on the album once it's ready, if its album is still the one picked: a mod with an album for each of
+	// its songs (Vs Impostor's 41, of 1000x1000 pixels) stopped the game for 150 to 340 ms on each song passed by. It's read once the
+	// song stayed picked for a moment, like the song's preview, and one at a time: the albums passed by aren't read at all. (Decoding
+	// on the thread still stops the game while it lasts if the game's thread cleans its memory then: hxcpp's cleaning waits for every
+	// thread, and zlib doesn't let it in until it's done)
+	static inline final ART_DELAY:Float = 0.25;
+	var artWanted:String = null; //(the key of the picture the album should have)
+	var artWait:Float = 0;
+	var artReading:Bool = false;
+	var artFile:Map<String, String> = [];
+	var readArts:sys.thread.Deque<{key:String, file:String, png:backend.PngDecoder.PngPixels, bytes:haxe.io.Bytes}> = new sys.thread.Deque();
+
+	function showAlbumArt(asset:String):Void
+	{
+		var key:String = Language.getFileTranslation('images/$asset') + '.png';
+		#if sys
+		if(!Paths.currentTrackedAssets.exists(key))
+		{
+			// (the file is found now, on the song's mod: the thread only reads it)
+			var file:String = Paths.getPath(key, IMAGE);
+			if(FileSystem.exists(file) && !backend.AstcDecoder.isAstc(file) && !backend.DdsDecoder.isDds(file))
+			{
+				artWanted = key;
+				artFile.set(key, file);
+				artWait = ART_DELAY;
+				return;
+			}
+		}
+		#end
+		artWanted = null;
+		newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, Paths.image(asset));
+	}
+
+	function readArt(key:String, file:String):Void
+	{
+		artReading = true;
+		var results = readArts;
+		sys.thread.Thread.create(function()
+		{
+			var bytes:haxe.io.Bytes = null;
+			var png:backend.PngDecoder.PngPixels = null;
+			try
+			{
+				bytes = sys.io.File.getBytes(file);
+				png = backend.PngDecoder.decode(bytes);
+			}
+			catch(e:Dynamic) {}
+			results.add({key: key, file: file, png: png, bytes: (png == null) ? bytes : null});
+		});
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		super.update(elapsed);
+
+		var read = readArts.pop(false);
+		while(read != null)
+		{
+			artReading = false;
+			if(read.key == artWanted)
+			{
+				artWanted = null;
+				var graphic:flixel.graphics.FlxGraphic = Paths.currentTrackedAssets.get(read.key);
+				if(graphic == null)
+				{
+					var bitmap:openfl.display.BitmapData = null;
+					if(read.png != null) bitmap = backend.PngDecoder.toBitmapData(read.png);
+					else if(read.bytes != null) bitmap = openfl.display.BitmapData.fromBytes(read.bytes); //(one PngDecoder doesn't read)
+					if(bitmap != null) graphic = Paths.cacheBitmap(read.key, null, bitmap, true, read.file);
+				}
+				if(graphic != null) newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, graphic);
+			}
+			read = readArts.pop(false);
+		}
+
+		// (the album that's picked, once it stayed picked a moment and no other picture is being read)
+		if(artWanted != null && artWait > 0) artWait -= elapsed;
+		if(!artReading && artWanted != null && artWait <= 0)
+		{
+			if(Paths.currentTrackedAssets.exists(artWanted))
+			{
+				newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, Paths.currentTrackedAssets.get(artWanted));
+				artWanted = null;
+			}
+			else if(artFile.exists(artWanted)) readArt(artWanted, artFile.get(artWanted));
+		}
 	}
 
 	function buildAlbumTitle(assetKey:String, titleOffsets:Array<Float>):Void

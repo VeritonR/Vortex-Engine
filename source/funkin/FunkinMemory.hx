@@ -90,6 +90,20 @@ class FunkinMemory
 	}
 
 	// (V-Slice decides there what will be let go and lets go of it in the next one: both are the second here)
+	/**
+	 * The image that was loaded from that path, null if it wasn't (V-Slice's).
+	 */
+	public static function getCachedGraphic(path:String):flixel.graphics.FlxGraphic
+	{
+		if(path == null) return null;
+		var found:flixel.graphics.FlxGraphic = FlxG.bitmap.get(path);
+		if(found == null) found = backend.Paths.currentTrackedAssets.get(path);
+		return found;
+	}
+
+	// (V-Slice's first loading of its menus' images: the engine loads them with the menus)
+	public static function initialCache():Void {}
+
 	public static function preparePurgeTextureCache():Void {}
 	public static function preparePurgeSoundCache():Void {}
 

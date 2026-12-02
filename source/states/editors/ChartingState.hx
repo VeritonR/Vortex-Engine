@@ -1340,12 +1340,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	
 					for (event in events)
 					{
-						var secNum:Int = 0;
-						for (time in cachedSectionTimes)
-						{
-							if(time > event.strumTime) break;
-							secNum++;
-						}
+						var secNum:Int = sectionAtTime(event.strumTime);
 						positionNoteYOnTime(event, secNum);
 					}
 					loadSection();
@@ -1492,7 +1487,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 						note.chartY += diff;
 						var row:Float = (note.chartY / GRID_SIZE) * curZoom;
-						while(curSecRow + 1 < cachedSectionRow.length && cachedSectionRow[curSecRow] <= row)
+						// (the section the note is on now: the last one that starts before it, never past the song's last one. It went one past,
+						// which on the last section is only where the song ends, with no beat: the note stopped moving there)
+						curSecRow = 0;
+						while(curSecRow + 1 < cachedSectionCrochets.length && cachedSectionRow[curSecRow + 1] <= row)
 						{
 							curSecRow++;
 						}
@@ -1790,12 +1788,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(!note.isEvent)
 			{
 				notes.remove(note);
-				var secNum:Int = 0;
-				for (time in cachedSectionTimes)
-				{
-					if(time > note.strumTime) break;
-					secNum++;
-				}
+				var secNum:Int = sectionAtTime(note.strumTime);
 				originalNotes.push(note);
 				var mov:MetaNote = createNote(note.songData, secNum);
 				movingNotes.add(mov);
@@ -2470,12 +2463,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		swagEvent.scrollFactor.x = 0;
 		swagEvent.active = false;
 
-		var secNum:Int = 0;
-		for (i in 1...cachedSectionTimes.length)
-		{
-			if(cachedSectionTimes[i] > daStrumTime) break;
-			secNum++;
-		}
+		var secNum:Int = sectionAtTime(daStrumTime);
 		positionNoteYOnTime(swagEvent, secNum);
 		return swagEvent;
 	}
@@ -2753,6 +2741,20 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		noteX += GRID_SIZE * data;
 		note.x = noteX;
 		//trace(gridBg.x, noteX);
+	}
+
+	// The section a time is in: the last one that starts before it, or at it. (Counting every section that starts before it, like it
+	// was done when moving notes and zooming, gave the one after: on the last section there's none, and dragging a note there closed
+	// the game)
+	function sectionAtTime(time:Float):Int
+	{
+		var secNum:Int = 0;
+		for (i in 1...cachedSectionTimes.length)
+		{
+			if(cachedSectionTimes[i] > time) break;
+			secNum++;
+		}
+		return secNum;
 	}
 
 	function positionNoteYOnTime(note:MetaNote, section:Int)
@@ -5825,12 +5827,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		
 		for (event in events)
 		{
-			var secNum:Int = 0;
-			for (time in cachedSectionTimes)
-			{
-				if(time > event.strumTime) break;
-				secNum++;
-			}
+			var secNum:Int = sectionAtTime(event.strumTime);
 			positionNoteYOnTime(event, secNum);
 		}
 		

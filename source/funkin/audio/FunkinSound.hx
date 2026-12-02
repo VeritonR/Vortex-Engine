@@ -17,6 +17,39 @@ class FunkinSound extends FlxSound
 	/**
 	 * Makes a sound the game's music (`FlxG.sound.music`), like V-Slice's.
 	 */
+	/**
+	 * V-Slice's: told the new volume whenever the game's volume changes.
+	 */
+	public static var onVolumeChanged(get, never):flixel.util.FlxSignal.FlxTypedSignal<Float->Void>;
+	static var _onVolumeChanged:flixel.util.FlxSignal.FlxTypedSignal<Float->Void> = null;
+	static function get_onVolumeChanged():flixel.util.FlxSignal.FlxTypedSignal<Float->Void>
+	{
+		if(_onVolumeChanged == null)
+		{
+			_onVolumeChanged = new flixel.util.FlxSignal.FlxTypedSignal<Float->Void>();
+			var before:Float->Void = FlxG.sound.volumeHandler;
+			FlxG.sound.volumeHandler = function(volume:Float)
+			{
+				if(before != null) before(volume);
+				_onVolumeChanged.dispatch(volume);
+			};
+		}
+		return _onVolumeChanged;
+	}
+
+	/**
+	 * Another sound with the same audio (V-Slice's), at the same volume, not playing.
+	 */
+	public function clone():FunkinSound
+	{
+		var sound:FunkinSound = new FunkinSound();
+		@:privateAccess
+		if(_sound != null) sound.loadEmbedded(_sound, looped, autoDestroy);
+		sound.volume = volume;
+		FlxG.sound.list.add(sound);
+		return sound;
+	}
+
 	public static function setMusic(newMusic:FlxSound):Void
 	{
 		FlxG.sound.music = newMusic;

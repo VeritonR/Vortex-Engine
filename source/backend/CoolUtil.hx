@@ -33,10 +33,43 @@ class CoolUtil
 		return daList != null ? listFromString(daList) : [];
 	}
 
+	/**
+	 * The text with each of the characters of `dashed` changed to "-" and the ones of `removed` taken out. What the engine did with
+	 * regular expressions in what's called all the time (song names made into file names, the keys of the translations): on C++ each one
+	 * made is a native object the garbage collector finishes off one at a time, and passing by Freeplay's songs quickly made thousands
+	 * of them, the collection stopped the game for 100 to 300 ms. Safe on any thread, nothing is kept.
+	 */
+	public static function swapChars(text:String, dashed:String, removed:String):String
+	{
+		if(text == null) return text;
+		var buf:StringBuf = null;
+		var start:Int = 0;
+		for (i in 0...text.length)
+		{
+			var c:Int = StringTools.fastCodeAt(text, i);
+			var dash:Bool = hasChar(dashed, c);
+			if(!dash && !hasChar(removed, c)) continue;
+
+			if(buf == null) buf = new StringBuf();
+			if(i > start) buf.addSub(text, start, i - start);
+			if(dash) buf.add('-');
+			start = i + 1;
+		}
+		if(buf == null) return text;
+		if(text.length > start) buf.addSub(text, start, text.length - start);
+		return buf.toString();
+	}
+
+	static function hasChar(chars:String, c:Int):Bool
+	{
+		for (i in 0...chars.length)
+			if(StringTools.fastCodeAt(chars, i) == c) return true;
+		return false;
+	}
+
 	inline public static function colorFromString(color:String):FlxColor
 	{
-		var hideChars = ~/[\t\n\r]/;
-		var color:String = hideChars.split(color).join('').trim();
+		var color:String = swapChars(color, '', '\t\n\r').trim();
 		if(color.startsWith('0x')) color = color.substring(color.length - 6);
 
 		var colorNum:Null<FlxColor> = parseColor(color, true);

@@ -285,7 +285,7 @@ class VoicesGroup
 		target.opponentVocals = (opponent != null) ? opponent : new FlxSound();
 		for (sound in [target.vocals, target.opponentVocals])
 		{
-			if(!FlxG.sound.list.members.contains(sound)) FlxG.sound.list.add(sound);
+			if(!FlxG.sound.list.members.contains(sound)) FlxG.sound.list.add(backend.SoundLoader.keepEmpty(sound));
 			#if FLX_PITCH sound.pitch = target.playbackRate; #end
 		}
 		if(player != null) ownPlayer.remove(player);

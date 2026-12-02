@@ -804,6 +804,56 @@ class Strumline
 	public var strumlineScale(default, null):FlxPoint = FlxPoint.get(1, 1);
 	public var ghostTapTimer:Float = 0;
 
+	/**
+	 * V-Slice's phone layout for the side that isn't played (scripts call it on phones for their own strumlines): the receptors at
+	 * that size, its notes not seen. The engine's touch layout already has it that way (see backend.TouchControls), so with it this
+	 * only keeps the size; without it, the receptors take it, from the look's own size.
+	 */
+	/**
+	 * V-Slice's: if a script places this strumline's notes itself. Their height is left to it, like there (the side's receptors say
+	 * so to the notes, see `objects.StrumNote.notesPlacedByScript`).
+	 */
+	public var customPositionData(get, set):Bool;
+	var _customPositionData:Bool = false;
+	function get_customPositionData():Bool return _customPositionData;
+	function set_customPositionData(value:Bool):Bool
+	{
+		_customPositionData = value;
+		for (strum in strums) if(strum != null) strum.notesPlacedByScript = value;
+		return value;
+	}
+
+	/**
+	 * V-Slice's: how long before its time each note of this strumline comes in, in milliseconds, instead of the game's own (when
+	 * `useCustomRenderDistance` is on). See `states.PlayState`'s notes coming in.
+	 */
+	public var customRenderDistanceMs:Float = 0.0;
+	public var useCustomRenderDistance:Bool = false;
+
+	/**
+	 * The song's conductor (V-Slice's strumlines can be given another one; the song's is the only one here).
+	 */
+	public var conductorInUse(get, set):funkin.Conductor;
+	function get_conductorInUse():funkin.Conductor return funkin.Conductor.instance;
+	function set_conductorInUse(value:funkin.Conductor):funkin.Conductor return funkin.Conductor.instance;
+
+	// (V-Slice's own steps of a strumline, which the song does for it here)
+	public function onBeatHit():Void {}
+	public function handleSkippedNotes():Void {}
+
+	public function enterMiniMode(scale:Float = 1):Void
+	{
+		strumlineScale.set(scale, scale);
+		if(backend.TouchControls.touchLayout()) return;
+		for (strum in strums)
+		{
+			if(strum == null) continue;
+			var look:Float = (strum.lookScale > 0) ? strum.lookScale : 0.7;
+			strum.scale.set(look * scale, look * scale);
+		}
+		setNoteSpacing(noteSpacingScale);
+	}
+
 	// ------------------------------------------------------------------------------------------
 	// V-Slice's ways of going through the side's notes
 	// ------------------------------------------------------------------------------------------

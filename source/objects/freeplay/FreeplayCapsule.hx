@@ -956,9 +956,17 @@ class CapsuleRank extends FlxSprite
  */
 class CapsuleNumber extends FlxSprite
 {
-	static final numToString:Array<String> = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
+	/**
+	 * The animation of each digit, by its value. Each number has its own, like on V-Slice: scripts add one of theirs to it and show
+	 * it with `digit` (a question mark for a hidden difficulty: `numToString.push('QUESTION')`, then `digit = 10`).
+	 */
+	public var numToString:Array<String> = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
 
 	public var digit(default, set):Int = 0;
+
+	// (V-Slice's, where its capsule keeps the number's place)
+	public var baseX:Float = 0;
+	public var baseY:Float = 0;
 
 	public function new(x:Float, y:Float, big:Bool = false)
 	{
@@ -977,7 +985,7 @@ class CapsuleNumber extends FlxSprite
 
 	function set_digit(value:Int):Int
 	{
-		if(value < 0 || value > 9) value = 0;
+		if(value < 0 || value >= numToString.length) value = 0;
 
 		animation.play(numToString[value], true, false, 0);
 		centerOffsets(false);

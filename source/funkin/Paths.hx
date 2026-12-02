@@ -159,6 +159,24 @@ class Paths
 		return stripLibrary(path);
 	}
 
+	/**
+	 * The frames of a texture atlas (V-Slice's). A V-Slice sprite given them (`sprite.frames = Paths.getAnimateAtlas(key)`) becomes that
+	 * texture atlas, its animations too (see `FunkinSprite.atlasesOfFrames`). Null if there's no such atlas.
+	 */
+	public static function getAnimateAtlas(key:String, ?library:String, ?settings:Dynamic):Dynamic
+	{
+		var sprite:objects.AtlasSprite = new objects.AtlasSprite();
+		sprite.loadTextureAtlas(key, library, settings);
+		if(!sprite.loaded || sprite.frames == null)
+		{
+			sprite.destroy();
+			return null;
+		}
+		// (the sprite is kept: its frames are the ones given)
+		funkin.graphics.FunkinSprite.atlasesOfFrames.set(sprite.frames, {key: key, library: library, settings: settings, sprite: sprite});
+		return sprite.frames;
+	}
+
 	// A mod's own font, then V-Slice's (the engine's "vcr.ttf" is another font, its HUD's, and scripts lay their texts out by
 	// V-Slice's: spaces to line words up), then the engine's
 	public static function font(key:String):String

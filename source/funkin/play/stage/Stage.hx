@@ -18,9 +18,25 @@ class Stage extends funkin.modding.ScriptedBase
 	public var stageName:String = null;
 
 	/**
+	 * V-Slice's picture its stage scripts mask characters with (they make and give it themselves).
+	 */
+	public var maskTexture:openfl.display.BitmapData = null;
+
+	/**
 	 * The characters by their kind ("bf", "dad" and "gf").
 	 */
-	public var characters(default, null):Map<String, Character> = [];
+	/**
+	 * V-Slice's map of the stage's characters, which is how its stage knows who the song's ones are: scripts that swap a character put
+	 * the new one there themselves (`characters.set('dad', newDad)`), and that one sings the notes from then on (see `StageCharacters`).
+	 */
+	public var characters(get, null):StageCharacters;
+	// (made the first time it's asked for: the stages of scripts are made without the constructor. Not a `Map`: one of strings is
+	// a `StringMap` once built, whose `set()` can't be told about anything)
+	function get_characters():StageCharacters
+	{
+		if(characters == null) characters = new StageCharacters(this);
+		return characters;
+	}
 
 	// Layers of the stage file's things, what scripts add goes behind the ones with a bigger layer
 	var layers:Array<{object:FlxBasic, zIndex:Float}> = null;
@@ -33,6 +49,38 @@ class Stage extends funkin.modding.ScriptedBase
 	public function new(id:String, ?params:Dynamic)
 	{
 		this.id = id;
+	}
+
+	// (the engine's own changes to `characters`, which aren't a script's swap)
+	var settingCharacter:Bool = false;
+
+	// A script put a character in the place of the song's one of a kind on the map (`characters.set('dad', newDad)`). On V-Slice that
+	// makes it the one who sings the notes, the side's icon and what `getDad()` gives: here it's made the song's, where and how the script
+	// left it. A mod's character changer did that: the new character only danced, the old one (hidden) sang, and an event that faded
+	// out the new Boyfriend faded out the old one
+	function characterSetByScript(kind:String, character:Character):Void
+	{
+		if(settingCharacter || game == null || character == null || !isSongKind(kind) || groupOf(kind) == null) return;
+		if(songCharacter(kind) == character) return;
+
+		var x:Float = character.x;
+		var y:Float = character.y;
+		var scaleX:Float = character.scale.x;
+		var scaleY:Float = character.scale.y;
+		var flipX:Bool = character.flipX;
+		var visible:Bool = character.visible;
+		var alpha:Float = character.alpha;
+		var animation:String = character.getAnimationName();
+
+		replaceSongCharacter(character, kind);
+
+		character.scale.set(scaleX, scaleY);
+		character.flipX = flipX;
+		character.setPosition(x, y);
+		character.homePosition = FlxPoint.get(x, y);
+		character.visible = visible;
+		character.alpha = alpha;
+		if(animation != null && animation.length > 0 && character.hasAnimation(animation)) character.playAnim(animation, true);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -299,6 +347,9 @@ class Stage extends funkin.modding.ScriptedBase
 	 * Tells the stage about the characters of the song, once they and the scripts made for them exist.
 	 * On V-Slice it's the stage that puts the characters on their places, with `addCharacter()`: stage scripts override it to do things to them.
 	 */
+	// (the stage was put in the order of its layers once it had its characters, see `add()`)
+	var charactersSetUp:Bool = false;
+
 	public function setupCharacters():Void
 	{
 		if(game == null) return;
@@ -325,6 +376,7 @@ class Stage extends funkin.modding.ScriptedBase
 		// add its layer after adding it (Vs Impostor's falling buildings on Ejected were in front of the characters)
 		addedSinceSort = []; //(on V-Slice these were on the stage before the characters)
 		refresh();
+		charactersSetUp = true;
 	}
 
 	/**
@@ -362,7 +414,10 @@ class Stage extends funkin.modding.ScriptedBase
 		if(charType == null) charType = 'other';
 
 		character.characterType = charType;
+		settingCharacter = true;
 		characters.set(isSongKind(charType) ? charType : character.characterId, character); //(the others by their name, like V-Slice's)
+		settingCharacter = false;
+		giveCameras(character);
 		// (the health icon becomes the one of the character that's added as the player or the opponent, like on V-Slice: mods add
 		// the characters of their "Change Character" events ahead of time and give the song's ones back after, counting on it)
 		if(charType == 'bf') character.initHealthIcon(false);
@@ -626,7 +681,44 @@ class Stage extends funkin.modding.ScriptedBase
 			cameras = member.cameras;
 		}
 		catch(e:Dynamic) {}
-		return cameras == null || cameras.contains(game.camGame);
+		return cameras == null || cameras.contains(game.camGame) || (_cameras != null && cameras == _cameras);
+	}
+
+	/**
+	 * The cameras the stage is drawn on (V-Slice's stage is a group of sprites: giving it cameras gives them to everything on it, the
+	 * characters too, and to what's added to it later). Sonic.exe's Yourself draws the stage on two cameras of its own, side by side:
+	 * they were black, the stage was only on the game's camera.
+	 */
+	public var cameras(get, set):Array<FlxCamera>;
+	var _cameras:Array<FlxCamera> = null;
+	function get_cameras():Array<FlxCamera>
+	{
+		if(_cameras != null) return _cameras;
+		return (game != null) ? [game.camGame] : [FlxG.camera];
+	}
+	function set_cameras(value:Array<FlxCamera>):Array<FlxCamera>
+	{
+		if(game != null && value != _cameras)
+			for (member in members) member.cameras = (value != null) ? value : [game.camGame];
+		return _cameras = value;
+	}
+
+	public var camera(get, set):FlxCamera;
+	function get_camera():FlxCamera
+	{
+		var list:Array<FlxCamera> = cameras;
+		return (list != null && list.length > 0) ? list[0] : FlxG.camera;
+	}
+	function set_camera(value:FlxCamera):FlxCamera
+	{
+		cameras = (value != null) ? [value] : null;
+		return value;
+	}
+
+	// (what's added to the stage gets its cameras, like on V-Slice's group, when a script gave it some)
+	function giveCameras(object:FlxBasic):Void
+	{
+		if(_cameras != null && object != null) object.cameras = _cameras;
 	}
 
 	function allMembers():Array<FlxBasic>
@@ -746,6 +838,7 @@ class Stage extends funkin.modding.ScriptedBase
 	{
 		if(game == null || object == null) return object;
 		addedToStage.set(object, true);
+		giveCameras(object);
 		if(songTypeOf(object) != null)
 		{
 			backIntoGroup(object);
@@ -755,7 +848,11 @@ class Stage extends funkin.modding.ScriptedBase
 
 		var layer:Null<Float> = getLayer(object);
 		var hud:Int = hudStart();
-		if(layer == null) return (hud > -1) ? game.insert(hud, object) : game.add(object);
+		// Once the stage has its characters it was put in order once, like on V-Slice: from then on what's added goes in front of the stage,
+		// like on V-Slice's group, and it's put in the order of its layer when something asks for it (`refresh()`). Scripts give it its
+		// layer after adding it: a character a stage script added at the countdown was put by its layer then (none yet, behind everything),
+		// and stayed behind the Girlfriend it's in front of on V-Slice
+		if(layer == null || charactersSetUp) return (hud > -1) ? game.insert(hud, object) : game.add(object);
 
 		if(layers == null) loadLayers();
 
@@ -825,6 +922,7 @@ class Stage extends funkin.modding.ScriptedBase
 
 	public function insert(position:Int, object:FlxBasic):FlxBasic
 	{
+		giveCameras(object);
 		if(songTypeOf(object) != null)
 		{
 			backIntoGroup(object);
@@ -884,10 +982,11 @@ class Stage extends funkin.modding.ScriptedBase
 		if(game == null) return;
 		if(layers == null) loadLayers();
 
-		// things that were given a layer after being added
+		// things that were given a layer after being added. Only the stage's own, like V-Slice's, which sorts its group: what a script
+		// put on the song's screen itself (a mod's hold covers over the notes) stays where it put it, it was taken under the notes
 		for (member in game.members)
 		{
-			if(member == null || getLayer(member) == null) continue;
+			if(member == null || getLayer(member) == null || !owns(member)) continue;
 
 			var known:Bool = false;
 			for (entry in layers)
@@ -1070,6 +1169,34 @@ class Stage extends funkin.modding.ScriptedBase
 }
 
 class ScriptedStage extends Stage {}
+
+/**
+ * The stage's `characters` (V-Slice's map of them): a map like any other, which also tells the stage when a script puts a character in
+ * the place of the song's player, opponent or girlfriend.
+ */
+@:access(funkin.play.stage.Stage)
+class StageCharacters implements haxe.Constraints.IMap<String, Character>
+{
+	var stage:Stage;
+	var map:haxe.ds.StringMap<Character> = new haxe.ds.StringMap();
+
+	public function new(stage:Stage) this.stage = stage;
+
+	public function get(k:String):Null<Character> return map.get(k);
+	public function set(k:String, v:Character):Void
+	{
+		map.set(k, v);
+		stage.characterSetByScript(k, v);
+	}
+	public function exists(k:String):Bool return map.exists(k);
+	public function remove(k:String):Bool return map.remove(k);
+	public function keys():Iterator<String> return map.keys();
+	public function iterator():Iterator<Character> return map.iterator();
+	public function keyValueIterator():KeyValueIterator<String, Character> return map.keyValueIterator();
+	public function copy():haxe.Constraints.IMap<String, Character> return map.copy();
+	public function toString():String return map.toString();
+	public function clear():Void map.clear();
+}
 
 /**
  * The sprites of a stage, for scripts: `for (sprite in stage.group)`, `length`, `members` and `remove()`.

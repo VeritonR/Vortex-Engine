@@ -817,12 +817,10 @@ class Paths
 		#end
 	}
 
-	inline static public function formatToSongPath(path:String) {
-		final invalidChars = ~/[~&;:<>#\s]/g;
-		final hideChars = ~/[.,'"%?!]/g;
-
-		return hideChars.replace(invalidChars.replace(path, '-'), '').trim().toLowerCase();
-	}
+	// (without regular expressions, see `CoolUtil.swapChars()`: called all the time, the ones it made a call stopped the game when
+	// they were cleaned up, Freeplay's songs passed by quickly made thousands of them)
+	static public function formatToSongPath(path:String):String
+		return CoolUtil.swapChars(path, '~&;:<># \t\n\x0B\x0C\r', ".,'\"%?!").trim().toLowerCase();
 
 	public static var currentTrackedSounds:Map<String, Sound> = [];
 	public static function returnSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true)

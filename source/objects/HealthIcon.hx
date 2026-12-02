@@ -258,6 +258,28 @@ class HealthIcon extends FlxSprite
 	/**
 	 * Shows the icon for an amount of health, from 0 to 2: losing when it's low, winning when it's high (for the icons that have one).
 	 */
+	/**
+	 * V-Slice's: puts the icon on the health bar again, where the song keeps it (`autoUpdate`).
+	 */
+	public function updatePosition():Void
+	{
+		if(autoUpdate && states.PlayState.instance != null && states.PlayState.instance.healthBar != null)
+			states.PlayState.instance.updateIconsPosition();
+	}
+
+	/**
+	 * V-Slice's: a bop, on the steps it bops on (`bopEvery`). The song bops the icons by itself: this is for scripts that bop one
+	 * of their own.
+	 */
+	public function onStepHit(curStep:Int):Void
+	{
+		if(bopEvery == 0 || curStep % bopEvery != 0) return;
+		scale.set(1.2 * targetScale, 1.2 * targetScale);
+		updateHitbox();
+		angle += bopAngle * (isPlayer ? 1 : -1);
+		updatePosition();
+	}
+
 	public function updateHealthIcon(health:Float):Void
 	{
 		updateIconAnim(health * 50);

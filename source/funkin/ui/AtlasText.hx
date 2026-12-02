@@ -18,6 +18,42 @@ class AtlasText extends objects.Alphabet
 		super(x, y, text, this.font == 'bold');
 	}
 
+	/**
+	 * Adds to the end of the text (V-Slice's).
+	 */
+	public function appendText(str:String):Void
+	{
+		if(str == null) throw 'cannot append null';
+		if(str.length > 0) text += str;
+	}
+
+	/**
+	 * The spritesheet of the letters (V-Slice's).
+	 */
+	public var atlas(get, never):FlxAtlasFrames;
+	function get_atlas():FlxAtlasFrames
+	{
+		for (member in members) if(member != null && member.frames != null) return cast member.frames;
+		return Paths.getSparrowAtlas('alphabet');
+	}
+
+	/**
+	 * The letters the font has (V-Slice's): the bold one only has capital letters.
+	 */
+	public var caseAllowed(get, never):Case;
+	function get_caseAllowed():Case return (font == 'bold') ? Upper : Both;
+
+	/**
+	 * The height of the tallest letter (V-Slice's).
+	 */
+	public var maxHeight(get, never):Float;
+	function get_maxHeight():Float
+	{
+		var tallest:Float = 0;
+		for (member in members) if(member != null && member.height > tallest) tallest = member.height;
+		return tallest;
+	}
+
 	public function getWidth():Int return Std.int(width);
 	public function getHeight():Int return Std.int(height);
 }

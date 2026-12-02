@@ -130,6 +130,9 @@ class OptionsMenu extends Page<OptionsMenuPageName>
 
     createItem('PREFERENCES', function() codex.switchPage(Preferences));
     createItem('CONTROLS', function() codex.switchPage(Controls));
+    // (V-Slice's, which opens the engine's screen to measure the offsets: mods put their own items before it, by its name. Without it they
+    // went after "EXIT")
+    createItem('LAG ADJUSTMENT', function() MusicBeatState.switchState(new options.NoteOffsetState()));
 
     // Create an object for the camera to track.
     camFocusPoint = new FlxObject(0, 0, 140, 70);
@@ -146,6 +149,25 @@ class OptionsMenu extends Page<OptionsMenuPageName>
     onMenuChange(items.members[0]);
 
     if (OptionsState.rememberedSelectedIndex < items.length) items.selectItem(OptionsState.rememberedSelectedIndex);
+  }
+
+  /**
+   * The item that opens the save data's options (V-Slice's): their page, or the only one of them if there's just one.
+   */
+  public function addSaveDataOptionsItem(saveDataMenu:SaveDataMenu):Void
+  {
+    // no need to show an entire new menu for just one option
+    if (saveDataMenu.hasMultipleOptions())
+    {
+      createItem('SAVE DATA OPTIONS', function()
+      {
+        codex.switchPage(SaveData);
+      });
+    }
+    else
+    {
+      createItem('CLEAR SAVE DATA', saveDataMenu.openSaveDataPrompt);
+    }
   }
 
   public function addExitItem():Void

@@ -313,6 +313,12 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 			return;
 		}
 
+		if(filters != null && filters.length > 0 && frame != null)
+		{
+			drawFiltered();
+			return;
+		}
+
 		// Blend modes the game can't draw by itself (overlay, hue...) are done by the cameras, like V-Slice's do with every sprite
 		// (backend.CameraBlend): drawn on a camera of their own, then mixed with what's under them. VS Vamp's flash of blood is overlay
 		var mode:Int = (blend != null) ? cast blend : -1;
@@ -339,8 +345,26 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 			backend.CameraBlend.blend(pair.camera, pair.layer, mode);
 	}
 
+	/**
+	 * The texture atlases V-Slice's `Paths.getAnimateAtlas()` gave, by their frames: a sprite given those frames loads the atlas whole, its
+	 * animations too, like V-Slice's sprites given an atlas' frames (`sprite.frames = Paths.getAnimateAtlas(key)`).
+	 */
+	public static var atlasesOfFrames:haxe.ds.ObjectMap<Dynamic, Dynamic> = new haxe.ds.ObjectMap();
+
+	override function set_frames(value:flixel.graphics.frames.FlxFramesCollection):flixel.graphics.frames.FlxFramesCollection
+	{
+		var source:Dynamic = (value != null) ? atlasesOfFrames.get(value) : null;
+		if(source != null)
+		{
+			loadTextureAtlas(source.key, source.library, source.settings);
+			return value;
+		}
+		return super.set_frames(value);
+	}
+
 	public function __super_destroy():Void
 	{
+		clearFiltered();
 		atlas = flixel.util.FlxDestroyUtil.destroy(atlas);
 		super.destroy();
 	}
@@ -400,6 +424,122 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		if(graphic != null && image == null) return;
 
 		atlas.replaceSymbolGraphic(symbol, image, adjustScale != false);
+	}
+
+	/**
+	 * A frame label of the texture atlas (V-Slice's), from the symbol it's playing: its `name`, the frame it starts on (`index`) and how
+	 * many frames it lasts (`duration`). Null if there's none, or it isn't a texture atlas.
+	 */
+	public function getFrameLabel(name:String, ?timeline:Dynamic):Dynamic
+	{
+		if(atlas == null || name == null || atlas.anim == null) return null;
+		// (the symbol playing, then the main one, where the labels of the timeline are)
+		var symbols:Array<Dynamic> = [];
+		try symbols.push(atlas.anim.curSymbol) catch(e:Dynamic) {}
+		if(atlas.anim.symbolDictionary != null) symbols.push(atlas.anim.symbolDictionary.get(atlas.defaultSymbol));
+		for (symbol in symbols)
+		{
+			if(symbol == null) continue;
+			var labels:Array<Dynamic> = null;
+			try labels = symbol.getFrameLabels() catch(e:Dynamic) {}
+			if(labels != null) for (label in labels) if(label != null && label.name == name) return label;
+		}
+		return null;
+	}
+
+	/**
+	 * A texture of the graphics card as what the sprite shows (V-Slice's), copied to an image first.
+	 */
+	public function loadTextureBase(input:openfl.display3D.textures.TextureBase):FunkinSprite
+	{
+		var bitmap:openfl.display.BitmapData = (input != null) ? funkin.graphics.framebuffer.FixedBitmapData.fromTexture(input) : null;
+		if(bitmap == null)
+		{
+			FlxG.log.warn('loadTextureBase - input resulted in null bitmap! $input');
+			return null;
+		}
+		return loadBitmapData(bitmap);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Filters (V-Slice's: blur, glow, shadow... of OpenFL, on the sprite alone)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Filters of OpenFL drawn on the sprite (V-Slice's). Here its picture is filtered on an image of its own every frame, with room around
+	 * it for what the filters spread out (a glow, a blur), and drawn in its place: on the regular sprites, not on texture atlases.
+	 */
+	public var filters(default, set):Array<openfl.filters.BitmapFilter> = null;
+	function set_filters(value:Array<openfl.filters.BitmapFilter>):Array<openfl.filters.BitmapFilter>
+	{
+		filters = value;
+		if(value == null || value.length < 1) clearFiltered();
+		return value;
+	}
+
+	var filteredSprite:FlxSprite = null;
+	var filteredImage:openfl.display.BitmapData = null;
+
+	function clearFiltered():Void
+	{
+		filteredSprite = flixel.util.FlxDestroyUtil.destroy(filteredSprite);
+		if(filteredImage != null) filteredImage.dispose();
+		filteredImage = null;
+	}
+
+	// Draws the sprite filtered, false if it can't be (then it's drawn the usual way)
+	function drawFiltered():Void
+	{
+		if(frame == null || frame.frame == null) return;
+
+		// how far each side the filters spread
+		var left:Int = 0, right:Int = 0, top:Int = 0, bottom:Int = 0;
+		for (filter in filters)
+		{
+			if(filter == null) continue;
+			@:privateAccess
+			{
+				left = Std.int(Math.max(left, filter.__leftExtension));
+				right = Std.int(Math.max(right, filter.__rightExtension));
+				top = Std.int(Math.max(top, filter.__topExtension));
+				bottom = Std.int(Math.max(bottom, filter.__bottomExtension));
+			}
+		}
+
+		dirty = true;
+		updateFramePixels();
+		if(framePixels == null) return;
+
+		var width:Int = framePixels.width + left + right;
+		var height:Int = framePixels.height + top + bottom;
+		if(filteredImage == null || filteredImage.width != width || filteredImage.height != height)
+		{
+			clearFiltered();
+			filteredImage = new openfl.display.BitmapData(width, height, true, 0);
+			filteredSprite = new FlxSprite();
+			filteredSprite.loadGraphic(FlxGraphic.fromBitmapData(filteredImage, false, null, false));
+		}
+		else filteredImage.fillRect(filteredImage.rect, 0);
+
+		filteredImage.copyPixels(framePixels, framePixels.rect, new openfl.geom.Point(left, top));
+		for (filter in filters)
+			if(filter != null) filteredImage.applyFilter(filteredImage, filteredImage.rect, new openfl.geom.Point(), filter);
+
+		// (the frame's flips are on its picture already)
+		var sprite:FlxSprite = filteredSprite;
+		sprite.setPosition(x, y);
+		sprite.offset.set(offset.x + left, offset.y + top);
+		sprite.origin.set(origin.x + left, origin.y + top);
+		sprite.scale.copyFrom(scale);
+		sprite.scrollFactor.copyFrom(scrollFactor);
+		sprite.angle = angle;
+		sprite.alpha = alpha;
+		sprite.color = color;
+		sprite.blend = blend;
+		sprite.shader = shader;
+		sprite.antialiasing = antialiasing;
+		@:privateAccess sprite._cameras = _cameras;
+		sprite.draw();
 	}
 
 	public function getFrameLabelList():Array<String>

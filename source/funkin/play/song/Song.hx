@@ -34,6 +34,11 @@ class Song extends funkin.modding.ScriptedBase
 	 * Name shown on the menus, filled in for the song being played.
 	 */
 	public var songName:String = null;
+
+	/**
+	 * If the song's scores count (V-Slice's: false for one made by a script that isn't a real song).
+	 */
+	public var validScore:Bool = true;
 	public var songArtist:String = null;
 	public var charter:String = null;
 
@@ -68,10 +73,66 @@ class Song extends funkin.modding.ScriptedBase
 	// The song's files
 	// ------------------------------------------------------------------------------------------
 
+	/**
+	 * A song made of the metadata and charts given instead of its files (V-Slice's, which its chart editor plays with): a new one of
+	 * the song's script class if it has one and `includeScript`, its scores not counting unless `validScore`.
+	 */
+	public static function buildRaw(songId:String, metadata:Array<funkin.data.song.SongData.SongMetadata>, variation:String,
+			charts:Map<String, funkin.data.song.SongData.SongChartData>, includeScript:Bool = true, validScore:Bool = false):Song
+	{
+		var result:Song = null;
+		#if HSCRIPT_ALLOWED
+		if(includeScript) result = backend.VSliceScripts.newSongScript(songId, variation);
+		#end
+		if(result == null) result = new Song(songId, {variation: variation});
+		result.useRawData(metadata, charts);
+		result.validScore = validScore;
+		return result;
+	}
+
+	#if MODS_ALLOWED
+	// (a song made by `buildRaw`: its data as it would be written on its files, read instead of them)
+	var rawSong:backend.PolymodCompat.VSliceSong = null;
+	var rawCharts:Map<String, Dynamic> = null;
+	#end
+
+	function useRawData(metadata:Array<funkin.data.song.SongData.SongMetadata>, charts:Map<String, funkin.data.song.SongData.SongChartData>):Void
+	{
+		#if MODS_ALLOWED
+		var variations:Array<backend.PolymodCompat.VSliceVariation> = [];
+		if(metadata != null)
+		{
+			for (meta in metadata)
+			{
+				if(meta == null) continue;
+				var raw:Dynamic = haxe.Json.parse(meta.serialize(false));
+				var variationId:String = (meta.variation != null && meta.variation.length > 0) ? meta.variation : 'default';
+				var listed:Array<String> = metadataDifficulties(raw);
+				variations.push({id: variationId, chartPath: null, metadataPath: null, metadata: raw, difficulties: listed});
+			}
+		}
+		// (the default one first, like the files')
+		variations.sort(function(a, b) return (a.id == 'default' ? 0 : 1) - (b.id == 'default' ? 0 : 1));
+
+		var first:Dynamic = (variations.length > 0) ? variations[0].metadata : null;
+		var opponent:Dynamic = (first != null && first.playData != null && first.playData.characters != null) ? first.playData.characters.opponent : null;
+		rawSong = {id: id, name: (first != null && first.songName != null) ? first.songName : id, icon: (opponent != null) ? Std.string(opponent) : null,
+			variations: variations};
+		if(first != null && first.songName != null) songName = first.songName;
+
+		rawCharts = [];
+		if(charts != null)
+			for (variationId => chart in charts)
+				if(chart != null) rawCharts.set((variationId != null && variationId.length > 0) ? variationId : 'default', haxe.Json.parse(chart.serialize(false)));
+		_difficulties = null;
+		#end
+	}
+
 	#if MODS_ALLOWED
 	// (the song's V-Slice data, found again each time: the mod being played can change)
 	function songData():backend.PolymodCompat.VSliceSong
 	{
+		if(rawSong != null) return rawSong;
 		var found = backend.PolymodCompat.findSong(id);
 		return (found != null) ? found.song : null;
 	}
@@ -364,7 +425,8 @@ class Song extends funkin.modding.ScriptedBase
 	function readDifficulty(diffId:String, variationId:String):SongDifficulty
 	{
 		var variation = variationData(variationId);
-		var file:Dynamic = backend.PolymodCompat.readVariationChart(variation);
+		var file:Dynamic = (rawCharts != null) ? ((variation != null) ? rawCharts.get(variation.id) : null)
+			: backend.PolymodCompat.readVariationChart(variation);
 		var raw:Dynamic = (file != null && file.notes != null) ? Reflect.field(file.notes, diffId) : null;
 		if(!Std.isOfType(raw, Array)) return null;
 

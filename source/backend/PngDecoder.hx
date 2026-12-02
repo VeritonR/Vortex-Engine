@@ -15,6 +15,7 @@ import haxe.io.BytesData;
 class PngDecoder
 {
 	static final SIGNATURE:Array<Int> = [137, 80, 78, 71, 13, 10, 26, 10];
+	static inline final INFLATE_PIECE:Int = 65536;
 
 	public static function decode(file:Bytes):PngPixels
 	{
@@ -117,11 +118,25 @@ class PngDecoder
 
 		var size:Int = height * (stride + 1);
 		var raw:Bytes = Bytes.alloc(size);
+		// A piece at a time: zlib doesn't let hxcpp clean the memory while it works, the cleaning waits for every thread, and a big
+		// image all at once stopped the game's thread for over 100 ms when its memory was cleaned then. Between the pieces it can
 		var inflater:haxe.zip.Uncompress = new haxe.zip.Uncompress();
-		inflater.setFlushMode(FINISH);
-		var result = inflater.execute(compressed, 0, raw, 0);
+		inflater.setFlushMode(SYNC);
+		var piece:Bytes = Bytes.alloc(INFLATE_PIECE);
+		var read:Int = 0;
+		var written:Int = 0;
+		while(written < size)
+		{
+			var result = inflater.execute(compressed, read, piece, 0);
+			if(result == null) break;
+			var count:Int = (result.write < size - written) ? result.write : size - written;
+			raw.blit(written, piece, 0, count);
+			written += count;
+			read += result.read;
+			if(result.done || (result.write == 0 && result.read == 0)) break;
+		}
 		inflater.close();
-		if(result.write < size) return null;
+		if(written < size) return null;
 		inflateTime += Sys.time() - time;
 
 		time = Sys.time();
@@ -133,6 +148,12 @@ class PngDecoder
 		return {width: width, height: height, pixels: pixels};
 	}
 
+	// (once a row: lets hxcpp clean the memory if it's waiting for this thread, these loops don't make anything that would let it)
+	static inline function safePoint():Void
+	{
+		#if cpp cpp.vm.Gc.safePoint(); #end
+	}
+
 	static inline function readInt(bytes:Bytes, pos:Int):Int
 		return (bytes.get(pos) << 24) | (bytes.get(pos + 1) << 16) | (bytes.get(pos + 2) << 8) | bytes.get(pos + 3);
 
@@ -142,6 +163,7 @@ class PngDecoder
 		var rd:BytesData = raw.getData();
 		for (y in 0...height)
 		{
+			safePoint();
 			var row:Int = y * (stride + 1);
 			var filter:Int = get(rd, row);
 			var at:Int = row + 1;
@@ -211,6 +233,7 @@ class PngDecoder
 		{
 			for (y in 0...height)
 			{
+				safePoint();
 				var p:Int = y * (stride + 1) + 1;
 				for (x in 0...width)
 				{
@@ -246,6 +269,7 @@ class PngDecoder
 
 		for (y in 0...height)
 		{
+			safePoint();
 			var at:Int = y * (stride + 1) + 1;
 			for (x in 0...width)
 			{

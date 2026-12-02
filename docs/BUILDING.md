@@ -106,7 +106,15 @@ Then run `art/buildScripts/build_android.bat` (or double click it). It compiles 
 - `art/buildScripts/build_android.bat -Clean` builds everything again from scratch (if a build ever comes out broken)
 - `art/buildScripts/build_android.bat -Install` also installs it on the phone plugged in by USB (with USB debugging on)
 
-The script looks for the JDK, the SDK and the NDK where the top of `art/buildScripts/build_android.ps1` says: change those three lines if yours are somewhere else.
+The script finds the JDK, the SDK and the NDK where `lime setup android` saved them (and in `C:\Android\jdk-17.0.21.0.2+1` and `C:\Androidsdk` when it saved nothing).
+
+**Signing:** an APK has to be signed to be installed. The official builds are signed with the engine's own key, which only its maker has (`android-signing.xml`, kept out of git). Without that file the script signs the APK with the Android SDK's debug key (`.android/debug.keystore` in your user folder, made by the script when it isn't there yet), so anyone can build and install it. A phone can't install an APK signed with another key over the official one: uninstall that one first (its save data goes with it). To sign with a key of your own, make an `android-signing.xml` next to `Project.xml`:
+
+```xml
+<project>
+	<certificate path="C:/path/to/your.keystore" password="..." alias="..." alias-password="..." if="android" />
+</project>
+```
 
 ---
 

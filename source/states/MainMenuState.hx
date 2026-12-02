@@ -95,6 +95,17 @@ class MainMenuState extends MusicBeatState
 
 	public var uiStateMachine:funkin.ui.UIStateMachine = new funkin.ui.UIStateMachine();
 
+	/**
+	 * Opens a prompt over the menu (V-Slice's), calling `onClose` when it closes.
+	 */
+	public function openPrompt(prompt:flixel.FlxSubState, onClose:Void->Void):Void
+	{
+		uiStateMachine.transition(funkin.ui.UIStateMachine.UIState.Interacting);
+		persistentUpdate = false;
+		prompt.closeCallback = function() if(onClose != null) onClose();
+		openSubState(prompt);
+	}
+
 	override function create()
 	{
 		PlayState.isStoryMode = false;

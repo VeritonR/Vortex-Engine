@@ -69,15 +69,6 @@ class Character extends FlxSprite
 
 	public var holdTimer:Float = 0;
 
-	/**
-	 * A long note makes the character sing its note again on each of its pieces (one per step), which on fast songs is every
-	 * couple of frames of the animation: it's done again only once it showed this much of it (in seconds).
-	 */
-	public static var HOLD_REPEAT_TIME:Float = 0.125;
-	var singAnimationTime:Float = 0;
-
-	public function canRestartForHold():Bool
-		return singAnimationTime >= HOLD_REPEAT_TIME || isAnimationFinished();
 	public var heyTimer:Float = 0;
 	public var specialAnim:Bool = false;
 	public var animationNotes:Array<Dynamic> = [];
@@ -411,7 +402,6 @@ class Character extends FlxSprite
 
 	override function update(elapsed:Float)
 	{
-		singAnimationTime += elapsed * (FlxG.animationTimeScale);
 		var timing:Bool = backend.FrameProfile.enabled;
 		var began:Float = timing ? haxe.Timer.stamp() : 0;
 		#if HSCRIPT_ALLOWED
@@ -1363,7 +1353,6 @@ class Character extends FlxSprite
 			atlas.update(0);
 		}
 		_lastPlayedAnimation = AnimName;
-		singAnimationTime = 0;
 
 		if (hasAnimation(AnimName))
 		{

@@ -13,6 +13,15 @@ class SongEventRegistry
 		return backend.VSliceScripts.getSongEvent(id);
 	}
 
+	/**
+	 * Tells every song event that a script event happened (V-Slice's).
+	 */
+	public static function callEvent(scriptEvent:funkin.modding.events.ScriptEvent):Void
+	{
+		for (event in listEvents())
+			if(event != null) funkin.modding.events.ScriptEventDispatcher.callEvent(event, scriptEvent);
+	}
+
 	public static function listEventIds():Array<String>
 	{
 		return backend.VSliceScripts.listSongEvents();

@@ -112,6 +112,18 @@ class StrumNote extends FlxSprite
 	 * itself (to make room for a lane of their own, to swap the sides) and move the notes after it themselves, by how far it went.
 	 * Moving the whole strumline (`Strumline.x`) moves this too. See `notesFromHome`.
 	 */
+	/**
+	 * V-Slice's StrumlineNote: how far below its place it's drawn, and if it keeps updating even with no animation that moves.
+	 */
+	public var yOffset:Float = 0;
+	public var forceActive:Bool = false;
+
+	/**
+	 * If a script places the notes of this receptor's strumline itself (V-Slice's `Strumline.customPositionData`): their height is
+	 * left to it.
+	 */
+	public var notesPlacedByScript:Bool = false;
+
 	public var homeX:Float = Math.NaN;
 	public var homeY:Float = Math.NaN;
 

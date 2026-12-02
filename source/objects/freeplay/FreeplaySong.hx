@@ -30,6 +30,23 @@ class FreeplaySong
 	public var rating:Int = 0; //Stars
 	public var album:String = null;
 	public var previewStart:Float = 0; //Milliseconds
+	public var previewEnd:Null<Float> = null; //(the metadata's, null without one)
+
+	/**
+	 * Where the song's preview starts and ends, V-Slice's way: the metadata's, or 0 and 0.2 when those are out of order or over 1.
+	 */
+	public var previewStartTime(get, never):Float;
+	function get_previewStartTime():Float
+	{
+		var end:Float = (previewEnd != null) ? previewEnd : funkin.util.Constants.DEFAULT_PREVIEW_END_TIME;
+		return (previewStart >= end || previewStart > 1) ? funkin.util.Constants.DEFAULT_PREVIEW_START_TIME : previewStart;
+	}
+	public var previewEndTime(get, never):Float;
+	function get_previewEndTime():Float
+	{
+		var end:Float = (previewEnd != null) ? previewEnd : funkin.util.Constants.DEFAULT_PREVIEW_END_TIME;
+		return (previewStart >= end || end > 1) ? funkin.util.Constants.DEFAULT_PREVIEW_END_TIME : end;
+	}
 
 	#if MODS_ALLOWED
 	public var vslice:VSliceSong = null; //Only on songs from V-Slice mods
@@ -211,6 +228,7 @@ class FreeplaySong
 			displayName = VSliceConvert.str(metadata.songName, name);
 			album = VSliceConvert.str(playData.album, null);
 			previewStart = VSliceConvert.num(playData.previewStart, 0);
+			previewEnd = (playData.previewEnd != null) ? VSliceConvert.num(playData.previewEnd, 0) : null;
 			if(playData.characters != null) opponent = VSliceConvert.str(playData.characters.opponent, icon);
 
 			var timeChanges:Array<Dynamic> = VSliceConvert.list(metadata.timeChanges);

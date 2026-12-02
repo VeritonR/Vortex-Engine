@@ -23,10 +23,21 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
 
-# Where the tools are (the same as in lime's config, ~/.lime/config.xml)
-$javaHome = 'C:\Android\jdk-17.0.21.0.2+1'
-$sdk = 'C:\Androidsdk'
-$ndkTools = Join-Path $sdk 'ndk\21.4.7075529\toolchains\llvm\prebuilt\windows-x86_64\bin'
+# Where the tools are: what `lime setup android` saved on this computer (~/.lime/config.xml), or these folders when it saved nothing
+function Get-LimeSetting($name) {
+	$config = Join-Path $env:USERPROFILE '.lime\config.xml'
+	if (-not (Test-Path $config)) { return $null }
+	$found = [regex]::Match([IO.File]::ReadAllText($config), '<define\s+name="' + $name + '"\s+value="([^"]*)"')
+	if ($found.Success -and $found.Groups[1].Value.Length -gt 0) { return $found.Groups[1].Value }
+	return $null
+}
+$javaHome = Get-LimeSetting 'JAVA_HOME'
+if (-not $javaHome) { $javaHome = 'C:\Android\jdk-17.0.21.0.2+1' }
+$sdk = Get-LimeSetting 'ANDROID_SDK'
+if (-not $sdk) { $sdk = 'C:\Androidsdk' }
+$ndk = Get-LimeSetting 'ANDROID_NDK_ROOT'
+if (-not $ndk) { $ndk = Join-Path $sdk 'ndk\21.4.7075529' }
+$ndkTools = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
 
 $android = Join-Path $root 'export\release\android'
 $bin = Join-Path $android 'bin'
@@ -92,7 +103,23 @@ Step 'Compilando o jogo (lime build android) - a primeira vez demora bastante'
 # (lime also tries to pack the APK at the end, and that part can fail on its own: it's done again below. Only an error before it,
 # while compiling, stops here; the messages of native programs are only text here, not PowerShell errors)
 $ErrorActionPreference = 'Continue'
-$limeOutput = & haxelib run lime build android 2>&1 | ForEach-Object { $line = "$_"; Write-Host $line; $line }
+# The key the APK is signed with: the engine's own (android-signing.xml, only on the computer of who makes the official builds),
+# or, on anyone else's, the Android SDK's debug key, made here when it isn't there yet. An APK signed with another key can't be
+# installed over one signed with the official key: the phone asks to uninstall that one first
+$signing = @()
+if (-not (Test-Path (Join-Path $root 'android-signing.xml'))) {
+	$debugKey = Join-Path $env:USERPROFILE '.android\debug.keystore'
+	if (-not (Test-Path $debugKey)) {
+		New-Item -ItemType Directory -Force (Split-Path $debugKey) | Out-Null
+		& (Join-Path $javaHome 'bin\keytool.exe') -genkeypair -keystore $debugKey -storepass android -alias androiddebugkey -keypass android `
+			-keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US' | Out-Null
+		if (-not (Test-Path $debugKey)) { Fail "nao consegui criar a chave de teste do Android ($debugKey)." }
+	}
+	Write-Host "Sem android-signing.xml: o APK vai ser assinado com a chave de teste do Android ($debugKey)." -ForegroundColor Yellow
+	$keyPath = $debugKey.Replace('\', '/')
+	$signing = @("--certificate-path=$keyPath", '--certificate-password=android', '--certificate-alias=androiddebugkey', '--certificate-alias-password=android')
+}
+$limeOutput = & haxelib run lime build android @signing 2>&1 | ForEach-Object { $line = "$_"; Write-Host $line; $line }
 $limeCode = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($limeCode -ne 0) {

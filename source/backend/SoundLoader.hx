@@ -239,6 +239,17 @@ class SoundLoader
 		return @:privateAccess sound._transform == null;
 
 	/**
+	 * Keeps a sound that has no audio (yet) from being given to another one. Flixel counts a sound that never loaded any as free
+	 * (`exists` false), and the next `FlxG.sound.play()` loads its own audio into it: a song's voices it doesn't have got the countdown's
+	 * sound, and played it again when the song started ("intro2" twice, "introGo" twice). It still plays nothing until it's given audio.
+	 */
+	public static function keepEmpty(sound:FlxSound):FlxSound
+	{
+		if(sound != null && !sound.exists && !destroyed(sound)) sound.exists = true;
+		return sound;
+	}
+
+	/**
 	 * If a sound was destroyed (by a script, `sound.destroy()`): it can't be used anymore.
 	 */
 	public static function isDestroyed(sound:FlxSound):Bool

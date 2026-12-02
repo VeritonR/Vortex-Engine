@@ -666,6 +666,16 @@ class LoadingState extends MusicBeatState
 	 * with the song (or its id), and optionally `practiceMode`, `startTimestamp` (in milliseconds) and `playbackRate`. The song is found
 	 * like Freeplay finds it, on the weeks of the mod being played first; its variation is the one for the character picked on Character Select.
 	 */
+	/**
+	 * V-Slice's: goes to a screen (a screen or a function that makes it), stopping the music if asked.
+	 */
+	public static function transitionToState(state:Dynamic, stopMusic:Bool = false):Void
+	{
+		if(stopMusic && FlxG.sound.music != null) FlxG.sound.music.stop();
+		var next:Dynamic = Reflect.isFunction(state) ? state() : state;
+		if(Std.isOfType(next, flixel.FlxState)) MusicBeatState.switchState(next);
+	}
+
 	public static function loadPlayState(params:Dynamic, shouldStopMusic:Bool = false, asSubState:Bool = false, ?onConstruct:Dynamic):Void
 	{
 		if(!songFromParams(params)) return;

@@ -11,6 +11,7 @@ class ZoomCameraSongEvent extends SongEvent
 	public static final DEFAULT_ZOOM:Float = 1.0;
 	public static final DEFAULT_WIDESCREEN_SCALE:Float = 0.0;
 	public static final DEFAULT_MODE:String = 'direct';
+	public static final DEFAULT_DURATION:Float = 4.0;
 
 	public function new(?_:Dynamic)
 	{

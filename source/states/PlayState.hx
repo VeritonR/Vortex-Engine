@@ -1965,7 +1965,23 @@ public var cameraSpeed:Float = 1;
 				var antialias:Bool = (ClientPrefs.data.antialiasing && !isPixelStage);
 				var tick:Countdown = THREE;
 
-				switch (swagCounter)
+				// V-Slice's songs count down with their note style, like on V-Slice: its pictures (their size and place) and its sounds.
+				// A mod's style that has a countdown of its own (Vs Kapi's: no pictures, ticks for sounds, its traffic light does the rest)
+				// had the engine's ready/set/go and sounds on top of it, a second countdown
+				var vsliceStyle:funkin.play.notes.notestyle.NoteStyle = vsliceCountdownStyle();
+				if (vsliceStyle != null && swagCounter < 4)
+				{
+					var step:String = ['THREE', 'TWO', 'ONE', 'GO'][swagCounter];
+					var sprite:FlxSprite = showVSliceCountdownStep(vsliceStyle, step);
+					switch (swagCounter)
+					{
+						case 0: tick = THREE;
+						case 1: tick = TWO; countdownReady = sprite;
+						case 2: tick = ONE; countdownSet = sprite;
+						default: tick = GO; countdownGo = sprite;
+					}
+				}
+				else switch (swagCounter)
 				{
 					case 0:
 						FlxG.sound.play(Paths.sound('intro3' + introSoundsSuffix), 0.6);
@@ -2017,6 +2033,56 @@ public var cameraSpeed:Float = 1;
 			backend.NetworkManager.log('a script stopped the countdown: waiting for both players again when it starts it');
 		}
 		return true;
+	}
+
+	// The note style V-Slice's song counts down with (its own), null for the other songs
+	function vsliceCountdownStyle():funkin.play.notes.notestyle.NoteStyle
+	{
+		#if HSCRIPT_ALLOWED
+		if (SONG == null || SONG.vslice == null || funkin.play.PlayState.instance == null) return null;
+		try
+		{
+			return funkin.play.PlayState.instance.noteStyle;
+		}
+		catch(e:Dynamic) {}
+		#end
+		return null;
+	}
+
+	// A step of the countdown of a V-Slice note style, like V-Slice's: its picture on the HUD fading out in a beat (none if it has none, like
+	// the "three"), and its sound
+	function showVSliceCountdownStep(style:funkin.play.notes.notestyle.NoteStyle, step:String):FlxSprite
+	{
+		var sound:Dynamic = style.getCountdownSoundPath(step);
+		if (sound != null) FlxG.sound.play(sound, 0.6);
+
+		var sprite:funkin.graphics.FunkinSprite = style.buildCountdownSprite(step);
+		if (sprite == null) return null;
+
+		sprite.cameras = [camHUD];
+		sprite.scrollFactor.set();
+		sprite.updateHitbox();
+		sprite.screenCenter();
+		var offsets:Array<Float> = style.getCountdownSpriteOffsets(step);
+		if (offsets != null && offsets.length > 1)
+		{
+			sprite.x += offsets[0];
+			sprite.y += offsets[1];
+		}
+		var pixel:Bool = style.isCountdownSpritePixel(step);
+		sprite.antialiasing = !pixel && ClientPrefs.data.antialiasing;
+		insert(members.indexOf(noteGroup), sprite);
+
+		var ease:Float->Float = pixel ? function(t:Float) return Math.floor(t * 8) / 8 : FlxEase.cubeInOut;
+		FlxTween.tween(sprite, {alpha: 0}, Conductor.crochet / 1000, {
+			ease: ease,
+			onComplete: function(twn:FlxTween)
+			{
+				remove(sprite);
+				sprite.destroy();
+			}
+		});
+		return sprite;
 	}
 
 	inline private function createCountdownSprite(image:String, antialias:Bool):FlxSprite
@@ -2205,6 +2271,8 @@ public var cameraSpeed:Float = 1;
 		if (songName != 'tutorial' && playAsOpponent) {
 			camZooming = true;
 		}
+		// (V-Slice's songs bop the camera from their start, Psych's from the first note sung: unless a script set the bops itself)
+		if (SONG != null && SONG.vslice != null && !bopRateSetByScript) camZooming = true;
 
 		@:privateAccess
 		FlxG.sound.playMusic(inst._sound, 1, false);
@@ -2285,6 +2353,37 @@ public var cameraSpeed:Float = 1;
 				strum.y = FlxMath.lerp(top, bottom, eased);
 				strum.moveHome(0, strum.y - before);
 			}
+		}
+		if (moving) moveSwappedHud(eased);
+	}
+
+	// The HUD goes to the other side with the receptors, like with "Downscroll": the health bar, its icons and the score where the
+	// receptors aren't, the time where they are. It stayed where it was, under the receptors that came down over it. Moved by how much
+	// its place changes, so where a script put something is kept
+	var swappedHudSide:Float = -1;
+	function moveSwappedHud(eased:Float):Void
+	{
+		if (swappedHudSide < 0) swappedHudSide = ClientPrefs.data.downScroll ? 1 : 0;
+		var before:Float = swappedHudSide;
+		swappedHudSide = eased;
+		if (before == eased) return;
+
+		var height:Float = FlxG.height;
+		var health:Float = height * (FlxMath.lerp(0.89, 0.11, eased) - FlxMath.lerp(0.89, 0.11, before));
+		var time:Float = FlxMath.lerp(19, height - 44, eased) - FlxMath.lerp(19, height - 44, before);
+		var corner:Float = FlxMath.lerp(1, -1, eased) - FlxMath.lerp(1, -1, before); //(the corners' boxes, from the bottom to the top)
+
+		for (object in ([healthBar, iconP1, iconP2, scoreTxt]:Array<FlxObject>))
+			if (object != null) object.y += health;
+		if (botplayTxt != null) botplayTxt.y += health + (eased - before) * 160; //(over the bar going up, under it going down)
+		if (timeTxt != null) timeTxt.y += time;
+		if (timeBar != null) timeBar.y += time;
+		if (keystrokes != null) keystrokes.y += (corner / 2) * (height - keystrokes.height - 40);
+		if (onlineStatsTxt != null)
+		{
+			var move:Float = (corner / 2) * (height - onlineStatsTxt.height - 36);
+			onlineStatsTxt.y += move;
+			if (onlineStatsBg != null) onlineStatsBg.y += move;
 		}
 	}
 
@@ -2377,8 +2476,8 @@ public var cameraSpeed:Float = 1;
 		vocals.pitch = playbackRate;
 		opponentVocals.pitch = playbackRate;
 		#end
-		FlxG.sound.list.add(vocals);
-		FlxG.sound.list.add(opponentVocals);
+		FlxG.sound.list.add(backend.SoundLoader.keepEmpty(vocals));
+		FlxG.sound.list.add(backend.SoundLoader.keepEmpty(opponentVocals));
 		loadExtraVoices(songData);
 
 		inst = new FlxSound();
@@ -2387,7 +2486,7 @@ public var cameraSpeed:Float = 1;
 			inst.loadEmbedded(Paths.inst(songData.song));
 		}
 		catch (e:Dynamic) {}
-		FlxG.sound.list.add(inst);
+		FlxG.sound.list.add(backend.SoundLoader.keepEmpty(inst));
 
 		notes = new FlxTypedGroup<Note>();
 		noteGroup.add(notes);
@@ -3287,12 +3386,24 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(songSpeed < 1) time /= songSpeed;
 			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
 
-			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
+			// (a V-Slice strumline a script gave a distance of its own: its notes come in that long before their time, the others'
+			// as usual. The list is in order of time: what's further than the longest of them waits)
+			var ownTimes:Array<Null<Float>> = customSpawnTimes();
+			var longest:Float = time;
+			if(ownTimes != null) for (own in ownTimes) if(own != null && own > longest) longest = own;
+			var at:Int = 0;
+			while (at < unspawnNotes.length && unspawnNotes[at].strumTime - Conductor.songPosition < longest)
 			{
-				var dunceNote:Note = unspawnNotes[0];
+				var dunceNote:Note = unspawnNotes[at];
 				if(dunceNote == null || !dunceNote.exists || !dunceNote.alive)
 				{
-					unspawnNotes.shift(); //(killed by a script before it came in)
+					unspawnNotes.splice(at, 1); //(killed by a script before it came in)
+					continue;
+				}
+				var own:Null<Float> = (ownTimes != null) ? ownTimes[dunceNote.mustPress ? 1 : 0] : null;
+				if(dunceNote.strumTime - Conductor.songPosition >= ((own != null) ? own : time))
+				{
+					at++;
 					continue;
 				}
 				notes.insert(0, dunceNote);
@@ -4314,9 +4425,30 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	var lyricsText:FlxText;
 	var characterTrails:Map<Character, flixel.addons.effects.FlxTrail> = [];
 	/** Beats between the camera bops of "Camera Bop" (-1: on each section, as always; 0: none). */
-	public var camBopEvery:Int = -1;
+	public var camBopEvery:Float = -1;
+
+	// (a V-Slice script set how often the camera bops, `cameraZoomRate`: the song doesn't turn the bops on by itself at its start)
+	public var bopRateSetByScript:Bool = false;
+
+	// The camera's bop on the beat. V-Slice's songs bop like V-Slice: the stage's zoom times 1.015 (Psych adds 0.015 to the zoom, which is
+	// more on a stage seen from far), and up to the HUD's zoom being 1.35 times its own (Psych stops at a game camera zoom of 1.35, so a
+	// stage seen from up close never bopped)
+	function canBopCamera():Bool
+	{
+		if(!ClientPrefs.data.camZooms) return false;
+		if(SONG != null && SONG.vslice != null) return camHUD.zoom < 1.35 * defaultHUDZoom;
+		return FlxG.camera.zoom < 1.35;
+	}
+
+	function bopCamera():Void
+	{
+		var amount:Float = 0.015 * camZoomingMult * camBopIntensity;
+		if(SONG != null && SONG.vslice != null) FlxG.camera.zoom = Math.max(FlxG.camera.zoom, defaultCamZoom * (1 + amount));
+		else FlxG.camera.zoom += amount;
+		camHUD.zoom += 0.03 * camZoomingMult * camBopIntensity;
+	}
 	public var camBopIntensity:Float = 1;
-	public var camBopOffset:Int = 0; //(beats the bops of `camBopEvery` are moved by, V-Slice's `cameraZoomRateOffset`)
+	public var camBopOffset:Float = 0; //(beats the bops of `camBopEvery` are moved by, V-Slice's `cameraZoomRateOffset`)
 
 	/**
 	 * Does one of Vortex's own events. False if it's not one of them, or the mod has its own with that name.
@@ -4951,6 +5083,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		for (key in names) variables.remove(key);
 		vsliceBoppers = [for (bopper in vsliceBoppers) if(!stageObjects.contains(bopper.sprite)) bopper];
 		stageObjects = [];
+	}
+
+	/**
+	 * If the start of a section moves the camera to who it's on. Psych's sections do every time; on a V-Slice song the camera moves
+	 * when one of its "FocusCamera" events is reached and stays where it is until the next one, which the sections are made from:
+	 * only a section that's on someone else than the last one moves it. Songs whose scripts move the camera themselves (the chart has
+	 * no such events) had it pulled back to the opponent every 4 beats, for a frame, before the script put it back.
+	 */
+	function sectionMovesCamera(sec:Int):Bool
+	{
+		if(SONG == null || SONG.vslice == null || sec <= 0) return true;
+		var current:SwagSection = SONG.notes[sec];
+		var last:SwagSection = SONG.notes[sec - 1];
+		if(current == null || last == null) return true;
+		return (current.gfSection == true) != (last.gfSection == true) || (current.mustHitSection == true) != (last.mustHitSection == true);
 	}
 
 	public function moveCameraSection(?sec:Null<Int>):Void {
@@ -5762,6 +5909,71 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		rating.visible = (!ClientPrefs.data.hideHud && showRating);
 	}
 
+	// The numbers of the combo, under the rating, and how far right the last one went. V-Slice's songs show them from a combo of 10, like
+	// V-Slice (Psych's from the first note)
+	function showComboNumbers(value:Int, placement:Float, style:funkin.play.notes.notestyle.NoteStyle, uiFolder:String, antialias:Bool, xThing:Float):Float
+	{
+		var shown:Bool = (SONG == null || SONG.vslice == null || value >= 10 || value == 0);
+		var daLoop:Int = 0;
+		var separatedScore:String = Std.string(value).lpad('0', 3);
+		for (i in 0...separatedScore.length)
+		{
+			var digit:Int = Std.parseInt(separatedScore.charAt(i));
+			var digitLook = (style != null) ? style.getPopUpLook('comboNumber$digit') : null;
+			var numScore:FlxSprite = takePopUp(Paths.image((digitLook != null) ? digitLook.path : uiFolder + 'num' + digit + uiPostfix));
+			numScore.screenCenter();
+			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
+			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
+			if (scoreCamera == 'Game')
+			{
+				numScore.x = gameRatingX + 10 + (43 * i);
+				numScore.y = gameRatingY + 110;
+			}
+
+			if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
+			else numScore.setGraphicSize(Std.int(numScore.width * daPixelZoom));
+			if (digitLook != null) numScore.scale.set(digitLook.scale, digitLook.scale);
+			numScore.updateHitbox();
+
+			numScore.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
+			numScore.velocity.y -= FlxG.random.int(140, 160) * playbackRate;
+			numScore.velocity.x = FlxG.random.float(-5, 5) * playbackRate;
+			numScore.visible = !ClientPrefs.data.hideHud;
+			numScore.antialiasing = (digitLook != null) ? (!digitLook.pixel && ClientPrefs.data.antialiasing) : antialias;
+
+			if(showComboNum && !cpuControlled && shown)
+				showPopUp(numScore);
+
+			FlxTween.tween(numScore, {alpha: 0}, 0.2 / playbackRate, {
+				onComplete: function(tween:FlxTween)
+				{
+					// (out of the group: scripts that go through it, like Gorefield's ratings, would find it there)
+					releasePopUp(numScore);
+				},
+				startDelay: Conductor.crochet * 0.002 / playbackRate
+			});
+
+			daLoop++;
+			if(numScore.x > xThing) xThing = numScore.x;
+		}
+		return xThing;
+	}
+
+	// V-Slice's songs show "000" when a combo of 10 or more is broken, like V-Slice
+	function showComboBreak():Void
+	{
+		if(cpuControlled || ClientPrefs.data.hideHud) return;
+		var uiFolder:String = "";
+		var antialias:Bool = ClientPrefs.data.antialiasing;
+		if (stageUI != "normal")
+		{
+			uiFolder = uiPrefix + "UI/";
+			antialias = !isPixelStage;
+		}
+		if (scoreCamera == 'Game') findGameRatingSpot();
+		showComboNumbers(0, FlxG.width * 0.35, popUpStyle(), uiFolder, antialias, 0);
+	}
+
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
@@ -5891,48 +6103,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				showPopUp(comboSpr);
 		}
 
-		var separatedScore:String = Std.string(combo).lpad('0', 3);
-		for (i in 0...separatedScore.length)
-		{
-			var digit:Int = Std.parseInt(separatedScore.charAt(i));
-			var digitLook = (style != null) ? style.getPopUpLook('comboNumber$digit') : null;
-			var numScore:FlxSprite = takePopUp(Paths.image((digitLook != null) ? digitLook.path : uiFolder + 'num' + digit + uiPostfix));
-			numScore.screenCenter();
-			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
-			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
-			if (scoreCamera == 'Game')
-			{
-				numScore.x = gameRatingX + 10 + (43 * i);
-				numScore.y = gameRatingY + 110;
-			}
-
-			if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
-			else numScore.setGraphicSize(Std.int(numScore.width * daPixelZoom));
-			if (digitLook != null) numScore.scale.set(digitLook.scale, digitLook.scale);
-			numScore.updateHitbox();
-
-			numScore.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
-			numScore.velocity.y -= FlxG.random.int(140, 160) * playbackRate;
-			numScore.velocity.x = FlxG.random.float(-5, 5) * playbackRate;
-			numScore.visible = !ClientPrefs.data.hideHud;
-			numScore.antialiasing = (digitLook != null) ? (!digitLook.pixel && ClientPrefs.data.antialiasing) : antialias;
-
-			//if (combo >= 10 || combo == 0)
-			if(showComboNum && !cpuControlled)
-				showPopUp(numScore);
-
-			FlxTween.tween(numScore, {alpha: 0}, 0.2 / playbackRate, {
-				onComplete: function(tween:FlxTween)
-				{
-					// (out of the group: scripts that go through it, like Gorefield's ratings, would find it there)
-					releasePopUp(numScore);
-				},
-				startDelay: Conductor.crochet * 0.002 / playbackRate
-			});
-
-			daLoop++;
-			if(numScore.x > xThing) xThing = numScore.x;
-		}
+		xThing = showComboNumbers(combo, placement, style, uiFolder, antialias, xThing);
 		comboSpr.x = xThing + 50;
 		if (ClientPrefs.data.msOffsetDisplay && !cpuControlled && ratingShown && rating.visible)
 			showMsOffset(note, daRating, rating);
@@ -6340,6 +6511,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		var lastCombo:Int = combo;
 		combo = 0;
+		if(lastCombo >= 10 && SONG != null && SONG.vslice != null) showComboBreak();
 
 		health -= subtract * healthLoss;
 		songScore -= 10;
@@ -6403,6 +6575,27 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return vsliceStopped || SONG == null || SONG.oldPsychChart != true;
 	}
 
+	// The time before their own each side's notes come in at, from V-Slice's strumlines that have one of their own
+	// (`useCustomRenderDistance`): [opponent, player], null for the sides without one, or null for no side
+	function customSpawnTimes():Array<Null<Float>>
+	{
+		#if HSCRIPT_ALLOWED
+		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(facade == null || !backend.VSliceScripts.active) return null;
+		var times:Array<Null<Float>> = [null, null];
+		var any:Bool = false;
+		for (side => line in [facade.opponentStrumline, facade.playerStrumline])
+		{
+			if(line == null || !line.useCustomRenderDistance) continue;
+			times[side] = line.customRenderDistanceMs;
+			any = true;
+		}
+		return any ? times : null;
+		#else
+		return null;
+		#end
+	}
+
 	function opponentNoteHit(note:Note):Void
 	{
 		// (a note whose hit a V-Slice script called off comes back every frame until it's gone: what it costs is taken once)
@@ -6452,7 +6645,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
             }
         }
 
-		if (songName != 'tutorial')
+		// (V-Slice's songs bop from their start, unless a script stopped them: a note doesn't turn them back on)
+		if (songName != 'tutorial' && (SONG == null || SONG.vslice == null))
 			camZooming = true;
 
         var botChar:Character = note.mustPress ? boyfriend : dad;
@@ -6480,7 +6674,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
                     if(char.getAnimationName() == holdAnim || char.getAnimationName() == holdAnim + '-loop') canPlay = false;
                     // (a long note keeps the singing going, it doesn't cut what an event or a script made the character do)
                     if(char.specialAnim) canPlay = false;
-                    if(!char.canRestartForHold()) canPlay = false;
+                    if(!holdSingsAgain()) canPlay = false;
                 }
 
                 if(canPlay && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
@@ -6588,7 +6782,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						if(char.getAnimationName() == holdAnim || char.getAnimationName() == holdAnim + '-loop') canPlay = false;
 						// (a long note keeps the singing going, it doesn't cut what an event or a script made the character do)
 						if(char.specialAnim) canPlay = false;
-						if(!char.canRestartForHold()) canPlay = false;
+						if(!holdSingsAgain()) canPlay = false;
 					}
 	
 					if(canPlay && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
@@ -6783,6 +6977,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			return;
 		}
 
+		// ("Camera Bop" every some beats instead of on each section. On the steps, like V-Slice's `cameraZoomRate`: its songs bop every
+		// half or quarter of a beat too, and a quarter of a beat late (they bopped once a beat, on it)
+		if(camBopEvery > 0 && (curStep + camBopOffset * 4) % (camBopEvery * 4) == 0 && camZooming && canBopCamera())
+			bopCamera();
+
 		// (icons a script set to bop on other steps than every beat: V-Slice's `bopEvery`)
 		for (icon in [iconP1, iconP2])
 			if(icon != null && icon.bopEvery > 0 && icon.bopEvery != 4 && curStep % icon.bopEvery == 0)
@@ -6828,12 +7027,6 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(iconP1.bopEvery == 4) iconP1.scale.set(1.2 * iconP1.targetScale, 1.2 * iconP1.targetScale);
 		if(iconP2.bopEvery == 4) iconP2.scale.set(1.2 * iconP2.targetScale, 1.2 * iconP2.targetScale);
 
-		// ("Camera Bop" every some beats instead of on each section)
-		if(camBopEvery > 0 && (curBeat + camBopOffset) % camBopEvery == 0 && camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms)
-		{
-			FlxG.camera.zoom += 0.015 * camZoomingMult * camBopIntensity;
-			camHUD.zoom += 0.03 * camZoomingMult * camBopIntensity;
-		}
 
 		iconP1.updateHitbox();
 		iconP2.updateHitbox();
@@ -7205,6 +7398,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return true;
 	}
 
+	// Each piece of a long note makes the character sing it again on Psych's songs, like Psych 1.0.4 (mods count on it: a character
+	// whose animation plays once is held on it by its long notes). On V-Slice's songs the character sings the note once and holds the
+	// pose while it's held, like V-Slice's: its "-hold" animation comes on by itself when the first one is over
+	inline function holdSingsAgain():Bool
+		return SONG == null || SONG.vslice == null;
+
 	// The extra characters that sing a note sing it, the way the main ones do (long notes keep the pose going)
 	function singExtraCharacters(note:Note, anim:String):Void
 	{
@@ -7220,7 +7419,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				var holdAnim:String = animToPlay + '-hold';
 				if(char.animation.exists(holdAnim)) animToPlay = holdAnim;
 				if(char.getAnimationName() == holdAnim || char.getAnimationName() == holdAnim + '-loop') canPlay = false;
-				if(char.specialAnim || !char.canRestartForHold()) canPlay = false;
+				if(char.specialAnim || !holdSingsAgain()) canPlay = false;
 			}
 
 			if(canPlay) char.playAnim(animToPlay, true);
@@ -7269,15 +7468,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		if (SONG.notes[curSection] != null)
 		{
-			if (generatedMusic && !endingSong && !isCameraOnForcedPos)
+			if (generatedMusic && !endingSong && !isCameraOnForcedPos && sectionMovesCamera(curSection))
 				moveCameraSection();
 
 			// (not on a section that's the rest of the last one, cut where a V-Slice song changes its BPM, see `VSliceConvert.convertChart()`)
-			if (camZooming && FlxG.camera.zoom < 1.35 && ClientPrefs.data.camZooms && camBopEvery < 0 && SONG.notes[curSection].continuesSection != true)
-			{
-				FlxG.camera.zoom += 0.015 * camZoomingMult * camBopIntensity;
-				camHUD.zoom += 0.03 * camZoomingMult * camBopIntensity;
-			}
+			if (camZooming && canBopCamera() && camBopEvery < 0 && SONG.notes[curSection].continuesSection != true)
+				bopCamera();
 
 			if (SONG.notes[curSection].changeBPM)
 			{

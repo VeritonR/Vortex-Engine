@@ -9,6 +9,25 @@ import flixel.addons.text.FlxTypeText;
  */
 class DialogueBox extends cutscenes.VSliceConversation.VSliceDialogueBox
 {
+	/**
+	 * How fast the text is typed (V-Slice's: 1 is a letter every 0.05 seconds, bigger is slower).
+	 */
+	public var speed(default, set):Float = 1;
+	function set_speed(value:Float):Float
+	{
+		speed = value;
+		@:privateAccess if(textDisplay != null) textDisplay.delay = value * 0.05;
+		return value;
+	}
+
+	/**
+	 * The offsets of one of the box's animations (V-Slice's).
+	 */
+	public function setAnimationOffsets(name:String, xOffset:Float, yOffset:Float):Void
+	{
+		@:privateAccess animOffsetMap.set(name, [xOffset, yOffset]);
+	}
+
 	public var dialogueBoxName(get, never):String;
 	function get_dialogueBoxName():String return (data != null && data.name != null) ? data.name : 'UNKNOWN';
 

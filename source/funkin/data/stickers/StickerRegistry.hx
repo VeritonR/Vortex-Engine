@@ -23,6 +23,22 @@ class StickerRegistry
 	/**
 	 * A sticker pack, null if there's no such pack.
 	 */
+	/**
+	 * The default sticker pack (V-Slice's).
+	 */
+	public function fetchDefault():StickerPack
+		return fetchEntry(backend.StickerTransition.DEFAULT_PACK);
+
+	/**
+	 * A sticker pack's file read from its text (V-Slice's).
+	 */
+	public function parseEntryDataRaw(contents:String, ?fileName:String):Dynamic
+	{
+		if(contents == null) return null;
+		try return haxe.Json.parse(contents) catch(e:Dynamic) {}
+		return null;
+	}
+
 	public function fetchEntry(id:String, ?params:Dynamic):StickerPack
 	{
 		if(id == null || id.length < 1) return null;

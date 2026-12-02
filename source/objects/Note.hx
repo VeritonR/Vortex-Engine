@@ -739,7 +739,7 @@ class Note extends FlxSprite
 			}
 		}
 
-		if(copyY)
+		if(copyY && !myStrum.notesPlacedByScript)
 		{
 			if(styleCenter != null && !isSustainNote && !Math.isNaN(styleCenter.y))
 				y = baseY + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + Math.sin(angleDir) * distance;

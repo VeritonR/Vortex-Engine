@@ -8,6 +8,10 @@ class Save
 	/**
 	 * Where V-Slice keeps its save (flixel's FlxSave): the engine's.
 	 */
+	// (V-Slice's versions of its save data)
+	public static final SAVE_DATA_VERSION:thx.semver.Version = '2.1.1';
+	public static final SAVE_DATA_VERSION_RULE:thx.semver.VersionRule = '>=2.1.0 <2.2.0';
+
 	public static var system(get, never):flixel.util.FlxSave;
 	static function get_system():flixel.util.FlxSave return FlxG.save;
 

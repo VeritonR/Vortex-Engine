@@ -151,6 +151,14 @@ class PlayState
 	 */
 	public var currentChart:Dynamic = null;
 
+	// (V-Slice's: a debug key's, the timer of the notes coming in, and the camera its transitions are drawn on, Psych's top one here)
+	public var debugUnbindCameraZoom:Bool = false;
+	public var vwooshTimer:flixel.util.FlxTimer = new flixel.util.FlxTimer();
+	public var camTransition(get, never):FlxCamera;
+	function get_camTransition():FlxCamera return game.camOther;
+	// (V-Slice's getter, which scripts call themselves: `PlayState.instance.get_currentChart().characters`)
+	public function get_currentChart():Dynamic return currentChart;
+
 	/**
 	 * The events of the chart, all of them: scripts go through it to know what the song is going to ask for (the characters it
 	 * changes to, to have them loaded beforehand).
@@ -274,9 +282,9 @@ class PlayState
 	}
 
 	// Beats the camera's zooms are moved by (Psych's are on the first beat of each section, until a script or an event sets these)
-	public var cameraZoomRateOffset(get, set):Int;
-	function get_cameraZoomRateOffset():Int return game.camBopOffset;
-	function set_cameraZoomRateOffset(value:Int):Int return game.camBopOffset = value;
+	public var cameraZoomRateOffset(get, set):Float;
+	function get_cameraZoomRateOffset():Float return game.camBopOffset;
+	function set_cameraZoomRateOffset(value:Float):Float return game.camBopOffset = value;
 
 	// Set by scripts that pause and resume things themselves, so the game doesn't take the next frame for a pause
 	public var justUnpaused:Bool = false;
@@ -584,11 +592,12 @@ class PlayState
 
 	// Beats between each zoom. Psych does it on each section by itself (every 4 beats) or not at all; once a script or an event sets it,
 	// it's every that many beats (moved by `cameraZoomRateOffset`), like on V-Slice, any number of them (Psych's "Camera Bop" way)
-	public var cameraZoomRate(get, set):Int;
-	var zoomRate:Int = 4;
-	function get_cameraZoomRate():Int return game.camZooming ? zoomRate : 0;
-	function set_cameraZoomRate(value:Int):Int
+	public var cameraZoomRate(get, set):Float;
+	var zoomRate:Float = 4;
+	function get_cameraZoomRate():Float return game.camZooming ? zoomRate : 0;
+	function set_cameraZoomRate(value:Float):Float
 	{
+		game.bopRateSetByScript = true;
 		game.camZooming = (value > 0);
 		if(value > 0)
 		{
@@ -796,10 +805,28 @@ class PlayState
 		addedByScripts.set(object, true);
 
 		// (a place in `members`, where the strumlines are things of their own: it goes before what's there)
+		betweenStrumlines.remove(object);
 		var list:Array<Dynamic> = get_members();
 		if(position >= 0 && position < list.length)
 		{
 			var there:Dynamic = list[position];
+			// V-Slice has the player's strumline and then the opponent's: `insert(members.indexOf(playerStrumline) + 1, thing)` is
+			// between them, over the player's notes (a mod's splashes on them). Here both are the one group of the notes: before the
+			// first one is under it, between them over it, in the order they were put there, which `members` keeps between the two
+			// strumlines like V-Slice's list (a mod puts its health bar there piece by piece, each one a place further: they went under
+			// its black background, which covered them)
+			var playerAt:Int = list.indexOf(playerStrumline);
+			var notesAt:Int = game.members.indexOf(game.noteGroup);
+			if(playerAt > -1 && notesAt > -1 && position > playerAt && position <= list.indexOf(opponentStrumline))
+			{
+				var offset:Int = position - playerAt - 1;
+				var at:Int = notesAt + 1;
+				if(offset < betweenStrumlines.length) at = game.members.indexOf(betweenStrumlines[offset]);
+				else if(betweenStrumlines.length > 0) at = game.members.indexOf(betweenStrumlines[betweenStrumlines.length - 1]) + 1;
+				if(at < 0) at = notesAt + 1;
+				betweenStrumlines.insert(offset, object);
+				return game.insert(at, object);
+			}
 			if(there == playerStrumline || there == opponentStrumline) there = game.noteGroup;
 			var real:Int = game.members.indexOf(there);
 			if(real > -1) return game.insert(real, object);
@@ -814,18 +841,26 @@ class PlayState
 	public var members(get, never):Array<Dynamic>;
 	function get_members():Array<Dynamic>
 	{
+		// (what was put between the strumlines, and is still on the screen)
+		var between:Array<FlxBasic> = [for (object in betweenStrumlines) if(game.members.contains(object)) object];
+		betweenStrumlines = between;
+
 		var list:Array<Dynamic> = [];
 		for (member in game.members)
 		{
 			if(member != null && member == game.noteGroup)
 			{
 				list.push(playerStrumline);
+				for (object in between) list.push(object);
 				list.push(opponentStrumline);
 			}
-			else list.push(member);
+			else if(member == null || !between.contains(member)) list.push(member);
 		}
 		return list;
 	}
+
+	// What scripts put between the two strumlines (`insert()`), in order: it's over the notes, right after their group
+	var betweenStrumlines:Array<FlxBasic> = [];
 
 	/**
 	 * How much of the screen a wider phone leaves out on V-Slice, where the strumlines are moved for it. None here.

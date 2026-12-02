@@ -87,8 +87,7 @@ class Language
 	#if TRANSLATIONS_ALLOWED
 	inline static private function formatKey(key:String)
 	{
-		final hideChars = ~/[~&\\\/;:<>#.,'"%?!]/g;
-		return hideChars.replace(key.replace(' ', '_'), '').toLowerCase().trim();
+		return CoolUtil.swapChars(key.replace(' ', '_'), '', "~&\\/;:<>#.,'\"%?!").toLowerCase().trim(); //(see `CoolUtil.swapChars()`)
 	}
 	#end
 

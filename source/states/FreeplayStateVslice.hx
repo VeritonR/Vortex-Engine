@@ -79,6 +79,17 @@ class FreeplayStateVslice extends MusicBeatState
 	public static var CUTOUT_WIDTH:Float = 0;
 	public static var DJ_POS_MULTI:Float = 0.44;
 
+	// (V-Slice's: the fades of the songs' previews, where the songs and the dots go, and the open Freeplay, for its scripts)
+	public static final FADE_IN_DURATION:Float = 0.5;
+	public static final FADE_OUT_DURATION:Float = 0.25;
+	public static final FADE_IN_START_VOLUME:Float = 0.25;
+	public static final FADE_IN_END_VOLUME:Float = 1.0;
+	public static final FADE_OUT_END_VOLUME:Float = 0.0;
+	public static final FADE_IN_DELAY:Float = 0.25;
+	public static final SONGS_POS_MULTI:Float = 0.75;
+	public static final DEFAULT_DOTS_GROUP_POS:Array<Int> = [260, 170];
+	public static var instance(default, null):FreeplayStateVslice = null;
+
 	// What the menu was on the last time it was open
 	static var rememberedSong:String = null; //null for "Random"
 	@:allow(objects.freeplay.FreeplaySong) static var rememberedDifficulty:String = null;
@@ -254,6 +265,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	override function create()
 	{
+		instance = this;
 		loadProfileStart = haxe.Timer.stamp();
 		loadProfileLast = loadProfileStart;
 
@@ -2495,6 +2507,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	override function destroy():Void
 	{
+		if(instance == this) instance = null;
 		previewTimer.cancel();
 		cancelPreviewLoad();
 		SoundLoader.cancelAll(playerLoads);

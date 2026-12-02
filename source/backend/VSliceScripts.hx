@@ -489,6 +489,12 @@ class VSliceScripts
 		]);
 		HxcRuntime.standIns.set('funkin.play.GameOverSubState', function(stand:Dynamic):Dynamic return substates.GameOverSubstate.instance);
 		HxcRuntime.standIns.set('funkin.play.notes.NoteSprite', function(stand:Dynamic):Dynamic return (stand != null) ? stand.note : null);
+		// (only what V-Slice's NoteSprite has, which is a sprite: what Psych's note has of its own doesn't exist for scripts, like there.
+		// A mod's note kinds for notes of the player's side that make other characters sing return on `note.mustPress`, which is null on
+		// V-Slice: Psych's note said true, and the characters never sang them)
+		var noteSpriteNames:Map<String, Bool> = [for (name in ['desaturate', 'direction', 'filters', 'getCurrentAnimation', 'getDefaultAtlasSettings', 'getDefaultSymbol', 'getFirstElement', 'getFrameLabel', 'getFrameLabelList', 'getFramesWithKeyword', 'getParam', 'getSymbolElements', 'handledMiss', 'hasAnimation', 'hasBeenHit', 'hasMissed', 'holdNoteSprite', 'isAnimationDynamic', 'isAnimationFinished', 'isHoldNote', 'kind', 'length', 'listAnimations', 'loadBitmapData', 'loadPacker', 'loadSparrow', 'loadTexture', 'loadTextureAsync', 'loadTextureAtlas', 'loadTextureBase', 'lowPriority', 'makeSolidColor', 'mayHit', 'noteData', 'params', 'replaceSymbolGraphic', 'scaleElement', 'scoreable', 'setHue', 'setupNoteGraphic', 'strumTime', 'tooEarly', 'yOffset']) name => true];
+		for (name in Type.getInstanceFields(flixel.FlxSprite)) noteSpriteNames.set(name, true);
+		HxcRuntime.standInNames.set('funkin.play.notes.NoteSprite', noteSpriteNames);
 		HxcRuntime.standInTypes.set('funkin.play.PlayState', states.PlayState);
 		HxcRuntime.standInTypes.set('funkin.play.GameOverSubState', substates.GameOverSubstate);
 		// (V-Slice's pause menu is the engine's: scripts check what a substate is with it, `event.targetState is PauseSubState`)
@@ -1148,30 +1154,42 @@ class VSliceScripts
 		// song that isn't V-Slice's: Psych makes them with the countdown, and its scripts count on that)
 		if(!modulesOnly) game.makeStrumsEarly();
 
-		var created:ScriptEvent = new ScriptEvent(ScriptEventType.CREATE);
-		callEvent(songScript, created);
-		for (songEvent in chartSongEvents)
-			callEvent(songEvent, created);
-		for (kind in noteKinds)
-			callEvent(kind, created);
+		// (only the song's script is told, like on V-Slice: its song events and note kinds never are. darkness-takeover's "Character
+		// Fade" event sets a character on its `onCreate()` that its stage doesn't have, which stopped it with an error here)
+		callEvent(songScript, new ScriptEvent(ScriptEventType.CREATE));
 
 		// The song starts over by making everything again, scripts expect to be told so they don't show their cutscenes twice.
-		// Psych keeps track of that the same way for its own
-		// The modules aren't told: on V-Slice they're the same ones that set things up for the song the first time, which they undo
-		// or start over from there ("Restart Song" doesn't make anything again). Here they were made again along with everything
-		// else and haven't set anything up yet, and doing what they do on a retry broke on what isn't there
-		// What they do on a retry is undoing what they set up, and these haven't set anything up yet: a script that resets something it
-		// makes at the countdown fails on it not being there (SKYREBORN's Sky). That's not an error of the mod, it isn't reported
+		// Psych keeps track of that the same way for its own.
+		// The modules are told too, like on V-Slice: they last from one try to the next here as well, and what they keep of the song
+		// is set back on their `onSongRetry()` (Sonic.exe's ring count and HUD's misses, the characters a character changer kept, a
+		// lyrics text, a flag that an event already happened). Those went on into the next try. What they undo there was made
+		// again with the song (on V-Slice it's the same song), so undoing it can run into what isn't there anymore (SKYREBORN's
+		// Sky): that's not an error of the mod, and it isn't reported
 		if(states.PlayState.seenCutscene)
 		{
 			hxc.HxcRuntime.quietErrors = true;
 			try
 			{
-				dispatch(new SongRetryEvent(facade.currentDifficulty), false);
+				dispatch(new SongRetryEvent(facade.currentDifficulty));
 			}
 			catch(e:Dynamic) {}
 			hxc.HxcRuntime.quietErrors = false;
 		}
+
+		// (the update of the modules before the song is theirs, see below)
+		var playState:funkin.play.PlayState = funkin.play.PlayState.instance;
+		funkin.play.PlayState.instance = null;
+		// On a retry it's quiet, like the retry itself above: the song was made again here (on V-Slice it's the same one), and what a
+		// module kept of the last one is gone. Sonic.exe's game over is still on until the song tells it it's loaded, and it moved the
+		// Boyfriend that died, which was destroyed with the last song: an error every time the song was started over after a game over
+		if(states.PlayState.seenCutscene) hxc.HxcRuntime.quietErrors = true;
+		try
+		{
+			dispatchToModules(new UpdateScriptEvent(0));
+		}
+		catch(e:Dynamic) {}
+		hxc.HxcRuntime.quietErrors = false;
+		funkin.play.PlayState.instance = playState;
 
 		// The chart, as it was loaded. On V-Slice scripts can change it from here, that part isn't done: they only get to read it
 		var notes:Array<SongNoteData> = [for (note in game.unspawnNotes) if(!note.isSustainNote) NoteSprite.get(note).noteData];
@@ -1185,11 +1203,10 @@ class VSliceScripts
 		// updated many times before that (they last from the start of the game), and some only read their settings when they are:
 		// these were just made, they get an update first. As on V-Slice, that's an update from before the song's PlayState is there
 		// for them: a module that keeps the song's characters when it sees them on an update (the "Change Character" handler of
-		// Schwiftying) and destroys what it kept when the state is done opening would destroy the song's own characters
-		var playState:funkin.play.PlayState = funkin.play.PlayState.instance;
-		funkin.play.PlayState.instance = null;
-		dispatchToModules(new UpdateScriptEvent(0));
-		funkin.play.PlayState.instance = playState;
+		// Schwiftying) and destroys what it kept when the state is done opening would destroy the song's own characters.
+		// That update is before the song tells them it's loaded (`onSongLoaded`), like on V-Slice, where it's the last state's: one after it
+		// had no PlayState, which a module takes for the song being over (darkness-takeover's "Change Character" handler forgot the
+		// characters it had loaded for the song, and stopped it with "not preloaded")
 		dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_END, facade));
 		StepLog.add('Scripts started');
 	}
@@ -2020,8 +2037,8 @@ class VSliceScripts
 		}
 	}
 
-	// Notes of a kind that has a note style have its look (on V-Slice the kind's style is the one of the note itself, its hold and the rest
-	// are the strumline's)
+	// Notes of a kind that has a note style have its look, their long notes too, like on V-Slice (`Strumline.buildHoldNoteSprite()`):
+	// a mod's notes for other characters had the tails of the side's style. The rest (receptors, splashes) is the strumline's
 	static function applyNoteKinds():Void
 	{
 		kindStyles = [];
@@ -2054,7 +2071,7 @@ class VSliceScripts
 			if(cast(kind.base, NoteKind).noanim) note.noAnimation = true;
 
 			var style:funkin.play.notes.notestyle.NoteStyle = kindStyles.get(note.noteType);
-			if(style != null && !note.isSustainNote) style.applyToNote(note);
+			if(style != null && style.applyToNote(note)) note.extraData.set('kindStyled', true);
 		}
 	}
 
@@ -2066,7 +2083,7 @@ class VSliceScripts
 	 */
 	public static function hasKindStyle(note:Note):Bool
 	{
-		return note != null && !note.isSustainNote && note.noteType != null && kindStyles.exists(note.noteType);
+		return note != null && note.extraData.exists('kindStyled');
 	}
 
 	// A module and the listeners it registered belong to the current mod configuration.
@@ -2198,6 +2215,7 @@ class VSliceScripts
 		funkin.play.GameOverSubState.reset();
 		funkin.play.PauseSubState.reset();
 		funkin.play.cutscene.VideoCutscene.reset();
+		funkin.play.Countdown.reset(); //(the note style its countdown was shown with is the last song's)
 		mappedStep = mappedBeat = mappedMeasure = null;
 		funkin.Conductor.reset();
 	}
@@ -2214,6 +2232,27 @@ class VSliceScripts
 	public static function destroy():Void
 	{
 		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), false);
+
+		// Another song comes next (a retry, Story Mode's next song): the modules are told the state changes, like when a menu comes
+		// next. They're told it's done (STATE_CHANGE_END) once the song is made, and they set what they keep of a song back when it
+		// begins: Sonic.exe's ring mechanic stays on otherwise, and isn't made again on the new song (only on V-Slice is the retry the
+		// same song, with its rings still there). Which state comes is only known once it's made
+		if(active && modules.length > 0)
+		{
+			var leaving:Array<HxcInstance> = modules.copy();
+			FlxG.signals.preStateCreate.addOnce(function(next:flixel.FlxState)
+			{
+				if(!Std.isOfType(next, states.PlayState) && !Std.isOfType(next, states.LoadingState)) return;
+				HxcRuntime.quietErrors = true; //(what they let go of was the last song's, gone with it)
+				for (module in leaving)
+				{
+					var base:Module = cast module.base;
+					if(base == null || !base.active) continue;
+					try callEvent(module, new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_BEGIN, next, true)) catch(e:Dynamic) {}
+				}
+				HxcRuntime.quietErrors = false;
+			});
+		}
 
 		// (V-Slice kills the stage as the song is left, stage scripts clean up after themselves there)
 		if(active && stageScript != null && stageScript.hasMethod('kill')) stageScript.call('kill');
@@ -3068,8 +3107,8 @@ class VSliceScripts
 				var rate:Null<Float> = data.getFloat('rate');
 				var offset:Null<Float> = data.getFloat('offset');
 				var intensity:Null<Float> = data.getFloat('intensity');
-				facade.cameraZoomRate = Std.int((rate != null) ? rate : 4);
-				facade.cameraZoomRateOffset = Std.int((offset != null) ? offset : 0);
+				facade.cameraZoomRate = (rate != null) ? rate : 4;
+				facade.cameraZoomRateOffset = (offset != null) ? offset : 0;
 				facade.cameraBopIntensity = 1 + 0.015 * ((intensity != null) ? intensity : 1);
 
 			case 'SetTargetBopSpeed':
@@ -3146,7 +3185,8 @@ class VSliceScripts
 
 		var direction:String = data.getString('easeDir');
 		if(direction == null) direction = 'In';
-		if(~/(In|Out|InOut)$/i.match(ease) || ease == 'linear') direction = '';
+		var lower:String = ease.toLowerCase(); //(the ending "In", "Out" or "InOut", without a regular expression made each time)
+		if(lower.endsWith('in') || lower.endsWith('out') || ease == 'linear') direction = '';
 
 		var found:Dynamic = Reflect.field(FlxEase, ease + direction);
 		if(found == null || !Reflect.isFunction(found))
@@ -3500,6 +3540,18 @@ class VSliceScripts
 		var song:VSliceSongScript = cast script.base;
 		if(song == null || (song.variation != variation && !(variation == 'default' && (song.variation == null || song.variation.length < 1)))) return null;
 		return script.cls.fullName;
+	}
+
+	/**
+	 * A new one of a song's script class (V-Slice's `Song.buildRaw()` makes one of its own), null if the song has none.
+	 */
+	public static function newSongScript(id:String, variation:String):VSliceSongScript
+	{
+		if(id == null) return null;
+		var script = findSongScript(id, (variation == null || variation.length < 1) ? 'default' : variation);
+		if(script == null || script.cls == null) return null;
+		var made = HxcRuntime.instantiate(script.cls, ['unknown']);
+		return (made != null && made.base != null) ? cast made.base : null;
 	}
 
 	public static function registeredSong(id:String, variation:String):VSliceSongScript
