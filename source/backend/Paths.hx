@@ -450,8 +450,12 @@ class Paths
 	inline static public function sound(key:String, ?modsAllowed:Bool = true):Sound
 		return returnSound('sounds/$key', modsAllowed);
 
-	inline static public function music(key:String, ?modsAllowed:Bool = true):Sound
-		return returnSound('music/$key', modsAllowed);
+	static public function music(key:String, ?modsAllowed:Bool = true):Sound
+	{
+		// (the menus' music is the one the player picked, see the "Menu Music" option)
+		var picked:Sound = MenuMusic.get(key);
+		return (picked != null) ? picked : returnSound('music/$key', modsAllowed);
+	}
 
 	/**
 	 * Where the instrumental of a song is inside of the "songs" folder, without its extension: what `returnSound()` is given to load it.

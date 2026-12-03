@@ -8,7 +8,11 @@ class FrameProfile
 {
 	public static var enabled:Bool = false;
 
+	/** The parts of each frame kept apart too, to tell what a slow one was (see TestWatch). */
+	public static var perFrame:Bool = false;
+
 	static var last:Float = 0;
+	static var frameTimes:Map<String, Float> = [];
 	static var times:Map<String, Float> = [];
 	static var counts:Map<String, Int> = [];
 
@@ -29,8 +33,37 @@ class FrameProfile
 	static function add(part:String, ms:Float):Void
 	{
 		times.set(part, (times.exists(part) ? times.get(part) : 0) + ms);
+		if(perFrame) frameTimes.set(part, (frameTimes.exists(part) ? frameTimes.get(part) : 0) + ms);
 		// (a part that took most of a slow frame by itself)
 		if(ms > 150) count('spike in ' + part);
+	}
+
+	/** What took the most of this frame (from 3 ms up, the 6 biggest). */
+	public static function frameReport():String
+	{
+		var parts:Array<String> = [for (part in frameTimes.keys()) if(frameTimes.get(part) >= 3) part];
+		parts.sort(function(a, b) return Reflect.compare(frameTimes.get(b), frameTimes.get(a)));
+		return [for (part in parts.slice(0, 6)) StringTools.trim(part) + ' ' + Std.int(frameTimes.get(part))].join(', ');
+	}
+
+	public static function newFrame():Void
+		if(perFrame) frameTimes.clear();
+
+	// The names of the objects on a state: the tags scripts gave them and the state's own variables ("uiGroup", "boyfriendGroup"...).
+	// Looked for again every 2 seconds: on every frame they'd cost more than what's measured, on a phone
+	static function tagsOf(state:Dynamic):Map<flixel.FlxBasic, String>
+	{
+		var now:Float = haxe.Timer.stamp();
+		if(drawTags != null && drawTagsOf == state && now - drawTagsAt <= 2) return drawTags;
+		drawTags = [for (tag => object in MusicBeatState.getVariables()) if(Std.isOfType(object, flixel.FlxBasic)) (object:flixel.FlxBasic) => tag];
+		for (field in Type.getInstanceFields(Type.getClass(state)))
+		{
+			var value:Dynamic = try Reflect.field(state, field) catch(e:Dynamic) null;
+			if(value != null && Std.isOfType(value, flixel.FlxBasic) && !drawTags.exists(value)) drawTags.set(value, field);
+		}
+		drawTagsOf = state;
+		drawTagsAt = now;
+		return drawTags;
 	}
 
 	/**
@@ -41,13 +74,7 @@ class FrameProfile
 	{
 		if(!enabled || group == null) return NONE;
 		var done:Array<flixel.FlxBasic> = [];
-		var tags:Map<flixel.FlxBasic, String> = [for (tag => object in MusicBeatState.getVariables()) if(Std.isOfType(object, flixel.FlxBasic)) (object:flixel.FlxBasic) => tag];
-		// (and the state's own: "uiGroup", "boyfriendGroup"...)
-		for (field in Type.getInstanceFields(Type.getClass(group)))
-		{
-			var value:Dynamic = try Reflect.field(group, field) catch(e:Dynamic) null;
-			if(value != null && Std.isOfType(value, flixel.FlxBasic) && !tags.exists(value)) tags.set(value, field);
-		}
+		var tags:Map<flixel.FlxBasic, String> = tagsOf(group);
 		for (member in group.members)
 		{
 			if(member == null || !member.exists || !member.active) continue;
@@ -69,6 +96,7 @@ class FrameProfile
 					var childName:String = Type.getClassName(Type.getClass(child)).split('.').pop();
 					if(tags.exists(child)) childName += ' "' + tags.get(child) + '"';
 					add('    ' + name + ' > ' + childName, (haxe.Timer.stamp() - childBegan) * 1000);
+					if(!child.active) continue; //(it stopped by itself: not for restore() to bring back)
 					child.active = false;
 					done.push(child);
 				}
@@ -76,6 +104,7 @@ class FrameProfile
 			var groupBegan:Float = haxe.Timer.stamp();
 			member.update(elapsed);
 			add('  ' + name + ' (itself)', (haxe.Timer.stamp() - groupBegan) * 1000);
+			if(!member.active) continue;
 			member.active = false;
 			done.push(member);
 		}
@@ -92,7 +121,7 @@ class FrameProfile
 	public static var membersDrawTime(default, null):Float = 0;
 
 	static var drawTags:Map<flixel.FlxBasic, String> = null;
-	static var drawTagsOf:flixel.FlxState = null;
+	static var drawTagsOf:Dynamic = null;
 	static var drawTagsAt:Float = 0;
 
 	/**
@@ -106,19 +135,7 @@ class FrameProfile
 		var began:Float = haxe.Timer.stamp();
 		if(state.persistentDraw || state.subState == null)
 		{
-			// (the names are looked for again every 2 seconds: on every frame they'd cost more than what's measured, on a phone)
-			if(drawTags == null || drawTagsOf != state || began - drawTagsAt > 2)
-			{
-				drawTags = [for (tag => object in MusicBeatState.getVariables()) if(Std.isOfType(object, flixel.FlxBasic)) (object:flixel.FlxBasic) => tag];
-				for (field in Type.getInstanceFields(Type.getClass(state)))
-				{
-					var value:Dynamic = try Reflect.field(state, field) catch(e:Dynamic) null;
-					if(value != null && Std.isOfType(value, flixel.FlxBasic) && !drawTags.exists(value)) drawTags.set(value, field);
-				}
-				drawTagsOf = state;
-				drawTagsAt = began;
-			}
-			var tags:Map<flixel.FlxBasic, String> = drawTags;
+			var tags:Map<flixel.FlxBasic, String> = tagsOf(state);
 			var oldCameras = FlxCamera._defaultCameras;
 			if(state.cameras != null) FlxCamera._defaultCameras = state.cameras;
 			for (member in state.members)

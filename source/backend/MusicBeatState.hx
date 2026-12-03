@@ -189,7 +189,12 @@ class MusicBeatState extends FlxState
 			_menuScripts = 1;
 			backend.VSliceScripts.menuOpened(this);
 		}
-		else if(_menuScripts == 1) backend.VSliceScripts.menuUpdate(elapsed);
+		else if(_menuScripts == 1)
+		{
+			var began:Float = backend.FrameProfile.enabled ? haxe.Timer.stamp() : 0;
+			backend.VSliceScripts.menuUpdate(elapsed);
+			backend.FrameProfile.since('    modules of the menu', began);
+		}
 		#end
 
 		//everyStep();
@@ -217,12 +222,20 @@ class MusicBeatState extends FlxState
 		}
 
 		if(FlxG.save.data != null) FlxG.save.data.fullscreen = FlxG.fullscreen;
+		MenuMusic.watch(this);
 		
 		stagesFunc(function(stage:BaseStage) {
 			stage.update(elapsed);
 		});
 
+		var timedMembers = backend.FrameProfile.updateMembers(cast this, elapsed); //(only on a test run that measures, like in PlayState)
 		super.update(elapsed);
+		backend.FrameProfile.restore(timedMembers);
+	}
+
+	override function draw():Void
+	{
+		if(!backend.FrameProfile.drawMembers(this)) super.draw();
 	}
 
 	private function updateSection():Void

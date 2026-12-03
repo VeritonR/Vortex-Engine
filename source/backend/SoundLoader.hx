@@ -503,6 +503,7 @@ class SoundLoader
 	}
 
 	// A sound played straight from its file (only OGG files can be, the others are loaded whole). On the game's thread, like all of lime's
+	@:allow(backend.MenuMusic)
 	static function openStream(file:String):Sound
 	{
 		if(!validFile(file))

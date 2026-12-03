@@ -131,11 +131,14 @@
 					<ul class="feature-list">
 						<li><strong>Freeplay style:</strong> the classic Psych Freeplay or the V-Slice one, with the DJ, capsules, the "NEW" badge, favorites and sorting.</li>
 						<li><strong>Character Select:</strong> switch characters (<kbd>TAB</kbd> in Freeplay) like in the official game.</li>
-						<li><strong>Results screen:</strong> the ratings tally and the rank animations after each song.</li>
+						<li><strong>Results screen:</strong> the ratings tally and the rank animations (Perfect, Excellent, Great, Good, Loss) after each song.</li>
 						<li><strong>Sticker transition</strong> between Freeplay and the songs.</li>
 					</ul>
 				</div>
-				<figure class="shot"><img src="img/vortex/results.jpg" alt="The results screen" width="960" height="540" loading="lazy"><figcaption>The Results screen after a song.</figcaption></figure>
+				<div>
+					<figure class="shot" style="margin-bottom:24px"><img src="img/vortex/charselect.jpg" alt="Character Select" width="960" height="540" loading="lazy"><figcaption>Character Select.</figcaption></figure>
+					<figure class="shot"><img src="img/vortex/results.jpg" alt="The results screen" width="960" height="540" loading="lazy"><figcaption>The Results screen after a song.</figcaption></figure>
+				</div>
 			</div>
 		</div>
 	</section>
@@ -151,10 +154,12 @@
 						<li><strong>Host or join by IP</strong> (port <code>8888</code>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
 						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
 						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
-						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results.</li>
-						<li><strong>The other player's preferences</strong> (<kbd>P</kbd> in the lobby), and their notes seen the way they see them.</li>
-						<li><strong>Sending a mod:</strong> a song from a mod the other player doesn't have can be sent to them and installed, after they accept.</li>
-						<li><strong>Match setup:</strong> win by Score, Misses or Accuracy, with live stats and a results screen for both players.</li>
+						<li><strong>Nickname:</strong> <kbd>TAB</kbd> in the lobby.</li>
+						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results (its key can be changed in Controls).</li>
+						<li><strong>The other player's preferences</strong> (<kbd>P</kbd> in the lobby): downscroll, middlescroll, lane underlay, ghost tapping, note skin, offset and FPS. With <strong>Online: Opponent's View</strong>, you see their notes the way they do.</li>
+						<li><strong>Sending a mod:</strong> a song from a mod the other player doesn't have can be sent to them and installed, after they accept (they see its size and a warning that mods can have scripts). One they have but turned off is only turned on.</li>
+						<li><strong>Match setup:</strong> the host picks the sides and how it's won (Score, Misses or Accuracy), with the other player's numbers live in a corner. Getting knocked out loses; a results screen shows both players.</li>
+						<li><strong>Fair for both:</strong> health drain a mod adds to the opponent's notes is blocked online, and scripts can check <code>onlinePlay</code> / <code>onlineHost</code>.</li>
 					</ul>
 				</div>
 				<figure class="shot"><img src="img/vortex/online.png" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
@@ -194,7 +199,10 @@
 						<li><strong>Speed Up on Miss:</strong> every miss makes the song 5% faster, up to 2x.</li>
 						<li><strong>Ghost Notes:</strong> two notes of the same character close together leave an afterimage.</li>
 						<li><strong>Only Sick:</strong> anything worse than a Sick (and any miss) ends the song.</li>
-						<li><strong>Random Chart</strong>, <strong>Random Scroll Invert</strong>, <strong>Fade In / Fade Out</strong> and <strong>Random Note Speed</strong>.</li>
+						<li><strong>Random Chart:</strong> every note goes to a random column (notes at the same time never land on the same one).</li>
+						<li><strong>Random Scroll Invert:</strong> every 16 beats, the receptors may glide to the other side of the screen, and the notes turn around with them.</li>
+						<li><strong>Fade In / Fade Out:</strong> the notes appear only near the receptors, or disappear before reaching them.</li>
+						<li><strong>Random Note Speed:</strong> each note comes at its own speed.</li>
 					</ul>
 				</div>
 				<div>
@@ -204,16 +212,26 @@
 						<li><strong>Click Between Frames</strong> (Windows): each key press counts from the moment it was made, like the Geometry Dash mod.</li>
 						<li><strong>Keystrokes:</strong> the keys you press on the screen with keys per second: WASD, DFJK, or <strong>Custom</strong>, with an editor to place each key for each number of arrows (1K to 9K).</li>
 						<li><strong>FPS Counter:</strong> Off, Simple or Detailed, with the lowest, average and highest FPS and the CPU, GPU and VRAM used by the game itself.</li>
-						<li><strong>Lane Underlay</strong>, <strong>Hold Note Covers</strong>, <strong>Sustain Wiggle</strong>, <strong>Icon Bop</strong>, <strong>Smooth Health Bar</strong>.</li>
+						<li><strong>Lane Underlay</strong> (with its opacity), <strong>Hold Note Covers</strong>, <strong>Sustain Wiggle</strong>, <strong>Sustains as One Note</strong>, <strong>Icon Bop</strong> and <strong>Smooth Health Bar</strong>.</li>
+						<li><strong>Score Camera:</strong> ratings and combo pop up on the HUD or in the stage.</li>
+						<li><strong>Song Credits Card:</strong> the song's name, composer and charter slide in when it starts.</li>
+						<li><strong>Animated and winning health icons</strong> (see the <a href="modding.html#icons">modding guide</a>).</li>
 						<li><strong>Supersampling</strong> for smoother edges, <strong>Window Mode</strong> and <strong>Sharpness</strong>.</li>
 						<li><strong>Widescreen:</strong> songs and menus fill screens wider than 16:9 instead of leaving black bars.</li>
 						<li><strong>Subtitles</strong> of V-Slice songs and cutscenes, and <strong>Texture Quality</strong> to halve big images.</li>
 						<li><strong>Mods tab:</strong> opens V-Slice's own options menu, with the settings, pages and keys that V-Slice mods add (Psych mods keep theirs on the mods menu).</li>
 						<li><strong>MS Offset Display:</strong> how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early").</li>
 						<li><strong>Check for Updates:</strong> the main menu tells you when a new version of the engine is out.</li>
+						<li><strong>Menu Music:</strong> the mods' (as always), off, the game's own, or the one of any mod you have, on every menu.</li>
 						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
+						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning.</li>
+						<li><strong>Crash screen:</strong> an error doesn't close the game: it shows what happened and where, with a way back to the menus, and saves a report in <code>crash/</code>.</li>
 					</ul>
 				</div>
+			</div>
+			<div class="grid two" style="margin-top:28px">
+				<figure class="shot"><img src="img/vortex/options.jpg" alt="The options menu" width="960" height="540" loading="lazy"><figcaption>The options menu: one panel with tabs, for the keyboard or the mouse.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/vortex_settings.jpg" alt="The Vortex Engine tab of the options" width="960" height="540" loading="lazy"><figcaption>The Vortex Engine tab has all of Vortex's own options.</figcaption></figure>
 			</div>
 		</div>
 	</section>
@@ -310,11 +328,15 @@
 			<div class="grid two" style="margin-top:22px">
 				<figure class="shot"><img src="img/vortex/chart_select.png" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor, with a music player bar and box selection.</figcaption></figure>
 				<figure class="shot"><img src="img/vortex/charselect_editor.jpg" alt="The Character Select and Results editor" width="960" height="540" loading="lazy"><figcaption>The Character Select and Results editor.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/stage_editor.jpg" alt="The stage editor" width="960" height="540" loading="lazy"><figcaption>The stage editor.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/editors.png" alt="The editors menu" width="960" height="540" loading="lazy"><figcaption>The editors menu.</figcaption></figure>
 			</div>
 			<div class="grid three" style="margin-top:22px">
-				<div class="card"><h3>Chart Editor</h3><p>A music player bar, box selection, cut / copy / paste and undo, extra characters' fields, and new chart events with no script needed.</p></div>
+				<div class="card"><h3>Chart Editor</h3><p>A music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed.</p></div>
 				<div class="card"><h3>Stage, Character and more</h3><p>Move things with the mouse, with undo, in the Stage, Character, Dialogue Portrait and Menu Character editors.</p></div>
-				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can add their own with a JSON file.</p></div>
+				<div class="card"><h3>Character Select &amp; Results editor</h3><p>Place the characters, portraits and results animations of a playable character, with a live preview. What it saves works in the official V-Slice too. The character can also be a spritesheet (Vortex only), and the "Icon" tab changes its icon.</p></div>
+				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can <a href="modding.html#tutorials">add their own</a> with a JSON file. It can be hidden in Options → Vortex Engine.</p></div>
+				<div class="card"><h3>Screenshots and the Gallery</h3><p><kbd>F3</kbd> takes a screenshot anywhere, with a preview that opens the folder when clicked. The pictures go to <code>mods/images/gallery</code>; the Gallery shows them with the game's and the mods' images, and <kbd>S</kbd> saves a copy anywhere.</p></div>
 			</div>
 		</div>
 	</section>
@@ -334,6 +356,8 @@
 						<li><strong>Notes and extra characters</strong> added during the song.</li>
 						<li><strong>The game's window:</strong> title, position, size and message boxes.</li>
 						<li><strong>State scripts:</strong> change the menus and make your own loading screen.</li>
+						<li><strong>Hitboxes in the shape of sprites:</strong> buttons that aren't rectangles are only clicked where they're seen (<a href="lua.html#useDynamicHitbox"><code>useDynamicHitbox</code></a>).</li>
+						<li><strong>Blend modes</strong> that really work on Lua sprites (overlay, hardlight, difference, invert), and cameras that turn without empty corners.</li>
 					</ul>
 					<div class="buttons" style="justify-content:flex-start;margin-top:22px">
 						<a class="button primary" href="lua.html">Vortex Lua API</a>

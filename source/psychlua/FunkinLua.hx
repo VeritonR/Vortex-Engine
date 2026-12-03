@@ -1716,7 +1716,9 @@ class FunkinLua {
 			}
 
 			for (arg in args) Convert.toLua(lua, arg);
+			var began:Float = backend.FrameProfile.enabled ? haxe.Timer.stamp() : 0;
 			var status:Int = Lua.pcall(lua, args.length, 1, 0);
+			if (backend.FrameProfile.enabled) backend.FrameProfile.since('      ' + scriptName + ': ' + func, began); //(which script costs)
 
 			// Checks if it's not successful, then show a error.
 			if (status != Lua.LUA_OK) {

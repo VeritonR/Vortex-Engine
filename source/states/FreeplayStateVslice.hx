@@ -90,6 +90,83 @@ class FreeplayStateVslice extends MusicBeatState
 	public static final DEFAULT_DOTS_GROUP_POS:Array<Int> = [260, 170];
 	public static var instance(default, null):FreeplayStateVslice = null;
 
+	// ------------------------------------------------------------------------------------------
+	// The main menu behind it
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * The main menu as it was when Freeplay was picked on it (a picture of the game's part of the window), shown behind Freeplay: on V-Slice
+	 * Freeplay opens over the main menu, which stays drawn under it while it comes in and goes out. Here they're two screens, and
+	 * Freeplay came in and went out over black. Null until the main menu opens it (and when the picture couldn't be taken).
+	 */
+	public static var menuPicture(default, null):openfl.display.BitmapData = null;
+
+	/**
+	 * Takes the picture of the main menu, from what the window showed last (`takeMenuPictureNextFrame()` hides the FPS counter first).
+	 */
+	public static function takeMenuPicture():Void
+	{
+		try
+		{
+			var window = FlxG.stage.window;
+			var image:lime.graphics.Image = window.readPixels();
+			if(image == null || image.width < 1 || image.height < 1) return;
+
+			// the game's part of the window (not the black bars around it), in the picture's pixels
+			var ratio:Float = image.width / Math.max(1, FlxG.stage.stageWidth);
+			var left:Int = Std.int(Math.max(0, FlxG.game.x * ratio));
+			var top:Int = Std.int(Math.max(0, FlxG.game.y * ratio));
+			var width:Int = Std.int(Math.min(image.width - left, FlxG.width * FlxG.scaleMode.scale.x * ratio));
+			var height:Int = Std.int(Math.min(image.height - top, FlxG.height * FlxG.scaleMode.scale.y * ratio));
+			if(width < 1 || height < 1) return;
+
+			var cut:lime.graphics.Image = new lime.graphics.Image(null, 0, 0, width, height, 0xFF000000);
+			cut.copyPixels(image, new lime.math.Rectangle(left, top, width, height), new lime.math.Vector2(0, 0));
+			if(menuPicture != null) menuPicture.dispose();
+			menuPicture = openfl.display.BitmapData.fromImage(cut);
+		}
+		catch(e:Dynamic)
+		{
+			trace('The main menu\'s picture for Freeplay couldn\'t be taken: $e');
+		}
+	}
+
+	/**
+	 * Takes the picture of the frame being drawn now, right after the game drew it on the window and before it's shown (the window
+	 * keeps more than one: what it had before could be one where the menu's item was flickering off), with the FPS counter hidden on
+	 * it (it's drawn over the game). Then calls `then`, on the next frame.
+	 */
+	public static function takeMenuPictureNextFrame(then:Void->Void):Void
+	{
+		var fps = Main.fpsVar;
+		var fpsWasVisible:Bool = (fps != null && fps.visible);
+		if(fps != null) fps.visible = false;
+		var window = FlxG.stage.window;
+		window.onRender.add(function(_)
+		{
+			takeMenuPicture();
+			if(fps != null && fpsWasVisible) fps.visible = true;
+			FlxG.signals.preUpdate.addOnce(function() if(then != null) then());
+		}, true, -1000); //(after OpenFL drew the stage)
+	}
+
+	var menuBehind:FlxSprite = null;
+
+	// The picture of the main menu, under everything
+	function addMenuBehind():Void
+	{
+		if(menuPicture == null) return;
+		var graphic:flixel.graphics.FlxGraphic = flixel.graphics.FlxGraphic.fromBitmapData(menuPicture, false, null, false);
+		graphic.destroyOnNoUse = false; //(the picture is kept for the next time: Freeplay comes back from the songs over it too)
+		menuBehind = new FlxSprite().loadGraphic(graphic);
+		menuBehind.setGraphicSize(FlxG.width, FlxG.height);
+		menuBehind.updateHitbox();
+		menuBehind.setPosition(0, 0);
+		menuBehind.scrollFactor.set();
+		menuBehind.antialiasing = ClientPrefs.data.antialiasing;
+		add(menuBehind);
+	}
+
 	// What the menu was on the last time it was open
 	static var rememberedSong:String = null; //null for "Random"
 	@:allow(objects.freeplay.FreeplaySong) static var rememberedDifficulty:String = null;
@@ -331,6 +408,7 @@ class FreeplayStateVslice extends MusicBeatState
 		rankCamera.bgColor = FlxColor.TRANSPARENT;
 		FlxG.cameras.add(rankCamera, false);
 
+		addMenuBehind();
 		createCard();
 		profileLoadStep("Create card");
 		createDifficulties();
@@ -1478,7 +1556,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 		// the files are looked for now, with the song's mod, what comes later doesn't depend on it
 		var file:String = null;
-		if(song == null) file = SoundLoader.getFile('music/freeplayRandom');
+		if(song == null) file = backend.MenuMusic.fileOf('freeplayRandom', SoundLoader.getFile('music/freeplayRandom'));
 		else file = FreeplayData.withMod(song.folder, () -> SoundLoader.getFile(getSongInstKey(song), 'songs'));
 
 		var previewLoadStart:Float = haxe.Timer.stamp();

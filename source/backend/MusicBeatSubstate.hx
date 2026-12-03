@@ -93,7 +93,9 @@ class MusicBeatSubstate extends FlxSubState
 			}
 		}
 
+		var timedMembers = backend.FrameProfile.updateMembers(cast this, elapsed); //(only on a test run that measures, like in PlayState)
 		super.update(elapsed);
+		backend.FrameProfile.restore(timedMembers);
 	}
 
 	private function updateSection():Void

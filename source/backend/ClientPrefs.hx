@@ -80,6 +80,7 @@ import states.TitleState;
 	public var smoothHealthBar:Bool = false;
 	public var hitsoundVolume:Float = 0;
 	public var pauseMusic:String = 'Tea Time';
+	public var menuMusic:String = 'Mods'; //(backend.MenuMusic: "Mods", "Off", "Default" or a mod's folder)
 	public var checkForUpdates:Bool = false; //(Psych's, off and unused: mods may still read it)
 	public var checkVortexUpdates:Bool = true; //the main menu says when a new version of Vortex Engine is out (see backend.UpdateChecker)
 	public var skippedUpdate:String = ''; //the version the player said "not now" to

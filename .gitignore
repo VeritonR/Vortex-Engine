@@ -32,3 +32,7 @@ android-signing.xml
 CLAUDE.md
 AGENTS.md
 auditoria-vslice/*
+
+# Test tools of the assistants (kept on this computer only)
+art/tools/dev/
+art/tools/tests/

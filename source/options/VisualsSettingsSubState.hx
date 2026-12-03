@@ -139,6 +139,15 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		option.onChange = onChangePauseMusic;
 
+		var option:Option = new Option('Menu Music:',
+			"Which music do the menus play? \"Mods\" lets the mods that are on decide,
+\"Default\" is the game's own, or pick the one of a mod for every menu.",
+			'menuMusic',
+			STRING,
+			backend.MenuMusic.choices());
+		addOption(option);
+		option.onChange = onChangeMenuMusic;
+
 		#if DISCORD_ALLOWED
 		var option:Option = new Option('Discord Rich Presence',
 			"Uncheck this to prevent accidental leaks, it will hide the Application from your \"Playing\" box on Discord",
@@ -199,6 +208,13 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic)));
 
 		changedMusic = true;
+	}
+
+	function onChangeMenuMusic()
+	{
+		if(OptionsState.onPlayState) return; //(a song is paused under the options)
+		changedMusic = false;
+		backend.MenuMusic.apply();
 	}
 
 	function onChangeNoteSkin()

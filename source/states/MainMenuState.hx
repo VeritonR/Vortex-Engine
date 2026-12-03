@@ -268,10 +268,20 @@ class MainMenuState extends MusicBeatState
 		var menu:OptionsMenu = new OptionsMenu(false, true);
 		menu.onClosed = optionsClosed;
 		openSubState(menu);
+		// (from black, like a screen that was switched to: the options don't take keys until it's over)
+		menu.openSubState(new CustomFadeTransition(0.5, true));
 	}
 
 	function optionsClosed():Void
 	{
+		// the menu as it was before the options were picked (the other items faded out with them)
+		menuFlash.visible = false;
+		for (memb in allItems())
+		{
+			FlxTween.cancelTweensOf(memb);
+			memb.alpha = 1;
+			memb.visible = true;
+		}
 		selectedSomethin = false;
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence(Language.getPhrase('discord_main_menu', 'In the Main Menu'), null, 'menu');
@@ -448,9 +458,23 @@ class MainMenuState extends MusicBeatState
 		FlxG.mouse.visible = false;
 		if (option == 'options')
 		{
-			// (the options open right over the menu)
+			// (the options open right over the menu, like the other items: the item flickers, the screen fades to black and the options
+			// come in from it. They opened at once, with the key or the click that picked them still held, which could change a setting)
 			FlxG.sound.play(Paths.sound('confirmMenu'));
-			openOptions();
+			selectedSomethin = true;
+			if (ClientPrefs.data.flashing)
+				FlxFlicker.flicker(menuFlash, 1.1, 0.15, false);
+			FlxFlicker.flicker(item, 1, 0.06, true, false, function(flick:FlxFlicker)
+			{
+				CustomFadeTransition.finishCallback = openOptions;
+				openSubState(new CustomFadeTransition(0.5, false));
+			});
+			for (memb in allItems())
+			{
+				if (memb == item) continue;
+				FlxTween.cancelTweensOf(memb);
+				FlxTween.tween(memb, {alpha: 0}, 0.4, {ease: FlxEase.quadOut});
+			}
 			return;
 		}
 
@@ -460,8 +484,27 @@ class MainMenuState extends MusicBeatState
 		if (ClientPrefs.data.flashing && option != 'close')
 			FlxFlicker.flicker(menuFlash, 1.1, 0.15, false);
 
-		FlxFlicker.flicker(item, (option == 'close') ? 0.5 : 1, 0.06, false, false, function(flick:FlxFlicker)
+		// V-Slice's Freeplay comes in over the menu, which stays as it is behind it (see FreeplayStateVslice.menuPicture)
+		var overMenu:Bool = (option == 'freeplay' && ClientPrefs.data.freeplayStyle == 'V-Slice');
+
+		FlxFlicker.flicker(item, (option == 'close') ? 0.5 : 1, 0.06, overMenu, false, function(flick:FlxFlicker)
 		{
+			if (overMenu)
+			{
+				FlxFlicker.stopFlickering(menuFlash);
+				menuFlash.visible = false;
+				states.FreeplayStateVslice.takeMenuPictureNextFrame(function()
+				{
+					if (states.FreeplayStateVslice.menuPicture != null)
+					{
+						FlxTransitionableState.skipNextTransIn = true;
+						FlxTransitionableState.skipNextTransOut = true;
+					}
+					MusicBeatState.switchState(new states.FreeplayStateVslice());
+				});
+				return;
+			}
+
 			switch (option)
 			{
 				case 'story_mode':
@@ -497,6 +540,7 @@ class MainMenuState extends MusicBeatState
 			}
 		});
 
+		if (overMenu) return;
 		for (memb in allItems())
 		{
 			if (memb == item) continue;

@@ -202,7 +202,8 @@ class FunkinSound extends FlxSound
 	 */
 	public static function playMusic(key:String, ?params:Dynamic):Bool
 	{
-		var sound:Sound = resolve(key, true);
+		var sound:Sound = backend.MenuMusic.get(key); //(the "Menu Music" option)
+		if(sound == null) sound = resolve(key, true);
 		if(sound == null) return false;
 
 		var volume:Float = (params != null && params.startingVolume != null) ? params.startingVolume : 1;

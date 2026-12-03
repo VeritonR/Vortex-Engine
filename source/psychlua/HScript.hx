@@ -460,7 +460,9 @@ class HScript extends Iris
 
 		try {
 			var func:Dynamic = interp.variables.get(funcToRun); // function signature
+			final began:Float = backend.FrameProfile.enabled ? haxe.Timer.stamp() : 0;
 			final ret = Reflect.callMethod(null, func, args ?? []);
+			if (backend.FrameProfile.enabled) backend.FrameProfile.since('      ' + origin + ': ' + funcToRun, began); //(which script costs)
 			#if mobile
 			if (failingFunctions != null && failingFunctions.exists(funcToRun)) failingFunctions.remove(funcToRun); //(only the ones that fail every time in a row)
 			#end

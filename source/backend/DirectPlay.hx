@@ -44,6 +44,11 @@ import sys.io.File;
  * --nomenuscripts      The menus don't run the modules of the V-Slice mods (to see what they leave behind).
  * --cpumasks          Masked layers of texture atlases are cut on the CPU, the old way (to compare with the graphics card's way).
  * --imagesat=SECONDS That long after the song (or menu) opens, the images loaded and the memory each takes, the biggest first.
+ * --perf               Every 5 seconds, how long the update and the drawing take, and what of the screen or which script takes the most.
+ * --hitches=SECONDS    Each frame that took longer than that (0.05), with why: update, drawing, the slowest objects and scripts, and if
+ *                      the garbage collector ran.
+ * --events             Each screen that opens and each sound that starts, with its time.
+ * --checkpng=FOLDER,FOLDER,FILE  Compares the engine's PNG decoder with lime's on every PNG of those folders, and writes it on that file.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
  * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
  *                      "vslicefreeplay"), to find what a menu leaves behind for the song.
@@ -870,8 +875,8 @@ class DirectPlay
 		if(options.exists('touchlog')) TouchControls.logTouches = true;
 
 		// "--profile=FILE": hxcpp's own sampling profiler (which functions the time went to), from when the song is on the screen
-		// until the game closes. Needs the stack information the crash handler build has
-		#if (cpp && HXCPP_STACK_TRACE)
+		// until the game closes. Only on a build made with "-D HXCPP_PROFILER": hxcpp leaves it out of the others
+		#if (cpp && HXCPP_PROFILER)
 		if(options.exists('profile'))
 		{
 			cpp.vm.Profiler.start(options.get('profile'));
@@ -883,17 +888,9 @@ class DirectPlay
 		if(options.exists('hitches'))
 		{
 			var limit:Float = number('hitches', 0.05);
-			if(limit <= 0) limit = 0.05;
-			var last:Float = -1;
-			var began:Float = haxe.Timer.stamp();
-			FlxG.stage.addEventListener(Event.ENTER_FRAME, function(_)
-			{
-				var now:Float = haxe.Timer.stamp();
-				if(last >= 0 && now - last > limit)
-					say('HITCH ' + Std.int((now - last) * 1000) + ' ms at ' + FlxMath.roundDecimal(now - began, 2) + 's on ' + Type.getClassName(Type.getClass(FlxG.state)));
-				last = now;
-			});
+			TestWatch.hitches((limit > 0) ? limit : 0.05, say);
 		}
+		if(options.exists('events')) TestWatch.events(say);
 
 		// The game pauses itself while its window isn't the one being used (an option of the game). Nobody is there to click on it
 		// when it's opened like this, and whatever else is going on in the computer can leave it waiting on the title screen forever
@@ -1462,6 +1459,7 @@ class DirectPlay
 
 	static function takeShot(index:Int):Void
 	{
+		TestWatch.picture();
 		try
 		{
 			var folder:String = options.exists('shotdir') ? options.get('shotdir') : '';

@@ -63,7 +63,10 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 
 	function updateAlbum():Void
 	{
+		var hadAlbum:Bool = (albumData != null && visible);
 		albumData = FreeplayData.getAlbum(albumId);
+		artWanted = null;
+		titleWaiting = false;
 		if(albumData == null)
 		{
 			visible = false;
@@ -71,9 +74,33 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 		}
 		visible = true;
 
-		if(Paths.fileExists('images/${albumData.artAsset}.png', IMAGE)) showAlbumArt(albumData.artAsset);
+		if(Paths.fileExists('images/${albumData.artAsset}.png', IMAGE) && !showAlbumArt(albumData.artAsset) && albumTitle != null)
+		{
+			// (its picture is on its way: its title waits for it, the one before it had the picture of another album. And an album after
+			// none isn't seen yet, with what the last one had)
+			titleWaiting = true;
+			titleMod = Mods.currentModDirectory;
+			visible = hadAlbum;
+			return;
+		}
 
 		buildAlbumTitle(albumData.titleAsset, albumData.titleOffsets);
+	}
+
+	var titleWaiting:Bool = false; //(the title of the album is shown with its picture, when it's there)
+	var titleMod:String = null; //(and found on the mod of the album)
+
+	// The picture of the album that's picked is there (or couldn't be read): it changes now, with its title
+	function albumReady():Void
+	{
+		if(!titleWaiting || albumData == null) return;
+		titleWaiting = false;
+		visible = true;
+		FreeplayData.withMod(titleMod, function() buildAlbumTitle(albumData.titleAsset, albumData.titleOffsets));
+		if(introTimer != null && !introTimer.finished) return; //(coming in)
+		newAlbumArt.playAnim('switch');
+		showTitle();
+		if(albumTitle.animation.exists('switch')) albumTitle.animation.play('switch');
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -83,9 +110,7 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 	// A picture not loaded yet is read from its file and decoded on another thread (the way the loading screen does it, see
 	// `backend.PngDecoder`), and put on the album once it's ready, if its album is still the one picked: a mod with an album for each of
 	// its songs (Vs Impostor's 41, of 1000x1000 pixels) stopped the game for 150 to 340 ms on each song passed by. It's read once the
-	// song stayed picked for a moment, like the song's preview, and one at a time: the albums passed by aren't read at all. (Decoding
-	// on the thread still stops the game while it lasts if the game's thread cleans its memory then: hxcpp's cleaning waits for every
-	// thread, and zlib doesn't let it in until it's done)
+	// song stayed picked for a moment, like the song's preview, and one at a time: the albums passed by aren't read at all
 	static inline final ART_DELAY:Float = 0.25;
 	var artWanted:String = null; //(the key of the picture the album should have)
 	var artWait:Float = 0;
@@ -93,7 +118,8 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 	var artFile:Map<String, String> = [];
 	var readArts:sys.thread.Deque<{key:String, file:String, png:backend.PngDecoder.PngPixels, bytes:haxe.io.Bytes}> = new sys.thread.Deque();
 
-	function showAlbumArt(asset:String):Void
+	// False when it has to be read first
+	function showAlbumArt(asset:String):Bool
 	{
 		var key:String = Language.getFileTranslation('images/$asset') + '.png';
 		#if sys
@@ -106,12 +132,12 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 				artWanted = key;
 				artFile.set(key, file);
 				artWait = ART_DELAY;
-				return;
+				return false;
 			}
 		}
 		#end
-		artWanted = null;
 		newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, Paths.image(asset));
+		return true;
 	}
 
 	function readArt(key:String, file:String):Void
@@ -148,10 +174,11 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 				{
 					var bitmap:openfl.display.BitmapData = null;
 					if(read.png != null) bitmap = backend.PngDecoder.toBitmapData(read.png);
-					else if(read.bytes != null) bitmap = openfl.display.BitmapData.fromBytes(read.bytes); //(one PngDecoder doesn't read)
+					else if(read.bytes != null) bitmap = openfl.display.BitmapData.fromBytes(read.bytes); //(one PngDecoder doesn't read, like a JPEG named ".png": the game waits for it)
 					if(bitmap != null) graphic = Paths.cacheBitmap(read.key, null, bitmap, true, read.file);
 				}
 				if(graphic != null) newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, graphic);
+				albumReady();
 			}
 			read = readArts.pop(false);
 		}
@@ -164,6 +191,7 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 			{
 				newAlbumArt.replaceSymbolGraphic(ALBUM_ART_SYMBOL, Paths.currentTrackedAssets.get(artWanted));
 				artWanted = null;
+				albumReady();
 			}
 			else if(artFile.exists(artWanted)) readArt(artWanted, artFile.get(artWanted));
 		}
@@ -279,7 +307,7 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 	public function skipIntro():Void
 	{
 		if(introTimer != null) introTimer.cancel();
-		if(albumData == null) return;
+		if(albumData == null || titleWaiting) return; //(it changes when its picture is there)
 
 		visible = true;
 		newAlbumArt.playAnim('switch');
