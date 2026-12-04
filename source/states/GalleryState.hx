@@ -15,7 +15,7 @@ import sys.FileSystem;
 
 class GalleryState extends MusicBeatState
 {
-    var imagesList:Array<{name:String, path:String}> = [];
+    var imagesList:Array<{name:String, path:String, ?capture:Bool}> = [];
     var curSelected:Int = 0;
 
     var bgWhite:FlxSprite;
@@ -185,13 +185,22 @@ class GalleryState extends MusicBeatState
                 }
             }
         }
+        var folder = backend.Screenshots.FOLDER;
+        if (FileSystem.exists(folder)) {
+            var files = FileSystem.readDirectory(folder);
+            files.sort(Reflect.compare);
+            for (file in files) {
+                if (file.toLowerCase().endsWith('.png') && !FileSystem.isDirectory(folder + file))
+                    imagesList.push({name: file.substr(0, file.length - 4), path: folder + file, capture: true});
+            }
+        }
         #end
 
         if (imagesList.length > 0) {
             changeImage(0);
         } else {
             titleText.text = Language.getPhrase('gallery_empty', "EMPTY FOLDER!");
-            creatorText.text = Language.getPhrase('gallery_empty_info', "No pictures in images/gallery/");
+            creatorText.text = Language.getPhrase('gallery_empty_info', "No pictures in captures/ or images/gallery/");
             titleText.color = FlxColor.RED;
         }
 
@@ -299,6 +308,16 @@ class GalleryState extends MusicBeatState
         }
     }
 
+    public function addCapture(path:String):Void
+    {
+        for (item in imagesList) if (item.path == path) return;
+        imagesList.push({name: haxe.io.Path.withoutExtension(haxe.io.Path.withoutDirectory(path)), path: path, capture: true});
+        if (imagesList.length == 1) {
+            titleText.color = FlxColor.WHITE;
+            changeImage(0);
+        }
+    }
+
     function changeImage(change:Int = 0)
     {
         if (change != 0) FlxG.sound.play(Paths.sound('scrollMenu'));
@@ -329,14 +348,13 @@ class GalleryState extends MusicBeatState
         bgImage.loadGraphic(graphic);
         #end
 
-        var splitName:Array<String> = imgName.split('_'); 
-        
-        titleText.text = splitName[0];
-        
-        if (splitName.length > 1) {
-            creatorText.text = splitName[1];
+        if (item.capture == true) {
+            titleText.text = imgName;
+            creatorText.text = '';
         } else {
-            creatorText.text = Language.getPhrase('gallery_unknown_creator', "Unknown creator");
+            var splitName = imgName.split('_');
+            titleText.text = splitName[0];
+            creatorText.text = splitName.length > 1 ? splitName[1] : Language.getPhrase('gallery_unknown_creator', "Unknown creator");
         }
 
         updateImageScale();

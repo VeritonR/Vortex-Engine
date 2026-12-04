@@ -30,6 +30,8 @@ class Preferences
 	static var otherScheme:Null<String> = null;
 	static function get_controlsScheme():String
 	{
+		// Upstream exposes this preference only on mobile. HUD scripts also read it on desktop.
+		if(!backend.TouchControls.phoneInterface()) return null;
 		if(otherScheme != null) return otherScheme;
 		return (ClientPrefs.data.touchControls == 'Hitbox') ? 'Four Lanes' : 'Arrows';
 	}

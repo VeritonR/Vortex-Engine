@@ -126,16 +126,15 @@ class Save
 	}
 
 	/**
-	 * The best score of a song on a difficulty, null if it was never played: `{score, tallies, accuracy}`. The engine keeps
-	 * the score and the accuracy, not how many of each rating the play had (the tallies are all 0).
+	 * The best score of a song on a difficulty, null if it was never played: `{score, tallies, accuracy}`. Older records have no saved tallies.
 	 */
 	public function getSongScore(songId:String, difficultyId:String = 'normal', ?variation:String):Dynamic
 	{
 		var key:String = backend.FreeplayData.readKey(scoreNameOf(songId, variation), difficultyId);
-		if(!backend.Highscore.songScores.exists(key) || backend.Highscore.songScores.get(key) <= 0) return null;
+		if(!backend.Highscore.songScores.exists(key) || (backend.Highscore.songScores.get(key) <= 0 && !backend.Highscore.songTallies.exists(key))) return null;
 
 		var accuracy:Float = backend.Highscore.songRating.exists(key) ? backend.Highscore.songRating.get(key) : 0;
-		return {score: backend.Highscore.songScores.get(key), tallies: emptyTallies(), accuracy: accuracy};
+		return {score: backend.Highscore.songScores.get(key), tallies: backend.Highscore.copyTallies(backend.Highscore.songTallies.get(key)), accuracy: accuracy};
 	}
 
 	/**
@@ -150,8 +149,8 @@ class Save
 	static function levelScore(week:String, difficultyId:String):Dynamic
 	{
 		var key = backend.FreeplayData.getScoreKey(week, difficultyId);
-		if(!backend.Highscore.weekScores.exists(key) || backend.Highscore.weekScores.get(key) <= 0) return null;
-		return {score: backend.Highscore.weekScores.get(key), tallies: emptyTallies()};
+		if(!backend.Highscore.weekScores.exists(key) || (backend.Highscore.weekScores.get(key) <= 0 && !backend.Highscore.weekTallies.exists(key))) return null;
+		return {score: backend.Highscore.weekScores.get(key), tallies: backend.Highscore.copyTallies(backend.Highscore.weekTallies.get(key))};
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -175,7 +174,11 @@ class Save
 	// The rank of a score, out of its tallies
 	static function rankOf(score:Dynamic):Null<Int>
 	{
-		var tallies:Dynamic = (score != null) ? score.tallies : null;
+		return score != null && score.tallies != null ? rankOfTallies(backend.Highscore.copyTallies(score.tallies)) : null;
+	}
+
+	static function rankOfTallies(tallies:Dynamic):Null<Int>
+	{
 		if(tallies == null) return null;
 		return backend.FreeplayData.FreeplayRank.fromTallies(Std.int(num(tallies.sick)), Std.int(num(tallies.good)), Std.int(num(tallies.missed)), Std.int(num(tallies.totalNotes)));
 	}
@@ -203,51 +206,72 @@ class Save
 		return score != null && (old == null || num(score.score) > num(old.score));
 	}
 
-	/**
-	 * Keeps a score as the song's (its rank too, if it's better), like the end of a song does.
-	 */
 	public function setSongScore(songId:String, difficultyId:String, score:Dynamic):Void
 	{
-		if(songId == null || score == null) return;
-		var key:String = songKey(songId, difficultyId);
-		backend.Highscore.songScores.set(key, Std.int(num(score.score)));
-		FlxG.save.data.songScores = backend.Highscore.songScores;
-		if(score.accuracy != null)
-		{
-			backend.Highscore.songRating.set(key, num(score.accuracy));
-			FlxG.save.data.songRating = backend.Highscore.songRating;
-		}
-		applySongRank(songId, difficultyId, score);
-		FlxG.save.flush();
+		if(songId != null && score != null) storeSongResult(songKey(songId, difficultyId), score, true);
 	}
 
 	public function applySongRank(songId:String, difficultyId:String, newScoreData:Dynamic):Void
 	{
-		var rank:Null<Int> = rankOf(newScoreData);
-		if(songId == null || rank == null) return;
-		var key:String = songKey(songId, difficultyId);
-		var tallies:Dynamic = newScoreData.tallies;
-		var clear:Int = Std.int(backend.FreeplayData.FreeplayRank.getCompletion(Std.int(num(tallies.sick)), Std.int(num(tallies.good)), Std.int(num(tallies.missed)), Std.int(num(tallies.totalNotes))) * 100);
-		if(backend.Highscore.songRanks.exists(key))
+		if(songId == null || rankOf(newScoreData) == null) return;
+		var key = songKey(songId, difficultyId);
+		var old = backend.FreeplayData.readKey(scoreNameOf(songId, null), difficultyId);
+		if(key != old) backend.Highscore.copyRecord(old, key);
+		storeSongResult(key, newScoreData, false);
+	}
+
+	static function completion(t:Dynamic):Float
+		return backend.FreeplayData.FreeplayRank.getCompletion(Std.int(num(t.sick)), Std.int(num(t.good)), Std.int(num(t.missed)), Std.int(num(t.totalNotes)));
+
+	// A direct script write replaces the record. At song end V-Slice compares score and rank independently.
+	@:allow(backend.Highscore)
+	static function storeSongResult(key:String, result:Dynamic, replace:Bool):Void
+	{
+		var tallies:Dynamic = result.tallies != null ? backend.Highscore.copyTallies(result.tallies) : null;
+		var rank = rankOfTallies(tallies);
+		if(!replace && rank == null) return;
+		var score = Std.int(num(result.score));
+		var oldScore = backend.Highscore.songScores.get(key);
+		var oldRank = backend.Highscore.songRanks.get(key);
+		var keepScore = !replace && oldScore != null && oldScore > score;
+		if(!replace && oldRank != null)
 		{
-			var oldRank:Int = backend.Highscore.songRanks.get(key);
-			var oldClear:Int = backend.Highscore.songClears.exists(key) ? backend.Highscore.songClears.get(key) : 0;
-			if(rank < oldRank || (rank == oldRank && clear <= oldClear)) return;
+			var previous = backend.Highscore.songTallies.get(key);
+			var oldClear = backend.Highscore.songClears.get(key);
+			var previousCompletion = previous != null ? completion(previous) : (oldClear != null ? oldClear / 100 : 0);
+			if(oldRank > rank || previousCompletion > completion(tallies))
+			{
+				if(keepScore || oldScore == score) return;
+				tallies = previous;
+				rank = oldRank;
+			}
 		}
-		backend.Highscore.songRanks.set(key, rank);
-		backend.Highscore.songClears.set(key, clear);
+		if(rank == null)
+		{
+			backend.Highscore.songRanks.remove(key);
+			backend.Highscore.songClears.remove(key);
+		}
+		else
+		{
+			backend.Highscore.songRanks.set(key, rank);
+			if(tallies != null) backend.Highscore.songClears.set(key, Math.floor(completion(tallies) * 100));
+		}
+		if(!keepScore && result.accuracy != null)
+		{
+			backend.Highscore.songRating.set(key, num(result.accuracy));
+			FlxG.save.data.songRating = backend.Highscore.songRating;
+		}
 		FlxG.save.data.songRanks = backend.Highscore.songRanks;
 		FlxG.save.data.songClears = backend.Highscore.songClears;
-		FlxG.save.flush();
+		backend.Highscore.setScore(key, keepScore ? oldScore : score, tallies);
 	}
 
 	public function setLevelScore(levelId:String, difficultyId:String, score:Dynamic):Void
 	{
 		if(levelId == null || score == null) return;
 		var week:String = funkin.data.story.level.LevelRegistry.instance.weekName(levelId);
-		backend.Highscore.weekScores.set(backend.FreeplayData.getScoreKey(week, (difficultyId != null) ? difficultyId : 'normal'), Std.int(num(score.score)));
-		FlxG.save.data.weekScores = backend.Highscore.weekScores;
-		FlxG.save.flush();
+		var key = backend.FreeplayData.getScoreKey(week, (difficultyId != null) ? difficultyId : 'normal');
+		backend.Highscore.setWeekScore(key, Std.int(num(score.score)), score.tallies);
 	}
 
 	/**
@@ -274,9 +298,6 @@ class Save
 	// The name of a song's scores, the current mod's song's (see `backend.Highscore.scoreName()`)
 	static function scoreNameOf(songId:String, variation:String):String
 		return backend.Highscore.scoreName(songId, variation, #if MODS_ALLOWED backend.Mods.currentModDirectory #else null #end);
-
-	static function emptyTallies():Dynamic
-		return {sick: 0, good: 0, bad: 0, shit: 0, missed: 0, combo: 0, maxCombo: 0, totalNotesHit: 0, totalNotes: 0};
 
 	/**
 	 * If a song is one of Freeplay's favorites, on any of the mods that have it.

@@ -39,7 +39,7 @@ class ExportCleanBuild
 {
 	// Folders and files of the game folder that aren't copied at all (relative to it, with "/")
 	static final SKIP_ROOT:Array<String> = [
-		'mods', 'backups', 'logs', 'crash', 'screenshots',
+		'mods', 'backups', 'logs', 'crash', 'screenshots', 'captures',
 		'modsList.txt', 'last_steps.txt', 'hxc_errors.txt', 'hxc_menu_errors.txt',
 	];
 	// Inside assets: whole folders that are songs only

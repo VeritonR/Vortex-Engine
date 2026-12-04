@@ -47,6 +47,7 @@ class HxcRuntime
 	 * Every script class that was loaded, by name.
 	 */
 	public static var classes:Map<String, HxcClass> = [];
+	static var shadowedClasses:Array<HxcClass> = [];
 
 	/**
 	 * What scripts can use without importing, like on Haxe itself.
@@ -378,15 +379,18 @@ class HxcRuntime
 	{
 		if(old == null) return;
 		var byMod:Map<String, Map<String, HxcClass>> = [];
-		for (name => cls in old)
+		var loaded = shadowedClasses;
+		shadowedClasses = [];
+		for (cls in old) loaded.push(cls);
+		for (cls in loaded)
 		{
 			if(cls == null || cls.module == null) continue;
 			var mod:String = modOfPath(cls.module.path);
 			var own:Map<String, HxcClass> = byMod.get(mod);
 			if(own == null) byMod.set(mod, own = []);
-			own.set(name, cls);
+			own.set(cls.name, cls);
 		}
-		for (cls in old)
+		for (cls in loaded)
 			if(cls != null && cls.module != null && cls.module.world == old)
 				cls.module.world = byMod.get(modOfPath(cls.module.path));
 	}
@@ -583,7 +587,12 @@ class HxcRuntime
 				case DClass(classDecl):
 					var cls:HxcClass = new HxcClass(classDecl, module);
 					module.classes.push(cls);
-					if(classes.exists(cls.name) && !quietReplace) onError('The class "${cls.name}" of "$origin" replaces the one of "${classes.get(cls.name).module.path}"');
+					var previous = classes.get(cls.name);
+					if(previous != null)
+					{
+						shadowedClasses.push(previous);
+						if(!quietReplace) onError('The class "${cls.name}" of "$origin" replaces the one of "${previous.module.path}"');
+					}
 					classes.set(cls.name, cls);
 
 				default:
@@ -1194,7 +1203,8 @@ class HxcClass
 	{
 		if(superName == null) return null;
 
-		var parent:HxcClass = HxcRuntime.classes.get(superName);
+		var parent:HxcClass = module.world.get(superName);
+		if(parent == null && module.world != HxcRuntime.classes) parent = HxcRuntime.classes.get(superName);
 		return (parent != this) ? parent : null;
 	}
 

@@ -628,6 +628,7 @@ class TouchNotes implements TouchArea
 		var now:Float = haxe.Timer.stamp();
 		for (key => when in TouchControls.askedKeys)
 			if(now - when <= KEY_SHOWN && !keysShown.contains(key)) keysShown.push(key);
+		if(keysShown.length == 0) return;
 		keysShown = keysShown.filter((key) -> keysHeld.contains(key) || (TouchControls.askedKeys.exists(key) && now - TouchControls.askedKeys.get(key) <= KEY_SHOWN));
 		if(keysShown.length > 4) keysShown = keysShown.slice(keysShown.length - 4);
 	}
@@ -637,6 +638,18 @@ class TouchNotes implements TouchArea
 		return button != null && button.visible && x >= button.x - margin && x <= button.x + button.width + margin && y >= button.y - margin && y <= button.y + button.height + margin;
 	}
 
+	var layoutWidth:Float = -1;
+	var layoutHeight:Float = -1;
+	var layoutScale:Float = -1;
+	var lastPressedMask:Int = -1;
+	var lastUpscroll:Bool = false;
+	var lastSkipPressed:Bool = false;
+	var lastButtonSize:Float = -1;
+	var leftX:Float = 0;
+	var leftY:Float = 0;
+	var rightX:Float = 0;
+	var rightY:Float = 0;
+
 	// Where everything goes, in the window's pixels
 	function layout():Void
 	{
@@ -644,8 +657,32 @@ class TouchNotes implements TouchArea
 		var height:Float = FlxG.stage.stageHeight;
 		var scale:Float = FlxG.scaleMode.scale.y; //(the size the game is shown at)
 		var count:Int = lanes.length;
+		var resized = width != layoutWidth || height != layoutHeight || scale != layoutScale;
+		var updateLanes = resized;
+		layoutWidth = width;
+		layoutHeight = height;
+		layoutScale = scale;
+		if(mode == 'Buttons')
+		{
+			var mask = 0;
+			for (i in 0...count) if(lanePressed[i]) mask |= 1 << i;
+			var left = ClientPrefs.data.touchButtonsLeft;
+			var right = ClientPrefs.data.touchButtonsRight;
+			var lx = left != null && left.length >= 2 ? left[0] : 0;
+			var ly = left != null && left.length >= 2 ? left[1] : 0;
+			var rx = right != null && right.length >= 2 ? right[0] : 0;
+			var ry = right != null && right.length >= 2 ? right[1] : 0;
+			updateLanes = updateLanes || mask != lastPressedMask || lastButtonSize != ClientPrefs.data.touchButtonSize
+				|| lx != leftX || ly != leftY || rx != rightX || ry != rightY;
+			lastPressedMask = mask;
+			lastButtonSize = ClientPrefs.data.touchButtonSize;
+			leftX = lx;
+			leftY = ly;
+			rightX = rx;
+			rightY = ry;
+		}
 
-		for (i => lane in lanes)
+		if(updateLanes) for (i => lane in lanes)
 		{
 			if(mode == 'Hitbox')
 			{
@@ -680,17 +717,23 @@ class TouchNotes implements TouchArea
 				lane.y = place.y + place.height * (1 - pressedScale) / 2;
 			}
 		}
-		var pauseSize:Float = PAUSE_SIZE * scale;
-		pauseButton.width = pauseButton.height = pauseSize;
-		pauseButton.x = width - pauseSize - 24 * scale;
-		// (at the bottom when your arrows are up there, with Touch Upscroll)
-		pauseButton.y = (mode == 'Arrows' && ClientPrefs.data.touchUpscroll) ? height - pauseSize - 24 * scale : 24 * scale;
+		var upscroll = mode == 'Arrows' && ClientPrefs.data.touchUpscroll;
+		if(resized || upscroll != lastUpscroll || skipPressed != lastSkipPressed)
+		{
+			lastUpscroll = upscroll;
+			lastSkipPressed = skipPressed;
+			var pauseSize:Float = PAUSE_SIZE * scale;
+			pauseButton.width = pauseButton.height = pauseSize;
+			pauseButton.x = width - pauseSize - 24 * scale;
+			// (at the bottom when your arrows are up there, with Touch Upscroll)
+			pauseButton.y = upscroll ? height - pauseSize - 24 * scale : 24 * scale;
 
-		var skipGrow:Float = skipPressed ? 0.94 : 1;
-		skipButton.width = SKIP_WIDTH * scale * skipGrow;
-		skipButton.height = SKIP_HEIGHT * scale * skipGrow;
-		skipButton.x = pauseButton.x - 16 * scale - SKIP_WIDTH * scale + SKIP_WIDTH * scale * (1 - skipGrow) / 2;
-		skipButton.y = pauseButton.y + (pauseSize - SKIP_HEIGHT * scale) / 2 + SKIP_HEIGHT * scale * (1 - skipGrow) / 2;
+			var skipGrow:Float = skipPressed ? 0.94 : 1;
+			skipButton.width = SKIP_WIDTH * scale * skipGrow;
+			skipButton.height = SKIP_HEIGHT * scale * skipGrow;
+			skipButton.x = pauseButton.x - 16 * scale - SKIP_WIDTH * scale + SKIP_WIDTH * scale * (1 - skipGrow) / 2;
+			skipButton.y = pauseButton.y + (pauseSize - SKIP_HEIGHT * scale) / 2 + SKIP_HEIGHT * scale * (1 - skipGrow) / 2;
+		}
 
 		// the keys' buttons on the right side, from the middle of the screen up (the arrows are at the bottom)
 		for (key => button in keyButtons) button.visible = keysShown.contains(key);
@@ -707,7 +750,7 @@ class TouchNotes implements TouchArea
 
 	public function touch(points:Array<FlxPoint>, held:Map<String, Bool>):Void
 	{
-		var lanesBefore:Array<Bool> = lanePressed.copy(); //(for --touchlog: the lanes a finger just came down on)
+		var lanesBefore:Array<Bool> = TouchControls.logTouches ? lanePressed.copy() : null; //(for --touchlog: the lanes a finger just came down on)
 		for (i in 0...lanePressed.length) lanePressed[i] = false;
 		pausePressed = false;
 		var wasSkipping:Bool = skipPressed;
@@ -772,7 +815,7 @@ class TouchNotes implements TouchArea
 					case 'Buttons': buttonAt(windowX, windowY);
 					default: arrowAt(point);
 				}
-				if(TouchControls.logTouches && (lane < 0 || !lanesBefore[lane]))
+				if(lanesBefore != null && (lane < 0 || !lanesBefore[lane]))
 				{
 					var places:Array<String> = [];
 					var strums = game.playableStrums;

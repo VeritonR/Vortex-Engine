@@ -2,7 +2,26 @@
 
 ## v1.7
 
+- In Play as Opponent, incoming notes and holds follow the visible receptors when a song moves the opponent's lanes offscreen during an update.
+- Editor tabs skip redundant updates to hidden dropdown entries while the camera scroll factor stays the same.
+- Background PNG loading converts indexed colors once per palette and reuses the pixel buffer for 8-bit RGBA images. Repeated atlas requests reuse loaded frames before looking up the sheet description.
+- F3 saves full-resolution PNGs in `captures/` and prepares the PNG and thumbnail in the background. The Gallery also shows captures by their full filename.
+- Older Psych scripts can switch back to the stock note and receptor sheet using its original name, including after a custom skin.
+
 ### V-Slice mods
+
+- The V-Slice tab now also controls whether other Psych mods can run gameplay scripts on V-Slice songs.
+- Note splashes follow the smaller receptors in five- through nine-key charts. The options panel has larger rows and alphabet arrows showing when more settings are above or below.
+
+- The V-Slice settings tab can turn off V-Slice scripts on Psych songs. With scripts enabled, global modules can load their own characters on Psych stages.
+
+- Modules receive the song's destroy event when leaving gameplay. HUD sprites destroyed with the song are released from module fields before the next screen updates, including when an option disables a HUD on the next play.
+
+- HUD scripts now see the mobile control scheme only when using the phone interface. With desktop upscroll, mod timers can sit at the top again.
+
+- Song and week records keep hit counts. Songs retain the highest score and the hit counts of the best rank independently. Scripts can read them back after restarting.
+- Enabled mods can receive song events through their modules even on another mod's songs. Module state filters recognize the current screen and its open substate.
+- Standalone conductors return whole steps for time queries without a tempo map, while their playback position stays fractional.
 
 - Saving a BPM edit in the chart editor preserves V-Slice time signatures and beat tuplets at their original timestamps.
 - V-Slice modules hear the beats and steps of the menu music (`onBeatHit`, `onStepHit`) on the menus too, like on V-Slice. The main menu follows the menu music's beat even after a song.
@@ -151,6 +170,8 @@
 
 ### Extra keys
 
+- Note Colors now edits the middle note and all four secondary arrows, with separate palettes for regular and pixel notes.
+
 - Songs with extra keys have a middle note of their own (a diamond) with the game's note skin, instead of a second up arrow: its receptor, its note, its long note and its press and confirm animations. With other skins it's still their up arrow.
 
 ### Fixes
@@ -183,7 +204,13 @@
 
 ### Performance
 
+- Song loading skips the duplicate-note scan for lanes with no note near the requested time. Notes at matching times still use the same rules for holds, note types and singers.
+- On phones, up to two images can be decoded or waiting for upload at once. The loader reserves 32 MiB for staged image data and processes a larger sheet on its own.
+- The touch hitbox and arrow buttons reuse their layout until the window, controls or button positions change.
+- Custom camera blends skip blend calculations for fully transparent source pixels and release their temporary GPU textures when leaving a state.
+
 - V-Slice's Freeplay opens faster and stutters less going through the songs:
+  - Adobe texture atlases load their standard transform fields in a fixed order. On a Windows PC the base Freeplay screen took 451 ms to build, down from 601 ms, with the letter selector dropping from 220 ms to 70 ms (medians of three runs).
   - V-Slice mods' loading ahead of time (`FunkinMemory.cacheTexture(Paths.image(...))`) is skipped away from the songs, the image isn't even loaded for it. V-Slice's modules do it once, when the game opens; here they're made again for every menu, so a mod's module loaded its Girlfriend's four 8192 x 4096 sheets (512 MB) every time Freeplay was opened, for nothing: it took 4.4 seconds to open on a computer, now 1.9 (and 55 MB of images instead of 571). The songs still load ahead what their modules ask for.
   - The capsules that come into the list out of sight are made one on each frame, and one that showed a song before shows it again without making its name and icon again: going through the songs fast (the mouse wheel) made a few at once.
   - The search for each song's pixel icon is done once per character, not every time a capsule shows the song (a few file checks each, slow on phones).

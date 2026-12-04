@@ -129,6 +129,8 @@ visuals_menu: "Opções Visuais"
 gameplay_menu: "Configurações de Gameplay"
 
 // Note Colors Menu
+note_colors_middle: "Centro"
+note_colors_extra: "Extra ({1})"
 note_colors_tip: "Aperte RESET para resetar a parte selecionada da Nota."
 note_colors_hold_tip: "Segure {1} e Aperte RESET para resetar por completo a Nota selecionada."
 note_colors_shift: "Shift"
@@ -361,6 +363,10 @@ description_freeplay_style: "Escolha o estilo visual do menu Freeplay."
 setting_results_screen: "Tela de Resultados"
 description_results_screen: "Se marcado, a pontuação, as avaliações e o rank do que você jogou\naparecem depois de uma música no Freeplay e de uma semana no Modo História."
 setting_sticker_transition: "Transição de Figurinhas"
+setting_v-slice_scripts_on_psych_songs: "Scripts do V-Slice em músicas Psych"
+setting_psych_scripts_on_v-slice_songs: "Scripts Psych em músicas V-Slice"
+description_psych_scripts_on_v-slice_songs: "Permite que outros mods Psych executem scripts durante músicas V-Slice.\nA mudança vale a partir da próxima música que você abrir."
+description_v-slice_scripts_on_psych_songs: "Permite que mods do V-Slice executem scripts em músicas Psych, incluindo interfaces personalizadas.\nA mudança vale a partir da próxima música que você abrir."
 description_sticker_transition: "Se marcado, ao voltar de uma música para os menus a tela é coberta\npor figurinhas em vez de escurecer."
 setting_hold_note_covers: "Faíscas das Notas Longas"
 description_hold_note_covers: "Se marcado, segurar uma nota longa solta faíscas no seu receptor,\nque explodem quando ela é segurada até o fim."
@@ -391,7 +397,7 @@ gallery_hint: "Aperte F para Tela Cheia | Roda = Zoom | Arrastar = Mover | R = R
 gallery_save: "SALVAR CÓPIA (S)"
 gallery_title: "GALERIA"
 gallery_empty: "PASTA VAZIA!"
-gallery_empty_info: "Nenhuma imagem em images/gallery/"
+gallery_empty_info: "Nenhuma imagem em captures/ ou images/gallery/"
 gallery_unknown_creator: "Criador Desconhecido"
 
 // Online

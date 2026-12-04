@@ -2,6 +2,8 @@ package backend;
 
 class Highscore
 {
+	public static var songTallies:Map<String, Dynamic> = [];
+	public static var weekTallies:Map<String, Dynamic> = [];
 	public static var weekScores:Map<String, Int> = new Map();
 	public static var songScores:Map<String, Int> = new Map<String, Int>();
 	public static var songRating:Map<String, Float> = new Map<String, Float>();
@@ -55,53 +57,63 @@ class Highscore
 		setWeekScore(daWeek, 0);
 	}
 
-	public static function saveScore(song:String, score:Int = 0, ?diff:Int = 0, ?rating:Float = -1):Void
+	public static function saveScore(song:String, score:Int = 0, ?diff:Int = 0, ?rating:Float = -1, ?tallies:Dynamic):Void
 	{
 		if(song == null) return;
 		adoptOld(song, diff);
 		var daSong:String = formatSong(song, diff);
-
-		if (songScores.exists(daSong))
+		if(tallies != null)
 		{
-			if (songScores.get(daSong) < score)
-			{
-				setScore(daSong, score);
-				if(rating >= 0) setRating(daSong, rating);
-			}
+			funkin.save.Save.storeSongResult(daSong, {score: score, tallies: tallies, accuracy: rating >= 0 ? rating : null}, false);
+			return;
 		}
-		else
+
+		if(!songScores.exists(daSong) || songScores.get(daSong) < score)
 		{
-			setScore(daSong, score);
+			setScore(daSong, score, songTallies.get(daSong));
 			if(rating >= 0) setRating(daSong, rating);
 		}
 	}
 
-	public static function saveWeekScore(week:String, score:Int = 0, ?diff:Int = 0):Void
+	public static function saveWeekScore(week:String, score:Int = 0, ?diff:Int = 0, ?tallies:Dynamic):Void
 	{
 		var daWeek:String = formatSong(week, diff);
 
-		if (weekScores.exists(daWeek))
+		var old = weekScores.get(daWeek);
+		if(old == null || old < score || (old == 0 && score == 0 && tallies != null && !weekTallies.exists(daWeek)))
+			setWeekScore(daWeek, score, tallies);
+	}
+
+	// Scripts may pass a live Tallies object with getters backed by PlayState. Only the nine integers belong in the save.
+	public static function copyTallies(source:Dynamic):states.ResultsState.ResultsTallies
+	{
+		function count(field:String):Int
 		{
-			if (weekScores.get(daWeek) < score)
-				setWeekScore(daWeek, score);
+			var value:Dynamic = source != null ? Reflect.getProperty(source, field) : null;
+			return Std.isOfType(value, Float) ? Std.int(value) : 0;
 		}
-		else setWeekScore(daWeek, score);
+		return {sick: count('sick'), good: count('good'), bad: count('bad'), shit: count('shit'), missed: count('missed'),
+			combo: count('combo'), maxCombo: count('maxCombo'), totalNotesHit: count('totalNotesHit'), totalNotes: count('totalNotes')};
 	}
 
 	/**
 	 * YOU SHOULD FORMAT SONG WITH formatSong() BEFORE TOSSING IN SONG VARIABLE
 	 */
-	static function setScore(song:String, score:Int):Void
+	public static function setScore(song:String, score:Int, ?tallies:Dynamic):Void
 	{
 		// Reminder that I don't need to format this song, it should come formatted!
 		songScores.set(song, score);
+		if(tallies == null) songTallies.remove(song); else songTallies.set(song, copyTallies(tallies));
+		FlxG.save.data.songTallies = songTallies;
 		FlxG.save.data.songScores = songScores;
 		FlxG.save.flush();
 	}
-	static function setWeekScore(week:String, score:Int):Void
+	public static function setWeekScore(week:String, score:Int, ?tallies:Dynamic):Void
 	{
 		// Reminder that I don't need to format this song, it should come formatted!
 		weekScores.set(week, score);
+		if(tallies == null) weekTallies.remove(week); else weekTallies.set(week, copyTallies(tallies));
+		FlxG.save.data.weekTallies = weekTallies;
 		FlxG.save.data.weekScores = weekScores;
 		FlxG.save.flush();
 	}
@@ -158,8 +170,14 @@ class Highscore
 	{
 		var from:String = readName(song, (name) -> songScores.exists(formatSong(name, diff)) || songRanks.exists(formatSong(name, diff)));
 		if(from == song) return;
-		var old:String = formatSong(from, diff);
-		var daSong:String = formatSong(song, diff);
+		copyRecord(formatSong(from, diff), formatSong(song, diff));
+	}
+
+	@:allow(funkin.save.Save)
+	static function copyRecord(old:String, daSong:String):Void
+	{
+		if(songTallies.exists(old)) songTallies.set(daSong, Reflect.copy(songTallies.get(old)));
+		FlxG.save.data.songTallies = songTallies;
 		if(songScores.exists(old)) songScores.set(daSong, songScores.get(old));
 		if(songRating.exists(old)) songRating.set(daSong, songRating.get(old));
 		if(songRanks.exists(old)) songRanks.set(daSong, songRanks.get(old));
@@ -242,6 +260,8 @@ class Highscore
 
 	public static function load():Void
 	{
+		songTallies = FlxG.save.data.songTallies != null ? FlxG.save.data.songTallies : new Map<String, Dynamic>();
+		weekTallies = FlxG.save.data.weekTallies != null ? FlxG.save.data.weekTallies : new Map<String, Dynamic>();
 		if (FlxG.save.data.weekScores != null)
 			weekScores = FlxG.save.data.weekScores;
 

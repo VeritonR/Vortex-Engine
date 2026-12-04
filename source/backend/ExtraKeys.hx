@@ -53,14 +53,17 @@ class ExtraKeys
 		[A, S, D, F, SPACE, H, J, K, L]
 	];
 
-	// the colors of a second arrow of the same direction (fill, light, outline), and of the middle one
-	static final SECOND_COLORS:Array<Array<FlxColor>> = [
-		[0xFFE8C400, 0xFFFFFFFF, 0xFF6B4A00], //left: yellow
-		[0xFF9B3FE0, 0xFFFFFFFF, 0xFF3A1060], //down: violet
-		[0xFFB31D3A, 0xFFFFFFFF, 0xFF4A0011], //up: dark red
-		[0xFF2847D9, 0xFFFFFFFF, 0xFF0B1A5C]  //right: dark blue
-	];
-	static final MIDDLE_COLOR:Array<FlxColor> = [0xFFD8D8D8, 0xFFFFFFFF, 0xFF4A4A4A];
+	// Separate rows are created for each save and each skin so editing one never changes a default.
+	public static function defaultExtraColors():Array<Array<FlxColor>>
+	{
+		return [
+			[0xFFD8D8D8, 0xFFFFFFFF, 0xFF4A4A4A], // middle
+			[0xFFE8C400, 0xFFFFFFFF, 0xFF6B4A00], // second left
+			[0xFF9B3FE0, 0xFFFFFFFF, 0xFF3A1060], // second down
+			[0xFFB31D3A, 0xFFFFFFFF, 0xFF4A0011], // second up
+			[0xFF2847D9, 0xFFFFFFFF, 0xFF0B1A5C]  // second right
+		];
+	}
 
 	static var listening:Bool = false;
 
@@ -189,16 +192,22 @@ class ExtraKeys
 	 */
 	public static function rgbOf(column:Int, ?pixel:Bool = false):Array<FlxColor>
 	{
-		var source:Array<Array<FlxColor>> = pixel ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
-		if(keyCount == 4) return source[((column % 4) + 4) % 4];
+		if(keyCount == 4) return colorsForSlot(((column % 4) + 4) % 4, pixel);
+		var shape = shapeOf(column);
+		if(shape == 4) return colorsForSlot(4, pixel);
 
-		var shape:Int = shapeOf(column);
-		if(shape == 4) return MIDDLE_COLOR;
-		// (the first arrow of a direction has its own color, the next one of the same direction the second color)
-		var layout:Array<Int> = LAYOUTS[keyCount];
-		var place:Int = column % layout.length;
-		for (i in 0...place) if(layout[i] == shape) return SECOND_COLORS[shape];
-		return source[shape];
+		var layout = LAYOUTS[keyCount];
+		for (i in 0...(column % layout.length))
+			if(layout[i] == shape) return colorsForSlot(5 + shape, pixel);
+		return colorsForSlot(shape, pixel);
+	}
+
+	// The nine-key layout contains each palette once, in the same order as the color editor.
+	public static function colorsForSlot(slot:Int, pixel:Bool, defaults:Bool = false):Array<FlxColor>
+	{
+		var prefs = defaults ? ClientPrefs.defaultData : ClientPrefs.data;
+		if(slot < 4) return (pixel ? prefs.arrowRGBPixel : prefs.arrowRGB)[slot];
+		return (pixel ? prefs.extraArrowRGBPixel : prefs.extraArrowRGB)[slot - 4];
 	}
 
 	/**

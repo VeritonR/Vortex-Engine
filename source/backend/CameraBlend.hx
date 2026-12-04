@@ -91,6 +91,9 @@ class CameraBlend
 		if(layers == null) return;
 		for (layer in layers) layer.destroy();
 		for (copy in copies) copy.destroy();
+		for (set in textures) if(set != null) set.dispose();
+		textures.resize(0);
+		texturesUsed = 0;
 		layers = new haxe.ds.ObjectMap();
 		copies = new haxe.ds.ObjectMap();
 	}
@@ -153,6 +156,7 @@ class CameraBlend
 			if(set.background == null || set.source == null)
 			{
 				set.dispose();
+				textures[texturesUsed] = null;
 				return;
 			}
 			textures[texturesUsed] = set;
@@ -161,16 +165,21 @@ class CameraBlend
 
 		// What the camera has so far, drawn again on a camera of its own (the camera's own drawing is left alone, it's done at the end of
 		// the frame like always, with the blend going over that area after it)
-		var copy:FlxCamera = mirror(camera, copies);
-		copy.fill(camera.bgColor.to24Bit(), camera.useBgAlphaBlending, camera.bgColor.alphaFloat);
-		var item = camera._headOfDrawStack;
-		while(item != null)
+		if(camera._headOfDrawStack == null && camera.bgColor.alpha == 0)
+			capture(camera, set.background, left, top, true);
+		else
 		{
-			item.render(copy);
-			item = item.next;
+			var copy:FlxCamera = mirror(camera, copies);
+			copy.fill(camera.bgColor.to24Bit(), camera.useBgAlphaBlending, camera.bgColor.alphaFloat);
+			var item = camera._headOfDrawStack;
+			while(item != null)
+			{
+				item.render(copy);
+				item = item.next;
+			}
+			capture(copy, set.background, left, top);
+			copy.canvas.graphics.clear();
 		}
-		capture(copy, set.background, left, top);
-		copy.canvas.graphics.clear();
 		capture(layer, set.source, left, top);
 		layer.clearDrawStack();
 		layer.canvas.graphics.clear();
@@ -201,7 +210,7 @@ class CameraBlend
 
 	// Draws what was drawn on the camera so far (`render()` already done) on a texture, from that point of it in the window's pixels
 	@:allow(render3d.Sprite3D)
-	static function capture(camera:FlxCamera, target:BitmapData, left:Float, top:Float):Void
+	static function capture(camera:FlxCamera, target:BitmapData, left:Float, top:Float, empty:Bool = false):Void
 	{
 		if(_renderer == null)
 		{
@@ -218,6 +227,12 @@ class CameraBlend
 			target.__drawGL(new Shape(), renderer);
 		}
 		target.__fillRect(target.rect, 0, true);
+		if(empty)
+		{
+			forgetState(renderer);
+			forgetState(Std.downcast(FlxG.stage.__renderer, OpenGLRenderer));
+			return;
+		}
 
 		camera.flashSprite.__update(false, true);
 
@@ -312,8 +327,12 @@ private class BlendTextures
 		return BitmapData.fromTexture(context.createRectangleTexture(width, height, BGRA, true));
 	}
 
+	@:access(openfl.display.BitmapData)
 	public function dispose():Void
 	{
+		// These render targets are owned here. BitmapData.dispose() only drops its texture reference.
+		for (bitmap in [background, source])
+			if(bitmap != null && bitmap.__texture != null) bitmap.__texture.dispose();
 		if(graphic != null)
 		{
 			graphic.persist = false;

@@ -133,6 +133,8 @@
 						<li><strong>Character Select:</strong> switch characters (<kbd>TAB</kbd> in Freeplay) like in the official game.</li>
 						<li><strong>Results screen:</strong> the ratings tally and the rank animations (Perfect, Excellent, Great, Good, Loss) after each song.</li>
 						<li><strong>Sticker transition</strong> between Freeplay and the songs.</li>
+						<li><strong>V-Slice Scripts on Psych Songs</strong> lets you turn off global mod effects such as custom HUDs on Psych songs. Find it in Options → V-Slice. It is on by default.</li>
+						<li><strong>Psych Scripts on V-Slice Songs</strong> controls the reverse direction independently. Both switches start on. Larger setting rows and up/down arrows help you browse long tabs.</li>
 					</ul>
 				</div>
 				<div>
@@ -301,7 +303,8 @@
 		<div class="container">
 			<span class="eyebrow">Extra keys</span>
 			<h2>1 to 9 arrows per side</h2>
-			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). The chart editor's "Arrows per side" changes it, and Options → More → Extra Keys sets the keys of each arrow. The middle arrow is a diamond of its own.</p>
+			<p>On charts with five or more arrows, note splashes shrink with the receptors and follow their position.</p>
+			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). The chart editor's "Arrows per side" changes it, and Options → More → Extra Keys sets the keys of each arrow. The middle arrow is a diamond of its own. In Options → More → Note Colors, the second row lets you recolor the middle note and each repeated direction. Regular and pixel notes have separate colors.</p>
 			<div class="table-wrap" style="margin-top:22px">
 				<table>
 					<thead><tr><th>Arrows</th><th>Columns</th><th>Default keys</th></tr></thead>
@@ -336,7 +339,7 @@
 				<div class="card"><h3>Stage, Character and more</h3><p>Move things with the mouse, with undo, in the Stage, Character, Dialogue Portrait and Menu Character editors.</p></div>
 				<div class="card"><h3>Character Select &amp; Results editor</h3><p>Place the characters, portraits and results animations of a playable character, with a live preview. What it saves works in the official V-Slice too. The character can also be a spritesheet (Vortex only), and the "Icon" tab changes its icon.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can <a href="modding.html#tutorials">add their own</a> with a JSON file. It can be hidden in Options → Vortex Engine.</p></div>
-				<div class="card"><h3>Screenshots and the Gallery</h3><p><kbd>F3</kbd> takes a screenshot anywhere, with a preview that opens the folder when clicked. The pictures go to <code>mods/images/gallery</code>; the Gallery shows them with the game's and the mods' images, and <kbd>S</kbd> saves a copy anywhere.</p></div>
+				<div class="card"><h3>Screenshots and the Gallery</h3><p><kbd>F3</kbd> saves a PNG in <code>captures</code> beside the executable, or in the game’s data folder on mobile. Click the preview to open the folder on desktop. The Gallery displays the full capture name alongside older gallery pictures. Press <kbd>S</kbd> to save a copy.</p></div>
 			</div>
 		</div>
 	</section>

@@ -2,14 +2,14 @@ package backend;
 
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
-import openfl.display.PNGEncoderOptions;
+import lime.graphics.Image;
 import openfl.display.Sprite;
 import openfl.events.Event;
 import openfl.events.MouseEvent;
 
 /**
  * The screenshot key ("F3" by default, see the Controls menu): a picture of the game as the window shows it goes to the gallery
- * ("mods/images/gallery", the Gallery menu shows it, with a button there to save a copy anywhere), with V-Slice's feedback:
+ * ("captures", beside the executable), with V-Slice's feedback:
  * a white flash (with the Flashing Lights option on), its camera sound, and the picture small at the top left for a moment
  * (clicking it opens the folder).
  */
@@ -18,9 +18,14 @@ class Screenshots extends Sprite
 	public static var instance(default, null):Screenshots;
 
 	/**
-	 * Where the pictures go: the gallery of the "mods" folder, which the Gallery menu reads (and the clean export leaves out).
+	 * Relative to the game's working directory, also its writable data folder on mobile.
 	 */
-	public static inline var FOLDER:String = 'mods/images/gallery/';
+	public static inline var FOLDER:String = 'captures/';
+	#if sys
+	var writer:sys.thread.FixedThreadPool;
+	var finished = new sys.thread.Deque<Void->Void>();
+	var captureId:Int = 0;
+	#end
 
 	static inline var PREVIEW_DELAY:Float = 0.25;
 	static inline var PREVIEW_FADE_IN:Float = 0.3;
@@ -41,6 +46,9 @@ class Screenshots extends Sprite
 	public static function init():Void
 	{
 		if(instance != null || FlxG.stage == null) return;
+		#if sys
+		try ensureFolder() catch(e:Dynamic) trace('Screenshot folder: $e');
+		#end
 		instance = new Screenshots();
 		FlxG.stage.addChild(instance);
 	}
@@ -75,6 +83,14 @@ class Screenshots extends Sprite
 		var now:Float = haxe.Timer.stamp();
 		var elapsed:Float = Math.min(now - lastTime, 0.5);
 		lastTime = now;
+		#if sys
+		var done = finished.pop(false);
+		while(done != null)
+		{
+			done();
+			done = finished.pop(false);
+		}
+		#end
 
 		// The key hides the last preview and the flash first, and the picture is taken once a frame was drawn without them
 		// (what's read is the window's last finished picture)
@@ -140,73 +156,105 @@ class Screenshots extends Sprite
 	 */
 	public function take():Void
 	{
-		var bitmap:BitmapData = null;
+		var frame:Image = null;
+		var bound:Dynamic = null;
 		try
 		{
 			// (the window's own picture: an image drawn off the screen can leave its framebuffer bound, see backend.DirectPlay)
-			var bound:Dynamic = null;
 			try
 			{
 				bound = lime.graphics.opengl.GL.getParameter(lime.graphics.opengl.GL.FRAMEBUFFER_BINDING);
 				lime.graphics.opengl.GL.bindFramebuffer(lime.graphics.opengl.GL.FRAMEBUFFER, null);
 			}
 			catch(e:Dynamic) {}
-			bitmap = BitmapData.fromImage(FlxG.stage.window.readPixels());
-			if(bound != null) try lime.graphics.opengl.GL.bindFramebuffer(lime.graphics.opengl.GL.FRAMEBUFFER, bound) catch(e:Dynamic) {}
+			frame = FlxG.stage.window.readPixels();
 		}
 		catch(e:Dynamic)
 		{
 			trace('Screenshot: the window could not be read ($e)');
-			return;
 		}
-		if(bitmap == null) return;
-
-		var saved:String = save(bitmap);
-		feedback(bitmap);
-		if(saved != null) trace('Screenshot saved: $saved');
+		if(bound != null) try lime.graphics.opengl.GL.bindFramebuffer(lime.graphics.opengl.GL.FRAMEBUFFER, bound) catch(e:Dynamic) {}
+		if(frame == null) return;
+		#if sys
+		if(writer == null)
+		{
+			writer = new sys.thread.FixedThreadPool(1);
+			lime.app.Application.current.onExit.add(function(_) {
+				var drained = new sys.thread.Lock();
+				writer.run(drained.release);
+				writer.shutdown();
+				drained.wait();
+			});
+		}
+		var id = ++captureId;
+		var name = fileName();
+		writer.run(function() {
+			try
+			{
+				var path = save(frame, name);
+				finished.add(function() {
+					var gallery = Std.downcast(FlxG.state, states.GalleryState);
+					if(gallery != null) gallery.addCapture(path);
+				});
+				trace('Screenshot saved: $path');
+				frame.resize(Std.int(Math.max(1, frame.width / 5)), Std.int(Math.max(1, frame.height / 5)));
+				finished.add(function() {
+					if(id == captureId && waitFrames == 0) showPreview(BitmapData.fromImage(frame));
+				});
+			}
+			catch(e:Dynamic) trace('Screenshot: $e');
+		});
+		#else
+		showPreview(BitmapData.fromImage(frame));
+		#end
+		if(ClientPrefs.data.flashing) flashTime = FLASH_TIME;
+		try FlxG.sound.play(Paths.sound('screenshot')) catch(e:Dynamic) {}
 	}
 
-	// The picture in the gallery folder; its path, or null if it couldn't be written
-	function save(bitmap:BitmapData):String
+	#if sys
+	static function ensureFolder():Void
 	{
-		#if sys
+		if(!sys.FileSystem.exists(FOLDER)) sys.FileSystem.createDirectory(FOLDER);
+	}
+
+	static function save(frame:Image, name:String):String
+	{
+		ensureFolder();
+		var base = FOLDER + name;
+		var path = base + '.png';
+		var index = 1;
+		while(sys.FileSystem.exists(path) || sys.FileSystem.exists(path + '.part')) path = base + '-' + (index++) + '.png';
+		var bytes = frame.encode(PNG);
+		if(bytes == null) throw 'PNG encoding failed';
 		try
 		{
-			if(!sys.FileSystem.exists(FOLDER)) sys.FileSystem.createDirectory(FOLDER);
-			var path:String = FOLDER + fileName() + '.png';
-			sys.io.File.saveBytes(path, bitmap.encode(bitmap.rect, new PNGEncoderOptions()));
-			return path;
+			sys.io.File.saveBytes(path + '.part', bytes);
+			sys.FileSystem.rename(path + '.part', path);
 		}
 		catch(e:Dynamic)
 		{
-			trace('Screenshot: it could not be saved ($e)');
+			if(sys.FileSystem.exists(path + '.part')) sys.FileSystem.deleteFile(path + '.part');
+			throw e;
 		}
-		#end
-		return null;
+		return path;
 	}
+	#end
 
-	/**
-	 * "Bopeebo 2026-11-01 08h30m12s_Screenshot": the Gallery shows what's before the "_" as the title and the rest as its creator.
-	 */
 	static function fileName():String
 	{
 		var where:String = 'Vortex Engine';
 		if(states.PlayState.SONG != null && Std.isOfType(FlxG.state, states.PlayState)) where = states.PlayState.SONG.song;
-		// (what can't be in a file name, and the "_" the Gallery splits by)
-		where = ~/[\\\/:*?"<>|_]/g.replace(where, ' ').trim();
+		where = ~/[\\\/:*?"<>|]/g.replace(where, ' ').trim();
 		if(where.length < 1) where = 'Vortex Engine';
 
 		var date:Date = Date.now();
 		inline function two(value:Int):String return (value < 10 ? '0' : '') + value;
 		var stamp:String = '${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}h${two(date.getMinutes())}m${two(date.getSeconds())}s';
-		return '$where $stamp' + '_' + Language.getPhrase('screenshot_creator', 'Screenshot');
+		return '$where $stamp';
 	}
 
-	function feedback(bitmap:BitmapData):Void
+	function showPreview(bitmap:BitmapData):Void
 	{
-		if(ClientPrefs.data.flashing) flashTime = FLASH_TIME;
-		try FlxG.sound.play(Paths.sound('screenshot')) catch(e:Dynamic) {}
-
 		// the picture at the top left, a fifth of the window, with a white edge
 		if(picture.bitmapData != null) picture.bitmapData.dispose();
 		picture.bitmapData = bitmap;
@@ -240,7 +288,7 @@ class Screenshots extends Sprite
 		#if (sys && !mobile)
 		try
 		{
-			if(!sys.FileSystem.exists(FOLDER)) sys.FileSystem.createDirectory(FOLDER);
+			ensureFolder();
 			var full:String = sys.FileSystem.fullPath(FOLDER);
 			// (no "\" at the end: Windows reads a "\" before the closing quote as a quote, and Explorer then opens Documents)
 			while(full.endsWith('/') || full.endsWith('\\')) full = full.substr(0, full.length - 1);

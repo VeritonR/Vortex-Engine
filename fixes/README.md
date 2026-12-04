@@ -52,6 +52,8 @@ took 70 ms on a computer, at each change of a mod that changes the stage in the 
 
 One change: it only looks when the layer has those images.
 
+`flxanimate/animate/FlxElement.hx` reads Adobe's 16 named matrix fields in row-major order. This avoids sorting field names for every element while loading an atlas. Other field layouts still use the library's numeric ordering.
+
 ## flixel-5.6.1
 
 `flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). One change: after

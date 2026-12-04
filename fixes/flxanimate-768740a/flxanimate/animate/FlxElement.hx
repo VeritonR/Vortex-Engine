@@ -117,6 +117,30 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 			dictionary[symbol.name].updateRender(elapsed, curFF, dictionary, swfRender);
 		}
 	}
+	// Adobe's object form has the same row-major order as its 16-value array.
+	static final matrixFields = ['m00', 'm01', 'm02', 'm03', 'm10', 'm11', 'm12', 'm13',
+		'm20', 'm21', 'm22', 'm23', 'm30', 'm31', 'm32', 'm33'];
+
+	static function readObjectMatrix(matrix:Dynamic):Array<Float>
+	{
+		var fields = Reflect.fields(matrix);
+		if (fields.length == matrixFields.length)
+		{
+			var values:Array<Float> = [];
+			for (name in matrixFields)
+			{
+				var value:Dynamic = Reflect.field(matrix, name);
+				if (value == null) break;
+				values.push(value);
+			}
+			if (values.length == matrixFields.length) return values;
+		}
+
+		// Other exporters number their fields differently. Keep flxanimate's numeric ordering.
+		fields.sort((a, b) -> Std.parseInt(a.substring(1)) - Std.parseInt(b.substring(1)));
+		return [for (field in fields) Reflect.field(matrix, field)];
+	}
+
 	public static function fromJSON(element:Element)
 	{
 		var si = element.SI;
@@ -190,14 +214,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 		}
 		else
 		{
-			var array = Reflect.fields(m3d);
-
-			array.sort((a, b) ->
-				Std.parseInt(a.substring(1)) -
-				Std.parseInt(b.substring(1))
-			);
-
-			m = [for (field in array) Reflect.field(m3d, field)];
+			m = readObjectMatrix(m3d);
 		}
 
 		if (!symbol && m3d == null)

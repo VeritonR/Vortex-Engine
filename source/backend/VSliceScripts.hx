@@ -1269,12 +1269,12 @@ class VSliceScripts
 		game = states.PlayState.instance;
 		#if MODS_ALLOWED
 		var mod:String = Mods.currentModDirectory;
-		// A song that isn't a V-Slice one (the base game's in Psych's format, a Psych mod's) gets the modules of the V-Slice mods
-		// made for every song (a scoring system, a HUD...), as on V-Slice, where they run on all of them. Only those: nothing of the
-		// base game's V-Slice scripts or of V-Slice's way of doing the song (note styles, note kinds, the strumlines made early)
+		// Psych songs receive global modules while keeping their own note styles and strumlines.
 		var vsliceSong:Bool = PolymodCompat.isPolymod(mod);
-		var everySong:Array<String> = (game != null) ? PolymodCompat.utilityMods() : [];
-		if(game == null || (!vsliceSong && everySong.length < 1)) return;
+		if(game == null || (!vsliceSong && !ClientPrefs.data.vSliceScriptsOnPsychSongs)) return;
+		var owners = PolymodCompat.songScriptMods(mod);
+		var everySong = owners.shared.concat(owners.isolated);
+		if(!vsliceSong && everySong.length == 0) return;
 		modulesOnly = !vsliceSong;
 
 		setupRuntime();
@@ -1296,9 +1296,33 @@ class VSliceScripts
 		// loaded for the mod's songs too (the V-Slice content that comes with the engine), and the mod's own take the place of the ones
 		// that have the same name. A mod with no scripts at all still has V-Slice's own song events to be run by this.
 		songMod = modulesOnly ? null : mod;
+		for (owner in owners.isolated)
+		{
+			var cached = globalModulesByMod.get(owner);
+			if(cached == null)
+			{
+				Mods.currentModDirectory = owner;
+				loadModScripts(owner);
+				cached = [];
+				for (cls in HxcRuntime.listSubclasses(Module))
+				{
+					var module = sessionModule(cls);
+					if(module != null) cached.push(module);
+				}
+				globalModulesByMod.set(owner, cached);
+				HxcRuntime.clear(); // Keep this mod's helpers with its modules, outside the song's registries.
+				Mods.currentModDirectory = mod;
+			}
+			for (module in cached) registerModule(module);
+		}
+		if(modulesOnly && modules.length == 0 && owners.shared.length == 0)
+		{
+			modulesOnly = false;
+			return;
+		}
 		if(!modulesOnly && mod != PolymodCompat.BASE_MOD) HxcRuntime.loadFolder(Paths.mods(PolymodCompat.BASE_MOD + '/scripts'));
-		// (and the mods made to change every song, see `PolymodCompat.utilityMods()`)
-		for (other in everySong)
+		// Utility mods can also provide shared song scripts.
+		for (other in owners.shared)
 		{
 			if(other == mod) continue;
 			StepLog.add('Also loading the scripts of "$other", made for every song');
@@ -1372,7 +1396,7 @@ class VSliceScripts
 		{
 			var module = sessionModule(cls);
 			if(module == null) continue;
-			modules.push(module);
+			registerModule(module);
 		}
 		modules.sort(moduleOrder);
 		CreditsDataHandler.collect(mod, credits);
@@ -2091,6 +2115,20 @@ class VSliceScripts
 	static var sessionModules:Map<String, HxcInstance> = [];
 	static var pendingModuleCreate:haxe.ds.ObjectMap<HxcInstance, Bool> = new haxe.ds.ObjectMap();
 
+	static var globalModulesByMod:Map<String, Array<HxcInstance>> = [];
+
+	static function registerModule(module:HxcInstance):Void
+	{
+		var id = cast(module.base, Module).moduleId;
+		for (existing in modules)
+			if(cast(existing.base, Module).moduleId == id)
+			{
+				modules.remove(existing);
+				break;
+			}
+		modules.push(module);
+	}
+
 	static function sessionModule(cls:HxcClass):HxcInstance
 	{
 		var key = cls.module.path + '#' + cls.name;
@@ -2120,6 +2158,8 @@ class VSliceScripts
 
 	public static function clearModuleCache():Void
 	{
+		globalModulesByMod.clear();
+		looseScripts.clear();
 		var previous = sessionModules;
 		sessionModules = [];
 		pendingModuleCreate = new haxe.ds.ObjectMap();
@@ -2231,7 +2271,8 @@ class VSliceScripts
 	 */
 	public static function destroy():Void
 	{
-		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), false);
+		// PlayState.performCleanup() in V-Slice sends DESTROY to modules before the song's sprites are destroyed.
+		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), !facade.needsReset);
 
 		// Another song comes next (a retry, Story Mode's next song): the modules are told the state changes, like when a menu comes
 		// next. They're told it's done (STATE_CHANGE_END) once the song is made, and they set what they keep of a song back when it
@@ -2240,8 +2281,13 @@ class VSliceScripts
 		if(active && modules.length > 0)
 		{
 			var leaving:Array<HxcInstance> = modules.copy();
+			var added = @:privateAccess facade.addedByScripts;
 			FlxG.signals.preStateCreate.addOnce(function(next:flixel.FlxState)
 			{
+				// A module can leave its optional HUD in fields when the next song has that option off.
+				// Only release sprites it added to the song and that Flixel actually destroyed.
+				for (module in leaving)
+					module.releaseDestroyedSongSprites(added);
 				if(!Std.isOfType(next, states.PlayState) && !Std.isOfType(next, states.LoadingState)) return;
 				HxcRuntime.quietErrors = true; //(what they let go of was the last song's, gone with it)
 				for (module in leaving)
@@ -2334,10 +2380,23 @@ class VSliceScripts
 	static function wantsState(module:Module):Bool
 	{
 		var wanted:Dynamic = module.state;
-		if(wanted == null || !Std.isOfType(wanted, Class)) return true;
+		if(wanted == null) return true;
+		var state = FlxG.state;
+		return matchesState(state, wanted) || (state != null && matchesState(state.subState, wanted));
+	}
 
-		if(menuState != null) return Std.isOfType(menuState, wanted);
-		return facade != null && Std.isOfType(facade, wanted);
+	static function matchesState(state:Dynamic, wanted:Dynamic):Bool
+	{
+		if(state == null) return false;
+		if(Std.isOfType(wanted, HxcClass))
+		{
+			var scripted = HxcRuntime.getInstance(state);
+			var expected:HxcClass = cast wanted;
+			return scripted != null && scripted.cls.name == expected.name && scripted.cls.module.path == expected.module.path;
+		}
+		if(!Std.isOfType(wanted, Class)) return false;
+		var actual = Type.getClass(state);
+		return actual == wanted || actual == HxcRuntime.standInTypes.get(Type.getClassName(wanted));
 	}
 
 	// The events that happen a few times per song are written down before each script gets them:
@@ -3360,7 +3419,7 @@ class VSliceScripts
 	 * @param everyMod 	If the modules of every V-Slice mod that's turned on run, instead of only the ones of the current mod.
 	 * @param asState 	If the menu is a state on V-Slice (the main menu, the credits), instead of a substate (the results screen).
 	 */
-	public static function startMenu(state:Dynamic, everyMod:Bool = false, asState:Bool = false):Void
+	public static function startMenu(state:Dynamic, everyMod:Bool = true, asState:Bool = false):Void
 	{
 		// (a song on its way: see `LoadingState.isBusy()`. The menu is about to be left anyway)
 		if(states.LoadingState.isBusy()) return;
@@ -3400,7 +3459,6 @@ class VSliceScripts
 		for (mod in mods)
 		{
 			var modStart:Float = haxe.Timer.stamp();
-			var known:Array<String> = [for (name in HxcRuntime.classes.keys()) name];
 
 			// (the scripts of all the mods are loaded together for the menus, and mods that were made apart share names of classes
 			// all the time: "ChangeCharacterEvent", copied from the same place. That's not a problem of any of them, and on V-Slice
@@ -3409,6 +3467,8 @@ class VSliceScripts
 			HxcRuntime.quietReplace = true;
 			var loaded:Int = loadModScripts(mod);
 			HxcRuntime.quietReplace = false;
+			var owned:Array<HxcInstance> = [];
+			globalModulesByMod.set(mod, owned);
 			var scriptsReady:Float = haxe.Timer.stamp();
 
 			if(loaded < 1) continue;
@@ -3422,11 +3482,12 @@ class VSliceScripts
 
 			for (cls in candidates)
 			{
-				if(known.contains(cls.name)) continue;
+				if(getScriptMod(cls) != mod) continue;
 
 				var module = sessionModule(cls);
 				if(module == null) continue;
-				modules.push(module);
+				owned.push(module);
+				registerModule(module);
 				moduleMods.set(module, mod);
 			}
 			var collectStart:Float = haxe.Timer.stamp();

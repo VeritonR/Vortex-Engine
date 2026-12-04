@@ -849,9 +849,10 @@ class HxcScope
 		var owner:HxcClass = findStatic(name);
 		if(owner != null) return owner.getStatic(name);
 
+		var localClass = fromOwnWorld(name);
+		if(localClass != null) return localClass;
 		if(HxcRuntime.classes.exists(name)) return HxcRuntime.classes.get(name);
-		if(HxcRuntime.globals.exists(name)) return HxcRuntime.globals.get(name);
-		return fromOwnWorld(name);
+		return HxcRuntime.globals.get(name);
 	}
 
 	public function set(name:String, value:Dynamic):Void

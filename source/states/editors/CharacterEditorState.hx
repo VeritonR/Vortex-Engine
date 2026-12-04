@@ -54,6 +54,35 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 	var unsavedProgress:Bool = false;
 
+	#if sys
+	var previousDrawEnd:Float = 0;
+	var updateSeconds:Float = 0;
+	var reportedStalls:Int = 0;
+
+	override function onFocus():Void
+	{
+		super.onFocus();
+		previousDrawEnd = updateSeconds = 0;
+	}
+
+	override function draw():Void
+	{
+		var start = haxe.Timer.stamp();
+		super.draw();
+		var end = haxe.Timer.stamp();
+		if(previousDrawEnd != 0 && end - previousDrawEnd >= 1 && reportedStalls < 3)
+		{
+			reportedStalls++;
+			backend.StepLog.add('Character editor slow frame: ' + Std.int((end - previousDrawEnd) * 1000)
+				+ ' ms, state update ' + Std.int(updateSeconds * 1000) + ' ms, state draw ' + Std.int((end - start) * 1000)
+				+ ' ms, character ' + _char + ', tab ' + UI_box.selectedName);
+			end = haxe.Timer.stamp();
+		}
+		previousDrawEnd = end;
+		updateSeconds = 0;
+	}
+	#end
+
 	var selectedFormat:FlxTextFormat = new FlxTextFormat(FlxColor.LIME);
 
 	public function new(char:String = null, goToPlayState:Bool = true)
@@ -931,6 +960,13 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		updateText();
 	}
 	override function update(elapsed:Float)
+	{
+		#if sys var start = haxe.Timer.stamp(); #end
+		updateEditor(elapsed);
+		#if sys updateSeconds += haxe.Timer.stamp() - start; #end
+	}
+
+	function updateEditor(elapsed:Float):Void
 	{
 		super.update(elapsed);
 

@@ -36,6 +36,8 @@ import states.TitleState;
 	public var splashAlpha:Float = 0.6;
 	public var holdCovers:Bool = true;
 	public var resultsScreen:Bool = true; //V-Slice's results screen after a song or a week
+	public var vSliceScriptsOnPsychSongs:Bool = true;
+	public var psychScriptsOnVSliceSongs:Bool = true;
 	public var stickerTransition:Bool = true; //V-Slice's stickers when going from a song back to the menus
 	public var naughtyness:Bool = true; //if off, the results screen shows the tamer version of some animations
 	public var lowQuality:Bool = false;
@@ -70,6 +72,9 @@ import states.TitleState;
 		[0xFF3DCAFF, 0xFFF4FFFF, 0xFF003060],
 		[0xFF71E300, 0xFFF6FFE6, 0xFF003100],
 		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000]];
+
+	public var extraArrowRGB:Array<Array<FlxColor>> = ExtraKeys.defaultExtraColors();
+	public var extraArrowRGBPixel:Array<Array<FlxColor>> = ExtraKeys.defaultExtraColors();
 
 	public var ghostTapping:Bool = true;
 	public var clickBetweenFrames:Bool = false; //(backend.ClickBetweenFrames)

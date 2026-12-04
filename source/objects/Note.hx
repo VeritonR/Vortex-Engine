@@ -443,6 +443,11 @@ class Note extends FlxSprite
 		return known;
 	}
 	public var originalHeight:Float = 6;
+	// Older scripts restore the stock sheet by this name. Keep a mod's own sheet when it supplies one.
+	public static function resolveSkin(skin:String):String
+	{
+		return skin == 'NOTE_assets' && !skinExists((PlayState.isPixelStage ? 'pixelUI/' : '') + skin) ? defaultNoteSkin : skin;
+	}
 	public var correctionOffset:Float = 0; //dont mess with this
 	public function reloadNote(texture:String = '', postfix:String = '') {
 		if(texture == null) texture = '';
@@ -459,7 +464,10 @@ class Note extends FlxSprite
 				skin = (oldSkin != null ? oldSkin : defaultNoteSkin) + postfix;
 			}
 		}
-		else rgbShader.enabled = false;
+		var requestedSkin = skin;
+		skin = resolveSkin(requestedSkin);
+		if(texture.length > 0)
+			rgbShader.enabled = skin != requestedSkin && !(PlayState.SONG != null && PlayState.SONG.disableNoteRGB);
 
 		var animName:String = null;
 		if(animation.curAnim != null) {

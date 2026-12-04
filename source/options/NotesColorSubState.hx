@@ -10,8 +10,7 @@ import flixel.util.FlxGradient;
 import objects.StrumNote;
 import objects.Note;
 
-import shaders.RGBPalette;
-import shaders.RGBPalette.RGBShaderReference;
+import backend.ExtraKeys;
 
 class NotesColorSubState extends MusicBeatSubstate
 {
@@ -19,7 +18,8 @@ class NotesColorSubState extends MusicBeatSubstate
 	var curSelectedMode:Int = 0;
 	var curSelectedNote:Int = 0;
 	var onPixel:Bool = false;
-	var dataArray:Array<Array<FlxColor>>;
+	var noteLabel:FlxText;
+	var previews:FlxTypedGroup<Note>;
 
 	var hexTypeLine:FlxSprite;
 	var hexTypeNum:Int = -1;
@@ -72,7 +72,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		modeBG.alpha = 0.4;
 		add(modeBG);
 
-		notesBG = new FlxSprite(140, 190).makeGraphic(480, 125, FlxColor.BLACK);
+		notesBG = new FlxSprite(90, 192).makeGraphic(570, 190, FlxColor.BLACK);
 		notesBG.visible = false;
 		notesBG.alpha = 0.4;
 		add(notesBG);
@@ -82,6 +82,11 @@ class NotesColorSubState extends MusicBeatSubstate
 
 		myNotes = new FlxTypedGroup<StrumNote>();
 		add(myNotes);
+		previews = new FlxTypedGroup<Note>();
+		add(previews);
+		noteLabel = new FlxText(40, 620, 660, '', 22);
+		noteLabel.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+		add(noteLabel);
 
 		var bg:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, FlxColor.BLACK);
 		bg.alpha = 0.25;
@@ -388,8 +393,6 @@ class NotesColorSubState extends MusicBeatSubstate
 						modeBG.visible = notesBG.visible = false;
 						curSelectedNote = note.ID;
 						onModeColumn = false;
-						bigNote.rgbShader.parent = Note.globalRgbShaders[note.ID];
-						bigNote.shader = Note.globalRgbShaders[note.ID].shader;
 						updateNotes();
 						FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 					}
@@ -469,26 +472,10 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 		else if(controls.RESET && hexTypeNum < 0)
 		{
+			var defaults = ExtraKeys.colorsForSlot(curSelectedNote, onPixel, true);
 			if(FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER))
-			{
-				for (i in 0...3)
-				{
-					var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-					var color:FlxColor = !onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][i] :
-													ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][i];
-					switch(i)
-					{
-						case 0:
-							getShader().r = strumRGB.r = color;
-						case 1:
-							getShader().g = strumRGB.g = color;
-						case 2:
-							getShader().b = strumRGB.b = color;
-					}
-					dataArray[curSelectedNote][i] = color;
-				}
-			}
-			setShaderColor(!onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][curSelectedMode] : ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][curSelectedMode]);
+				for (i in 0...3) setShaderColor(defaults[i], i);
+			else setShaderColor(defaults[curSelectedMode]);
 			FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
 			updateColors();
 		}
@@ -548,14 +535,12 @@ class NotesColorSubState extends MusicBeatSubstate
 	function changeSelectionNote(change:Int = 0) {
 		curSelectedNote += change;
 		if (curSelectedNote < 0)
-			curSelectedNote = dataArray.length-1;
-		if (curSelectedNote >= dataArray.length)
+			curSelectedNote = myNotes.length-1;
+		if (curSelectedNote >= myNotes.length)
 			curSelectedNote = 0;
 		
 		modeBG.visible = false;
 		notesBG.visible = true;
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
 		updateNotes();
 		FlxG.sound.play(Paths.sound('scrollMenu'));
 	}
@@ -574,12 +559,8 @@ class NotesColorSubState extends MusicBeatSubstate
 	var skinNote:FlxSprite;
 	var modeNotes:FlxTypedGroup<FlxSprite>;
 	var myNotes:FlxTypedGroup<StrumNote>;
-	var bigNote:Note;
 	public function spawnNotes()
 	{
-		dataArray = !onPixel ? ClientPrefs.data.arrowRGB : ClientPrefs.data.arrowRGBPixel;
-		if (onPixel) PlayState.stageUI = "pixel";
-
 		// clear groups
 		modeNotes.forEachAlive(function(note:FlxSprite) {
 			note.kill();
@@ -597,11 +578,8 @@ class NotesColorSubState extends MusicBeatSubstate
 			remove(skinNote);
 			skinNote.destroy();
 		}
-		if(bigNote != null)
-		{
-			remove(bigNote);
-			bigNote.destroy();
-		}
+		for (note in previews) note.destroy();
+		previews.clear();
 
 		// respawn stuff
 		var res:Int = onPixel ? 160 : 17;
@@ -628,32 +606,44 @@ class NotesColorSubState extends MusicBeatSubstate
 			modeNotes.add(newNote);
 		}
 
+		var previousCount = ExtraKeys.keyCount;
+		var previousUI = PlayState.stageUI;
+		var previousShaders = Note.globalRgbShaders;
+		ExtraKeys.setKeyCount(ExtraKeys.MAX);
+		PlayState.stageUI = onPixel ? 'pixel' : 'normal';
 		Note.globalRgbShaders = [];
-		for (i in 0...dataArray.length)
+		try buildNotePreviews() catch(error:Dynamic)
 		{
-			Note.initializeGlobalRGBShader(i);
-			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, i, 0);
-			newNote.useRGBShader = true;
-			newNote.setGraphicSize(102);
-			newNote.updateHitbox();
-			newNote.ID = i;
-			myNotes.add(newNote);
+			ExtraKeys.setKeyCount(previousCount);
+			Note.globalRgbShaders = previousShaders;
+			PlayState.stageUI = previousUI;
+			throw error;
 		}
-
-		bigNote = new Note(0, 0, false, true);
-		bigNote.setPosition(250, 325);
-		bigNote.setGraphicSize(250);
-		bigNote.updateHitbox();
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
-		for (i in 0...Note.colArray.length)
-		{
-			if(!onPixel) bigNote.animation.addByPrefix('note$i', Note.colArray[i] + '0', 24, true);
-			else bigNote.animation.add('note$i', [i + 4], 24, true);
-		}
-		insert(members.indexOf(myNotes) + 1, bigNote);
+		ExtraKeys.setKeyCount(previousCount);
+		Note.globalRgbShaders = previousShaders;
+		PlayState.stageUI = previousUI;
 		_storedColor = getShaderColor();
-		PlayState.stageUI = "normal";
+	}
+
+	function buildNotePreviews()
+	{
+		for (i in 0...ExtraKeys.MAX)
+		{
+			var x = i < 4 ? 165 + i * 110 : 110 + (i - 4) * 110;
+			var receptor = new StrumNote(x, i < 4 ? 200 : 290, i, 0);
+			receptor.useRGBShader = true;
+			receptor.rgbShader.allowNew = false;
+			receptor.setGraphicSize(86);
+			receptor.updateHitbox();
+			myNotes.add(receptor);
+
+			var preview = new Note(0, i, null, false, true);
+			preview.rgbShader.enabled = true;
+			preview.setGraphicSize(225);
+			preview.updateHitbox();
+			preview.setPosition(260, 389);
+			previews.add(preview);
+		}
 	}
 
 	function updateNotes(?instant:Bool = false)
@@ -666,9 +656,18 @@ class NotesColorSubState extends MusicBeatSubstate
 			var newAnim:String = curSelectedNote == note.ID ? 'confirm' : 'pressed';
 			note.alpha = (curSelectedNote == note.ID) ? 1 : 0.6;
 			if(note.animation.curAnim == null || note.animation.curAnim.name != newAnim) note.playAnim(newAnim, true);
-			if(instant) note.animation.curAnim.finish();
+			if(instant && note.animation.curAnim != null) note.animation.curAnim.finish();
 		}
-		bigNote.animation.play('note$curSelectedNote', true);
+		for (i => preview in previews.members)
+			preview.visible = preview.active = (i == curSelectedNote);
+		if(curSelectedNote == 4)
+			noteLabel.text = Language.getPhrase('note_colors_middle', 'Middle');
+		else
+		{
+			var direction = ['Left', 'Down', 'Up', 'Right'][curSelectedNote < 4 ? curSelectedNote : curSelectedNote - 5];
+			var name = Language.getPhrase('key_note_' + direction.toLowerCase(), direction);
+			noteLabel.text = curSelectedNote < 4 ? name : Language.getPhrase('note_colors_extra', 'Extra ({1})', [name]);
+		}
 		updateColors();
 	}
 
@@ -692,21 +691,22 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 		colorGradientSelector.y = colorGradient.y + colorGradient.height * (1 - color.brightness);
 
-		var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-		switch(curSelectedMode)
+	}
+
+	function setShaderColor(value:FlxColor, channel:Null<Int> = null)
+	{
+		var part = channel == null ? curSelectedMode : channel;
+		ExtraKeys.colorsForSlot(curSelectedNote, onPixel)[part] = value;
+		var shader = myNotes.members[curSelectedNote].rgbShader;
+		switch(part)
 		{
-			case 0:
-				getShader().r = strumRGB.r = color;
-			case 1:
-				getShader().g = strumRGB.g = color;
-			case 2:
-				getShader().b = strumRGB.b = color;
+			case 0: shader.r = value;
+			case 1: shader.g = value;
+			case 2: shader.b = value;
 		}
 	}
 
-	function setShaderColor(value:FlxColor) dataArray[curSelectedNote][curSelectedMode] = value;
-	function getShaderColor() return dataArray[curSelectedNote][curSelectedMode];
-	function getShader() return Note.globalRgbShaders[curSelectedNote];
+	function getShaderColor():FlxColor return ExtraKeys.colorsForSlot(curSelectedNote, onPixel)[curSelectedMode];
 
 	override function destroy()
 	{

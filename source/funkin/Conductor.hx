@@ -258,7 +258,7 @@ class Conductor
 	function get_stepsPerMeasure():Int return timeSignatureNumerator * 4;
 
 	public var currentStepTime(get, never):Float;
-	function get_currentStepTime():Float return getTimeInSteps(songPosition);
+	function get_currentStepTime():Float return continuousSteps(songPosition);
 
 	public var currentBeatTime(get, never):Float;
 	function get_currentBeatTime():Float return currentStepTime / 4;
@@ -277,8 +277,12 @@ class Conductor
 
 	public function getTimeInSteps(ms:Float):Float
 	{
-		return usePsychTime ? backend.Conductor.getStep(ms) : ownStepsAt(ms);
+		var steps = continuousSteps(ms);
+		return !usePsychTime && ownChanges.length == 0 ? Math.floor(steps) : steps;
 	}
+
+	inline function continuousSteps(ms:Float):Float
+		return usePsychTime ? backend.Conductor.getStep(ms) : ownStepsAt(ms);
 
 	public function getStepTimeInMs(stepTime:Float):Float
 	{
@@ -306,7 +310,7 @@ class Conductor
 	public function getTimeInMeasures(ms:Float):Float
 	{
 		var point = tempoAt(ms);
-		if(point == null) return getTimeInSteps(ms) / 16;
+		if(point == null) return continuousSteps(ms) / 16;
 		return point.measure + (ms - point.change.timeStamp) / (point.beatMs * point.change.timeSignatureNum);
 	}
 

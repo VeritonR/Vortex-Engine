@@ -336,6 +336,11 @@ class MusicBeatState extends FlxState
 
 	public static function resetState() {
 		if(!startSwitch()) return;
+		#if HSCRIPT_ALLOWED
+		// Psych rebuilds PlayState for a retry; V-Slice keeps it and its modules in the song.
+		var play = funkin.play.PlayState.instance;
+		if(play != null && FlxG.state == states.PlayState.instance) @:privateAccess play.restarting = true;
+		#end
 		if(FlxTransitionableState.skipNextTransIn) FlxG.resetState();
 		else startTransition();
 		FlxTransitionableState.skipNextTransIn = false;

@@ -2,7 +2,7 @@ package funkin.modding.module;
 
 /**
  * What V-Slice module scripts extend: scripts that aren't tied to a song, a stage or a character.
- * Here they run while playing a song of the mod they're from, and on the menus V-Slice mods change (see `backend.VSliceScripts`).
+ * Enabled mods receive events on songs and menus (see `backend.VSliceScripts`).
  */
 class Module extends funkin.modding.ScriptedBase
 {

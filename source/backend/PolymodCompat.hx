@@ -240,26 +240,28 @@ class PolymodCompat
 		return FileSystem.exists(path) ? path : findInLibraries(mod, key);
 	}
 
-	/**
-	 * The enabled V-Slice mods that have scripts and no songs of their own: ones made to change every song (a pause menu of their
-	 * own, the HUD, the camera...). On V-Slice every mod's modules run all the time; here these are the ones loaded for the songs
-	 * of other mods too (a mod with songs only has its scripts on its own songs, so two of them don't get in each other's way).
-	 */
 	public static function utilityMods():Array<String>
+		return songScriptMods(null).shared;
+
+	/**
+	 * Mods without songs can also contribute shared events and note kinds. Other mods supply global modules only.
+	 */
+	public static function songScriptMods(current:String):{shared:Array<String>, isolated:Array<String>}
 	{
-		var found:Array<String> = [];
+		var shared:Array<String> = [];
+		var isolated:Array<String> = [];
 		if(mods == null) refresh();
 		for (mod in Mods.parseList().enabled)
 		{
-			if(mod == BASE_MOD || !isPolymod(mod)) continue;
-			if(!FileSystem.exists(Paths.mods('$mod/scripts'))) continue;
+			if(mod == current || mod == BASE_MOD || !isPolymod(mod)) continue;
 
 			var hasSongs:Bool = FileSystem.exists(Paths.mods('$mod/data/songs'));
 			for (library in mods.get(mod))
 				if(FileSystem.exists(Paths.mods('$mod/$library/data/songs'))) hasSongs = true;
-			if(!hasSongs) found.push(mod);
+			if(!hasSongs && FileSystem.exists(Paths.mods('$mod/scripts'))) shared.push(mod);
+			else isolated.push(mod);
 		}
-		return found;
+		return {shared: shared, isolated: isolated};
 	}
 
 	/**
@@ -1104,9 +1106,9 @@ class PolymodCompat
 	/**
 	 * Loads a V-Slice character of the current mod as a Psych character file, returns null if there's none with that name.
 	 */
-	public static function getCharacterFile(char:String, isPlayer:Bool):Dynamic
+	public static function getCharacterFile(char:String, isPlayer:Bool, ?owner:String):Dynamic
 	{
-		var mod:String = Mods.currentModDirectory;
+		var mod:String = owner != null ? owner : Mods.currentModDirectory;
 		if(!isPolymod(mod) || char == null || char.length < 1) return null;
 
 		var path:String = findFile(mod, 'data/characters/$char.json');
@@ -1200,11 +1202,21 @@ class PolymodCompat
 	{
 		var file:Dynamic = getCharacterFile(char, isPlayer);
 		if(file != null) return file;
-		if(!isPolymod(Mods.currentModDirectory) || char == null || char.length < 1) return null;
+		if(char == null || char.length < 1) return null;
+		var helper = Paths.scriptModDirectory;
+		var ownVSlice = isPolymod(Mods.currentModDirectory);
+		if(!ownVSlice && helper == null) return null;
 
 		var psychExists:Bool = (psychPath != null && FileSystem.exists(psychPath));
 		if(psychExists && !psychPath.replace('\\', '/').startsWith('assets/')) return null;
 
+		// A global module can spawn a character from its own mod even on a Psych stage.
+		if(helper != null && helper != Mods.currentModDirectory)
+		{
+			file = getCharacterFile(char, isPlayer, helper);
+			if(file != null) return file;
+		}
+		if(!ownVSlice) return null;
 		file = getBaseCharacterFile(char, isPlayer);
 		if(file != null) return file;
 		return psychExists ? null : getOtherModCharacterFile(char, isPlayer);

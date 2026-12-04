@@ -594,6 +594,7 @@ public var cameraSpeed:Float = 1;
 	public var endCallback:Void->Void = null;
 
 	private static var _lastLoadedModDirectory:String = '';
+	var restrictPsychScripts:Bool = false;
 	public static var nextReloadAll:Bool = false;
 
 	var lastPlayerHitTime:Float = -9999;
@@ -698,6 +699,9 @@ public var cameraSpeed:Float = 1;
 		
 		//trace('Playback Rate: ' + playbackRate);
 		_lastLoadedModDirectory = Mods.currentModDirectory;
+		#if MODS_ALLOWED
+		restrictPsychScripts = !ClientPrefs.data.psychScriptsOnVSliceSongs && backend.PolymodCompat.isPolymod(_lastLoadedModDirectory);
+		#end
 		Paths.clearStoredMemory();
 		if(nextReloadAll)
 		{
@@ -934,7 +938,7 @@ public var cameraSpeed:Float = 1;
 		
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
 		// "SCRIPTS FOLDER" SCRIPTS
-		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/'))
+		for (folder in songScriptFolders('scripts/'))
 			for (file in FileSystem.readDirectory(folder))
 			{
 				#if LUA_ALLOWED
@@ -1146,7 +1150,7 @@ public var cameraSpeed:Float = 1;
 
 		// SONG SPECIFIC SCRIPTS
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'data/$songName/'))
+		for (folder in songScriptFolders('data/$songName/'))
 			for (file in FileSystem.readDirectory(folder))
 			{
 				#if LUA_ALLOWED
@@ -1369,7 +1373,7 @@ public var cameraSpeed:Float = 1;
 		var doPush:Bool = false;
 		var luaFile:String = 'characters/$name.lua';
 		#if MODS_ALLOWED
-		var replacePath:String = Paths.modFolders(luaFile);
+		var replacePath:String = songScriptPath(luaFile);
 		if(FileSystem.exists(replacePath))
 		{
 			luaFile = replacePath;
@@ -1405,7 +1409,7 @@ public var cameraSpeed:Float = 1;
 		var doPush:Bool = false;
 		var scriptFile:String = 'characters/' + name + '.hx';
 		#if MODS_ALLOWED
-		var replacePath:String = Paths.modFolders(scriptFile);
+		var replacePath:String = songScriptPath(scriptFile);
 		if(FileSystem.exists(replacePath))
 		{
 			scriptFile = replacePath;
@@ -2510,6 +2514,26 @@ public var cameraSpeed:Float = 1;
 		var oldNote:Note = null;
 		var sectionsData:Array<SwagSection> = PlayState.SONG.notes;
 		var ghostNotesCaught:Int = 0;
+		var candidateChecks:Float = 0;
+		// A bit per column and side for each millisecond that already has notes or hold pieces.
+		// Stale bits after a duplicate is removed only cause an extra exact check.
+		var occupied = new haxe.ds.IntMap<Int>();
+		function markTime(time:Float, laneBit:Int):Void
+		{
+			var ms = Math.floor(time);
+			var mask = occupied.get(ms);
+			occupied.set(ms, (mask == null ? 0 : mask) | laneBit);
+		}
+		function mayOverlap(time:Float, laneBit:Int):Bool
+		{
+			var first = Math.floor(time - FlxMath.EPSILON);
+			var last = Math.floor(time + FlxMath.EPSILON);
+			var mask = occupied.get(first);
+			if(mask != null && (mask & laneBit) != 0) return true;
+			if(last == first) return false;
+			mask = occupied.get(last);
+			return mask != null && (mask & laneBit) != 0;
+		}
 		var randomColumns:Map<Int, Int> = randomChart ? makeRandomColumns(sectionsData) : null;
 		var daBpm:Float = Conductor.bpm;
 	
@@ -2533,7 +2557,9 @@ public var cameraSpeed:Float = 1;
 				var gottaHitNote:Bool = (songNotes[1] < totalColumns);
 				var noteSingers:String = (songNotes.length > 4 && Std.isOfType(songNotes[4], String)) ? songNotes[4] : null;
 
-				if (i != 0) {
+				var laneBit = 1 << (noteColumn + (gottaHitNote ? totalColumns : 0));
+				if (i != 0 && mayOverlap(spawnTime, laneBit)) {
+					candidateChecks += unspawnNotes.length;
 					// CLEAR ANY POSSIBLE GHOST NOTES
 					for (evilNote in unspawnNotes) {
 						var matches: Bool = (noteColumn == evilNote.noteData && gottaHitNote == evilNote.mustPress && evilNote.noteType == noteType);
@@ -2569,6 +2595,7 @@ public var cameraSpeed:Float = 1;
 
 				swagNote.scrollFactor.set();
 				unspawnNotes.push(swagNote);
+				markTime(swagNote.strumTime, laneBit);
 				// (safe both ways: never so slow it bunches up, never so fast there's no time to see it)
 				if (randomNoteSpeed && gottaHitNote != playAsOpponent) swagNote.multSpeed = FlxG.random.float(0.8, 1.25);
 
@@ -2592,6 +2619,7 @@ public var cameraSpeed:Float = 1;
 						if (swagNote.multSpeed != 1) sustainNote.multSpeed = swagNote.multSpeed;
 						sustainNote.parent = swagNote;
 						unspawnNotes.push(sustainNote);
+						markTime(sustainNote.strumTime, laneBit);
 						swagNote.tail.push(sustainNote);
 
 						sustainNote.correctionOffset = swagNote.height / 2;
@@ -2647,6 +2675,9 @@ public var cameraSpeed:Float = 1;
 				makeEvent(event, i);
 
 		unspawnNotes.sort(sortByTime);
+		#if sys
+		if(backend.DirectPlay.has('perf')) trace('Chart duplicate search: $candidateChecks candidates');
+		#end
 		generatedMusic = true;
 	}
 
@@ -3444,6 +3475,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				{
 					if(startedCountdown)
 					{
+						if(playAsOpponent) guardPlayableStrums(); // Before notes follow positions changed by this frame's scripts or tweens.
 						var fakeCrochet:Float = (60 / SONG.bpm) * 1000;
 						var i:Int = 0;
 						while(i < notes.length)
@@ -5240,19 +5272,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			// (each mix of a V-Slice song keeps its own scores)
 			var scoreSong:String = Highscore.scoreName(Song.loadedSongName, (SONG != null && SONG.vslice != null) ? SONG.vslice.variation : null, #if MODS_ALLOWED Mods.currentModDirectory #else null #end);
 			isNewHighscore = (!cpuControlled && !practiceMode && songScore > Highscore.getScore(scoreSong, storyDifficulty));
-			Highscore.saveScore(scoreSong, songScore, storyDifficulty, percent);
-
-			// V-Slice's rank, which is what the Freeplay menu shows by the song
 			if(!cpuControlled && !practiceMode && !chartingMode)
 			{
 				var tallies = getTallies();
-				var rank:Null<backend.FreeplayData.FreeplayRank> = backend.FreeplayData.FreeplayRank.fromTallies(tallies.sick, tallies.good, tallies.missed, tallies.totalNotes);
-				if(rank != null)
-				{
-					var clear:Int = Math.floor(backend.FreeplayData.FreeplayRank.getCompletion(tallies.sick, tallies.good, tallies.missed, tallies.totalNotes) * 100);
-					Highscore.saveRank(scoreSong, storyDifficulty, rank, clear);
-				}
+				if(tallies.totalNotes > 0 || SONG.vslice == null)
+					Highscore.saveScore(scoreSong, songScore, storyDifficulty, percent, tallies.totalNotes > 0 ? tallies : null);
 			}
+			else if(SONG.vslice == null)
+				Highscore.saveScore(scoreSong, songScore, storyDifficulty, percent);
 			#end
 			playbackRate = 1;
 
@@ -5287,7 +5314,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					// if ()
 					if(!ClientPrefs.getGameplaySetting('practice') && !ClientPrefs.getGameplaySetting('botplay')) {
 						StoryMenuState.weekCompleted.set(WeekData.weeksList[storyWeek], true);
-						Highscore.saveWeekScore(WeekData.getWeekFileName(), campaignScore, storyDifficulty);
+						Highscore.saveWeekScore(WeekData.getWeekFileName(), campaignScore, storyDifficulty, campaignTallies);
 
 						FlxG.save.data.weekCompleted = StoryMenuState.weekCompleted;
 						FlxG.save.flush();
@@ -7492,11 +7519,35 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		callOnScripts('onSectionHit');
 	}
 
+	#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+	function songScriptFolders(relative:String):Array<String>
+	{
+		var folders = Mods.directoriesWithFile(Paths.getSharedPath(), relative, !restrictPsychScripts);
+		#if MODS_ALLOWED
+		if(restrictPsychScripts)
+		{
+			var own = Paths.mods(_lastLoadedModDirectory + '/' + relative);
+			if(FileSystem.exists(own) && !folders.contains(own)) folders.push(own);
+		}
+		#end
+		return folders;
+	}
+	#end
+
+	#if MODS_ALLOWED
+	function songScriptPath(relative:String):String
+	{
+		if(!restrictPsychScripts) return Paths.modFolders(relative);
+		var own = backend.PolymodCompat.findFile(_lastLoadedModDirectory, relative);
+		return own != null ? own : Paths.getSharedPath(relative);
+	}
+	#end
+
 	#if LUA_ALLOWED
 	public function startLuasNamed(luaFile:String)
 	{
 		#if MODS_ALLOWED
-		var luaToLoad:String = Paths.modFolders(luaFile);
+		var luaToLoad:String = songScriptPath(luaFile);
 		if(!FileSystem.exists(luaToLoad))
 			luaToLoad = Paths.getSharedPath(luaFile);
 
@@ -7520,7 +7571,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	public function startHScriptsNamed(scriptFile:String)
 	{
 		#if MODS_ALLOWED
-		var scriptToLoad:String = Paths.modFolders(scriptFile);
+		var scriptToLoad:String = songScriptPath(scriptFile);
 		if(!FileSystem.exists(scriptToLoad))
 			scriptToLoad = Paths.getSharedPath(scriptFile);
 		#else

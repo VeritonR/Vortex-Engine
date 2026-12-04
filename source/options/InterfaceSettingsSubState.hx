@@ -38,6 +38,13 @@ class InterfaceSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		addOption(new Option('V-Slice Scripts on Psych Songs',
+			"Allow V-Slice mods to run scripts on Psych songs, including custom HUDs.\nThis takes effect the next time you open a song.",
+			'vSliceScriptsOnPsychSongs', BOOL));
+		addOption(new Option('Psych Scripts on V-Slice Songs',
+			"Allow other Psych mods to run gameplay scripts on V-Slice songs.\nThis takes effect the next time you open a song.",
+			'psychScriptsOnVSliceSongs', BOOL));
+
 		super();
 	}
 }

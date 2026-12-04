@@ -688,6 +688,11 @@ class Paths
 	{
 		var useMod = false;
 		var imageLoaded:FlxGraphic = image(key, parentFolder, allowGPU);
+		if(imageLoaded != null)
+		{
+			var cached = FlxAtlasFrames.findFrame(imageLoaded);
+			if(cached != null) return cached;
+		}
 
 		var myXml:Dynamic = getPath('images/$key.xml', TEXT, parentFolder, true);
 		if(OpenFlAssets.exists(myXml) #if MODS_ALLOWED || (FileSystem.exists(myXml) && (useMod = true)) #end )

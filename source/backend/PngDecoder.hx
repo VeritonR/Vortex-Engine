@@ -6,12 +6,15 @@ import haxe.io.BytesData;
 /**
  * Reads PNG files without lime, for the loading threads (see `states.LoadingState`): lime's own decoder can't run on two threads
  * at once, and if it's used on one while the game's thread uses lime too, the whole game can freeze forever.
- * This only uses Haxe and the zlib of hxcpp, which are safe on any thread.
+ * Inflation and pixel conversion use local buffers. The native row helpers never call back into the game.
  *
  * The pixels come out the way the game keeps them (blue, green, red, alpha, with the colors multiplied by the alpha), the same
  * bytes lime gives: the image is made out of them without any more work (see `toBitmapData()`).
  * Interlaced files and broken ones give null: those are left to lime, on the game's thread.
  */
+#if cpp
+@:build(backend.macro.NativeCode.include(['backend/native/vortex_png.cpp']))
+#end
 class PngDecoder
 {
 	static final SIGNATURE:Array<Int> = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -63,11 +66,12 @@ class PngDecoder
 			var length:Int = readInt(file, pos);
 			var type:String = file.getString(pos + 4, 4);
 			var start:Int = pos + 8;
-			if(length < 0 || start + length > file.length) return null;
+			if(length < 0 || length > file.length - start - 4) return null;
 
 			switch(type)
 			{
 				case 'IHDR':
+					if(length != 13) return null;
 					width = readInt(file, start);
 					height = readInt(file, start + 4);
 					depth = file.get(start + 8);
@@ -100,9 +104,13 @@ class PngDecoder
 		}
 		if(colorType == 3 && palette == null) return null;
 		if(depth != 1 && depth != 2 && depth != 4 && depth != 8 && depth != 16) return null;
+		if((colorType == 3 && depth == 16) || (channels > 1 && depth < 8)) return null;
+		if(4.0 * width * height > 0x7fffffff) return null;
 
 		var bitsPerPixel:Int = channels * depth;
-		var stride:Int = (width * bitsPerPixel + 7) >> 3;
+		var rowBytes:Float = Math.fceil(width * (bitsPerPixel / 8.0));
+		if((rowBytes + 1) * height > 0x7fffffff) return null;
+		var stride:Int = Std.int(rowBytes);
 		var distance:Int = (bitsPerPixel + 7) >> 3; //(the bytes of one pixel, at least one: how far back the filters look)
 		var time:Float = Sys.time();
 		// (copied whole: Haxe's BytesBuffer, and so `Uncompress.run()`, copy a byte at a time, which took longer than all the rest)
@@ -210,7 +218,8 @@ class PngDecoder
 	static function toPixels(raw:Bytes, width:Int, height:Int, stride:Int, depth:Int, colorType:Int, palette:Bytes, paletteAlpha:Bytes,
 			transparent:Bytes):Bytes
 	{
-		var out:Bytes = Bytes.alloc(width * height * 4);
+		// RGBA8 rows have one extra filter byte each, so the packed output always trails the input.
+		var out:Bytes = #if cpp (colorType == 6 && depth == 8) ? raw : #end Bytes.alloc(width * height * 4);
 		var rd:BytesData = raw.getData();
 		var od:BytesData = out.getData();
 		var multiplied:BytesData = getMultiplied();
@@ -224,43 +233,59 @@ class PngDecoder
 			clearG = (transparent.get(2) << 8) | transparent.get(3);
 			clearB = (transparent.get(4) << 8) | transparent.get(5);
 		}
-		var paletteSize:Int = (palette != null) ? Std.int(palette.length / 3) : 0;
-		var alphaSize:Int = (paletteAlpha != null) ? paletteAlpha.length : 0;
 
 		var o:Int = 0;
-		// almost every image of the game: colors and alpha of 8 bits, on a loop of its own
+		#if cpp
 		if(colorType == 6 && depth == 8)
 		{
 			for (y in 0...height)
 			{
 				safePoint();
-				var p:Int = y * (stride + 1) + 1;
+				untyped __cpp__('vortex_png::rgbaRow({0}, {1}, {2}, {3})', cpp.Pointer.arrayElem(rd, o + y + 1).raw,
+					cpp.Pointer.arrayElem(od, o).raw, width, cpp.Pointer.ofArray(multiplied).raw);
+				o += stride;
+			}
+			od.resize(o);
+			return Bytes.ofData(od);
+		}
+		#end
+
+		if(colorType == 3)
+		{
+			var colors = Bytes.alloc(4 << depth);
+			for (i in 0...(1 << depth))
+			{
+				var a = (paletteAlpha != null && i < paletteAlpha.length) ? paletteAlpha.get(i) : 255;
+				var color = a << 24;
+				if(a != 0 && i * 3 + 2 < palette.length)
+				{
+					var row = a << 8;
+					color |= get(multiplied, row | palette.get(i * 3)) << 16;
+					color |= get(multiplied, row | palette.get(i * 3 + 1)) << 8;
+					color |= get(multiplied, row | palette.get(i * 3 + 2));
+				}
+				colors.setInt32(i * 4, color);
+			}
+			#if cpp
+			var paletteData = colors.getData();
+			#end
+			for (y in 0...height)
+			{
+				safePoint();
+				var at = y * (stride + 1) + 1;
+				#if cpp
+				if(depth == 8)
+				{
+					untyped __cpp__('vortex_png::indexedRow({0}, {1}, {2}, {3})', cpp.Pointer.arrayElem(rd, at).raw,
+						cpp.Pointer.arrayElem(od, o).raw, width, cpp.Pointer.ofArray(paletteData).raw);
+					o += width * 4;
+					continue;
+				}
+				#end
 				for (x in 0...width)
 				{
-					var a:Int = get(rd, p + 3);
-					if(a == 255)
-					{
-						set(od, o, get(rd, p + 2));
-						set(od, o + 1, get(rd, p + 1));
-						set(od, o + 2, get(rd, p));
-						set(od, o + 3, 255);
-					}
-					else if(a != 0)
-					{
-						var row:Int = a << 8;
-						set(od, o, get(multiplied, row | get(rd, p + 2)));
-						set(od, o + 1, get(multiplied, row | get(rd, p + 1)));
-						set(od, o + 2, get(multiplied, row | get(rd, p)));
-						set(od, o + 3, a);
-					}
-					else
-					{
-						set(od, o, 0);
-						set(od, o + 1, 0);
-						set(od, o + 2, 0);
-						set(od, o + 3, 0);
-					}
-					p += 4;
+					var index = sample(rd, at, x, depth);
+					out.setInt32(o, colors.getInt32(index * 4));
 					o += 4;
 				}
 			}
@@ -316,13 +341,6 @@ class PngDecoder
 						var value:Int = sample(rd, at, x, depth);
 						if(value == clearGray) a = 0;
 						r = g = b = (depth == 16) ? ((value * 255 + 32895) >> 16) : (depth == 8 ? value : Std.int(value * 255 / max));
-					case 3:
-						var index:Int = sample(rd, at, x, depth);
-						if(index < paletteSize)
-						{
-							r = palette.get(index * 3); g = palette.get(index * 3 + 1); b = palette.get(index * 3 + 2);
-						}
-						if(index < alphaSize) a = paletteAlpha.get(index);
 				}
 
 				if(a == 0)

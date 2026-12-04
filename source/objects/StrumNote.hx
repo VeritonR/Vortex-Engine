@@ -74,7 +74,7 @@ class StrumNote extends FlxSprite
 			texture = value;
 			// (a skin colored already, like the ones of 0.6 and older: the RGB shader would color it over its own colors when pressed)
 			var wasColored:Bool = coloredSkin;
-			coloredSkin = value != null && psychlua.LegacyCompat.isColoredSkin((PlayState.isPixelStage ? 'pixelUI/' : '') + value, null, PlayState.isPixelStage);
+			coloredSkin = value != null && psychlua.LegacyCompat.isColoredSkin((PlayState.isPixelStage ? 'pixelUI/' : '') + Note.resolveSkin(value), null, PlayState.isPixelStage);
 			if(coloredSkin)
 			{
 				useRGBShader = false;
@@ -237,12 +237,13 @@ class StrumNote extends FlxSprite
 		var lastAnim:String = null;
 		if(animation.curAnim != null) lastAnim = animation.curAnim.name;
 
+		var skin = Note.resolveSkin(texture);
 		if(PlayState.isPixelStage)
 		{
-			loadGraphic(Paths.image('pixelUI/' + texture));
+			loadGraphic(Paths.image('pixelUI/' + skin));
 			width = width / 4;
 			height = height / 5;
-			loadGraphic(Paths.image('pixelUI/' + texture), true, Math.floor(width), Math.floor(height));
+			loadGraphic(Paths.image('pixelUI/' + skin), true, Math.floor(width), Math.floor(height));
 
 			antialiasing = false;
 			setGraphicSize(Std.int(width * PlayState.daPixelZoom * backend.ExtraKeys.scale()));
@@ -274,8 +275,8 @@ class StrumNote extends FlxSprite
 		else
 		{
 			// (the middle column has its own picture with the engine's skin, see backend.ExtraKeys.middleSkin())
-			var middle:String = backend.ExtraKeys.middleSkin(noteData, texture);
-			frames = Paths.getSparrowAtlas((middle != null) ? middle : texture);
+			var middle:String = backend.ExtraKeys.middleSkin(noteData, skin);
+			frames = Paths.getSparrowAtlas((middle != null) ? middle : skin);
 			animation.addByPrefix('green', 'arrowUP');
 			animation.addByPrefix('blue', 'arrowDOWN');
 			animation.addByPrefix('purple', 'arrowLEFT');

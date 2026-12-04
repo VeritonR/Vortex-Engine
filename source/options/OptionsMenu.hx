@@ -65,9 +65,10 @@ class OptionsMenu extends MusicBeatSubstate
 	static inline final PANEL_W:Float = 1130;
 	static inline final PANEL_H:Float = 640;
 	static inline final TAB_H:Float = 62;
-	static inline final ROW_H:Float = 44;
-	static inline final LIST_TOP:Float = PANEL_Y + TAB_H + 16;
-	static inline final LIST_BOTTOM:Float = PANEL_Y + PANEL_H - 70;
+	static inline final ROW_H:Float = 56;
+	static inline final ROW_FONT:Int = 36;
+	static inline final LIST_TOP:Float = PANEL_Y + TAB_H + 32;
+	static inline final LIST_BOTTOM:Float = PANEL_Y + PANEL_H - 93;
 
 	static inline final COLOR_PANEL:Int = 0xD8261038;
 	static inline final COLOR_TABS:Int = 0xFF2E1248;
@@ -86,6 +87,8 @@ class OptionsMenu extends MusicBeatSubstate
 	var tabTexts:Array<FlxText> = [];
 	var tabGlow:FlxSprite;
 	var rowHighlight:FlxSprite;
+	var scrollUp:FlxSprite;
+	var scrollDown:FlxSprite;
 	var rows:Array<FlxText> = [];
 	var descText:FlxText;
 	var hintText:FlxText;
@@ -217,6 +220,8 @@ class OptionsMenu extends MusicBeatSubstate
 
 		rowHighlight = new FlxSprite(PANEL_X + 14, LIST_TOP).makeGraphic(Std.int(PANEL_W - 28), Std.int(ROW_H - 4), COLOR_ROW_ON);
 		content.add(rowHighlight);
+		scrollUp = makeScrollArrow(LIST_TOP - 14, -90);
+		scrollDown = makeScrollArrow(LIST_BOTTOM + 15, 90);
 
 		var bottom:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y + PANEL_H - 62).makeGraphic(Std.int(PANEL_W), 62, COLOR_BOTTOM);
 		content.add(bottom);
@@ -228,6 +233,22 @@ class OptionsMenu extends MusicBeatSubstate
 			'Q/E or TAB: tab | UP/DOWN: setting | LEFT/RIGHT: change | ENTER: on/off, open | R: default'), 16);
 		hintText.setFormat(Paths.font('vcr.ttf'), 16, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
 		content.add(hintText);
+	}
+
+	function makeScrollArrow(centerY:Float, angle:Float):FlxSprite
+	{
+		var arrow = new FlxSprite();
+		arrow.frames = Paths.getSparrowAtlas('alphabet');
+		arrow.animation.addByPrefix('arrow', '> bold', 24, true);
+		arrow.animation.play('arrow');
+		arrow.scale.set(0.38, 0.38);
+		arrow.updateHitbox();
+		arrow.setPosition(PANEL_X + (PANEL_W - arrow.width) / 2, centerY - arrow.height / 2);
+		arrow.angle = angle;
+		arrow.antialiasing = ClientPrefs.data.antialiasing;
+		arrow.visible = false;
+		content.add(arrow);
+		return arrow;
 	}
 
 	static function tabName(tab:String):String
@@ -275,8 +296,8 @@ class OptionsMenu extends MusicBeatSubstate
 		var count:Int = (linksOf(tab) != null) ? linksOf(tab).length : tabOptions.length;
 		for (i in 0...count)
 		{
-			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', 28);
-			text.setFormat(Paths.font('vcr.ttf'), 28, COLOR_TEXT, LEFT, OUTLINE, 0xFF140820);
+			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', ROW_FONT);
+			text.setFormat(Paths.font('vcr.ttf'), ROW_FONT, COLOR_TEXT, LEFT, OUTLINE, 0xFF140820);
 			text.borderSize = 2;
 			rows.push(text);
 			content.insert(content.members.indexOf(rowHighlight) + 1, text);
@@ -505,6 +526,8 @@ class OptionsMenu extends MusicBeatSubstate
 			text.alpha = (i == curRow) ? 1 : 0.75;
 		}
 		var selectedY:Float = LIST_TOP + curRow * ROW_H - scroll;
+		scrollUp.visible = rows.length > 0 && !rows[0].visible;
+		scrollDown.visible = rows.length > 0 && !rows[rows.length - 1].visible;
 		rowHighlight.visible = rows.length > 0 && selectedY >= LIST_TOP - 2 && selectedY + ROW_H <= LIST_BOTTOM + 2;
 		rowHighlight.y = FlxMath.lerp(content.y + selectedY, rowHighlight.y, Math.exp(-elapsed * 20));
 	}

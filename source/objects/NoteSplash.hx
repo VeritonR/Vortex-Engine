@@ -56,6 +56,7 @@ class NoteSplash extends FlxSprite
 	public var inEditor:Bool = false;
 
 	var spawned:Bool = false;
+	var laneScale:Float = 1;
 
 	/**
 	 * A splash only there to have its image loaded (PlayState makes one, nearly see-through): it's gone once it was drawn, like
@@ -260,6 +261,12 @@ class NoteSplash extends FlxSprite
 
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
+		var nextScale = inEditor ? 1.0 : backend.ExtraKeys.scale();
+		if(laneScale != nextScale)
+		{
+			scale.set(scale.x * nextScale / laneScale, scale.y * nextScale / laneScale);
+			laneScale = nextScale;
+		}
 
 		var tempShader:RGBPalette = null;
 		if (config.allowRGB)
@@ -328,6 +335,7 @@ class NoteSplash extends FlxSprite
 			offset.x += offsets[0];
 			offset.y += offsets[1];
 		}
+		scalePlacementOffset();
 
 		animation.finishCallback = function(name:String) {
 			kill();
@@ -429,9 +437,17 @@ class NoteSplash extends FlxSprite
 		if (babyArrow != null)
 		{
 			if (copyX) x = babyArrow.x + style.offsetX * scale.x;
-			if (copyY) y = babyArrow.y - funkin.play.notes.Strumline.INITIAL_OFFSET + style.offsetY * scale.y;
+			if (copyY) y = babyArrow.y - funkin.play.notes.Strumline.INITIAL_OFFSET * laneScale + style.offsetY * scale.y;
 		}
 		offset.set(style.width * 0.3, style.height * 0.3);
+		scalePlacementOffset();
+	}
+
+	// Flixel scales the picture about its origin. Scale the distance from that origin to the skin's anchor too.
+	inline function scalePlacementOffset():Void
+	{
+		if(laneScale != 1)
+			offset.set(origin.x + (offset.x - origin.x) * laneScale, origin.y + (offset.y - origin.y) * laneScale);
 	}
 
 	public static function getSplashSkinPostfix()
@@ -492,6 +508,7 @@ class NoteSplash extends FlxSprite
 		}
 
 		scale.set(value.scale, value.scale);
+		laneScale = 1;
 		return config = value;
 	}
 

@@ -44,7 +44,9 @@ class PsychUITab extends FlxSprite
 	{
 		if(menu != null && menu.exists && menu.active)
 		{
-			menu.scrollFactor.set(parent.scrollFactor.x, parent.scrollFactor.y);
+			// Setting a FlxSpriteGroup's scroll factor also updates every descendant, including closed dropdowns.
+			if(menu.scrollFactor.x != parent.scrollFactor.x || menu.scrollFactor.y != parent.scrollFactor.y)
+				menu.scrollFactor.copyFrom(parent.scrollFactor);
 			menu.update(elapsed);
 		}
 	}

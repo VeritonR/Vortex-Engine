@@ -112,6 +112,17 @@ class HxcInstance
 		return false;
 	}
 
+	@:allow(backend.VSliceScripts)
+	function releaseDestroyedSongSprites(added:haxe.ds.ObjectMap<Dynamic, Bool>):Void
+	{
+		for (name => value in fields)
+		{
+			var sprite = Std.downcast(value, flixel.FlxSprite);
+			if(sprite != null && sprite.colorTransform == null && added.exists(sprite))
+				fields.set(name, null);
+		}
+	}
+
 	// Functions of the object the script is running through `super`, see inSuperCall()
 	var superCalls:Array<String> = [];
 

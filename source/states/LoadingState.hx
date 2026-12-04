@@ -49,9 +49,7 @@ class LoadingState extends MusicBeatState
 	 * and if the memory is cleaned up right then, a thread waiting for that lock keeps the cleanup from ever starting and every thread
 	 * of the game waits forever (it froze the game on the way to a song every few times, more often the more images it had).
 	 */
-	static var readFiles:Array<ReadFile> = [];
-	// how many of the things to load the threads are done with (read, or found not to exist)
-	static var filesRead:Int = 0;
+	static var batch:PreloadBatch = new PreloadBatch();
 	// set when the threads took too long: what wasn't loaded is loaded by the song itself
 	static var givenUp:Bool = false;
 	// seconds the game's thread spent making the images and the sounds of this loading
@@ -427,6 +425,16 @@ class LoadingState extends MusicBeatState
 	}
 	var defaultBg:FlxSprite;
 
+	// A waiting decoder must also wake up if a loading screen is skipped or times out.
+	static function replaceBatch(next:PreloadBatch):Void
+	{
+		mutex.acquire();
+		var previous = batch;
+		batch = next;
+		if(previous.waiting) previous.available.release();
+		mutex.release();
+	}
+
 	static function _loaded()
 	{
 		loaded = 0;
@@ -434,9 +442,9 @@ class LoadingState extends MusicBeatState
 		initialThreadCompleted = true;
 		isIntrusive = false;
 		givenUp = false;
-		mutex.acquire();
-		readFiles = [];
-		mutex.release();
+		if(batch.limitImages && backend.DirectPlay.has('perf'))
+			trace('Image preload peak reservation: ${batch.peakReserved} bytes');
+		replaceBatch(new PreloadBatch());
 
 		FlxTransitionableState.skipNextTransIn = true;
 		if (threadPool != null) threadPool.shutdown(); // kill all workers safely
@@ -462,17 +470,18 @@ class LoadingState extends MusicBeatState
 	{
 		if(givenUp)
 		{
-			mutex.acquire();
-			readFiles = [];
-			mutex.release();
+			replaceBatch(new PreloadBatch());
 			return true;
 		}
 
+		mutex.acquire();
+		var current = batch;
+		mutex.release();
 		var start:Float = Sys.time();
 		while(true)
 		{
 			mutex.acquire();
-			var item:ReadFile = readFiles.shift();
+			var item = current.ready.shift();
 			mutex.release();
 			if(item == null) break;
 
@@ -487,13 +496,30 @@ class LoadingState extends MusicBeatState
 				trace('ERROR! fail on preloading ${item.file}: $e');
 			}
 			if(item.isSound) soundSeconds += Sys.time() - itemStart;
-			else imageSeconds += Sys.time() - itemStart;
+			else
+			{
+				imageSeconds += Sys.time() - itemStart;
+				if(current.limitImages)
+				{
+					mutex.acquire();
+					releaseReservation(current, item);
+					current.outstandingImages--;
+					mutex.release();
+					if(initialThreadCompleted) scheduleMobileImages(current);
+				}
+			}
 			if(budget > 0 && Sys.time() - start > budget) break;
 		}
 
 		mutex.acquire();
-		loaded = filesRead - readFiles.length;
+		if(batch != current)
+		{
+			mutex.release();
+			return false;
+		}
+		loaded = current.completed - current.ready.length;
 		mutex.release();
+		if(current.limitImages && initialThreadCompleted) scheduleMobileImages(current);
 		return (loaded >= loadMax && initialThreadCompleted);
 	}
 
@@ -1062,57 +1088,54 @@ class LoadingState extends MusicBeatState
 
 	public static function startThreads()
 	{
+		var current = new PreloadBatch();
+		current.limitImages = #if mobile true #else backend.DirectPlay.has('phoneui') #end;
+		if(current.limitImages) current.images = imagesToPrepare.copy();
 		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
 		loaded = 0;
 		givenUp = false;
 		imageSeconds = 0;
 		soundSeconds = 0;
-		mutex.acquire();
-		filesRead = 0;
-		readFiles = [];
-		mutex.release();
-
-		//then start threads
-		_threadFunc();
-	}
-
-	static function _threadFunc()
-	{
 		_startPool();
-		for (sound in soundsToPrepare) initThread(() -> preloadSound('sounds/$sound'), 'sound $sound');
-		for (music in musicToPrepare) initThread(() -> preloadSound('music/$music'), 'music $music');
-		for (song in songsToPrepare) initThread(() -> preloadSound(song, 'songs', true, false), 'song $song');
+		replaceBatch(current);
 
-		// for images, they get to have their own thread
-		for (image in imagesToPrepare) initThread(() -> preloadGraphic(image), 'image $image');
+		for (sound in soundsToPrepare) submitFile(current, () -> preloadSound('sounds/$sound'));
+		for (music in musicToPrepare) submitFile(current, () -> preloadSound('music/$music'));
+		for (song in songsToPrepare) submitFile(current, () -> preloadSound(song, 'songs', true, false));
+		if(current.limitImages) scheduleMobileImages(current);
+		else
+			for (image in imagesToPrepare) submitFile(current, () -> preloadGraphic(image));
 	}
 
-	static function initThread(func:Void->Dynamic, traceData:String)
+	// Start a pair immediately, then refill slots as the main thread consumes images. A slot covers both
+	// decoding and waiting for upload, so a queue of decoded character sheets cannot build up.
+	static function scheduleMobileImages(current:PreloadBatch):Void
 	{
-		// trace('scheduled $func in threadPool');
-		#if debug
-		var threadSchedule = Sys.time();
-		#end
-		threadPool.run(() -> {
-			#if debug
-			var threadStart = Sys.time();
-			trace('$traceData took ${threadStart - threadSchedule}s to start preloading');
-			#end
-
-			try {
-				if (func() != null) {
-					#if debug
-					var diff = Sys.time() - threadStart;
-					trace('finished preloading $traceData in ${diff}s');
-					#end
-				} else trace('ERROR! fail on preloading $traceData ');
-			}
-			catch(e:Dynamic) {
-				trace('ERROR! fail on preloading $traceData: $e');
-			}
-			// two threads counting at the same time could count one, and the game would wait for the other forever
+		while(true)
+		{
 			mutex.acquire();
-			filesRead++;
+			if(current != batch || current.outstandingImages >= 2 || current.nextImage >= current.images.length)
+			{
+				mutex.release();
+				break;
+			}
+			var key = current.images[current.nextImage++];
+			current.outstandingImages++;
+			mutex.release();
+			submitFile(current, () -> preloadGraphic(key, current), true);
+		}
+	}
+
+	static function submitFile(current:PreloadBatch, read:Void->ReadFile, limitedImage:Bool = false):Void
+	{
+		threadPool.run(() -> {
+			var item:ReadFile = null;
+			try { item = read(); }
+			catch(e:Dynamic) { trace('ERROR! fail on preloading file: $e'); }
+			mutex.acquire();
+			if(item != null && current == batch) current.ready.push(item);
+			else if(limitedImage) current.outstandingImages--;
+			current.completed++;
 			mutex.release();
 		});
 	}
@@ -1227,8 +1250,8 @@ class LoadingState extends MusicBeatState
 		}
 	}
 
-	// On a loading thread: reads a sound's file, the game's thread makes the sound out of it (see `readFiles`)
-	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true):Dynamic
+	// Workers read the sound. The game thread constructs it in finishSound().
+	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true):ReadFile
 	{
 		var file:String = Paths.getPath(Language.getFileTranslation(key) + '.${Paths.SOUND_EXT}', SOUND, path, modsAllowed);
 
@@ -1238,94 +1261,132 @@ class LoadingState extends MusicBeatState
 			#if sys
 			if (FileSystem.exists(file))
 			{
-				addReadFile({file: file, key: file, bytes: sys.io.File.getBytes(file), isSound: true});
-				return true;
+				return {file: file, key: file, bytes: sys.io.File.getBytes(file), isSound: true};
 			}
 			#end
 			if (OpenFlAssets.exists(file, SOUND))
 			{
-				addReadFile({file: file, key: file, bytes: null, isSound: true});
-				return true;
+				return {file: file, key: file, bytes: null, isSound: true};
 			}
-			if (beepOnNull)
-			{
-				trace('SOUND NOT FOUND: $key, PATH: $path');
-				return null;
-			}
-			return true;
+			if (beepOnNull) trace('SOUND NOT FOUND: $key, PATH: $path');
+			return null;
 		}
-		addReadFile({file: file, key: file, bytes: null, isSound: true}); //(already loaded: only kept for this song)
-		return true;
+		return {file: file, key: file, bytes: null, isSound: true}; //(already loaded: only kept for this song)
 	}
 
-	static function addReadFile(item:ReadFile):Void
+	// Budget for decoded pixels waiting for the main thread, independently of the texture cache.
+	// One larger image may use the budget alone. With two jobs at most, only one decoder can wait.
+	static inline final IMAGE_BUDGET = 32 * 1024 * 1024;
+
+	static function reserveImage(current:PreloadBatch, size:Float):Bool
 	{
 		mutex.acquire();
-		readFiles.push(item);
+		while(batch == current && current.reserved > 0 && current.reserved + size > IMAGE_BUDGET)
+		{
+			current.waiting = true;
+			mutex.release();
+			current.available.wait();
+			mutex.acquire();
+			current.waiting = false;
+		}
+		var active = batch == current;
+		if(active)
+		{
+			current.reserved += size;
+			current.peakReserved = Math.max(current.peakReserved, current.reserved);
+		}
 		mutex.release();
+		return active;
 	}
 
-	// On a loading thread: reads an image's file, the game's thread makes the image out of it (see `readFiles`)
-	static function preloadGraphic(key:String):Dynamic
+	// Called with mutex held, after upload or on a decode error.
+	static function releaseReservation(current:PreloadBatch, item:ReadFile):Void
 	{
-		try {
-			var requestKey:String = 'images/$key';
-			#if TRANSLATIONS_ALLOWED requestKey = Language.getFileTranslation(requestKey); #end
-			if(requestKey.lastIndexOf('.') < 0) requestKey += '.png';
+		if(item.reservation == null) return;
+		current.reserved -= item.reservation;
+		item.reservation = null;
+		if(current.waiting) current.available.release();
+	}
 
-			if (!Paths.currentTrackedAssets.exists(requestKey))
-			{
-				var file:String = Paths.getPath(requestKey, IMAGE);
-				#if sys
-				if (FileSystem.exists(file))
-				{
-					// read here into pixels when possible: it's most of the time an image takes, and lime can't do it on this thread
-					var bytes:haxe.io.Bytes = sys.io.File.getBytes(file);
-					if(backend.AstcDecoder.isAstc(file))
-					{
-						// (an image of a mod made for phones, see backend.AstcDecoder: one that can go to the graphics card as it is
-						// waits for the game's thread like that, the rest is decoded here)
-						if(backend.AstcDecoder.canGoAsIs(bytes, file))
-						{
-							addReadFile({file: file, key: requestKey, bytes: bytes, png: null, isSound: false, astc: true});
-							return true;
-						}
-						var astc:backend.PngDecoder.PngPixels = backend.AstcDecoder.decode(bytes, file);
-						if(astc == null) return null;
-						addReadFile({file: file, key: requestKey, bytes: null, png: astc, isSound: false});
-						return true;
-					}
-					if(backend.DdsDecoder.isDds(file))
-					{
-						// (a ".dds" image, see backend.DdsDecoder)
-						var dds:backend.PngDecoder.PngPixels = backend.DdsDecoder.decode(bytes, file);
-						if(dds == null) return null;
-						addReadFile({file: file, key: requestKey, bytes: null, png: dds, isSound: false});
-						return true;
-					}
-					var png:backend.PngDecoder.PngPixels = backend.PngDecoder.decode(bytes);
-					addReadFile({file: file, key: requestKey, bytes: (png == null) ? bytes : null, png: png, isSound: false});
-					return true;
-				}
-				#end
-				if (OpenFlAssets.exists(file, IMAGE))
-				{
-					addReadFile({file: file, key: requestKey, bytes: null, png: null, isSound: false});
-					return true;
-				}
-				trace('no such image $key exists');
-				return null;
-			}
-			return true;
-		}
-		catch(e:haxe.Exception)
+	static function imageBytes(bytes:haxe.io.Bytes, astc:Bool, dds:Bool):Float
+	{
+		var width:Int = 0;
+		var height:Int = 0;
+		if(astc && bytes.length >= 16)
 		{
-			trace('ERROR! fail on preloading image $key');
+			width = bytes.get(7) | (bytes.get(8) << 8) | (bytes.get(9) << 16);
+			height = bytes.get(10) | (bytes.get(11) << 8) | (bytes.get(12) << 16);
 		}
+		else if(dds && bytes.length >= 20)
+		{
+			width = bytes.getInt32(16);
+			height = bytes.getInt32(12);
+		}
+		else if(bytes.length >= 24 && bytes.getString(12, 4) == 'IHDR')
+		{
+			width = @:privateAccess backend.PngDecoder.readInt(bytes, 16);
+			height = @:privateAccess backend.PngDecoder.readInt(bytes, 20);
+		}
+		return Math.max(bytes.length, 4.0 * width * height);
+	}
 
+	static function preloadGraphic(key:String, ?current:PreloadBatch):ReadFile
+	{
+		var requestKey:String = 'images/$key';
+		#if TRANSLATIONS_ALLOWED requestKey = Language.getFileTranslation(requestKey); #end
+		if(requestKey.lastIndexOf('.') < 0) requestKey += '.png';
+		if(Paths.currentTrackedAssets.exists(requestKey)) return null;
+		var file = Paths.getPath(requestKey, IMAGE);
+		var item:ReadFile = {file: file, key: requestKey, bytes: null, isSound: false};
+		#if sys
+		if(FileSystem.exists(file))
+		{
+			var bytes = sys.io.File.getBytes(file);
+			var astc = backend.AstcDecoder.isAstc(file);
+			var dds = backend.DdsDecoder.isDds(file);
+			var direct = astc && backend.AstcDecoder.canGoAsIs(bytes, file);
+			if(current != null)
+			{
+				var size = direct ? bytes.length : imageBytes(bytes, astc, dds);
+				if(!reserveImage(current, size)) return null;
+				item.reservation = size;
+			}
+			try
+			{
+				if(direct)
+				{
+					item.astc = true;
+					item.bytes = bytes;
+				}
+				else
+				{
+					item.png = astc ? backend.AstcDecoder.decode(bytes, file) :
+						dds ? backend.DdsDecoder.decode(bytes, file) : backend.PngDecoder.decode(bytes);
+					if(item.png == null)
+					{
+						if(astc || dds) throw 'could not decode $file';
+						item.bytes = bytes; // Lime can read PNG variants outside our decoder.
+					}
+				}
+				return item;
+			}
+			catch(e:Dynamic)
+			{
+				if(current != null)
+				{
+					mutex.acquire();
+					releaseReservation(current, item);
+					mutex.release();
+				}
+				throw e;
+			}
+		}
+		#end
+		if(OpenFlAssets.exists(file, IMAGE)) return item;
+		trace('no such image $key exists');
 		return null;
 	}
-	
+
 	#if cpp
 	@:functionCode('
 		return std::thread::hardware_concurrency();
@@ -1338,5 +1399,20 @@ class LoadingState extends MusicBeatState
     	#end
 }
 
+private class PreloadBatch
+{
+	public var ready:Array<ReadFile> = [];
+	public var completed:Int = 0;
+	public var limitImages:Bool = false;
+	public var images:Array<String>;
+	public var nextImage:Int = 0;
+	public var outstandingImages:Int = 0;
+	public var reserved:Float = 0;
+	public var peakReserved:Float = 0;
+	public var waiting:Bool = false;
+	public var available = new sys.thread.Lock();
+	public function new() {}
+}
+
 // A file a loading thread read, for the game's thread to turn into an image or a sound (`bytes` is null for the game's own assets)
-typedef ReadFile = {file:String, key:String, bytes:haxe.io.Bytes, ?png:backend.PngDecoder.PngPixels, isSound:Bool, ?astc:Bool};
+typedef ReadFile = {file:String, key:String, bytes:haxe.io.Bytes, ?png:backend.PngDecoder.PngPixels, isSound:Bool, ?astc:Bool, ?reservation:Float};

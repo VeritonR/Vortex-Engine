@@ -337,6 +337,9 @@ class FreeplayStateVslice extends MusicBeatState
 		var stepTime:Int = Std.int((now - loadProfileLast) * 1000);
 		var totalTime:Int = Std.int((now - loadProfileStart) * 1000);
 
+		#if sys
+		if(backend.DirectPlay.has('perf')) trace('FREEPLAY $label: ${stepTime}ms (total ${totalTime}ms)');
+		#end
 		loadProfileLast = now;
 	}
 
@@ -1020,16 +1023,17 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function createTopBar():Void
 	{
-		var topBarStart:Float = haxe.Timer.stamp();
-		var topBarLast:Float = topBarStart;
+		var topBarLast:Float = haxe.Timer.stamp();
 
 		function profileTopBar(label:String):Void
 		{
 			var now:Float = haxe.Timer.stamp();
 
 			var stepTime:Int = Std.int((now - topBarLast) * 1000);
-			var totalTime:Int = Std.int((now - topBarStart) * 1000);
 
+			#if sys
+			if(backend.DirectPlay.has('perf')) trace('FREEPLAY top bar $label: ${stepTime}ms');
+			#end
 			topBarLast = now;
 		}
 		var antialias:Bool = ClientPrefs.data.antialiasing;
