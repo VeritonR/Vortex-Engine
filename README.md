@@ -33,8 +33,20 @@ This page has the technical details and the notices. **Everything the engine doe
 > **Mods have scripts, and scripts run code on your computer.** Only use mods, and only accept mods sent to you online, from people you trust.
 
 * **Online is a direct connection** (TCP, port `8888`): the players connect by IP, so each one can see the other's address unless a VPN or a tunnel is used. Hosting asks the router to open the port (UPnP).
+* **Online checks the mod's files.** Before a song of a mod, both games compare its charts, scripts and data by MD5. A player whose copy is different can take the host's files: the ones that change are moved to `mods_backup` (next to `mods`), not deleted.
 * **Mods made with Vortex Engine are not recommended for other engines.** One that uses what only Vortex has (its functions, blend modes, gameplay changers, editors' files...) breaks or behaves differently on Psych Engine, V-Slice or other forks. Check for Vortex with the `VortexEngine` variable before using them; the **CHECK MOD** button of the mods menu lists everything, with the file and line.
 * **Android:** an APK signed with another key can't be installed over the official one. Uninstalling it first takes its save data with it.
+
+---
+
+## ⚠️ Development note and community rules
+
+Vortex Engine is made and maintained by **VeritonR**, who has been modding FNF since the Kade Engine days (4+ years). The code is written with the help of **Claude Code**, an AI coding assistant, to get things done faster. VeritonR decides what goes into the engine, and every change is played and tested in the game before it's released.
+
+**Before joining the [Discord server](https://discord.gg/V6Qc84zYku):**
+
+* The server is about the engine and mods: help, bug reports, suggestions and showing what you made.
+* AI is part of how Vortex Engine is made, and that won't change. Arguments and complaints about it aren't allowed in the server. If that's a deal-breaker for you, this engine isn't for you.
 
 ---
 
@@ -55,6 +67,8 @@ This page has the technical details and the notices. **Everything the engine doe
 | **Error logs** | `hxc_errors.txt` (V-Slice scripts), `last_steps.txt` and the `crash` folder, next to the game |
 
 ### Where things are
+
+**[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** explains the code for people who fork or change it: how a song and a V-Slice mod are run, how to add an option, a Lua function or a chart event, and the traps to avoid.
 
 | Folder | What it has |
 |---|---|

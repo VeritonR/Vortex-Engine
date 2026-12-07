@@ -219,7 +219,12 @@ class Main extends Sprite
 		FlxG.mouse.visible = false;
 		#end
 
+		// The time of each frame is the time it really took, not 1/framerate. Flixel only starts the game (FlxG.reset(), which turns
+		// fixedTimestep back on) once Main is on the screen, after this, and again on FlxG.resetGame(): with it on, a frame that took
+		// longer than the FPS limit asks for moved the game by less than it took, and below the limit everything went in slow motion,
+		// a bit behind the music (the notes were hit late). V-Slice turns it off too
 		FlxG.fixedTimestep = false;
+		FlxG.signals.postGameReset.add(function() FlxG.fixedTimestep = false);
 		FlxG.game.focusLostFramerate = 60;
 		FlxG.keys.preventDefaultKeys = [TAB];
 		

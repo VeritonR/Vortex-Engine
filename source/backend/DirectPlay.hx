@@ -47,6 +47,8 @@ import sys.io.File;
  * --perf               Every 5 seconds, how long the update and the drawing take, and what of the screen or which script takes the most.
  * --hitches=SECONDS    Each frame that took longer than that (0.05), with why: update, drawing, the slowest objects and scripts, and if
  *                      the garbage collector ran.
+ * --onlineskin=FOLDER/ID  With --online: the skin this player picked (a character, and the mod it's from: "/pico" is one of the game's).
+ * --onlineintro      With --online: the room's intro (the stage's lights going on) is played, which test runs skip otherwise.
  * --events             Each screen that opens and each sound that starts, with its time.
  * --checkpng=FOLDER,FOLDER,FILE  Compares the engine's PNG decoder with lime's on every PNG of those folders, and writes it on that file.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
@@ -286,6 +288,13 @@ class DirectPlay
 			states.MultiplayerMenuState.testDifficulty = options.get('difficulty');
 			if(options.exists('onlinerole')) states.MultiplayerMenuState.testRole = options.get('onlinerole');
 			states.MultiplayerMenuState.testRounds = Std.int(number('onlinerounds', 1));
+			states.MultiplayerMenuState.testIntro = options.exists('onlineintro');
+			if(options.exists('onlineskin'))
+			{
+				var skin:String = options.get('onlineskin');
+				var slash:Int = skin.lastIndexOf('/');
+				OnlineSkin.testSkin = {folder: skin.substr(0, Std.int(Math.max(0, slash))), id: skin.substr(slash + 1)};
+			}
 			MusicBeatState.switchState(new states.MultiplayerMenuState());
 			return true;
 		}

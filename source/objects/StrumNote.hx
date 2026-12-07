@@ -238,7 +238,22 @@ class StrumNote extends FlxSprite
 		if(animation.curAnim != null) lastAnim = animation.curAnim.name;
 
 		var skin = Note.resolveSkin(texture);
-		if(PlayState.isPixelStage)
+		// (the middle column has its own picture with the engine's skin, see backend.ExtraKeys.middlePixelSkin())
+		var middlePixel:String = PlayState.isPixelStage ? backend.ExtraKeys.middlePixelSkin(noteData, skin) : null;
+		if(middlePixel != null)
+		{
+			var graphic = Paths.image(middlePixel);
+			loadGraphic(graphic, true, graphic.width, Math.floor(graphic.height / 5));
+
+			antialiasing = false;
+			setGraphicSize(Std.int(width * PlayState.daPixelZoom * backend.ExtraKeys.scale()));
+
+			for (color in ['green', 'red', 'blue', 'purple']) animation.add(color, [1]);
+			animation.add('static', [0]);
+			animation.add('pressed', [1, 2], 12, false);
+			animation.add('confirm', [3, 4], 24, false);
+		}
+		else if(PlayState.isPixelStage)
 		{
 			loadGraphic(Paths.image('pixelUI/' + skin));
 			width = width / 4;

@@ -98,7 +98,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		['Character Trail', "(Vortex) Afterimages behind a character.\nValue 1: dad, bf, gf or the tag of an extra character\nValue 2: Color (blank: removes the trail)"],
 		['Notes Fade', "(Vortex) Fades the receptors and their notes.\nValue 1: player, opponent or both\nValue 2: Alpha, Duration, Ease (Default: 0, 0.5, linear)\n\nWith Play as Opponent the played ones stay visible."],
 		['Camera Angle', "(Vortex) Turns a camera.\nValue 1: game, hud or other\nValue 2: Angle, Duration, Ease (Default: 0, 0, linear)"],
-		['Change Stage', "(Vortex) Changes the stage in the middle of the song.\nValue 1: The stage's name (its file in \"stages\")\nValue 2 (optional), separated by commas:\nkeep = the characters stay where they are\nsnap = the camera is there at once\nkeepzoom = the camera's zoom stays\n\nIts images are loaded with the song."]
+		['Change Stage', "(Vortex) Changes the stage in the middle of the song.\nValue 1: The stage's name (its file in \"stages\")\nValue 2 (optional), separated by commas:\nkeep = the characters stay where they are\nsnap = the camera is there at once\nkeepzoom = the camera's zoom stays\n\nIts images are loaded with the song."],
+		['Play Video', "(Vortex) Plays a video (a cutscene) at this point.\nValue 1: The video's name (its file in \"videos\",\nwithout \".mp4\")\nValue 2 (optional), separated by commas:\npause = the song waits for the video to end\nskip = holding ENTER skips it\nhud = behind the notes (blank: over everything)\n\nWith both values blank: stops the videos playing\nover the song, even if they haven't ended.\nThe video is loaded with the song. Online, \"pause\"\nisn't used: the video plays over the song."]
 	];
 	
 	public static var keysArray:Array<FlxKey> = [ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT]; //Used for Vortex Editor

@@ -32,7 +32,8 @@ class MenuItem extends FlxSprite
 		if (isFlashing)
 		{
 			_flashingElapsed += elapsed;
-			color = (Math.floor(_flashingElapsed * FlxG.updateFramerate * flashes_ps) % 2 == 0) ? _flashColor : FlxColor.WHITE;
+			//(flashes_ps times a second, by the clock: going by the FPS it changed on almost every frame)
+			color = (Math.floor(_flashingElapsed * flashes_ps * 2) % 2 == 0) ? _flashColor : FlxColor.WHITE;
 		}
 	}
 }

@@ -423,7 +423,7 @@ class PlayState extends MusicBeatState
 	public var myNameTxt:FlxText;
 	public var oppNameTxt:FlxText;
 
-	// ---> VARIÁVEIS DE SINCRONIZAÇÃO MULTIPLAYER <---
+	// ---> ONLINE: KEEPING BOTH SIDES IN STEP <---
 	public var multiplayerSynced:Bool = false;
 	public var iAmReady:Bool = false;
 	// (online: the start is being waited for again, after a script stopped the countdown)
@@ -897,7 +897,7 @@ public var cameraSpeed:Float = 1;
 			gfGroup.add(gf);
 		}
 
-		dad = new Character(0, 0, SONG.player2);
+		dad = backend.OnlineSkin.makeCharacter('dad', SONG.player2, false); //(online: the skin of the player on this side, if they picked one)
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
 
@@ -909,7 +909,8 @@ public var cameraSpeed:Float = 1;
 		var oldModDir_CS = backend.Mods.currentModDirectory;
 		if (isCustomSkin && playerOverride.mod != null) backend.Mods.currentModDirectory = playerOverride.mod;
 
-		boyfriend = new Character(0, 0, player1ToUse, true);
+		if (backend.OnlineSkin.forSide('bf') != null) boyfriend = backend.OnlineSkin.makeCharacter('bf', SONG.player1, true);
+		else boyfriend = new Character(0, 0, player1ToUse, true);
 
 		backend.Mods.currentModDirectory = oldModDir_CS;
 
@@ -1054,14 +1055,15 @@ public var cameraSpeed:Float = 1;
 		var oldModDir_Icon = backend.Mods.currentModDirectory;
 		if (isCustomSkin && playerOverride.mod != null) backend.Mods.currentModDirectory = playerOverride.mod;
 
-		iconP1 = new HealthIcon(boyfriend.healthIcon, true);
+		if (backend.OnlineSkin.forSide('bf') != null) iconP1 = backend.OnlineSkin.makeIcon('bf', boyfriend.healthIcon, true);
+		else iconP1 = new HealthIcon(boyfriend.healthIcon, true);
 		backend.Mods.currentModDirectory = oldModDir_Icon;
 		iconP1.y = healthBar.y - 75;
 		iconP1.visible = !ClientPrefs.data.hideHud;
 		iconP1.alpha = ClientPrefs.data.healthBarAlpha;
 		uiGroup.add(iconP1);
 
-		iconP2 = new HealthIcon(dad.healthIcon, false);
+		iconP2 = backend.OnlineSkin.makeIcon('dad', dad.healthIcon, false);
 		iconP2.y = healthBar.y - 75;
 		iconP2.visible = !ClientPrefs.data.hideHud;
 		iconP2.alpha = ClientPrefs.data.healthBarAlpha;
@@ -1080,6 +1082,8 @@ public var cameraSpeed:Float = 1;
 		overlayGroup.cameras = [camOverlay];
 		add(overlayGroup);
 		if (ClientPrefs.data.keystrokes != null && ClientPrefs.data.keystrokes != 'Off') makeKeystrokes();
+		// (tested from the chart editor: the time, BPM, section, beat, step... on the overlay, away from the camera's bumps)
+		if (chartingMode && !backend.NetworkManager.connected) overlayGroup.add(new objects.ChartTestInfo(this));
 
 		var startY:Float = ClientPrefs.data.downScroll ? FlxG.height - 250 : 200;
         var playerX:Float = ClientPrefs.data.middleScroll ? FlxG.width / 2 : (playAsOpponent ? FlxG.width * 0.25 : FlxG.width * 0.75); 
@@ -1236,7 +1240,7 @@ public var cameraSpeed:Float = 1;
 		if(eventNotes.length < 1) checkEventNote();
 
 		// ===============================================
-		// MULTIPLAYER: RENDERIZAR OS NICKNAMES
+		// ONLINE: THE PLAYERS' NICKNAMES
 		// ===============================================
 		if (backend.NetworkManager.connected) {
 			myNameTxt = new FlxText(0, 0, 0, backend.NetworkManager.myNickname, 28);
@@ -1862,13 +1866,16 @@ public var cameraSpeed:Float = 1;
 		}
 
 		// =======================================================
-		// MULTIPLAYER: SISTEMA DE SINCRONIZAÇÃO DE LOADING
+		// ONLINE: WAITING FOR BOTH PLAYERS TO LOAD
 		// =======================================================
 		if (backend.NetworkManager.connected && !multiplayerSynced) {
 			// (once: a script can keep asking for the countdown while it waits)
 			if (!iAmReady) {
 				iAmReady = true;
-				backend.NetworkManager.send("PLAYER_READY");
+				// (the scripts running and the chart's MD5 go with it, to see if both have the same, see backend.OnlineGuard)
+				backend.OnlineGuard.sendScripts();
+				var chart:String = backend.OnlineGuard.chart;
+				backend.NetworkManager.send("PLAYER_READY" + (chart != null ? "|" + chart : ""));
 			}
 			
 			if (syncWaitText == null) {
@@ -1878,17 +1885,17 @@ public var cameraSpeed:Float = 1;
 				add(syncWaitText);
 			}
 
-			// Prende o jogador na tela preta de loading
+			// The player waits on the black loading screen
 			inCutscene = true; 
 			canPause = false;
 
-			// Verifica se já podemos começar (caso o oponente tenha carregado antes de você)
+			// Checks if the song can start (the opponent may have loaded first)
 			checkMultiplayerSync();
 			
-			return false; // Interrompe o início do jogo!
+			return false; // not yet
 		}
 		
-		// O jogo foi liberado! Apaga o texto.
+		// Both are ready: the text goes away
 		if (syncWaitText != null) {
 			syncWaitText.destroy();
 			syncWaitText = null;
@@ -2445,7 +2452,8 @@ public var cameraSpeed:Float = 1;
 
 	private function generateSong():Void
 	{
-		// FlxG.log.add(ChartParser.parse());
+		// (online: the chart's MD5, as it was read, to compare it with the other player's, see backend.OnlineGuard)
+		if (backend.NetworkManager.connected) backend.OnlineGuard.start(this);
 		songSpeed = PlayState.SONG.speed;
 		songSpeedType = ClientPrefs.getGameplaySetting('scrolltype');
 		switch(songSpeedType)
@@ -2724,6 +2732,9 @@ public var cameraSpeed:Float = 1;
 
 			case 'Change Stage' if(!modOwnsEvent(event.event)):
 				precacheStage(event.value1);
+
+			case 'Play Video' if(!modOwnsEvent(event.event)):
+				preloadEventVideo(event.value1, event.value2);
 		}
 		stagesFunc(function(stage:BaseStage) stage.eventPushedUnique(event));
 	}
@@ -2914,6 +2925,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				vocals.pause();
 				opponentVocals.pause();
 			}
+			#if VIDEOS_ALLOWED
+			for (video in eventVideosPlaying) video.pause();
+			#end
 			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = false);
 			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = false);
 		}
@@ -2930,7 +2944,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		stagesFunc(function(stage:BaseStage) stage.closeSubState());
 		if (paused)
 		{
-			// ---> AVISA O OUTRO PC PARA DESPAUSAR <---
+			// ---> TELLS THE OTHER PLAYER TO UNPAUSE <---
 			if (backend.NetworkManager.connected && !resumedByNetwork && !isDead && !endingSong) {
 				backend.NetworkManager.send("UNPAUSE_GAME");
 			}
@@ -2944,6 +2958,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = true);
 			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = true);
+			#if VIDEOS_ALLOWED
+			for (video in eventVideosPlaying) video.resume();
+			#end
 
 			paused = false;
 			callOnScripts('onResume');
@@ -3118,8 +3135,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		#if DISCORD_ALLOWED updateDiscordScore(elapsed); #end
 		if (ClientPrefs.data.smoothHealthBar)
 		{
-			// O fator '14 * elapsed' determina a velocidade do deslize. 
-			// Quanto maior o número (ex: 14 ou 16), mais rápido e fluido será o movimento.
+			// '14 * elapsed' is how fast it slides:
+			// a bigger number (14, 16) is faster and smoother.
 			visualHealth = FlxMath.lerp(visualHealth, health, FlxMath.bound(elapsed * 14, 0, 1));
 		}
 		else
@@ -3206,7 +3223,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		backend.FrameProfile.mark('objects');
 
 		// ===============================================
-		// MULTIPLAYER: LENDO SINAIS NA GAMEPLAY
+		// ONLINE: THE OTHER PLAYER'S MESSAGES DURING THE SONG
 		// ===============================================
 		if (backend.NetworkManager.connected) playedOnline = true;
 		else if (playedOnline) onlineConnectionLost();
@@ -3214,6 +3231,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		if (backend.NetworkManager.connected && !paused && !isDead) {
 			sendOnlineStats(elapsed);
+			backend.OnlineGuard.update(elapsed);
 
 			var msgs = backend.NetworkManager.getNewMessages();
 			for (msg in msgs) {
@@ -3247,15 +3265,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					if (nData != null) networkOpponentMiss(nData, true);
 				}
 				else if (data[0] == "SYNC_HEALTH") {
-					// ---> O CLIENT OBEDECE A VIDA ABSOLUTA DO HOST! <---
+					// ---> THE CLIENT TAKES THE HOST'S HEALTH <---
 					if (!backend.NetworkManager.isHost) {
 						var hostHealth = Std.parseFloat(data[1]);
-						// O Client inverte o valor para bater com a visão dele
+						// The client turns it around, to its own side
 						if (!Math.isNaN(hostHealth)) health = 2.0 - hostHealth;
 					}
 				}
 				else if (data[0] == "LOAD_FAILED") {
-					// O outro PC não conseguiu abrir a música: volta todo mundo pro lobby
+					// The other player couldn't open the song: both go back to the lobby
 					onlineBackToLobby(Language.getPhrase('online_other_cant_open', "The other player couldn't open the song."));
 				}
 				else if (data[0] == "RETURN_TO_LOBBY" || data[0] == "RESULTS_LEFT") {
@@ -3284,37 +3302,42 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					if (nData == null) continue;
 					var spr:StrumNote = otherStrums.members[nData];
 
-					// Apaga a setinha do inimigo (Static) assim que ele solta o dedo
+					// The opponent's receptor goes back to static when it lets go of the key
 					if (spr != null && (spr.animation.curAnim == null || spr.animation.curAnim.name != 'confirm')) {
 						spr.playAnim('static');
 						spr.resetAnim = 0;
 					}
 				}
 				// ===================================================
-				// ---> NOVOS COMANDOS: SINCRONIZAÇÃO DE TELA <---
+				// ---> SCREEN MESSAGES <---
 				// ===================================================
 				else if (data[0] == "PLAYER_READY") {
+					if (!backend.OnlineGuard.sameChart(data[1])) {
+						onlineBackToLobby(Language.getPhrase('online_guard_chart', "The chart of this song isn't the same in both games: one of them was changed."));
+						break;
+					}
 					opponentReady = true;
 					checkMultiplayerSync();
 				}
+				else if (backend.OnlineGuard.message(data)) {}
 				else if (data[0] == "SYNC_START") {
 					// O Host liberou a largada!
 					multiplayerSynced = true;
 					backend.NetworkManager.log('starting the countdown');
 					startCountdown();
 				}
-				// ---> NOVOS SINAIS: SISTEMA DE PAUSE GLOBAL <---
+				// ---> PAUSING ON BOTH SIDES <---
 				else if (data[0] == "PAUSE_GAME") {
 					if (!paused && canPause && startedCountdown) {
-						openPauseMenu(true); // Pausa o jogo sem reenviar o sinal!
-						// Os dois voltam do mesmo ponto da música: o de quem pausou
+						openPauseMenu(true); // pauses without sending the message back
+						// Both go on from the same point of the song: the one of who paused
 						var pausedAt:Float = Std.parseFloat(data[1]);
 						if (!Math.isNaN(pausedAt) && !startingSong && pausedAt >= 0) seekWhilePaused(pausedAt);
 					}
 				}
 				else if (data[0] == "UNPAUSE_GAME") {
 					if (paused) {
-						closeSubState(); // Fecha o menu de Pause na marra
+						closeSubState(); // Closes the pause menu
 					}
 				}
 				// ===================================================
@@ -3517,7 +3540,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 							}
 							else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 							{
-								// Em multiplayer, espera o oponente real avisar que acertou a nota!
+								// Online, the other player says when it hit the note
 								if (!backend.NetworkManager.connected) {
 									opponentNoteHit(daNote);
 								}
@@ -3659,7 +3682,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         }
 
 		// ===============================================
-		// MULTIPLAYER: FAZER OS NICKNAMES SEGUIREM OS PERSONAGENS
+		// ONLINE: THE NICKNAMES FOLLOW THE CHARACTERS
 		// ===============================================
 		if (backend.NetworkManager.connected && myNameTxt != null && oppNameTxt != null) {
 			var myChar:Character = playableCharacter; // Se "Play as Opponent" for True, myChar vira o Dad automaticamente
@@ -3667,7 +3690,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			if (myChar != null) {
 				myNameTxt.x = myChar.getGraphicMidpoint().x - (myNameTxt.width / 2);
-				myNameTxt.y = myChar.y - 60; // Flutua 60 pixels acima da cabeça
+				myNameTxt.y = myChar.y - 60; // 60 pixels over the character's head
 			}
 			if (oppChar != null) {
 				oppNameTxt.x = oppChar.getGraphicMidpoint().x - (oppNameTxt.width / 2);
@@ -4049,6 +4072,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					videoCutscene.destroy();
 					videoCutscene = null;
 				}
+				clearEventVideos();
 				#end
 
 				persistentUpdate = false;
@@ -4269,10 +4293,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 				switch(charType) {
 					case 0:
-						// --- CÓDIGO DO CHARACTER SELECTOR GLOBAL ---
+						// --- THE CHARACTER PICKED ON CHARACTER SELECT ---
 						var isCustomSkinActive = (backend.PlayableCharacters.getOverride(SONG) != null);
 						
-						// Só permite a mudança de personagem se NÃO estiver usando uma skin customizada!
+						// Only when the character isn't a custom skin
 						if (!isCustomSkinActive) {
 							if(boyfriend.curCharacter != value2) {
 								if(!boyfriendMap.exists(value2)) {
@@ -4388,7 +4412,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	// ------------------------------------------------------------------------------------------
 
 	public static final VORTEX_EVENTS:Array<String> = ['Flash Camera', 'Fade Screen', 'Set Camera Zoom', 'Fade HUD', 'Cinematic Bars',
-		'Lyrics', 'Camera Target', 'Camera Bop', 'Character Trail', 'Notes Fade', 'Camera Angle', 'Change Stage'];
+		'Lyrics', 'Camera Target', 'Camera Bop', 'Character Trail', 'Notes Fade', 'Camera Angle', 'Change Stage', 'Play Video'];
 
 	// A mod with an event of its own with the same name keeps its own: these aren't done for it too
 	var eventOwnedByMod:Map<String, Bool> = [];
@@ -4693,8 +4717,158 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			case 'Change Stage':
 				// Value 1: the stage. Value 2: keep, snap, keepzoom
 				changeStage(value1, value2);
+
+			case 'Play Video':
+				// Value 1: the video (its file in "videos", without ".mp4"). Value 2: pause, skip, hud
+				playEventVideo(value1, value2);
 		}
 		return true;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// "Play Video": a video (a cutscene) at its place in the chart, instead of a script that starts it on the right step
+	// ------------------------------------------------------------------------------------------
+
+	#if VIDEOS_ALLOWED
+	// the videos of the song's "Play Video" events, loaded with the song so they start at once: by name and options, in the
+	// chart's order (only the first few: the others are loaded when they play)
+	var eventVideos:Map<String, Array<VideoSprite>> = [];
+	var eventVideosLoaded:Int = 0;
+	static inline var EVENT_VIDEOS_LOADED:Int = 4;
+	// the ones playing over the song (they stop with the pause menu)
+	var eventVideosPlaying:Array<VideoSprite> = [];
+	#end
+
+	static function eventVideoOptions(value:String):Array<String>
+		return [for (part in eventParts(value)) part.toLowerCase()];
+
+	// "pause": the song waits for the video, like a cutscene (not online: the other player's song would go on)
+	static function eventVideoPauses(options:Array<String>):Bool
+		return options.contains('pause') && !backend.NetworkManager.connected;
+
+	function eventVideoFile(name:String):String
+	{
+		var file:String = Paths.video(name.trim());
+		#if sys
+		return FileSystem.exists(file) ? file : null;
+		#else
+		return OpenFlAssets.exists(file) ? file : null;
+		#end
+	}
+
+	function preloadEventVideo(name:String, value2:String):Void
+	{
+		#if VIDEOS_ALLOWED
+		name = (name != null) ? name.trim() : '';
+		if(name.length < 1) return;
+		var file:String = eventVideoFile(name);
+		if(file == null)
+		{
+			addTextToDebug('"Play Video": the video "$name" isn\'t in "videos"', FlxColor.RED);
+			return;
+		}
+		if(eventVideosLoaded >= EVENT_VIDEOS_LOADED) return;
+		eventVideosLoaded++;
+		var options:Array<String> = eventVideoOptions(value2);
+		var key:String = name + '|' + options.join(',');
+		if(!eventVideos.exists(key)) eventVideos.set(key, []);
+		eventVideos.get(key).push(new VideoSprite(file, !eventVideoPauses(options), options.contains('skip'), false));
+		#end
+	}
+
+	/**
+	 * Plays a video the way the "Play Video" event does. `value2`: "pause" (the song waits for it), "skip" (holding ENTER skips it),
+	 * "hud" (behind the notes, instead of over everything).
+	 */
+	public function playEventVideo(name:String, value2:String):Void
+	{
+		#if VIDEOS_ALLOWED
+		name = (name != null) ? name.trim() : '';
+		var options:Array<String> = eventVideoOptions(value2);
+		if(name.length < 1)
+		{
+			// with no video: the ones playing over the song stop here, even if they haven't ended
+			stopEventVideos();
+			return;
+		}
+		var key:String = name + '|' + options.join(',');
+		var video:VideoSprite = null;
+		var loaded:Array<VideoSprite> = eventVideos.get(key);
+		if(loaded != null && loaded.length > 0) video = loaded.shift();
+		else
+		{
+			var file:String = eventVideoFile(name);
+			if(file != null) video = new VideoSprite(file, !eventVideoPauses(options), options.contains('skip'), false);
+		}
+		if(video == null)
+		{
+			addTextToDebug('"Play Video": the video "$name" isn\'t in "videos"', FlxColor.RED);
+			return;
+		}
+		if(video.videoSprite != null && video.videoSprite.bitmap != null) video.videoSprite.bitmap.rate = playbackRate;
+
+		if(eventVideoPauses(options) && !endingSong && !isDead && subState == null)
+		{
+			// a cutscene: the song stops like with the pause menu, and goes on from the same point when the video ends
+			var cutscene:FlxSubState = new FlxSubState();
+			video.cameras = [camOther];
+			cutscene.add(video);
+			function done() if(subState == cutscene) closeSubState();
+			video.finishCallback = done;
+			video.onSkip = done;
+			FlxG.camera.followLerp = 0;
+			persistentUpdate = false;
+			persistentDraw = true;
+			paused = true;
+			openSubState(cutscene);
+			video.play();
+			return;
+		}
+
+		// over the song (with "hud", behind the notes and the rest of the HUD)
+		var at:Int = members.indexOf(uiGroup);
+		if(options.contains('hud') && at > -1)
+		{
+			video.cameras = [camHUD];
+			insert(at, video);
+		}
+		else
+		{
+			video.cameras = [camOther];
+			add(video);
+		}
+		eventVideosPlaying.push(video);
+		video.finishCallback = function() eventVideosPlaying.remove(video);
+		video.onSkip = function() eventVideosPlaying.remove(video);
+		video.play();
+		#end
+	}
+
+	/**
+	 * Stops the videos of "Play Video" playing over the song (what the event does with no video).
+	 */
+	public function stopEventVideos():Void
+	{
+		#if VIDEOS_ALLOWED
+		for (video in eventVideosPlaying.copy())
+		{
+			video.finishCallback = null;
+			video.onSkip = null;
+			video.destroy();
+		}
+		eventVideosPlaying = [];
+		#end
+	}
+
+	// The event videos go away (the song ends, the player dies)
+	function clearEventVideos():Void
+	{
+		#if VIDEOS_ALLOWED
+		for (video in eventVideosPlaying) video.destroy();
+		eventVideosPlaying = [];
+		for (list in eventVideos) for (video in list) video.destroy();
+		eventVideos.clear();
+		#end
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -5346,7 +5520,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			{
 				trace('WENT BACK TO FREEPLAY??');
 				
-				// ---> CORREÇÃO: REDIRECIONAR PARA O LOBBY AO TERMINAR A MÚSICA <---
+				// ---> ONLINE: BACK TO THE LOBBY WHEN THE SONG ENDS <---
 				var isMultiplayer:Bool = (backend.NetworkManager.socket != null && backend.NetworkManager.connected);
 				
 				// Multiplayer: the screen of who won (nobody was knocked out), and from there back to the lobby
@@ -6542,7 +6716,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		health -= subtract * healthLoss;
 		songScore -= 10;
-		if(!endingSong) songMisses++;
+		if(!endingSong) { songMisses++; backend.OnlineGuard.misses++; }
 		totalPlayed++;
 		RecalculateRating(true);
 
@@ -6851,8 +7025,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				health += note.hitHealth * healthGain;
 				
 				// ---> LIMITE SEGURO DE ACERTOS <---
-				// Se estiver no multiplayer, seus acertos só enchem a vida até 1.75.
-				// Isso impede que você mate o oponente apenas "jogando bem".
+				// Online, hitting notes only fills the health up to 1.75:
+				// playing well alone doesn't knock the opponent out.
 				if (backend.NetworkManager.connected && health > 1.75) {
 					health = 1.75;
 				}
@@ -6977,6 +7151,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			videoCutscene.destroy();
 			videoCutscene = null;
 		}
+		clearEventVideos();
 		#end
 
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyPress);
@@ -7018,9 +7193,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 
 		// ===================================
-		// MULTIPLAYER: HOST DITA A VIDA GLOBAL
+		// ONLINE: THE HOST DECIDES THE HEALTH
 		if (backend.NetworkManager.connected && backend.NetworkManager.isHost) {
-			// a vida só vai quando mudou (ou de vez em quando, para garantir)
+			// the health is only sent when it changed (and now and then, to be sure)
 			if (Math.abs(health - lastSentHealth) > 0.0005 || curStep - lastHealthStep >= 16) {
 				backend.NetworkManager.send("SYNC_HEALTH|" + health);
 				lastSentHealth = health;
@@ -8413,11 +8588,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
     }
 	
 	// ===============================================
-	// MULTIPLAYER RECEIVERS (CABO DE GUERRA)
+	// ONLINE: WHAT THE OTHER PLAYER DID (A TUG OF WAR)
 	// ===============================================
 	public function networkOpponentHit(noteData:Int, isSustain:Bool) {
 		var noteToHit:Note = null;
-		// Encontra a nota exata na sua tela para sumir com ela
+		// Finds the same note on this screen, to take it away
 		// (not one still on its way: the other player can hit a note only a bit before its time, and it only gets here later)
 		var latest:Float = Conductor.songPosition + Conductor.safeZoneOffset + 100;
 		for (note in notes.members) {
@@ -8431,7 +8606,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (noteToHit != null) {
 			opponentNoteHit(noteToHit); 
 		} else {
-			// Se der lag e a nota não for encontrada, toca a animação mesmo assim (with the section's "-alt", like its notes would)
+			// If it's late and the note isn't there anymore, the animation plays anyway (with the section's "-alt", like its notes would)
 			backend.NetworkManager.log('HIT ' + noteData + (isSustain ? ' (long)' : '') + ' with no note for it at ' + Math.round(Conductor.songPosition));
 			var char:Character = otherCharacter;
 			var animToPlay:String = singAnimations[backend.ExtraKeys.animShape(Std.int(Math.abs(noteData)))];
@@ -8448,11 +8623,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if (otherVocals != null) otherVocals.volume = 1;
 		}
 
-		// CABO DE GUERRA: Se o oponente acertou, ele causa dano em você!
+		// TUG OF WAR: a note the opponent hits takes some of your health
 		health -= 0.023 * healthLoss;
 
 		// ---> LIMITE SEGURO DE DANO <---
-		// A sua vida não pode cair pra menos de 0.25 só porque o oponente acertou as notas dele.
+		// Your health doesn't go under 0.25 only because the opponent hit its notes.
 		if (health < 0.25) {
 			health = 0.25;
 		}
@@ -8483,10 +8658,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 		//if (opponentVocals != null) opponentVocals.volume = 0;
 
-		// CABO DE GUERRA: Se o oponente errou, VOCÊ ganha vida!
+		// TUG OF WAR: a note the opponent misses gives you health
 		health += 0.0475 * healthGain;
 
-		// Apaga a nota visualmente se foi um miss genuíno (não ghost tap)
+		// The note goes away if it was a real miss (not a ghost tap)
 		if (missed != null) {
 			missed.active = missed.visible = false;
 			missed.ignoreNote = true;
@@ -8495,7 +8670,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	// ===============================================
-	// MULTIPLAYER: A MÚSICA DOS DOIS NO MESMO PONTO
+	// ONLINE: THE SONG AT THE SAME POINT FOR BOTH
 	// ===============================================
 	// The host tells where its song is once a second; the client works out where the host's song is right now (what it said,
 	// plus how long that took to get here and to be read) and compares it with its own. A message can take longer than another,
@@ -8568,7 +8743,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		showOnlineNotice(backend.NetworkManager.statusString + Language.getPhrase('online_song_goes_on', " The song goes on without the other player."));
 	}
 
-	function showOnlineNotice(text:String) {
+	public function showOnlineNotice(text:String, seconds:Float = 4) {
 		if (onlineNotice == null) {
 			onlineNotice = new FlxText(0, FlxG.height * 0.2, FlxG.width, "", 28);
 			onlineNotice.setFormat(Paths.font("vcr.ttf"), 28, FlxColor.YELLOW, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -8578,7 +8753,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		onlineNotice.text = text;
 		onlineNotice.alpha = 1;
 		FlxTween.cancelTweensOf(onlineNotice);
-		FlxTween.tween(onlineNotice, {alpha: 0}, 1, {startDelay: 4});
+		FlxTween.tween(onlineNotice, {alpha: 0}, 1, {startDelay: seconds});
 	}
 
 	/**
@@ -8718,7 +8893,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (opponentVocals != null) opponentVocals.stop();
 		Mods.loadTopMod();
 		backend.StickerTransition.prepare();
-		backend.StickerTransition.switchState(new states.MultiplayerMenuState());
+		backend.StickerTransition.switchState(states.MultiplayerMenuState.lobby());
 		FlxG.sound.playMusic(Paths.music('freakyMenu'));
 	}
 
@@ -8729,11 +8904,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (iAmReady && opponentReady && !multiplayerSynced) {
 			if (backend.NetworkManager.isHost) {
 				multiplayerSynced = true;
-				// Espera 1.5 segundos para dar tempo do PC lento terminar a transição de tela preta
+				// Waits 1.5 seconds, for a slower computer to finish the fade to black
 				new flixel.util.FlxTimer().start(1.5, function(tmr:flixel.util.FlxTimer) {
 					backend.NetworkManager.send("SYNC_START");
-					// O Client só recebe o sinal um pouco depois (o tempo da rede): o Host espera esse tempo também,
-					// e os dois começam juntos
+					// The client gets the message a little later (the network's delay): the host waits that long too,
+					// and both start together
 					var delay:Float = backend.NetworkManager.latency / 1000;
 					backend.NetworkManager.log('starting the countdown in ' + Math.round(delay * 1000) + 'ms');
 					if (delay > 0.005) new flixel.util.FlxTimer().start(Math.min(delay, 0.5), function(_) startCountdown());

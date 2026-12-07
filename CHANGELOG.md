@@ -7,6 +7,11 @@
 - Background PNG loading converts indexed colors once per palette and reuses the pixel buffer for 8-bit RGBA images. Repeated atlas requests reuse loaded frames before looking up the sheet description.
 - F3 saves full-resolution PNGs in `captures/` and prepares the PNG and thumbnail in the background. The Gallery also shows captures by their full filename.
 - Older Psych scripts can switch back to the stock note and receptor sheet using its original name, including after a custom skin.
+- The Framerate option (Graphics) goes up to 320 FPS instead of 240. A new save starts at the screen's refresh rate up to 320.
+- A song tested from the chart editor (Playtest) shows a panel on the side with the song's time, the BPM and beats per section, the section, beat and step, the scroll speed and song speed, the notes left, the next event and when it comes, health, the cameras' zoom, the stage and the characters. It's on the camera of the keystrokes and break timer, so the song's camera bumps and effects don't move it. F1 hides it.
+- Online has a new room once both players are connected: the screen goes dark, the stage lights turn on and the Character Select stage comes in, with the songs in the middle and a silhouette on each side. Each player has a minute to pick a song, and one of the songs picked is drawn (any song on any difficulty if nobody picked one). The song's mod is sent to whoever doesn't have it, from either player. Each one marks the side they want (drawn if both want the same one), the host picks how it's won, and the match starts as soon as both are ready.
+- On pixel stages, the middle column (1, 3, 5, 7 and 9 keys) has its own pixel note and receptor with the engine's skin, instead of the up arrow. The Note Colors editor shows it in pixel mode too.
+- Online skins: any character of the game or of the mods turned on (Psych or V-Slice), picked from a grid of icons with a search, in the room or before connecting. It's remembered, and goes back to the default if its mod is gone. When the match starts, its images and `.json` files are sent to the other player (never scripts), so both see it.
 
 ### V-Slice mods
 
@@ -164,6 +169,16 @@
 
 - "Menu Music" (Visuals tab, under "Pause Music"): which music the menus play. "Mods" (how it was) lets the mods that are on decide, "Off" makes the menus silent, "Default" is the game's own, and after them comes each mod installed that has one, by the name of its folder, for every menu. What a mod's script plays on the menus gives way to it too. Songs, Freeplay's previews, the pause and the results aren't touched.
 
+### Online: the same files and fair play
+
+- Before a song of a mod, both games compare the mod's files that change how it's played (charts, scripts and data: `.json`, `.lua`, `.hx`, `.hxc`, `.hscript`, `.hxs`, not images, sounds or videos) by their MD5. When the other player's copy isn't the same, they see which files are different and can take the host's: only those files are sent, and theirs are kept in `mods_backup`. Without the same files the match doesn't start. Each file's MD5 is only worked out again when it changes.
+- When the song is loaded, both compare its chart (notes and events): a chart that isn't the same sends both back to the lobby. The scripts running on each side are compared too, and both see the ones only one of them has.
+- During the match, what a script could change to help its player is put back, and both players are told: Botplay, Practice Mode, a song speed only one of them has, and misses taken away. "Health Drain" and "Miss Speed Up" (Gameplay Changers) are off online too, like the other changers that change the song.
+
+### "Play Video" event
+
+- A chart event that plays a video at its place in the song, instead of looking for the right step to call `startVideo` from a script. Value 1 is the video's name (in `videos`), value 2 can have `pause` (the song waits for the video to end, like a cutscene), `skip` (holding ENTER skips it) and `hud` (behind the notes instead of over everything). With both values blank, it stops the videos playing over the song even if they haven't ended: a video can start at one step and be cut at another. The first videos are loaded with the song, so they start at once, and they stop with the pause menu. Online, `pause` isn't used: the video plays over the song.
+
 ### Hitboxes in the shape of sprites
 
 - Sprites can be touched only where they're seen, not on the clear corners of their rectangle: buttons that aren't rectangles (two halves of a picture cut on the diagonal) don't take each other's clicks. Only for the sprites that ask for it, with `useDynamicHitbox(tag, true)` in Lua or `DynamicHitbox.useDynamicHitbox(sprite, true)` in HScript, V-Slice scripts and the source. Then `FlxG.mouse.overlaps(sprite)`, the touches on phones and the new Lua function `mouseOverlaps(tag)` only count where it's seen. It follows the sprite's animation, scale, angle and flip, and reads images kept only on the graphics card from their files. Texture atlases keep their rectangle.
@@ -176,6 +191,7 @@
 
 ### Fixes
 
+- When the game ran below its FPS limit (a limit of 165 on a computer that only reaches 100, or a frame limiter outside the game), everything went in slow motion and the song was a bit behind the music, so notes hit on time were judged late ("Shit"). Each frame now moves the game by the time it really took, like on V-Slice. It came from Psych: flixel turned its fixed step back on when it started the game.
 - A sound of the countdown no longer plays again when the song starts ("intro2" or "introGo" twice), on songs that don't have voices for a side: flixel counts a sound that never loaded any audio as free, and gave the song's empty voices to the countdown's sounds, which "the voices" then played when the song started. Empty voices are kept for the song now.
 - The countdown of V-Slice songs is their note style's, like on V-Slice: its pictures (their size and place) and its sounds. A mod whose style has a countdown of its own (no pictures and ticks for sounds, with a traffic light of its own) had the engine's "Ready? Set! Go!" and sounds over it, like a second countdown.
 - V-Slice modules are told when a song is started over (`onSongRetry()`), like on V-Slice, and that the state changes when another song comes next (a retry, Story Mode's next song): they kept what they had of the last try. Sonic.exe's ring mechanic was gone after a retry (no ring lane, no counter) and stopped with errors, and a mod's misses and rings went on from the last try.

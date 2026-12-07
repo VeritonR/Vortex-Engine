@@ -521,6 +521,9 @@ class Paths
 	{
 		key = Language.getFileTranslation('images/$key') + '.png';
 		var bitmap:BitmapData = null;
+		#if MODS_ALLOWED
+		if (recordedFiles != null) modFolders(key); //(one already read is taken from memory, without looking for its file)
+		#end
 		if (currentTrackedAssets.exists(key))
 		{
 			trackLocal(key);
@@ -946,7 +949,20 @@ class Paths
 		return (astc != null) ? [astc, DdsDecoder.ddsOf(png)] : [];
 	}
 
+	/**
+	 * While it's not null, the files of mods that were looked for and found are put here (see backend.OnlineSkin.filesOf(): which
+	 * files a character is made of).
+	 */
+	public static var recordedFiles:Array<String> = null;
+
 	static public function modFolders(key:String)
+	{
+		var found:String = findInMods(key);
+		if(recordedFiles != null && found != null && FileSystem.exists(found)) recordedFiles.push(found);
+		return found;
+	}
+
+	static function findInMods(key:String)
 	{
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{

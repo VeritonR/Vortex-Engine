@@ -10,7 +10,7 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 	var boyfriend:Character = null;
 	
 	// =======================================================
-	// VARIÁVEIS GLOBAIS DO SHADER DE NITIDEZ
+	// THE SHARPNESS SHADER
 	// =======================================================
 	public static var globalSharpenShader:SharpenShader = new SharpenShader();
 	public static var globalSharpenFilter:ShaderFilter = new ShaderFilter(globalSharpenShader);
@@ -112,7 +112,7 @@ Applies to the images loaded from then on.",
 
 		final refreshRate:Int = FlxG.stage.application.window.displayMode.refreshRate;
 		option.minValue = 60;
-		option.maxValue = 240;
+		option.maxValue = 320;
 		option.defaultValue = Std.int(flixel.math.FlxMath.bound(refreshRate, option.minValue, option.maxValue));
 		option.displayFormat = '%v FPS';
 		option.onChange = onChangeFramerate;
@@ -131,7 +131,7 @@ Applies to the images loaded from then on.",
 	}
 
 	// =======================================================================
-	// LÓGICA DO FILTRO DE NITIDEZ CORRIGIDA
+	// THE SHARPNESS FILTER
 	// =======================================================================
 	function onChangeSharpness()
 	{

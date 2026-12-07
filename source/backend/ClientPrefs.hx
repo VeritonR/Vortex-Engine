@@ -311,7 +311,7 @@ class ClientPrefs {
 			final refreshRate:Int = FlxG.stage.application.window.displayMode.refreshRate;
 			// (60 on phones: their screens go to 120 Hz and more, twice the drawing for a graphics card that has less to give, and the heat
 			// and battery that come with it. It can be raised in the options)
-			data.framerate = #if mobile 60 #else Std.int(FlxMath.bound(refreshRate, 60, 240)) #end;
+			data.framerate = #if mobile 60 #else Std.int(FlxMath.bound(refreshRate, 60, 320)) #end;
 		}
 		#end
 

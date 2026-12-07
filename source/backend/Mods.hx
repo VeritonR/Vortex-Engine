@@ -56,7 +56,8 @@ class Mods
 			for (folder in FileSystem.readDirectory(modsFolder))
 			{
 				var path = haxe.io.Path.join([modsFolder, folder]);
-				if (FileSystem.isDirectory(path) && !ignoreModFolders.contains(folder.toLowerCase()) && !list.contains(folder))
+				// (not the hidden ones, like the other player's skin of an online match, see backend.OnlineSkin)
+				if (FileSystem.isDirectory(path) && !ignoreModFolders.contains(folder.toLowerCase()) && !folder.startsWith('.') && !list.contains(folder))
 					list.push(folder);
 			}
 		}

@@ -493,8 +493,11 @@ class Note extends FlxSprite
 				loadGraphic(graphic, true, Math.floor(graphic.width / 4), Math.floor(graphic.height / 2));
 				originalHeight = graphic.height / 2;
 			} else {
-				var graphic = Paths.image('pixelUI/' + skinPixel + skinPostfix);
-				loadGraphic(graphic, true, Math.floor(graphic.width / 4), Math.floor(graphic.height / 5));
+				// (the middle column has its own picture with the engine's skin, see backend.ExtraKeys.middlePixelSkin())
+				var middle:String = (texture.length < 1 && !coloredSkin) ? backend.ExtraKeys.middlePixelSkin(noteData, skinPixel + skinPostfix) : null;
+				middleLook = (middle != null);
+				var graphic = Paths.image(middleLook ? middle : 'pixelUI/' + skinPixel + skinPostfix);
+				loadGraphic(graphic, true, Math.floor(graphic.width / (middleLook ? 1 : 4)), Math.floor(graphic.height / 5));
 			}
 			setGraphicSize(Std.int(width * PlayState.daPixelZoom * backend.ExtraKeys.scale()));
 			loadPixelNoteAnims();
@@ -643,7 +646,7 @@ class Note extends FlxSprite
 		{
 			animation.add(color + 'holdend', [shape + 4], 24, true);
 			animation.add(color + 'hold', [shape], 24, true);
-		} else animation.add(color + 'Scroll', [shape + 4], 24, true);
+		} else animation.add(color + 'Scroll', [middleLook ? 1 : shape + 4], 24, true);
 	}
 
 	function attemptToAddAnimationByPrefix(name:String, prefix:String, framerate:Float = 24, doLoop:Bool = true)

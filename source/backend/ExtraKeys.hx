@@ -188,6 +188,28 @@ class ExtraKeys
 	static var middleSkins:Map<String, String> = [];
 
 	/**
+	 * The same for the pixel stages: "pixelUI/noteSkins/middleNote_assets" (with the Note Skin option's ending if there's one made for it),
+	 * one column of 5 frames like the other pixel arrows have: the receptor, the note, the press (2) and the confirm (2... 3 and 4).
+	 * Null where the middle one is drawn with the up arrow.
+	 */
+	public static function middlePixelSkin(column:Int, skin:String):String
+	{
+		if(column < 0 || skin == null || shapeOf(column) != 4) return null;
+
+		final BASE:String = 'noteSkins/NOTE_assets';
+		if(!StringTools.startsWith(skin, BASE)) return null;
+		var ending:String = skin.substr(BASE.length);
+
+		if(!middlePixelSkins.exists(ending))
+		{
+			var candidate:String = 'pixelUI/noteSkins/middleNote_assets' + ending;
+			middlePixelSkins.set(ending, Paths.fileExists('images/$candidate.png', IMAGE) ? candidate : null);
+		}
+		return middlePixelSkins.get(ending);
+	}
+	static var middlePixelSkins:Map<String, String> = [];
+
+	/**
 	 * The colors of a column (fill, light, outline), from the ones set in Note Colors for its direction.
 	 */
 	public static function rgbOf(column:Int, ?pixel:Bool = false):Array<FlxColor>

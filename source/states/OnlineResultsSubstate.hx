@@ -318,7 +318,7 @@ class OnlineResultsSubstate extends MusicBeatSubstate
 		if (FlxG.sound.music != null) FlxG.sound.music.stop();
 		Mods.loadTopMod();
 		backend.StickerTransition.prepare();
-		backend.StickerTransition.switchState(new states.MultiplayerMenuState());
+		backend.StickerTransition.switchState(states.MultiplayerMenuState.lobby());
 		FlxG.sound.playMusic(Paths.music('freakyMenu'));
 	}
 }

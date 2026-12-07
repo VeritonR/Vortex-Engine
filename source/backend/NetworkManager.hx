@@ -27,7 +27,7 @@ class NetworkManager {
 
     public static var statusString:String = "Disconnected";
 
-    // ---> VARIÁVEIS DE NICKNAME <---
+    // ---> NICKNAMES <---
     public static var myNickname:String = "Player";
     public static var opponentNickname:String = "Opponent";
 
@@ -49,7 +49,7 @@ class NetworkManager {
 
     #if sys
     public static var incomingMessages:Array<String> = [];
-    // O Mutex impede que o jogo crashe se a Thread da rede e a Thread do jogo mexerem nas mensagens ao mesmo tempo
+    // The mutex keeps the game from crashing when the network's thread and the game's thread touch the messages at the same time
     static var mutex:Mutex = new Mutex();
     // (the reading thread answers pings by itself, while the game sends its own things)
     static var sendMutex:Mutex = new Mutex();
@@ -115,9 +115,9 @@ class NetworkManager {
                     if (mySession != session) Upnp.closePort(); //(cancelled meanwhile)
                 });
 
-                var client:Socket = listener.accept(); // O código fica pausado aqui até alguém entrar!
+                var client:Socket = listener.accept(); // This waits here until someone joins
 
-                // Só um jogador entra: a porta é fechada (e pode ser aberta de novo na próxima vez)
+                // Only one player joins: the port is closed (it can be opened again the next time)
                 closeQuietly(listener);
                 server = null;
                 if (mySession != session) { closeQuietly(client); return; } // cancelado enquanto esperava
@@ -126,7 +126,7 @@ class NetworkManager {
                 client.setFastSend(true);
                 statusString = Language.getPhrase('online_status_joined', "Player 2 connected!");
                 log('hosting: player 2 connected');
-                startSession(client, true); // (fica escutando aqui até a conexão acabar)
+                startSession(client, true); // (listens here until the connection ends)
             } catch(e:Dynamic) {
                 closeQuietly(listener);
                 server = null;
@@ -171,7 +171,7 @@ class NetworkManager {
                 attempt.setFastSend(true);
                 statusString = Language.getPhrase('online_status_connected', "Connected to the host!");
                 log('joined the host');
-                startSession(attempt, false); // (fica escutando aqui até a conexão acabar)
+                startSession(attempt, false); // (listens here until the connection ends)
             } catch(e:Dynamic) {
                 connecting = null;
                 closeQuietly(attempt);
@@ -261,7 +261,7 @@ class NetworkManager {
     #end
 
     // ==========================================
-    // SISTEMA DE ESCUTA INVISÍVEL
+    // LISTENING IN THE BACKGROUND
     // ==========================================
     #if sys
     // On the thread of the connection, with the connection itself: a newer one never gets read by this one
@@ -373,9 +373,17 @@ class NetworkManager {
                 var parts:Array<String> = msg.split("|");
                 ModTransfer.beginFile(parts.length > 1 ? parts[1] : null);
             case "MOD_BIN":
-                if (bin != null) ModTransfer.writeBlock(bin, Std.parseInt(msg.substr(8)));
+                // (a skin's file's, or a mod's: they never come at the same time, see states.OnlineRoomState)
+                if (bin != null && OnlineSkin.writing) OnlineSkin.writeBlock(bin, Std.parseInt(msg.substr(8)));
+                else if (bin != null) ModTransfer.writeBlock(bin, Std.parseInt(msg.substr(8)));
             case "MOD_FILE_END":
                 ModTransfer.closeFile();
+            // the other player's skin (see OnlineSkin)
+            case "SKIN_FILE":
+                var parts:Array<String> = msg.split("|");
+                OnlineSkin.beginFile(parts.length > 1 ? parts[1] : null);
+            case "SKIN_FILE_END":
+                OnlineSkin.closeFile();
             case "LOADSONG":
                 pendingLoadSong = msg;
                 log('received ' + msg);
@@ -453,7 +461,7 @@ class NetworkManager {
         sendMutex.acquire();
         try {
             target.output.writeString(msg + "\n");
-            target.output.flush(); // Empurra a mensagem pela rede instantaneamente
+            target.output.flush(); // Sends the message right away
         } catch(e:Dynamic) {}
         sendMutex.release();
     }
@@ -515,10 +523,10 @@ class NetworkManager {
     }
 
     // ==========================================
-    // SINCRONIZAÇÃO DE PLAYSTATE
+    // STARTING THE SONG ON BOTH SIDES
     // ==========================================
 
-    // O Host envia a música, a dificuldade (o número e o nome), se ele quer ser o 'bf' ou o 'dad', a pasta do mod da música e
+    // The host sends the song, the difficulty (its number and name), if it wants to be 'bf' or 'dad', the folder of the song's mod and
     // como se ganha a partida (see `winCondition`)
     public static function sendLoadSong(songName:String, difficulty:Int, hostRole:String, ?difficultyName:String, ?folder:String, ?condition:String) {
         // Exemplo: LOADSONG|Bopeebo|1|dad|Normal||score
@@ -594,7 +602,7 @@ class NetworkManager {
     }
 
     // ==========================================
-    // CONFIGURAÇÕES DA PARTIDA
+    // MATCH SETTINGS
     // ==========================================
     // Both players play the same song the same way: what changes the song itself (its speed, botplay, practice, health) is
     // the same for both during a match, and goes back to what the player had afterwards. The copy of what they had is also
@@ -610,6 +618,8 @@ class NetworkManager {
         'notefadein' => false,
         'notefadeout' => false,
         'randomspeed' => false,
+        'healthdrain' => 0.0,
+        'speedmiss' => false, //(only one of them would speed up: see backend.OnlineGuard)
         'practice' => false,
         'botplay' => false
     ];

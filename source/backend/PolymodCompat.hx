@@ -237,7 +237,9 @@ class PolymodCompat
 	public static function findFile(mod:String, key:String):String
 	{
 		var path:String = Paths.mods('$mod/$key');
-		return FileSystem.exists(path) ? path : findInLibraries(mod, key);
+		var found:String = FileSystem.exists(path) ? path : findInLibraries(mod, key);
+		if(Paths.recordedFiles != null && found != null) Paths.recordedFiles.push(found);
+		return found;
 	}
 
 	public static function utilityMods():Array<String>

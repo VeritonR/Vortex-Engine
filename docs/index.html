@@ -83,7 +83,7 @@
 				<div class="card"><h3>Extra characters</h3><p>More singers in a song (a duet, a third character...), set up in the chart editor with no script.</p></div>
 				<div class="card"><h3>3D</h3><p>Full 3D scenes with glTF models, skeletal animations, lights and shadows, the song's characters standing in them, and sprites, notes and cameras turned in 3D.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>A Tutorial button on the menus and editors: Boyfriend zooms into each part of the screen and explains it.</p></div>
-				<div class="card"><h3>Better editors</h3><p>Box selection in the chart editor, mouse tools and undo in the others, and a Character Select / Results editor.</p></div>
+				<div class="card"><h3>Better editors</h3><p>Box selection in the chart editor, mouse tools and undo in the others, and a Character Select / Results editor. Testing a chart shows the time, BPM, section, beat, step and next event on the side (F1 hides it).</p></div>
 				<div class="card"><h3>Android</h3><p>The whole engine on phones, with mods, Lua, HScript, V-Slice scripts and videos, and touch controls for songs and menus.</p></div>
 				<div class="card"><h3>Codename Engine charts</h3><p>Codename charts play like Psych ones (strumlines, events, BPM changes), and the chart editor converts them.</p></div>
 				<div class="card"><h3>Widescreen, subtitles, screenshots</h3><p>Songs and menus fill wide screens, V-Slice subtitles, <kbd>F3</kbd> screenshots with a Gallery, and a crash screen instead of closing.</p></div>
@@ -156,12 +156,15 @@
 						<li><strong>Host or join by IP</strong> (port <code>8888</code>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
 						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
 						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
-						<li><strong>Nickname:</strong> <kbd>TAB</kbd> in the lobby.</li>
+						<li><strong>Nickname:</strong> <kbd>TAB</kbd> on the connection screen.</li>
+						<li><strong>The room:</strong> once both are connected, the screen goes dark, the stage lights turn on and the Character Select stage comes in. Each player has a minute to pick a song from the list in the middle; one of the songs picked is drawn (if nobody picked one, any song on any difficulty). Each one marks the side they want (<kbd>SHIFT</kbd>, drawn if both want the same one), the host picks how it's won (<kbd>C</kbd>), and the match starts as soon as both are ready (<kbd>SPACE</kbd>).</li>
+						<li><strong>Skins:</strong> <kbd>TAB</kbd> in the room (or <strong>Skin</strong> before connecting) opens a grid with every character of the game and of the mods turned on, Psych or V-Slice, with a search. The skin is remembered for the next matches. When the match starts, its images and <code>.json</code> files are sent to the other player (never scripts), so both see it. "Default" plays with the song's own character.</li>
 						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results (its key can be changed in Controls).</li>
 						<li><strong>The other player's preferences</strong> (<kbd>P</kbd> in the lobby): downscroll, middlescroll, lane underlay, ghost tapping, note skin, offset and FPS. With <strong>Online: Opponent's View</strong>, you see their notes the way they do.</li>
-						<li><strong>Sending a mod:</strong> a song from a mod the other player doesn't have can be sent to them and installed, after they accept (they see its size and a warning that mods can have scripts). One they have but turned off is only turned on.</li>
-						<li><strong>Match setup:</strong> the host picks the sides and how it's won (Score, Misses or Accuracy), with the other player's numbers live in a corner. Getting knocked out loses; a results screen shows both players.</li>
-						<li><strong>Fair for both:</strong> health drain a mod adds to the opponent's notes is blocked online, and scripts can check <code>onlinePlay</code> / <code>onlineHost</code>.</li>
+						<li><strong>Sending a mod:</strong> the song drawn, if it's from a mod the other player doesn't have, can be sent to them (from either player) and installed, after they accept (they see its size and a warning that mods can have scripts). One they have but turned off is only turned on.</li>
+						<li><strong>How it's won:</strong> Score, Misses or Accuracy, with the other player's numbers live in a corner. Getting knocked out loses; a results screen shows both players.</li>
+						<li><strong>Same files for both:</strong> before a song of a mod, both games compare the mod's charts, scripts and data (by MD5). A different copy can take only the changed files of the one whose song it is (the old ones are kept in <code>mods_backup</code>); without the same files the match doesn't start. The song's chart is compared again when it loads, and both see scripts only one of them has.</li>
+						<li><strong>Fair for both:</strong> Botplay, Practice Mode, a song speed only one player has and misses taken away by a script are put back, and both players are told. Health drain a mod adds to the opponent's notes is blocked online, and scripts can check <code>onlinePlay</code> / <code>onlineHost</code>.</li>
 					</ul>
 				</div>
 				<figure class="shot"><img src="img/vortex/online.png" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
@@ -335,7 +338,7 @@
 				<figure class="shot"><img src="img/vortex/editors.png" alt="The editors menu" width="960" height="540" loading="lazy"><figcaption>The editors menu.</figcaption></figure>
 			</div>
 			<div class="grid three" style="margin-top:22px">
-				<div class="card"><h3>Chart Editor</h3><p>A music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed.</p></div>
+				<div class="card"><h3>Chart Editor</h3><p>A music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed, like <strong>Play Video</strong> for a cutscene at its place in the song.</p></div>
 				<div class="card"><h3>Stage, Character and more</h3><p>Move things with the mouse, with undo, in the Stage, Character, Dialogue Portrait and Menu Character editors.</p></div>
 				<div class="card"><h3>Character Select &amp; Results editor</h3><p>Place the characters, portraits and results animations of a playable character, with a live preview. What it saves works in the official V-Slice too. The character can also be a spritesheet (Vortex only), and the "Icon" tab changes its icon.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can <a href="modding.html#tutorials">add their own</a> with a JSON file. It can be hidden in Options → Vortex Engine.</p></div>

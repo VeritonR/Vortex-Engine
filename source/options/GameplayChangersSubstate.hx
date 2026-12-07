@@ -21,7 +21,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	private var bg:FlxSprite;
 	private var isExiting:Bool = false;
 
-	// Posição base do menu para animação de slide lateral
+	// The menu's resting place, for its slide in from the side
 	private var menuX:Float = 640;
 
 	private var curOption(get, never):GameplayOption;
@@ -127,7 +127,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		modifiersBG.scrollFactor.set();
 		add(modifiersBG);
 
-		// Animação de entrada fluida para a direita -> esquerda
+		// It slides in from the right
 		FlxTween.tween(modifiersBG, {x: 0}, 0.5, {ease: FlxEase.quadInOut});
 		FlxTween.tween(this, {menuX: 0}, 0.5, {ease: FlxEase.quadInOut});
 

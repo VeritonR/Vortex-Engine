@@ -359,6 +359,13 @@ Change Stage     V1: the stage's name (its file in "stages", a V-Slice stage, or
                  their look (a pixel stage doesn't turn them pixel). The chart still starts on its own stage, and so
                  does a restart. Sprites a stage's HScript adds after its onCreate, and cameras or shaders its scripts
                  make, are theirs to take away in onDestroy.
+Play Video       V1: the video's name (its file in "videos", without ".mp4")
+                 V2 (optional), separated by commas: pause (the song waits for the video to end, like a cutscene),
+                     skip (holding ENTER skips it), hud (behind the notes; blank: over everything)
+                 With both values blank it stops the videos playing over the song, even if they haven't ended
+                 (a video started at one step and cut at another).
+                 The first videos of the song are loaded with it, so they start at once; they stop with the pause
+                 menu. Online "pause" isn't used (the other player's song would go on): it plays over the song.
 Scripts still get them on onEvent, like any other event.
 
 
@@ -371,7 +378,7 @@ HScript files (.hx) in a "states" folder, named after the screen they're for, ru
     mods/states/TitleState.hx                (for every mod)
     states/Global.hx                         runs on every screen
 Some names: TitleState, MainMenuState, StoryMenuState, FreeplayState, FreeplayStateVslice, CharacterSelectState,
-CreditsState, OptionsState, ModsMenuState, LoadingState, ResultsState, GalleryState, MultiplayerMenuState,
+CreditsState, OptionsState, ModsMenuState, LoadingState, ResultsState, GalleryState, MultiplayerMenuState, OnlineRoomState,
 AchievementsMenuState (stateName says the one you're on). Songs (PlayState) keep their own scripts folders.
 
 "game" (and "state") is the screen: its things are reached by their names, add() / insert() / remove() work on it.

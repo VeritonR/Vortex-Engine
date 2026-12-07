@@ -75,6 +75,12 @@ $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 # (with this one set, Windows doesn't find gradlew.bat in its own folder)
 Remove-Item Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
+# Gradle's memory: with its own (512 MB) it ran out of it packing the game's files, and each time it left a copy of its memory
+# (java_pid*.hprof, about 500 MB) in export/release/android/bin
+$gradleMemory = '-Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"'
+# (the same in Gradle's own process, for when it can't start the one those settings ask for)
+$gradleMemoryHere = '-Xmx4g -XX:MaxMetaspaceSize=1g -XX:-HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8'
+$env:GRADLE_OPTS = $gradleMemory
 
 # 1. Project.xml changed what's compiled (its defines, libraries, architectures...): from scratch. Its files (<assets>) don't count
 $compileLines = Get-Content (Join-Path $root 'Project.xml') | Where-Object {
@@ -220,6 +226,11 @@ Push-Location $bin
 try {
 	$ErrorActionPreference = 'Continue'
 	& cmd /c '.\gradlew.bat assembleRelease --no-daemon'
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host '(de novo, com o Gradle num processo so)' -ForegroundColor DarkGray
+		$env:GRADLE_OPTS = $gradleMemoryHere
+		& cmd /c '.\gradlew.bat assembleRelease --no-daemon'
+	}
 	$ErrorActionPreference = 'Stop'
 	if ($LASTEXITCODE -ne 0) { Fail 'o Gradle falhou (veja as mensagens acima).' }
 }

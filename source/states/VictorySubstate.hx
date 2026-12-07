@@ -17,7 +17,7 @@ class VictorySubstate extends MusicBeatSubstate {
 
     override function create() {
 
-        // ---> CORREÇÃO DA CÂMERA <---
+        // ---> THE CAMERA <---
         this.cameras = [PlayState.instance.camOther];
 
         // (the song stops, with both voices: the opponent's went on singing when they were apart)
@@ -59,9 +59,9 @@ class VictorySubstate extends MusicBeatSubstate {
     override function update(elapsed:Float) {
         super.update(elapsed);
 
-        // ---> LÊ SE O PERDEDOR INICIOU A SAÍDA <---
+        // ---> IF THE LOSER LEFT FIRST <---
         if (!NetworkManager.connected && !leaving) {
-            // o oponente fechou o jogo: não tem por que esperar por ele
+            // the opponent closed the game: no reason to wait for it
             leaveToLobby();
             return;
         }
@@ -74,7 +74,7 @@ class VictorySubstate extends MusicBeatSubstate {
             }
         }
 
-        // ---> AVISA O PERDEDOR SE O GANHADOR APERTAR ENTER <---
+        // ---> TELLS THE LOSER WHEN THE WINNER PRESSES ENTER <---
         if (controls.ACCEPT && !leaving) {
             if (NetworkManager.connected) {
                 NetworkManager.send("RETURN_TO_LOBBY");
@@ -85,11 +85,11 @@ class VictorySubstate extends MusicBeatSubstate {
 
     function leaveToLobby() {
         leaving = true;
-        // (a conexão continua: os dois voltam pro lobby e o Host escolhe a próxima música)
+        // (the connection stays: both go back to the lobby and the host picks the next song)
         FlxG.sound.playMusic(Paths.music('freakyMenu'));
 
-        // ---> CORREÇÃO: Usa a transição nativa de state do V-Slice <---
+        // ---> V-Slice's own transition between screens <---
         backend.StickerTransition.prepare();
-        backend.StickerTransition.switchState(new states.MultiplayerMenuState());
+        backend.StickerTransition.switchState(states.MultiplayerMenuState.lobby());
     }
 }

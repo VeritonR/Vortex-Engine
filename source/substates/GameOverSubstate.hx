@@ -18,7 +18,7 @@ class GameOverSubstate extends MusicBeatSubstate
 
 	var stagePostfix:String = "";
 
-	// ---> TIMER DO MULTIPLAYER <---
+	// ---> ONLINE TIMER <---
 	var multiplayerDeathTimer:Float = 0;
 
 	public static var characterName:String = 'bf-dead';
@@ -298,11 +298,11 @@ class GameOverSubstate extends MusicBeatSubstate
 		if(!isEnding)
 		{
 
-			// ---> TIMER E SINAIS DO MULTIPLAYER <---
+			// ---> ONLINE: TIMER AND MESSAGES <---
 			if (backend.NetworkManager.connected) {
 				multiplayerDeathTimer += elapsed;
 				
-				// Se o ganhador apertou ENTER lá na tela dele, a gente sai!
+				// The winner pressed ENTER on its screen: this one leaves too
 				var msgs = backend.NetworkManager.getNewMessages();
 				for (msg in msgs) {
 					if (msg == "RETURN_TO_LOBBY") {
@@ -310,7 +310,7 @@ class GameOverSubstate extends MusicBeatSubstate
 					}
 				}
 
-				// Se passar de 10 segundos, força o fechamento automático
+				// After 10 seconds it leaves by itself
 				if (multiplayerDeathTimer >= 10) {
 					endBullshit(); 
 				}
@@ -442,21 +442,21 @@ class GameOverSubstate extends MusicBeatSubstate
 		PlayState.seenCutscene = false;
 		PlayState.chartingMode = false;
 
-		// ---> AVISA O GANHADOR E LIMPA A REDE <---
+		// ---> TELLS THE WINNER <---
 		var wasMultiplayer:Bool = false;
 		if (backend.NetworkManager.connected) {
 			wasMultiplayer = true;
-			backend.NetworkManager.send("RETURN_TO_LOBBY"); // <--- AVISA O GANHADOR AQUI (a conexão continua, para a próxima música)
+			backend.NetworkManager.send("RETURN_TO_LOBBY"); // (tells the winner; the connection stays for the next song)
 		}
 		// -----------------------------------------
 
 		backend.StickerTransition.prepare();
 		Mods.loadTopMod();
 		
-		// Se era Multiplayer, volta pro Lobby. Senão, segue o jogo normal.
+		// Online it goes back to the lobby; otherwise as usual.
 		if (wasMultiplayer)
 		{
-			backend.StickerTransition.switchState(new states.MultiplayerMenuState());
+			backend.StickerTransition.switchState(states.MultiplayerMenuState.lobby());
 			FlxG.sound.playMusic(Paths.music('freakyMenu'));
 		}
 		else if (PlayState.isStoryMode)
@@ -516,11 +516,11 @@ class GameOverSubstate extends MusicBeatSubstate
 			FlxG.sound.music.stop();
 			FlxG.sound.play(Paths.music(endSoundName));
 			
-			// ---> VERIFICA SE É MULTIPLAYER PARA FECHAR A REDE ANTES DE SAIR <---
+			// ---> ONLINE: TELLS THE OTHER PLAYER BEFORE LEAVING <---
 			var wasMultiplayer:Bool = false;
 			if (backend.NetworkManager.connected) {
 				wasMultiplayer = true;
-				backend.NetworkManager.send("RETURN_TO_LOBBY"); // <--- AVISA O GANHADOR AQUI TAMBÉM (a conexão continua)
+				backend.NetworkManager.send("RETURN_TO_LOBBY"); // (tells the winner too; the connection stays)
 			}
 			// --------------------------------------------------------------------
 
@@ -529,12 +529,12 @@ class GameOverSubstate extends MusicBeatSubstate
 				FlxG.camera.fade(FlxColor.BLACK, 2, false, function()
 				{
 					if (wasMultiplayer) {
-						// O jogador perdeu no online, então ele volta pro Lobby
+						// Lost online: back to the lobby
 						backend.StickerTransition.prepare();
-						MusicBeatState.switchState(new states.MultiplayerMenuState());
+						MusicBeatState.switchState(states.MultiplayerMenuState.lobby());
 						FlxG.sound.playMusic(Paths.music('freakyMenu'));
 					} else {
-						// O jogador perdeu sozinho, reinicia a música
+						// Lost alone: the song starts over
 						MusicBeatState.resetState();
 					}
 				});
