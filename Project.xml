@@ -26,6 +26,10 @@
 	<define name="ACHIEVEMENTS_ALLOWED" />
 	<define name="DISCORD_ALLOWED" if="desktop" />
 	<define name="TRANSLATIONS_ALLOWED" />
+	<!-- Themes of a time of the year, by the date of the computer (backend.Seasonal): in December the menus have the Christmas
+	     backgrounds, the gifts and the snow, and on January 1 they're the usual ones again. Their pictures are inside the game
+	     (assets/seasonal), not loose in its folder. Take this line out to turn them off: the menus are always the usual ones. -->
+	<define name="SEASONAL_THEMES" />
 	<define name="IRIS_DEBUG"/>
 	
 	<define name="MULTITHREADED_LOADING" /> <!-- UNCOMMENTING THIS LINE WILL ENABLE MULTITHREADED LOADING, WHICH IMPROVES LOADING TIMES, BUT APPARENTLY CAN FREEZE THE GAME ON SONG LOAD IN OLDER PCs? -->
@@ -94,6 +98,10 @@
 	<section if="TITLE_SCREEN_EASTER_EGG">
 		<assets path="assets/secrets" rename="assets/shared" exclude="*.ogg" if="web"/>
 		<assets path="assets/secrets" rename="assets/shared" exclude="*.mp3"  unless="web"/>
+	</section>
+
+	<section if="SEASONAL_THEMES">
+		<assets path="assets/seasonal" embed="true" />
 	</section>
 
 	<section if="TRANSLATIONS_ALLOWED">

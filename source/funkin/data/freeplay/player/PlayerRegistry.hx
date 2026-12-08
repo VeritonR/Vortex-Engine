@@ -8,8 +8,8 @@ import funkin.ui.freeplay.charselect.PlayableCharacter;
  */
 class PlayerRegistry
 {
-	public static final PLAYER_DATA_VERSION:String = '1.0.0';
-	public static final PLAYER_DATA_VERSION_RULE:String = '1.0.x';
+	public static final PLAYER_DATA_VERSION:String = '1.1.0';
+	public static final PLAYER_DATA_VERSION_RULE:String = '>=1.0.x <1.2.0';
 
 	public static var instance:PlayerRegistry = new PlayerRegistry();
 

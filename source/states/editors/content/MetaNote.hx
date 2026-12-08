@@ -9,7 +9,12 @@ class MetaNote extends Note
 	public static var noteTypeTexts:Map<Int, FlxText> = [];
 	public var isEvent:Bool = false;
 	public var songData:Array<Dynamic>;
-	public var sustainSprite:FlxSprite;
+	public var sustainSprite:FlxSprite; //(the plain bar, for a note skin with no hold pieces)
+	// The hold drawn with the pieces of the note skin, like in the song: the middle stretched to its length, and its end
+	public var holdBody(default, null):Note;
+	public var holdEnd(default, null):Note;
+	var holdFailed:Bool = false;
+	var holdLength:Float = 0;
 	public var chartY:Float = 0;
 	public var chartNoteData:Int = 0;
 
@@ -37,6 +42,7 @@ class MetaNote extends Note
 			rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(noteData));
 
 		animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'Scroll');
+		forgetHold(); //(another column: another color)
 		updateHitbox();
 		if(width > height)
 			setGraphicSize(ChartingState.GRID_SIZE);
@@ -61,13 +67,91 @@ class MetaNote extends Note
 
 		if(sustainLength > 0)
 		{
+			holdLength = Math.max(ChartingState.GRID_SIZE/4, (Math.round((v * ChartingState.GRID_SIZE + ChartingState.GRID_SIZE) / stepCrochet) * zoom) - ChartingState.GRID_SIZE/2);
 			if(sustainSprite == null)
 			{
 				sustainSprite = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 				sustainSprite.scrollFactor.x = 0;
 			}
-			sustainSprite.setGraphicSize(8, Math.max(ChartingState.GRID_SIZE/4, (Math.round((v * ChartingState.GRID_SIZE + ChartingState.GRID_SIZE) / stepCrochet) * zoom) - ChartingState.GRID_SIZE/2));
+			sustainSprite.setGraphicSize(8, holdLength);
 			sustainSprite.updateHitbox();
+		}
+	}
+
+	// The two pieces of the hold, with the note skin of the song (made when it's first drawn)
+	function makeHold():Void
+	{
+		if(holdBody != null || holdFailed || isEvent) return;
+		var color:String = Note.colArray[shape % Note.colArray.length];
+		var keptNext:Note = nextNote;
+		try
+		{
+			var body:Note = new Note(strumTime, noteData, this, true, true);
+			var end:Note = new Note(strumTime, noteData, this, true, true);
+			nextNote = keptNext; //(the pieces say they come after this note: the editor's notes don't)
+			if(body.animation.getByName(color + 'hold') == null || end.animation.getByName(color + 'holdend') == null)
+			{
+				body.destroy();
+				end.destroy();
+				holdFailed = true;
+				return;
+			}
+			body.animation.play(color + 'hold', true);
+			end.animation.play(color + 'holdend', true);
+			for (piece in [body, end])
+			{
+				piece.flipY = false;
+				piece.scrollFactor.x = 0;
+				piece.active = false;
+				piece.origin.set(0, 0);
+				piece.offset.set(0, 0);
+			}
+			holdBody = body;
+			holdEnd = end;
+		}
+		catch(e:Dynamic)
+		{
+			nextNote = keptNext;
+			holdFailed = true;
+		}
+	}
+
+	function forgetHold():Void
+	{
+		holdBody = FlxDestroyUtil.destroy(holdBody);
+		holdEnd = FlxDestroyUtil.destroy(holdEnd);
+		holdFailed = false;
+	}
+
+	// The hold from the middle of the note down, as wide as the note's skin makes it next to the note
+	function drawHold():Void
+	{
+		var size:Float = scale.x; //(the editor's size of the note, which the pieces are drawn at too)
+		var centerX:Float = this.x + this.width / 2;
+		var top:Float = this.y + this.height / 2;
+		var endHeight:Float = Math.min(holdLength, holdEnd.frameHeight * size);
+		var bodyHeight:Float = Math.max(0, holdLength - endHeight);
+
+		for (piece in [holdBody, holdEnd])
+		{
+			piece.cameras = this.cameras;
+			piece.alpha = this.alpha;
+			piece.color = this.color;
+			piece.scrollFactor.y = this.scrollFactor.y;
+		}
+		if(bodyHeight > 0 && holdBody.frameHeight > 0)
+		{
+			holdBody.scale.set(size, bodyHeight / holdBody.frameHeight);
+			holdBody.x = centerX - holdBody.frameWidth * size / 2;
+			holdBody.y = top;
+			holdBody.draw();
+		}
+		if(endHeight > 0 && holdEnd.frameHeight > 0)
+		{
+			holdEnd.scale.set(size, endHeight / holdEnd.frameHeight);
+			holdEnd.x = centerX - holdEnd.frameWidth * size / 2;
+			holdEnd.y = top + bodyHeight;
+			holdEnd.draw();
 		}
 	}
 
@@ -133,7 +217,10 @@ class MetaNote extends Note
 
 	override function draw()
 	{
-		if(sustainSprite != null && sustainSprite.exists && sustainSprite.visible && sustainLength > 0)
+		if(sustainLength > 0 && !isEvent && sustainSprite != null && sustainSprite.exists && sustainSprite.visible) makeHold();
+		if(holdBody != null && sustainLength > 0 && sustainSprite != null && sustainSprite.visible)
+			drawHold();
+		else if(sustainSprite != null && sustainSprite.exists && sustainSprite.visible && sustainLength > 0)
 		{
 			sustainSprite.x = this.x + this.width/2 - sustainSprite.width/2;
 			sustainSprite.y = this.y + this.height/2;
@@ -161,6 +248,8 @@ class MetaNote extends Note
 	override function destroy()
 	{
 		sustainSprite = FlxDestroyUtil.destroy(sustainSprite);
+		holdBody = FlxDestroyUtil.destroy(holdBody);
+		holdEnd = FlxDestroyUtil.destroy(holdEnd);
 		super.destroy();
 	}
 }

@@ -387,6 +387,27 @@ class VSliceScripts
 		HxcRuntime.customImports.set('funkin.play.components.Subtitles.SubtitlesAlignment', funkin.play.components.Subtitles.ScriptSubtitlesAlignment);
 		// (V-Slice's Character Select is a substate over the menus, here it's a state of its own: modules that only listen on it ask for it)
 		HxcRuntime.customImports.set('funkin.ui.charSelect.CharSelectSubState', states.CharacterSelectState);
+
+		// The new places and names V-Slice 0.9 gave to classes (its `buildCompatAliases()` takes the old ones to them, here it's the
+		// other way: the engine's are on the old places)
+		for (name => cls in ([
+			'funkin.ui.charSelect.CharacterSelectState' => states.CharacterSelectState,
+			'funkin.ui.charSelect.characters.CharSelectCharacter' => funkin.ui.charSelect.CharSelectPlayer,
+			'funkin.ui.charSelect.characters.Nametag' => funkin.ui.charSelect.Nametag,
+			'funkin.ui.charSelect.icons.Lock' => funkin.ui.charSelect.Lock,
+			'funkin.ui.transition.loading.LoadingState' => funkin.ui.transition.LoadingState,
+			'funkin.memory.FunkinMemory' => funkin.FunkinMemory,
+			'funkin.modding.compat.VideoCutscene' => funkin.play.cutscene.VideoCutscene,
+			'funkin.modding.compat.CharacterDataParser' => funkin.data.character.CharacterDataParser,
+			'funkin.modding.compat.DebugMenuSubState' => funkin.ui.debug.DebugMenuSubState,
+			'funkin.modding.compat.StickerSubState' => funkin.ui.transition.stickers.StickerSubState,
+			'funkin.modding.compat.HTML5Video' => funkin.graphics.video.FunkinVideoSprite,
+			'funkin.play.character.CharacterData.CharacterDataParser' => funkin.data.character.CharacterDataParser,
+			'funkin.touch.input.ControlsHandler' => funkin.mobile.input.ControlsHandler,
+			'funkin.touch.ui.FunkinBackButton' => funkin.mobile.ui.FunkinBackButton,
+			'funkin.touch.ui.FunkinHitbox' => funkin.mobile.ui.FunkinHitbox,
+			'funkin.graphics.framebuffer.FixedBitmapData' => openfl.display.BitmapData
+		]:Map<String, Dynamic>)) HxcRuntime.customImports.set(name, cls);
 		// (the song capsules of V-Slice's Freeplay: here they're the engine's own, made the same way)
 		HxcRuntime.customImports.set('funkin.ui.freeplay.SongMenuItem', objects.freeplay.FreeplayCapsule);
 		HxcRuntime.customImports.set('funkin.ui.freeplay.CapsuleNumber', objects.freeplay.FreeplayCapsule.CapsuleNumber);
@@ -1165,8 +1186,17 @@ class VSliceScripts
 		// lyrics text, a flag that an event already happened). Those went on into the next try. What they undo there was made
 		// again with the song (on V-Slice it's the same song), so undoing it can run into what isn't there anymore (SKYREBORN's
 		// Sky): that's not an error of the mod, and it isn't reported
+		// On V-Slice the characters and the stage are the same ones on the next try, here they were made again: while the modules are
+		// told, what they kept of the last try's is this one's. The "Change Character" handler of Schwiftying puts back the characters
+		// it kept at the start of the song there, which were the last try's, already destroyed: it hid the song's own and every
+		// character was gone (on a retry, a difficulty changed on the pause menu, the chart editor's playtest). It's put back after,
+		// what's done when a state is done opening lets go of the last song's
 		if(states.PlayState.seenCutscene)
 		{
+			var undo:Array<Void->Void> = [];
+			var swap = sameAsLastSong();
+			if(swap != null)
+				for (module in modules) module.swapKept(swap, undo);
 			hxc.HxcRuntime.quietErrors = true;
 			try
 			{
@@ -1174,7 +1204,10 @@ class VSliceScripts
 			}
 			catch(e:Dynamic) {}
 			hxc.HxcRuntime.quietErrors = false;
+			undo.reverse();
+			for (putBack in undo) putBack();
 		}
+		lastSong = null;
 
 		// (the update of the modules before the song is theirs, see below)
 		var playState:funkin.play.PlayState = funkin.play.PlayState.instance;
@@ -1195,6 +1228,7 @@ class VSliceScripts
 		var notes:Array<SongNoteData> = [for (note in game.unspawnNotes) if(!note.isSustainNote) NoteSprite.get(note).noteData];
 		var events:Array<SongEventData> = [for (event in game.eventNotes) makeEventData(event.event, event.value1, event.value2, event.strumTime)];
 		facade.songEvents = events;
+		if(facade.currentStage != null) facade.currentStage.songEvents = events;
 		// (and the chart's own list, `currentChart.notes`, which scripts copy to give some notes to a strumline of their own)
 		if(facade.currentChart != null) Reflect.setField(facade.currentChart, 'notes', notes.copy());
 		dispatch(new SongLoadScriptEvent(facade.currentSong.id, facade.currentDifficulty, notes, events));
@@ -2266,11 +2300,34 @@ class VSliceScripts
 	 */
 	public static var skipSongEnd:Bool = false;
 
+	// The stage and characters of the song that was left, for the modules on the next try (see start())
+	static var lastSong:Array<Dynamic> = null;
+
+	static function songObjects():Array<Dynamic>
+	{
+		var stage = (active && facade != null) ? facade.currentStage : null;
+		if(stage == null) return null;
+		return [stage, stage.getBoyfriend(), stage.getDad(), stage.getGirlfriend()];
+	}
+
+	// What the last try's stage and characters are on this one
+	static function sameAsLastSong():haxe.ds.ObjectMap<Dynamic, Dynamic>
+	{
+		var now = songObjects();
+		if(lastSong == null || now == null) return null;
+		var swap = new haxe.ds.ObjectMap<Dynamic, Dynamic>();
+		for (i in 0...lastSong.length)
+			if(lastSong[i] != null && now[i] != null && lastSong[i] != now[i]) swap.set(lastSong[i], now[i]);
+		return swap;
+	}
+
 	/**
 	 * Called when PlayState is destroyed.
 	 */
 	public static function destroy():Void
 	{
+		lastSong = songObjects();
+
 		// PlayState.performCleanup() in V-Slice sends DESTROY to modules before the song's sprites are destroyed.
 		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), !facade.needsReset);
 
@@ -2364,8 +2421,15 @@ class VSliceScripts
 		var first:Module = cast a.base;
 		var second:Module = cast b.base;
 		if(first.priority != second.priority) return first.priority - second.priority;
-		return Reflect.compare(first.moduleId, second.moduleId);
+		// (V-Slice's SortUtil.alphabetically: not telling capitals apart. Here capitals went first, and a mod's "ChangeCharacterModule"
+		// was told the song starts over before another one's "change-character-handler", which is first on V-Slice: it destroyed
+		// the characters the other one puts back right after)
+		var firstId:String = Std.string(first.moduleId).toUpperCase();
+		var secondId:String = Std.string(second.moduleId).toUpperCase();
+		return firstId == secondId ? 0 : (firstId > secondId ? 1 : -1);
 	}
+
+	static function dispatchCustomEvent(event:funkin.modding.events.ScriptEvent.CustomEventScriptEvent):Void dispatch(event);
 
 	public static function dispatchToModules(event:ScriptEvent):Void
 	{
@@ -2548,6 +2612,9 @@ class VSliceScripts
 				// opponent, on top of what each of that player's hits already costs: given back, see PlayState.opponentNoteHit())
 				var healthBefore:Float = game.health;
 				dispatch(new UpdateScriptEvent(args[0]));
+				// (0.9's custom events going on, after the update like there)
+				if(facade != null) facade.customEvents.update(funkin.Conductor.instance.songPosition, dispatchCustomEvent);
+				dispatchHoldHits();
 				// (V-Slice's stage is a group updated with the song: a stage script's own update() runs every frame)
 				if(stageScript != null && stageScript.hasMethod('update')) stageScript.call('update', [args[0]]);
 				if(game.otherSideHolding() && game.health < healthBefore) game.health = healthBefore;
@@ -2851,6 +2918,38 @@ class VSliceScripts
 		pendingHit = null;
 	}
 
+	static var heldNow:Array<Note> = [];
+
+	/**
+	 * 0.9: every frame a hold is being held (its note was hit and it still has some left), the scripts are told
+	 * (`onNoteHoldHit`), on both sides. Cancelling it lets go of the player's hold, which is then dropped like any other.
+	 * PlayState gives the health and score of the hold's pieces itself, so the event has none of its own.
+	 */
+	static function dispatchHoldHits():Void
+	{
+		if(game == null || game.notes == null) return;
+		heldNow.resize(0);
+		for (piece in game.notes.members)
+		{
+			if(piece == null || !piece.alive || !piece.isSustainNote || piece.wasGoodHit) continue;
+			var head:Note = piece.parent;
+			if(head == null || !head.wasGoodHit || heldNow.contains(head)) continue;
+			if(head.extraData.exists('vsliceDropped') || head.extraData.exists('vsliceCancelled')) continue;
+			heldNow.push(head);
+		}
+		for (head in heldNow)
+		{
+			var event:HoldNoteScriptEvent = new HoldNoteScriptEvent(ScriptEventType.NOTE_HOLD_HIT, NoteSprite.get(head), 0, 0, false,
+				head.playable ? game.combo : 0, true);
+			if(head.playable) playerEvent(() -> dispatch(event));
+			else dispatch(event);
+			if(event.eventCanceled && head.playable)
+				for (piece in head.tail)
+					if(piece != null && !piece.wasGoodHit) piece.blockHit = true;
+		}
+		heldNow.resize(0);
+	}
+
 	/**
 	 * Called by PlayState before a note counts as missed, returns true if a script cancelled the miss.
 	 */
@@ -3122,7 +3221,8 @@ class VSliceScripts
 	// the class' name to a module, "unknown" to the others. Scripts that ignore them have them left out)
 
 	// The events of V-Slice the engine does by itself, when no script of the mod does (see `handleSongEvent()`)
-	static final OWN_EVENTS:Array<String> = ['FocusCamera', 'ZoomCamera', 'SetCameraBop', 'SetTargetBopSpeed', 'SetHealthIcon', 'PlayAnimation'];
+	static final OWN_EVENTS:Array<String> = ['FocusCamera', 'ZoomCamera', 'SetCameraBop', 'SetTargetBopSpeed', 'SetHealthIcon', 'PlayAnimation', 'CustomEvent',
+		'BopCameraOnce', 'RenderDistance', 'ScrollVelocity'];
 
 	/**
 	 * If the event `onChartEvent()` was last called with was done as an event of V-Slice: by a script of the mod, or as one of
@@ -3161,6 +3261,8 @@ class VSliceScripts
 		{
 			case 'FocusCamera': focusCamera(data);
 			case 'ZoomCamera': zoomCamera(data);
+			// (0.9's, followed by the scripts on their `onCustomEvent()` while it lasts: see the update of the song)
+			case 'CustomEvent': if(facade != null) facade.customEvents.start(data);
 			case 'SetCameraBop':
 				// (like V-Slice's: what it leaves out goes back to the usual, every 4 beats, on the first, the usual strength)
 				var rate:Null<Float> = data.getFloat('rate');
@@ -3230,6 +3332,60 @@ class VSliceScripts
 				else if(Std.isOfType(target, psychlua.ModchartSprite)) cast(target, psychlua.ModchartSprite).playAnim(anim, force); //(with its offsets)
 				else if(target != null && Reflect.isFunction(Reflect.getProperty(target, 'playAnimation'))) Reflect.callMethod(target, Reflect.getProperty(target, 'playAnimation'), [anim, force]);
 				else if(target != null && Std.isOfType(target, FlxSprite) && cast(target, FlxSprite).animation != null) cast(target, FlxSprite).animation.play(anim, force);
+
+			case 'BopCameraOnce': if(facade != null) bopCameraOnce(data);
+
+			case 'RenderDistance':
+				// (0.9's: how long before its time each note of a strumline comes in, or back to the usual)
+				if(facade == null) return;
+				var distance:Null<Float> = data.getFloat('distance');
+				var useDefault:Bool = (data.getBool('useDefault') == true);
+				var strumline:String = data.getString('strumline');
+				var lines:Array<funkin.play.notes.Strumline> = switch((strumline != null) ? strumline : 'both')
+				{
+					case 'player': [facade.playerStrumline];
+					case 'opponent': [facade.opponentStrumline];
+					default: [facade.playerStrumline, facade.opponentStrumline];
+				}
+				for (line in lines)
+				{
+					if(line == null) continue;
+					line.useCustomRenderDistance = !useDefault;
+					line.customRenderDistanceMs = Math.max(0, (distance != null) ? distance : 1000);
+				}
+
+			case 'ScrollVelocity': //(the song's are all read when it starts: see `states.PlayState.velocityLanes`)
+		}
+	}
+
+	// V-Slice 0.9's "BopCameraOnce": one bop of the cameras it names (`{camGame: 1, camHUD: 0.5}`), or of the game's and the HUD's at
+	// the strength it is. The game's adds to its bop multiplier, the others to their zoom, like V-Slice's
+	static function bopCameraOnce(data:SongEventData):Void
+	{
+		var cameras:Map<String, Float> = [];
+		function toFloat(value:Dynamic):Float
+		{
+			if(Std.isOfType(value, String)) return Std.parseFloat(value);
+			if(Std.isOfType(value, Float) || Std.isOfType(value, Int)) return value;
+			return 1.0;
+		}
+		if(data.value != null && Reflect.isObject(data.value) && !Std.isOfType(data.value, String))
+			for (name in Reflect.fields(data.value)) cameras.set(name, toFloat(Reflect.field(data.value, name)));
+		else
+			for (name in ['camGame', 'camHUD']) cameras.set(name, toFloat(data.value != null ? data.value : 1.0));
+
+		for (name => intensity in cameras)
+		{
+			if(Math.isNaN(intensity)) intensity = 1.0;
+			var camera:Dynamic = null;
+			try
+			{
+				camera = Reflect.getProperty(facade, name);
+			}
+			catch(e:Dynamic) {}
+			if(camera == null || !Std.isOfType(camera, flixel.FlxCamera)) continue;
+			if(camera == facade.camGame) facade.cameraBopMultiplier += facade.cameraBopIntensity * intensity - 1;
+			else (camera:flixel.FlxCamera).zoom += facade.hudCameraZoomIntensity * intensity;
 		}
 	}
 
@@ -4084,7 +4240,8 @@ class VSliceScripts
 
 	// V-Slice's own events, which its registry has as objects too (scripts read their title and schema): the engine does them
 	static var builtInEvents:Map<String, SongEvent> = [];
-	static final BUILT_IN_EVENTS:Array<String> = ['FocusCamera', 'PlayAnimation', 'ScrollSpeed', 'SetCameraBop', 'SetHealthIcon', 'SetTargetBopSpeed', 'ZoomCamera'];
+	static final BUILT_IN_EVENTS:Array<String> = ['FocusCamera', 'PlayAnimation', 'ScrollSpeed', 'SetCameraBop', 'SetHealthIcon', 'SetTargetBopSpeed', 'ZoomCamera', 'CustomEvent',
+		'BopCameraOnce', 'RenderDistance', 'ScrollVelocity'];
 
 	static function builtInEvent(id:String):SongEvent
 	{
@@ -4100,6 +4257,10 @@ class VSliceScripts
 				case 'SetCameraBop': new funkin.play.event.SetCameraBopSongEvent();
 				case 'SetHealthIcon': new funkin.play.event.SetHealthIconSongEvent();
 				case 'SetTargetBopSpeed': new funkin.play.event.SetTargetBopSpeedEvent.SetTargetBopSpeedSongEvent();
+				case 'CustomEvent': new funkin.play.event.CustomSongEvent();
+				case 'BopCameraOnce': new funkin.play.event.BopCameraOnceSongEvent();
+				case 'RenderDistance': new funkin.play.event.RenderDistanceEvent();
+				case 'ScrollVelocity': new funkin.play.event.ScrollVelocityEvent();
 				default: new funkin.play.event.ZoomCameraSongEvent();
 			}
 			builtInEvents.set(id, event);

@@ -64,7 +64,7 @@ class SongEventRegistry
 		for (i in start...events.length)
 		{
 			if(events[i].activated) continue;
-			if(events[i].time > currentTime)
+			if(events[i].getActivationTime() > currentTime)
 			{
 				nextEventIndex = i;
 				return result;
@@ -81,8 +81,9 @@ class SongEventRegistry
 	{
 		for (event in events)
 		{
-			if(event.time > currentTime) event.activated = false;
-			if(event.time < currentTime) event.activated = true;
+			var activationTime:Float = event.getActivationTime();
+			if(activationTime > currentTime) event.activated = false;
+			if(activationTime < currentTime) event.activated = true;
 		}
 	}
 

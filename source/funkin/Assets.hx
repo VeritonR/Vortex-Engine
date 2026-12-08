@@ -19,6 +19,8 @@ class Assets
 	// The file a path leads to: what `Paths` gave, or something written like on V-Slice ("assets/data/thing.json", "shared:assets/shared/images/thing.png")
 	static function resolve(value:Dynamic):String
 	{
+		// (0.9's paths as objects, see funkin.assets.Paths)
+		if(Std.isOfType(value, funkin.assets.Paths.AssetPath)) return cast(value, funkin.assets.Paths.AssetPath).path;
 		// (the engine's `Paths` gives some things already loaded instead of their paths, those aren't files to look for)
 		if(value == null || !Std.isOfType(value, String)) return null;
 		var path:String = value;

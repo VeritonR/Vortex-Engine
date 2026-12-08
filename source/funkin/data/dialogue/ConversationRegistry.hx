@@ -6,8 +6,8 @@ package funkin.data.dialogue;
  */
 class ConversationRegistry
 {
-	public static final CONVERSATION_DATA_VERSION:String = '1.0.0';
-	public static final CONVERSATION_DATA_VERSION_RULE:String = '1.0.x';
+	public static final CONVERSATION_DATA_VERSION:String = '1.1.0';
+	public static final CONVERSATION_DATA_VERSION_RULE:String = '>=1.0.0 <1.2.0';
 
 	public static var instance(get, never):ConversationRegistry;
 	static var _instance:ConversationRegistry = null;
@@ -56,6 +56,10 @@ class ConversationRegistry
 				if(!ids.contains(id)) ids.push(id);
 			}
 		}
+		// (a mod made for V-Slice 0.9 has them in "gameplay/dialogue/conversations/<id>/<id>.json", see backend.VSliceLayout)
+		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'gameplay/dialogue/conversations/'))
+			for (id in backend.VSliceLayout.nestedIds(folder))
+				if(!ids.contains(id)) ids.push(id);
 		#end
 		return ids;
 	}

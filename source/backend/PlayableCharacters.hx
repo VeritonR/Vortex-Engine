@@ -13,11 +13,25 @@ typedef PlayableCharacter =
 	var gfAsset:String; //Image folder of who's sitting with the player on Character Select, null for nobody
 	@:optional var playerSheet:Dynamic; //Vortex: a spritesheet for the player on Character Select instead of its texture atlas ("charSelect.vortexSheet")
 	@:optional var gfSheet:Dynamic; //Vortex: the same for the girlfriend ("charSelect.gf.vortexSheet")
+	@:optional var playerAtlas:String; //V-Slice 0.9: the texture atlas of the player on Character Select ("charSelect.characterData.assetPath" or "charSelect.assetPath")
+	@:optional var playerAtlasAnims:Array<Dynamic>; //V-Slice 0.9: its animations ("characterData.animations"), the frame labels of the atlas when empty
+	@:optional var playerOffsets:Array<Float>; //V-Slice 0.9: where it's moved from its place ("characterData.offsets")
+	@:optional var gfAtlasAnims:Array<Dynamic>; //V-Slice 0.9: the same for the girlfriend
+	@:optional var gfOffsets:Array<Float>;
+	@:optional var pixelIconOffsets:Array<Float>; //V-Slice 0.9: where its pixel icon on the grid is moved
 	var freeplayStyle:String; //Look of the V-Slice Freeplay menu ("data/ui/freeplay/styles"), null for the default one
 	var freeplayDJ:Dynamic; //"freeplayDJ" of the player's file as it is: who's on the turntable of the V-Slice Freeplay menu, null for nobody
 	var results:Dynamic; //"results" of the player's file as it is: what the results screen shows and plays for each rank, null for nothing
 	var stickerPack:String; //Stickers of the transition back to the menus ("data/stickerpacks"), null for the default ones
 	var mod:String; //Mod folder it comes from, empty for the base game
+}
+
+typedef CharSelectArt =
+{
+	var atlas:String;
+	var anims:Array<Dynamic>;
+	var offsets:Array<Float>;
+	var sheet:Dynamic;
 }
 
 typedef PlayerOverride =
@@ -195,27 +209,28 @@ class PlayableCharacters
 		files = [];
 
 		#if MODS_ALLOWED
-		// Players, later folders replace the ones with the same id
-		var folders:Array<Array<String>> = [[Paths.getSharedPath('data/players/'), ''], [Paths.mods('data/players/'), '']];
+		// Players, later folders replace the ones with the same id. A mod made for V-Slice 0.9 has them in
+		// "gameplay/playable-characters/<id>/<id>.json", the 0.8 ones in "data/players/" (see VSliceLayout)
+		var folders:Array<Array<String>> = [[Paths.getSharedPath(''), ''], [Paths.mods(''), '']];
 		for (mod in Mods.parseList().enabled)
-			folders.push([Paths.mods('$mod/data/players/'), mod]);
+			folders.push([Paths.mods('$mod/'), mod]);
 
 		for (entry in folders)
 		{
-			var folder:String = entry[0];
-			if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
-
-			for (file in FileSystem.readDirectory(folder))
+			var root:String = entry[0];
+			for (id in VSliceLayout.listIds(root, 'data/players'))
 			{
-				if(!file.toLowerCase().endsWith('.json')) continue;
+				var path:String = root + 'data/players/$id.json';
+				if(!FileSystem.exists(path)) path = root + '${VSliceLayout.dataFolder('data/players').now}/$id/$id.json';
+				if(!FileSystem.exists(path)) continue;
 
-				var player:PlayableCharacter = parsePlayer(file.substr(0, file.length - 5), folder + file, entry[1]);
+				var player:PlayableCharacter = parsePlayer(id, path, entry[1]);
 				if(player == null) continue;
 
 				var old:PlayableCharacter = get(player.id);
 				if(old != null) players.remove(old);
 				players.push(player);
-				files.set(player.id, folder + file);
+				files.set(player.id, path);
 			}
 		}
 		#end
@@ -262,6 +277,11 @@ class PlayableCharacters
 			if(charSelect != null && charSelect.gf != null) gfAsset = VSliceConvert.str(charSelect.gf.assetPath, null);
 			if(gfAsset != null) gfAsset = VSliceConvert.stripLibrary(gfAsset);
 
+			// V-Slice 0.9 (player 1.1.0): the art of each one in "characterData", a texture atlas or a spritesheet
+			var playerArt:CharSelectArt = (charSelect != null) ? charSelectArt(charSelect) : null;
+			var gfArt:CharSelectArt = (charSelect != null && charSelect.gf != null) ? charSelectArt(charSelect.gf) : null;
+			if(gfArt != null && gfArt.atlas != null) gfAsset = gfArt.atlas;
+
 			return {
 				id: id,
 				name: VSliceConvert.str(data.name, id),
@@ -270,8 +290,14 @@ class PlayableCharacters
 				unlocked: (data.unlocked != false),
 				position: (charSelect != null) ? Std.int(VSliceConvert.num(charSelect.position, 0)) : 0,
 				gfAsset: (gfAsset != null && gfAsset.length > 0) ? gfAsset : null,
-				playerSheet: (charSelect != null) ? validSheet(charSelect.vortexSheet) : null,
-				gfSheet: (charSelect != null && charSelect.gf != null) ? validSheet(charSelect.gf.vortexSheet) : null,
+				playerSheet: (charSelect != null && validSheet(charSelect.vortexSheet) != null) ? validSheet(charSelect.vortexSheet) : ((playerArt != null) ? playerArt.sheet : null),
+				gfSheet: (charSelect != null && charSelect.gf != null && validSheet(charSelect.gf.vortexSheet) != null) ? validSheet(charSelect.gf.vortexSheet) : ((gfArt != null) ? gfArt.sheet : null),
+				playerAtlas: (playerArt != null) ? playerArt.atlas : null,
+				playerAtlasAnims: (playerArt != null) ? playerArt.anims : null,
+				playerOffsets: (playerArt != null) ? playerArt.offsets : null,
+				gfAtlasAnims: (gfArt != null) ? gfArt.anims : null,
+				gfOffsets: (gfArt != null) ? gfArt.offsets : null,
+				pixelIconOffsets: (charSelect != null && charSelect.pixelIconOffsets != null) ? VSliceConvert.pair(charSelect.pixelIconOffsets, 0, 0) : null,
 				freeplayStyle: VSliceConvert.str(data.freeplayStyle, null),
 				freeplayDJ: data.freeplayDJ,
 				results: data.results,
@@ -286,6 +312,29 @@ class PlayableCharacters
 		return null;
 	}
 	#end
+
+	/**
+	 * The Character Select art of a player (its "charSelect") or of its girlfriend ("charSelect.gf") as V-Slice 0.9 has it: the
+	 * "assetPath" of its "characterData" (or of itself), drawn as its "renderType" says (a texture atlas when it doesn't). A spritesheet
+	 * is given as `playerSheet` takes it, with 0.9's animations. Null when it has none (the files of before 0.9: the usual places).
+	 */
+	public static function charSelectArt(owner:Dynamic):CharSelectArt
+	{
+		if(owner == null || !Reflect.isObject(owner)) return null;
+		var data:Dynamic = Reflect.isObject(owner.characterData) ? owner.characterData : null;
+		var path:String = (data != null) ? VSliceConvert.str(data.assetPath, '') : '';
+		if(path.length < 1) path = VSliceConvert.str(owner.assetPath, '');
+		if(data == null && (path.length < 1 || owner.animInfoPath != null)) return null; //(0.8's "gf.assetPath": as before)
+		if(path.length < 1) return null;
+		path = VSliceConvert.stripLibrary(path);
+
+		var anims:Array<Dynamic> = (data != null) ? VSliceConvert.list(data.animations) : [];
+		var offsets:Array<Float> = (data != null) ? VSliceConvert.pair(data.offsets, 0, 0) : [0, 0];
+		var type:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas') : 'animateatlas';
+		if(type != 'animateatlas')
+			return {atlas: null, anims: anims, offsets: offsets, sheet: {assetPath: path, offsets: offsets, fps: 24, animationList: anims}};
+		return {atlas: path, anims: anims, offsets: offsets, sheet: null};
+	}
 
 	/**
 	 * A Character Select spritesheet of a player's file (see `playerSheet`), null if it doesn't have one with an image.

@@ -129,11 +129,15 @@ class OnlineSkin
 			names.sort(function(a, b) return (a.toLowerCase() < b.toLowerCase()) ? -1 : ((a.toLowerCase() > b.toLowerCase()) ? 1 : 0));
 			for (name in names)
 			{
-				if(!name.toLowerCase().endsWith('.json')) continue;
-				var id:String = name.substr(0, name.length - 5);
+				// (a V-Slice 0.9 mod's characters have a folder each: "gameplay/characters/hex/hex.json", see VSliceLayout)
+				var file:String = name;
+				if(vslice && FileSystem.isDirectory('$dir/$name') && FileSystem.exists('$dir/$name/$name.json')) file = '$name/$name.json';
+				if(!file.toLowerCase().endsWith('.json')) continue;
+				var id:String = file.substr(file.lastIndexOf('/') + 1);
+				id = id.substr(0, id.length - 5);
 				if(id.endsWith('-dead') || seen.exists(folder + '|' + id)) continue;
 				seen.set(folder + '|' + id, true);
-				list.push({choice: {id: id, folder: folder}, icon: iconOf(dir + '/' + name, id, vslice)});
+				list.push({choice: {id: id, folder: folder}, icon: iconOf(dir + '/' + file, id, vslice)});
 			}
 		}
 		addFrom('assets/shared/characters', '', false);
@@ -143,7 +147,11 @@ class OnlineSkin
 		{
 			if(!ModTransfer.validFolder(folder)) continue;
 			addFrom(Paths.mods(folder + '/characters'), folder, false);
-			if(PolymodCompat.isPolymod(folder)) addFrom(Paths.mods(folder + '/data/characters'), folder, true);
+			if(PolymodCompat.isPolymod(folder))
+			{
+				addFrom(Paths.mods(folder + '/data/characters'), folder, true);
+				addFrom(Paths.mods(folder + '/' + VSliceLayout.dataFolder('data/characters').now), folder, true);
+			}
 		}
 		#end
 		#end

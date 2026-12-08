@@ -100,6 +100,7 @@ class WeekEditorState extends MusicBeatState implements PsychUIEventHandler.Psyc
 
 		FlxG.mouse.visible = true;
 
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 
@@ -590,6 +591,7 @@ class WeekEditorFreeplayState extends MusicBeatState implements PsychUIEventHand
 
 		addEditorBox();
 		changeSelection();
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 	

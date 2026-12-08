@@ -35,6 +35,9 @@ class ScriptEvent
 		shouldPropagate = false;
 	}
 
+	// (0.9 keeps its events to use again, and its scripts give them back with this: the engine makes a new one each time)
+	public function finish():Void {}
+
 	public function toString():String
 	{
 		return 'ScriptEvent(type=$type, cancelable=$cancelable)';
@@ -217,12 +220,18 @@ class CapsuleScriptEvent extends ScriptEvent
 	public var difficultyId(default, null):String;
 	public var variationId(default, null):String;
 
-	public function new(type:String, capsule:Dynamic, difficultyId:String, variationId:String)
+	/**
+	 * The rank the song just got (0.9's events of a new rank: one of the names of `ScoringRank`), null for the others.
+	 */
+	public var rank(default, null):String;
+
+	public function new(type:String, capsule:Dynamic, difficultyId:String, variationId:String, ?rank:String)
 	{
 		super(type, false);
 		this.capsule = capsule;
 		this.difficultyId = difficultyId;
 		this.variationId = variationId;
+		this.rank = rank;
 	}
 }
 
@@ -288,4 +297,57 @@ class PauseScriptEvent extends ScriptEvent
 		super(ScriptEventType.PAUSE, true);
 		this.gitaroo = gitaroo;
 	}
+}
+
+/**
+ * V-Slice 0.9's custom event, as it goes on (see `funkin.play.event.CustomSongEvent`): sent to `onCustomEvent()` every frame
+ * while it lasts, from `isFirst` to `isLast`.
+ */
+class CustomEventScriptEvent extends ScriptEvent
+{
+	public var eventData(default, null):SongEventData;
+	public var name(default, null):String;
+	public var progress(default, null):Float;
+	public var eased(default, null):Float;
+	public var elapsedMs(default, null):Float;
+	public var durationMs(default, null):Float;
+	public var isFirst(default, null):Bool;
+	public var isLast(default, null):Bool;
+	public var isReplay(default, null):Bool;
+
+	public function new(eventData:SongEventData, progress:Float, eased:Float, elapsedMs:Float, durationMs:Float, isFirst:Bool, isLast:Bool, isReplay:Bool)
+	{
+		super(ScriptEventType.CUSTOM_EVENT, false);
+		this.eventData = eventData;
+		this.name = funkin.play.event.CustomSongEvent.nameOf(eventData);
+		this.progress = progress;
+		this.eased = eased;
+		this.elapsedMs = elapsedMs;
+		this.durationMs = durationMs;
+		this.isFirst = isFirst;
+		this.isLast = isLast;
+		this.isReplay = isReplay;
+	}
+
+	/** The event's easing for some other progress. */
+	public function ease(value:Float):Float
+		return funkin.play.event.CustomSongEvent.easeOf(eventData)(Math.min(1, Math.max(0, value)));
+
+	/** Puts a sprite's animation on the frame of how long the event has gone on. True when it got to its end (not looped). */
+	public function seekAnimation(sprite:flixel.FlxSprite):Bool
+	{
+		var anim:flixel.animation.FlxAnimation = (sprite != null && sprite.animation != null) ? sprite.animation.curAnim : null;
+		if(anim == null || anim.numFrames <= 0) return false;
+		var frame:Int = Std.int(elapsedMs / 1000 * anim.frameRate);
+		if(!anim.looped && frame >= anim.numFrames)
+		{
+			anim.finish();
+			return true;
+		}
+		anim.curFrame = anim.looped ? frame % anim.numFrames : frame;
+		return false;
+	}
+
+	override public function toString():String
+		return 'CustomEventScriptEvent(name=$name, progress=$progress, replay=$isReplay)';
 }

@@ -79,6 +79,7 @@ interface INoteScriptedClass extends IScriptedClass
 	/**
 	 * Called when EITHER player (usually the player) drops a hold note.
 	 */
+	public function onNoteHoldHit(event:HoldNoteScriptEvent):Void;
 	public function onNoteHoldDrop(event:HoldNoteScriptEvent):Void;
 }
 
@@ -162,6 +163,11 @@ interface IPlayStateScriptedClass extends INoteScriptedClass extends IBPMSyncedS
 	public function onSongEvent(event:SongEventScriptEvent):Void;
 
 	/**
+	 * Called every frame while a custom event of the chart goes on (V-Slice 0.9's, see `funkin.play.event.CustomSongEvent`).
+	 */
+	public function onCustomEvent(event:CustomEventScriptEvent):Void;
+
+	/**
 	 * Called when the countdown of the song starts.
 	 */
 	public function onCountdownStart(event:CountdownScriptEvent):Void;
@@ -211,6 +217,14 @@ interface IFreeplayScriptedClass extends IScriptedClass
 	 * Called when Freeplay is closed.
 	 */
 	public function onFreeplayClose(event:FreeplayScriptEvent):Void;
+
+	/**
+	 * V-Slice 0.9's: coming back from a song with a better rank, when it starts being shown, when the rank slams down on the capsule,
+	 * and when the capsule slams down.
+	 */
+	public function onCapsuleNewRank(event:CapsuleScriptEvent):Void;
+	public function onRankSlam(event:CapsuleScriptEvent):Void;
+	public function onCapsuleSlam(event:CapsuleScriptEvent):Void;
 }
 
 /**

@@ -23,6 +23,22 @@ class Stage extends funkin.modding.ScriptedBase
 	public var maskTexture:openfl.display.BitmapData = null;
 
 	/**
+	 * V-Slice 0.9's: the point its stage scripts move the stage's sprites from instead of the camera's scroll (a "virtual camera"),
+	 * stored for them. The engine's sprites follow the camera as usual.
+	 */
+	public var vcamPoint:Null<flixel.math.FlxPoint> = null;
+
+	/**
+	 * V-Slice 0.9's: the song's events, for the stage's scripts (set when the song starts, like `PlayState.songEvents`).
+	 */
+	public var songEvents:Null<Array<funkin.data.song.SongData.SongEventData>> = null;
+
+	/**
+	 * V-Slice 0.9's: called by its camera editor to reset what the events did (the engine has no such editor).
+	 */
+	public function onEventReset():Void {}
+
+	/**
 	 * The characters by their kind ("bf", "dad" and "gf").
 	 */
 	/**

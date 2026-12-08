@@ -9,6 +9,9 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	public var list(default, set):Array<String> = [];
 	public var button:FlxSprite;
 	public var onSelect:Int->String->Void;
+	/** The colors of the items of the list, when an editor gives it its own (null: the usual ones). */
+	public var itemNormalStyle:UIStyleData = null;
+	public var itemHoverStyle:UIStyleData = null;
 
 	public var selectedIndex(default, set):Int = -1;
 	public var selectedLabel(default, set):String = null;
@@ -192,6 +195,8 @@ class PsychUIDropDownMenu extends PsychUIInputText
 		var item:PsychUIDropDownItem = cast recycle(PsychUIDropDownItem, () -> new PsychUIDropDownItem(1, 1, this._itemWidth), true);
 		item.cameras = cameras;
 		item.label = option;
+		if(itemNormalStyle != null) item.normalStyle = itemNormalStyle;
+		if(itemHoverStyle != null) item.hoverStyle = itemHoverStyle;
 		item.visible = item.active = false;
 		item.onClick = function() clickedOn(curID, option);
 		item.forceNextUpdate = true;

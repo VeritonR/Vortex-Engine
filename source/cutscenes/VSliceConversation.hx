@@ -232,7 +232,7 @@ class VSliceConversation extends FlxSpriteGroup
 		{
 			// another line of the same speaker, typed after what's already there
 			state = SPEAKING;
-			if(box != null) box.appendText(line);
+			if(box != null) box.appendText(line, typingSounds());
 			else state = IDLE;
 			return;
 		}
@@ -260,7 +260,7 @@ class VSliceConversation extends FlxSpriteGroup
 				// Dialogues are made around that: boxes whose animation loops would never get to say anything
 				state = SPEAKING;
 				showSpeaker();
-				if(box != null) box.setText(line);
+				if(box != null) box.setText(line, typingSounds());
 				else state = IDLE;
 
 			case ENDING:
@@ -467,7 +467,28 @@ class VSliceConversation extends FlxSpriteGroup
 
 	function onTypingComplete():Void
 	{
-		if(state == SPEAKING) state = IDLE;
+		if(state != SPEAKING) return;
+		state = IDLE;
+
+		// (0.9: a line that goes on by itself once it's typed, from its line `autoAdvanceFromLine` on)
+		if(entry != null && entry.autoAdvance == true)
+		{
+			var from:Int = (entry.autoAdvanceFromLine != null) ? Std.int(entry.autoAdvanceFromLine) : 0;
+			if(curLine >= from) advance();
+		}
+	}
+
+	/**
+	 * The sounds played as this line is typed (0.9's `sounds` of a line, "gameplay/dialogue/boxes/roses/click", which is the old
+	 * "pixelText", when it has none). An empty list types it in silence.
+	 */
+	public static final DEFAULT_TYPING_SOUND:Array<String> = ['gameplay/dialogue/boxes/roses/click'];
+
+	function typingSounds():Array<String>
+	{
+		var sounds:Dynamic = (entry != null) ? entry.sounds : null;
+		if(!Std.isOfType(sounds, Array)) return DEFAULT_TYPING_SOUND.copy();
+		return [for (sound in (sounds:Array<Dynamic>)) if(sound != null) Std.string(sound)];
 	}
 
 	// Puts what's being shown on the group in its order: backdrop, speaker and box
@@ -692,9 +713,7 @@ class VSliceDialogueBox extends FlxSpriteGroup
 		textDisplay.borderSize = shadowWidth;
 		textDisplay.antialiasing = (ClientPrefs.data.antialiasing && data.isPixel != true);
 		textDisplay.completeCallback = onTypingComplete;
-
-		var blip:openfl.media.Sound = VSliceConversation.findSound('sounds', 'pixelText');
-		if(blip != null) textDisplay.sounds = [FlxG.sound.load(blip, 0.6)];
+		setTypingSounds(VSliceConversation.DEFAULT_TYPING_SOUND);
 
 		add(textDisplay);
 	}
@@ -721,9 +740,56 @@ class VSliceDialogueBox extends FlxSpriteGroup
 		if(typingCompleteCallback != null) typingCompleteCallback();
 	}
 
-	public function setText(text:String):Void
+	var typingSounds:Array<flixel.sound.FlxSound> = [];
+	var typingSoundPaths:String = null;
+
+	/**
+	 * The sounds of the letters being typed ("gameplay/dialogue/boxes/roses/click"), at 60% volume like on V-Slice 0.9. None for an
+	 * empty list.
+	 */
+	public function setTypingSounds(soundPaths:Array<String>):Void
 	{
-		if(byScript('setText', [text]) || textDisplay == null) return;
+		if(textDisplay == null || soundPaths == null) return;
+		var key:String = soundPaths.join('|');
+		if(key == typingSoundPaths && textDisplay.sounds == cast typingSounds) return; //(the same ones, already loaded)
+		clearTypingSounds();
+
+		typingSoundPaths = key;
+		for (path in soundPaths)
+		{
+			if(path == null || path.length < 1) continue;
+			var sound:openfl.media.Sound = VSliceConversation.findSound('sounds', path);
+			if(sound != null) typingSounds.push(FlxG.sound.load(sound, 0.6));
+		}
+		// (FlxTypeText plays one of the list for each letter, and an empty list would close the game)
+		textDisplay.sounds = (typingSounds.length > 0) ? typingSounds : null;
+	}
+
+	function clearTypingSounds():Void
+	{
+		for (sound in typingSounds)
+		{
+			if(sound == null) continue;
+			FlxG.sound.list.remove(sound, true);
+			sound.destroy();
+		}
+		typingSounds = [];
+		typingSoundPaths = null;
+	}
+
+	override function destroy():Void
+	{
+		clearTypingSounds();
+		super.destroy();
+	}
+
+	/**
+	 * Types a line on the box. `soundPaths` are the sounds of its letters (the ones it has when not given).
+	 */
+	public function setText(text:String, ?soundPaths:Array<String>):Void
+	{
+		if(byScript('setText', [text, soundPaths]) || textDisplay == null) return;
+		setTypingSounds(soundPaths);
 		textDisplay.prefix = '';
 		textDisplay.resetText(text);
 		textDisplay.start(null, true);
@@ -732,9 +798,10 @@ class VSliceDialogueBox extends FlxSpriteGroup
 	/**
 	 * Types something after what's already on the box.
 	 */
-	public function appendText(text:String):Void
+	public function appendText(text:String, ?soundPaths:Array<String>):Void
 	{
-		if(byScript('appendText', [text]) || textDisplay == null) return;
+		if(byScript('appendText', [text, soundPaths]) || textDisplay == null) return;
+		setTypingSounds(soundPaths);
 		textDisplay.prefix = textDisplay.text;
 		textDisplay.resetText(text);
 		textDisplay.start();

@@ -123,6 +123,61 @@ class HxcInstance
 		}
 	}
 
+	/**
+	 * Puts, where the object keeps one of `swap`'s keys (its fields, and the arrays and maps in them), the value that key has. What it
+	 * replaced is added to `undo`, to put it back.
+	 */
+	@:allow(backend.VSliceScripts)
+	function swapKept(swap:haxe.ds.ObjectMap<Dynamic, Dynamic>, undo:Array<Void->Void>):Void
+	{
+		for (name in fields.keys())
+		{
+			var value:Dynamic = fields.get(name);
+			if(value == null) continue;
+			if(swap.exists(value))
+			{
+				fields.set(name, swap.get(value));
+				undo.push(() -> fields.set(name, value));
+			}
+			else swapKeptIn(value, swap, undo, 2);
+		}
+	}
+
+	static function swapKeptIn(holder:Dynamic, swap:haxe.ds.ObjectMap<Dynamic, Dynamic>, undo:Array<Void->Void>, depth:Int):Void
+	{
+		if(depth < 0 || holder == null) return;
+		if(Std.isOfType(holder, Array))
+		{
+			var list:Array<Dynamic> = cast holder;
+			for (i in 0...list.length)
+			{
+				var value:Dynamic = list[i];
+				if(value == null) continue;
+				if(swap.exists(value))
+				{
+					list[i] = swap.get(value);
+					undo.push(() -> list[i] = value);
+				}
+				else swapKeptIn(value, swap, undo, depth - 1);
+			}
+		}
+		else if(Std.isOfType(holder, haxe.Constraints.IMap))
+		{
+			var map:haxe.Constraints.IMap<Dynamic, Dynamic> = cast holder;
+			for (key in [for (key in map.keys()) key])
+			{
+				var value:Dynamic = map.get(key);
+				if(value == null) continue;
+				if(swap.exists(value))
+				{
+					map.set(key, swap.get(value));
+					undo.push(() -> map.set(key, value));
+				}
+				else swapKeptIn(value, swap, undo, depth - 1);
+			}
+		}
+	}
+
 	// Functions of the object the script is running through `super`, see inSuperCall()
 	var superCalls:Array<String> = [];
 

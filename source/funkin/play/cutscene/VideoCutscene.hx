@@ -25,6 +25,8 @@ class VideoCutscene
 	// "mods/(mod)/videos/name.mp4" -> "name", the engine finds the file by its name
 	static function getKey(filePath:Dynamic):String
 	{
+		// (0.9's paths as objects, see funkin.assets.Paths: where it is from the videos folder, or its 0.9 place)
+		if(Std.isOfType(filePath, funkin.assets.Paths.AssetPath)) return cast(filePath, funkin.assets.Paths.AssetPath).keyIn('videos/');
 		var key:String = Std.string(filePath).replace('\\', '/');
 		var folder:Int = key.lastIndexOf('videos/');
 		if(folder > -1) key = key.substr(folder + 'videos/'.length);

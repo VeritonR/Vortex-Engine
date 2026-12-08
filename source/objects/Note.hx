@@ -706,7 +706,15 @@ class Note extends FlxSprite
 		var strumAlpha:Float = myStrum.alpha;
 		var strumDirection:Float = myStrum.direction;
 
-		distance = (0.45 * (Conductor.songPosition - strumTime) * songSpeed * multSpeed);
+		// (V-Slice 0.9's "ScrollVelocity" events: the lane of its side and column says how far it is, see `PlayState.velocityLanes`)
+		var gap:Float = Conductor.songPosition - strumTime;
+		var lanes:Array<Array<funkin.play.notes.ScrollVelocityLane>> = PlayState.velocityLanes;
+		if(lanes != null)
+		{
+			var side:Array<funkin.play.notes.ScrollVelocityLane> = lanes[mustPress ? 1 : 0];
+			if(side != null && noteData >= 0 && noteData < side.length) gap = -side[noteData].distance(strumTime);
+		}
+		distance = (0.45 * gap * songSpeed * multSpeed);
 		if (!Math.isNaN(myStrum.scrollBlend))
 		{
 			// (on its way to the other side: the notes swing around with the receptors instead of jumping)

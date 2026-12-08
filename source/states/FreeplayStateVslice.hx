@@ -450,7 +450,7 @@ class FreeplayStateVslice extends MusicBeatState
 		#end
 	}
 
-	inline function dispatchCapsuleEvent(type:String):Void
+	function dispatchCapsuleEvent(type:String, ?rank:FreeplayRank):Void
 	{
 		#if HSCRIPT_ALLOWED
 		var song:FreeplaySong = currentSong;
@@ -458,7 +458,18 @@ class FreeplayStateVslice extends MusicBeatState
 		#if MODS_ALLOWED
 		if(song != null && song.variation != null && song.variation.id != null) variation = song.variation.id;
 		#end
-		dispatchEvent(new funkin.modding.events.ScriptEvent.CapsuleScriptEvent(type, currentCapsule, currentDifficulty, variation));
+		// (0.9's rank, by `ScoringRank`'s names)
+		var rankName:String = null;
+		if(rank != null) rankName = switch(rank)
+		{
+			case FreeplayRank.PERFECT_GOLD: 'PERFECT_GOLD';
+			case FreeplayRank.PERFECT: 'PERFECT';
+			case FreeplayRank.EXCELLENT: 'EXCELLENT';
+			case FreeplayRank.GREAT: 'GREAT';
+			case FreeplayRank.GOOD: 'GOOD';
+			default: 'SHIT';
+		}
+		dispatchEvent(new funkin.modding.events.ScriptEvent.CapsuleScriptEvent(type, currentCapsule, currentDifficulty, variation, rankName));
 		#end
 	}
 
@@ -1991,6 +2002,13 @@ class FreeplayStateVslice extends MusicBeatState
 			Paths.freeGraphicsFromMemory();
 
 		LoadingState.prepareToSong();
+		// (V-Slice 0.9: a song whose "loadingScreen" is "none" opens with no transition)
+		var vslice:Dynamic = (PlayState.SONG != null) ? PlayState.SONG.vslice : null;
+		if(vslice != null && vslice.loadingScreen != null && Std.string(vslice.loadingScreen).toLowerCase() == 'none')
+		{
+			flixel.addons.transition.FlxTransitionableState.skipNextTransIn = true;
+			flixel.addons.transition.FlxTransitionableState.skipNextTransOut = true;
+		}
 		LoadingState.loadAndSwitchState(new PlayState());
 		#if !SHOW_LOADING_SCREEN
 		if(FlxG.sound.music != null) FlxG.sound.music.stop();
@@ -2121,6 +2139,7 @@ class FreeplayStateVslice extends MusicBeatState
 	// The song's capsule goes to the middle of a dark screen to get its new rank, then slams back into the list
 	function rankAnimStart(capsule:FreeplayCapsule):Void
 	{
+		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.FREEPLAY_NEW_RANK, newRank);
 		uiState = Interacting;
 
 		var rank:FreeplayRank = newRank;
@@ -2191,6 +2210,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function rankDisplayNew(capsule:FreeplayCapsule, rank:FreeplayRank, hadRank:Bool):Void
 	{
+		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.FREEPLAY_RANK_SLAM, rank);
 		capsule.ranking.rank = rank;
 		capsule.blurredRanking.rank = rank;
 		capsule.ranking.scale.set(20, 20);
@@ -2265,6 +2285,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 		new FlxTimer().start(0.5, function(_)
 		{
+			dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.FREEPLAY_CAPSULE_SLAM, rank);
 			FlxG.camera.shake(0.0045, 0.35);
 
 			if(dj != null)

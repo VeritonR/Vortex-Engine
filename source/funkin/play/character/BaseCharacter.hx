@@ -96,6 +96,32 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	}
 
 	/**
+	 * Sings a note of the chart (0.9): the character on the note's side, with its note kind's suffix, like on a hit.
+	 */
+	public function playNoteSingAnimation(noteData:funkin.data.song.SongData.SongNoteData, ?judgement:String, comboCount:Int = 0):Void
+	{
+		if(character == null || noteData == null) return;
+		var player:Bool = noteData.getMustHitNote();
+		if(!((player && character.characterType == 'bf') || (!player && character.characterType == 'dad'))) return;
+		#if HSCRIPT_ALLOWED
+		var kind = (noteData.kind != null && noteData.kind.length > 0) ? backend.VSliceScripts.getNoteKind(noteData.kind) : null;
+		if(kind != null && kind.noanim) return;
+		character.playSingAnimation(noteData.getDirection(), false, (kind != null) ? kind.suffix : '');
+		#else
+		character.playSingAnimation(noteData.getDirection(), false);
+		#end
+		character.holdTimer = 0;
+	}
+
+	/**
+	 * The picture Discord shows for the character (0.9): its file's "discordRPCImage", or its health icon's.
+	 */
+	public function getDiscordRPCImage():String
+	{
+		return (character != null) ? 'icon-' + character.healthIcon : 'icon-face';
+	}
+
+	/**
 	 * Called with each frame of the character's animations, for the ones that aren't texture atlases.
 	 */
 	public function onAnimationFrame(name:String = '', frameNumber:Int = -1, frameIndex:Int = -1):Void {}

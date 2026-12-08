@@ -92,18 +92,25 @@ class PlayerFreeplayDJData
 		return null;
 	}
 
+	/**
+	 * The offsets of an animation by what it's for ("idle"), [0, 0] when there's none (0.9's `animationOffsets`).
+	 */
 	public function getAnimationOffsets(name:String):Array<Float>
 	{
 		var animation:Dynamic = findAnimation(name);
-		return (animation != null) ? VSliceConvert.pair(animation.offsets, 0, 0) : null;
+		return (animation != null) ? VSliceConvert.pair(animation.offsets, 0, 0) : [0, 0];
 	}
 
+	/**
+	 * The offsets of an animation by its prefix (0.8), or by what it's for when no animation has that prefix (0.9 made this the same
+	 * as `getAnimationOffsets()`).
+	 */
 	public function getAnimationOffsetsByPrefix(?prefix:String):Array<Float>
 	{
 		for (animation in animations)
 			if(animation != null && animation.prefix == prefix)
 				return VSliceConvert.pair(animation.offsets, 0, 0);
-		return [0, 0];
+		return getAnimationOffsets(prefix);
 	}
 
 	function fistPumpFrame(field:String, defaultValue:Int):Int

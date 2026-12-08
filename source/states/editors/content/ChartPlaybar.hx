@@ -19,9 +19,10 @@ class ChartPlaybar extends FlxTypedGroup<FlxSprite>
 	static inline final BUTTON_HEIGHT:Int = 32;
 	static inline final BUTTON_GAP:Int = 6;
 
-	static inline final BUTTON_COLOR:FlxColor = 0xFF2E2E2E;
-	static inline final BUTTON_HOVER:FlxColor = 0xFF4A4A4A;
-	static inline final BUTTON_DOWN:FlxColor = 0xFF6622BB;
+	// (the editor's colors, see ChartEditorStyle)
+	static inline final BUTTON_COLOR:FlxColor = ChartEditorStyle.PANEL_LIGHT;
+	static inline final BUTTON_HOVER:FlxColor = ChartEditorStyle.PANEL_HOVER;
+	static inline final BUTTON_DOWN:FlxColor = ChartEditorStyle.SELECTED;
 
 	// What the editor answers
 	/** Where the song is, in milliseconds. */
@@ -73,27 +74,27 @@ class ChartPlaybar extends FlxTypedGroup<FlxSprite>
 	{
 		super();
 
-		bg = new FlxSprite(0, FlxG.height - BAR_HEIGHT).makeGraphic(FlxG.width, BAR_HEIGHT, 0xFF141414);
+		bg = new FlxSprite(0, FlxG.height - BAR_HEIGHT).makeGraphic(FlxG.width, BAR_HEIGHT, ChartEditorStyle.PANEL);
 		bg.alpha = 0.92;
 		addPart(bg);
 
-		var line:FlxSprite = new FlxSprite(0, bg.y).makeGraphic(FlxG.width, 1, 0xFF3A3A3A);
+		var line:FlxSprite = new FlxSprite(0, bg.y).makeGraphic(FlxG.width, 1, ChartEditorStyle.EDGE);
 		addPart(line);
 
 		// the slider, a little over the bar (where V-Slice has it)
 		var trackY:Float = FlxG.height - BAR_HEIGHT - 8;
-		trackBg = FlxGradient.createGradientFlxSprite(FlxG.width - 8, SLIDER_HEIGHT, [0xFF442277, 0xFF220055]);
+		trackBg = FlxGradient.createGradientFlxSprite(FlxG.width - 8, SLIDER_HEIGHT, [0xFF232325, 0xFF18181A]);
 		trackBg.setPosition(4, trackY);
 		addPart(trackBg);
 
-		trackFill = FlxGradient.createGradientFlxSprite(FlxG.width - 8, SLIDER_HEIGHT, [0xFF8844DD, 0xFF6622BB]);
+		trackFill = FlxGradient.createGradientFlxSprite(FlxG.width - 8, SLIDER_HEIGHT, [ChartEditorStyle.ACCENT, ChartEditorStyle.ACCENT_SOFT], 1, 0);
 		trackFill.setPosition(4, trackY);
 		trackFill.origin.set(0, 0);
 		trackFill.scale.x = 0;
 		addPart(trackFill);
 
 		head = new FlxSprite().makeGraphic(18, 18, FlxColor.TRANSPARENT, true);
-		FlxSpriteUtil.drawCircle(head, 9, 9, 7, 0xFF8844DD, {thickness: 2, color: FlxColor.WHITE});
+		FlxSpriteUtil.drawCircle(head, 9, 9, 7, ChartEditorStyle.ACCENT, {thickness: 2, color: ChartEditorStyle.TEXT});
 		head.y = trackY + SLIDER_HEIGHT / 2 - head.height / 2;
 		addPart(head);
 
@@ -269,7 +270,7 @@ class ChartPlaybar extends FlxTypedGroup<FlxSprite>
 
 		// the snap: left click for more, right click for less
 		var overSnap:Bool = !dragging && FlxG.mouse.overlaps(snapText, getCamera());
-		snapText.color = overSnap ? 0xFFFFDD55 : FlxColor.WHITE;
+		snapText.color = overSnap ? ChartEditorStyle.ACCENT_SOFT : FlxColor.WHITE;
 		if(overSnap && onButton != null)
 		{
 			if(FlxG.mouse.justPressed) onButton('snapUp');

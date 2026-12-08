@@ -72,23 +72,54 @@ class FlowInterp extends Interp
 				#if hscriptPos curExpr = e; #end
 				var val:Dynamic = expr(value);
 				if(flow != 0) return null;
-				var match:Bool = false;
+				var old:Int = declared.length;
 				for (c in cases)
 				{
 					for (v in c.values)
-						if(caseMatches(v, val) && (c.ifExpr == null || expr(c.ifExpr) == true))
-						{
-							match = true;
-							break;
-						}
-					if(match)
 					{
-						val = expr(c.expr);
-						break;
+						var mark:Int = boundNames.length;
+						if(!caseMatches(v, val))
+						{
+							boundNames.resize(mark);
+							boundValues.resize(mark);
+							continue;
+						}
+						// what the pattern took (`case Green(amount)`) is a variable of the case, the guard (`if (...)`) sees it too
+						for (index in mark...boundNames.length)
+						{
+							declared.push({n: boundNames[index], old: locals.get(boundNames[index])});
+							locals.set(boundNames[index], {r: boundValues[index], const: false});
+						}
+						boundNames.resize(mark);
+						boundValues.resize(mark);
+						if(c.ifExpr != null && expr(c.ifExpr) != true)
+						{
+							restore(old);
+							continue;
+						}
+						var result:Dynamic = expr(c.expr);
+						restore(old);
+						return result;
 					}
 				}
-				if(!match) val = (def == null) ? null : expr(def);
-				return val;
+				return (def == null) ? null : expr(def);
+
+			// `static var` inside of a function (see HxcParser): the same variable every time it's reached, for every object of the class
+			case EMeta(name, _, declaration) if(name == STATIC_LOCAL):
+				switch(Tools.expr(declaration))
+				{
+					case EVar(name, _, value, isConst):
+						var shared:LocalVar = staticLocals.get(declaration);
+						if(shared == null)
+						{
+							shared = {r: (value == null) ? null : expr(value), const: (isConst == true)};
+							staticLocals.set(declaration, shared);
+						}
+						declared.push({n: name, old: locals.get(name)});
+						locals.set(name, shared);
+						return null;
+					default:
+				}
 
 			case ETry(body, name, _, ecatch):
 				#if hscriptPos curExpr = e; #end
@@ -129,15 +160,134 @@ class FlowInterp extends Interp
 		switch(Tools.expr(pattern))
 		{
 			case EIdent("_"):
-				return false; //(the default, see the library's parser)
+				return true; //(anything: the library also makes it the default)
 			case EBinop("|", first, second):
-				return caseMatches(first, value) || caseMatches(second, value);
+				var mark:Int = boundNames.length;
+				if(caseMatches(first, value)) return true;
+				boundNames.resize(mark);
+				boundValues.resize(mark);
+				return caseMatches(second, value);
 			case EParent(inner):
 				return caseMatches(inner, value);
+
+			// The patterns of Haxe, which Polymod reads since V-Slice 0.9: what they take out of the value is kept in `boundNames` and
+			// `boundValues`, and becomes variables of the case when it matches (see ESwitch)
+
+			// `case amount:` (or `case var amount:`) is anything, with its value in that variable. A name the script already has
+			// (`case maxScore:`) is still that name's value, the way it was before: scripts were written for that
+			case EVar(name, _, _, _):
+				bind(name, value);
+				return true;
+			case EIdent(name) if(isCapture(name)):
+				bind(name, value);
+				return true;
+
+			// `case Green(amount):` and `case Red:`, the constructor of an enum, by its name: a script's enums and the engine's
+			case ECall(constructor, params) if(isEnumValue(value)):
+				var name:String = switch(Tools.expr(constructor))
+				{
+					case EIdent(id): id;
+					case EField(_, f, _): f;
+					default: null;
+				}
+				if(name == null || name != enumName(value)) return false;
+				var args:Array<Dynamic> = enumArgs(value);
+				if(args.length != params.length) return false;
+				for (index in 0...params.length)
+					if(!caseMatches(params[index], args[index])) return false;
+				return true;
+			case EIdent(name) if(isEnumValue(value) && name.charCodeAt(0) >= 'A'.code && name.charCodeAt(0) <= 'Z'.code && !isKnownName(name)):
+				return name == enumName(value) && enumArgs(value).length == 0;
+
+			// `case [first, 2]:`, an array of that many values, each matching its pattern
+			case EArrayDecl(items):
+				if(value == null || !Std.isOfType(value, Array)) return false;
+				var array:Array<Dynamic> = value;
+				if(array.length != items.length) return false;
+				for (index in 0...items.length)
+					if(!caseMatches(items[index], array[index])) return false;
+				return true;
+
+			// `case {name: 'bf', x: x}:`, an object with those fields
+			case EObject(fields):
+				if(value == null || !Reflect.isObject(value) || Std.isOfType(value, String)) return false;
+				for (field in fields)
+					if(!caseMatches(field.e, get(value, field.name))) return false;
+				return true;
+
+			// `case value.length => 3:`, the value given to something, and what that gives matching a pattern (`_` is the value)
+			case EBinop("=>", extractor, result):
+				var old:Int = declared.length;
+				declared.push({n: '_', old: locals.get('_')});
+				locals.set('_', {r: value, const: true});
+				var extracted:Dynamic = expr(extractor);
+				restore(old);
+				return caseMatches(result, extracted);
+
 			default:
-				return expr(pattern) == value;
+				return sameValue(expr(pattern), value);
 		}
 	}
+
+	// The variables the patterns of a case took (see caseMatches())
+	var boundNames:Array<String> = [];
+	var boundValues:Array<Dynamic> = [];
+
+	inline function bind(name:String, value:Dynamic):Void
+	{
+		boundNames.push(name);
+		boundValues.push(value);
+	}
+
+	// If a name in a pattern takes the value (a new variable), not one the script has: it starts with a small letter, like on Haxe
+	function isCapture(name:String):Bool
+	{
+		if(name == 'null' || name == 'true' || name == 'false' || name == 'this' || name == 'super') return false;
+		var first:Int = name.charCodeAt(0);
+		if(!((first >= 'a'.code && first <= 'z'.code) || first == '_'.code)) return false;
+		return !isKnownName(name);
+	}
+
+	/** If the script has something by this name, for the patterns of a switch (see isCapture()). */
+	// (a local variable that's gone stays on the map with nothing: the library puts back what there was before it)
+	function isKnownName(name:String):Bool
+		return locals.get(name) != null || variables.exists(name);
+
+	static inline function isEnumValue(value:Dynamic):Bool
+		return value != null && (Reflect.isEnumValue(value) || Std.isOfType(value, crowplexus.hscript.Tools.EnumValue));
+
+	static function enumName(value:Dynamic):String
+	{
+		if(Std.isOfType(value, crowplexus.hscript.Tools.EnumValue)) return (value:crowplexus.hscript.Tools.EnumValue).name;
+		return Type.enumConstructor(value);
+	}
+
+	static function enumArgs(value:Dynamic):Array<Dynamic>
+	{
+		if(Std.isOfType(value, crowplexus.hscript.Tools.EnumValue)) return (value:crowplexus.hscript.Tools.EnumValue).getConstructorArgs();
+		return Type.enumParameters(value);
+	}
+
+	// Two values the same for a case: the enum values of scripts are objects, two of the same constructor with the same values are equal
+	static function sameValue(a:Dynamic, b:Dynamic):Bool
+	{
+		if(a == b) return true;
+		if(a == null || b == null) return false;
+		if(Std.isOfType(a, crowplexus.hscript.Tools.EnumValue) && Std.isOfType(b, crowplexus.hscript.Tools.EnumValue))
+			return (a:crowplexus.hscript.Tools.EnumValue).compare(b);
+		if(Reflect.isEnumValue(a) && Reflect.isEnumValue(b)) return Type.enumEq(a, b);
+		return false;
+	}
+
+	/** The mark of a `static var` inside of a function (see HxcParser). */
+	public static inline final STATIC_LOCAL:String = ':hxcStaticLocal';
+
+	// The `static var`s of functions, by their declaration: the same for every object of the class, until the scripts are loaded again
+	static var staticLocals:haxe.ds.ObjectMap<Dynamic, LocalVar> = new haxe.ds.ObjectMap();
+
+	/** Lets go of the `static var`s of functions, when the scripts are loaded again. */
+	public static function forgetStaticLocals():Void
+		staticLocals = new haxe.ds.ObjectMap();
 
 	// `i++` on a local variable: the library's own version never changes those (only the others), so `while(i < 10) i++;` never ended
 	override function increment(e:Expr, prefix:Bool, delta:Int):Dynamic

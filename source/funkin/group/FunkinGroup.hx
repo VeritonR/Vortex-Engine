@@ -49,6 +49,35 @@ class FunkinGroup<T:FlxSprite> extends FlxSprite
   public var children:Null<Array<T>>;
 
   /**
+   * 0.9's other name for `children`.
+   */
+  public var members(get, never):Array<T>;
+
+  function get_members():Array<T>
+  {
+    return children;
+  }
+
+  /**
+   * The point of a virtual camera it's drawn from (0.9's camera editor), null for the real one.
+   */
+  public var vcamPoint:Null<FlxPoint> = null;
+
+  /**
+   * 0.9 draws the group on a texture of its own first when this is on (or it has `filters`), so a shader and the filters go over the
+   * whole group. The engine keeps it: the group's children are drawn as they are.
+   */
+  public var useRenderTexture:Bool = false;
+
+  public var filters(default, set):Null<Array<openfl.filters.BitmapFilter>> = null;
+
+  function set_filters(value:Null<Array<openfl.filters.BitmapFilter>>):Null<Array<openfl.filters.BitmapFilter>>
+  {
+    useRenderTexture = (value != null && value.length > 0);
+    return filters = value;
+  }
+
+  /**
    * The size of this FunkinGroup. Read only.
    */
   public var size(get, never):Int;
@@ -452,7 +481,7 @@ class FunkinGroup<T:FlxSprite> extends FlxSprite
    * @param child The child to remove.
    * @return The removed child.
    */
-  public function remove(child:T):Null<T>
+  public function remove(child:T, splice:Bool = false):Null<T>
   {
     var index = children.indexOf(child);
     if (index != -1) children.splice(index, 1);
@@ -518,6 +547,46 @@ class FunkinGroup<T:FlxSprite> extends FlxSprite
    *
    * @return The alive child or null.
    */
+  /**
+   * The first child a function says yes to (0.9).
+   */
+  public function getFirst(filter:T->Bool):Null<T>
+  {
+    for (child in children)
+      if (filter(child)) return child;
+    return null;
+  }
+
+  public inline function isEmpty():Bool
+  {
+    return size == 0;
+  }
+
+  /**
+   * Destroys all the children (0.9).
+   */
+  public function clear():Void
+  {
+    final oldChildren:Array<T> = children;
+    children = [];
+    for (child in oldChildren)
+    {
+      if (child == null) continue;
+      flixel.tweens.FlxTween.cancelTweensOf(child);
+      child.destroy();
+    }
+  }
+
+  override function getScreenPosition(?result:FlxPoint, ?camera:flixel.FlxCamera):FlxPoint
+  {
+    if (vcamPoint == null) return super.getScreenPosition(result, camera);
+    if (result == null) result = FlxPoint.get();
+    if (camera == null) camera = FlxG.camera;
+    result.set(x, y);
+    if (pixelPerfectPosition) result.floor();
+    return result.subtract((vcamPoint.x * scrollFactor.x) + camera.scroll.x, (vcamPoint.y * scrollFactor.y) + camera.scroll.y);
+  }
+
   public inline function getFirstAlive():Null<T>
   {
     for (child in children)

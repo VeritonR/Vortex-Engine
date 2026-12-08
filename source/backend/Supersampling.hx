@@ -57,7 +57,7 @@ class Supersampling
 	{
 		if(buffer == null && (view == null || view.parent == null)) return;
 		if(view != null && view.parent != null) view.parent.removeChild(view);
-		if(buffer != null) buffer.dispose();
+		if(buffer != null) { TextureDraw.forget(buffer); buffer.dispose(); }
 		buffer = null;
 		if(view != null) view.bitmapData = null;
 		if(FlxG.game != null) FlxG.game.visible = true;
@@ -81,7 +81,7 @@ class Supersampling
 
 		if(buffer == null || buffer.width != width || buffer.height != height)
 		{
-			if(buffer != null) buffer.dispose();
+			if(buffer != null) { TextureDraw.forget(buffer); buffer.dispose(); }
 			try
 			{
 				buffer = new BitmapData(width, height, false, 0xFF000000);
@@ -121,7 +121,7 @@ class Supersampling
 		matrix.translate(FlxG.game.x, FlxG.game.y);
 		matrix.scale(factor, factor);
 		FlxG.game.visible = true;
-		buffer.draw(FlxG.game, matrix, null, null, null, true);
+		TextureDraw.draw(buffer, FlxG.game, matrix, null, true);
 		FlxG.game.visible = false; //(the window shows the texture instead)
 		if(sides) GameScaleMode.takeSidesFrom(buffer, factor);
 	}

@@ -303,6 +303,9 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	{
 		super.update(elapsed);
 		if(atlas != null) atlas.update(elapsed);
+		if(effects != null)
+			for (effect in effects)
+				if(effect != null) effect.update(elapsed);
 	}
 
 	public function __super_draw():Void
@@ -364,6 +367,9 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 
 	public function __super_destroy():Void
 	{
+		if(effects != null)
+			for (effect in effects)
+				if(effect != null) effect.destroy();
 		clearFiltered();
 		atlas = flixel.util.FlxDestroyUtil.destroy(atlas);
 		super.destroy();
@@ -570,14 +576,117 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		return this;
 	}
 
-	// (V-Slice loads it on another thread and shows it when it's ready, here it's there right away)
-	public function loadTextureAsync(key:String, fade:Bool = false):Void
+	// (V-Slice loads it on another thread and shows it when it's ready, here it's there right away. 0.8 gives the image's key, 0.9 its
+	// whole path: `Paths.image('x')`)
+	public function loadTextureAsync(key:Dynamic, fade:Bool = false):lime.app.Future<FlxGraphic>
 	{
-		loadTexture(key);
+		var graphic:FlxGraphic = null;
+		if(Std.isOfType(key, String)) loadTexture(key);
+		else
+		{
+			graphic = funkin.assets.Assets.getFlxGraphic(key);
+			if(graphic != null) loadGraphic(graphic);
+		}
 		if(fade)
 		{
 			alpha = 0;
 			FlxTween.tween(this, {alpha: 1}, 0.25);
 		}
+		return lime.app.Future.withValue((graphic != null) ? graphic : this.graphic);
+	}
+
+	// (0.9's ways of loading an atlas on another thread: here they're loaded right away, and the future is already done)
+	public function loadAtlasAsync(key:String, renderType:String = 'animateatlas', ?settings:Dynamic, modId:String = ''):lime.app.Future<FunkinSprite>
+	{
+		return switch((renderType != null) ? renderType.toLowerCase() : 'animateatlas')
+		{
+			case 'sparrow': loadSparrowAsync(key, modId);
+			case 'packer': loadPackerAsync(key, modId);
+			default: loadTextureAtlasAsync(key, settings, modId);
+		}
+	}
+
+	public function loadTextureAtlasAsync(key:String, ?settings:Dynamic, modId:String = ''):lime.app.Future<FunkinSprite>
+	{
+		if(key == null) return cast lime.app.Future.withError('Null path specified for loadTextureAtlasAsync()!');
+		return lime.app.Future.withValue(loadTextureAtlas(key, null, settings));
+	}
+
+	public function loadSparrowAsync(key:String, modId:String = ''):lime.app.Future<FunkinSprite>
+		return lime.app.Future.withValue(loadSparrow(key));
+
+	public function loadPackerAsync(key:String, modId:String = ''):lime.app.Future<FunkinSprite>
+		return lime.app.Future.withValue(loadPacker(key));
+
+	/**
+	 * How many frames an animation has (0.9), 0 when there's no such animation.
+	 */
+	public function getAnimationLength(name:String):Int
+	{
+		// (a texture atlas tells the frames of the animation it's playing)
+		if(atlas != null) return (atlas.player.exists(name)) ? atlas.player.numFrames : 0;
+		var found:flixel.animation.FlxAnimation = animation.getByName(name);
+		return (found != null) ? found.numFrames : 0;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 0.9's effects and virtual camera
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Things that change the sprite every frame (0.9: `FloatEffect` makes it float up and down), each one running or not.
+	 */
+	public var effects(default, set):Null<Array<funkin.graphics.effects.FunkinEffect>> = null;
+	function set_effects(value:Null<Array<funkin.graphics.effects.FunkinEffect>>):Null<Array<funkin.graphics.effects.FunkinEffect>>
+	{
+		if(effects != value && value != null)
+		{
+			effects = value;
+			for (effect in effects)
+				if(effect != null && effect.parentSprite == null) effect.parentSprite = this;
+		}
+		return value;
+	}
+
+	/**
+	 * 0.9 draws the sprite on a texture of its own first with this on. The engine draws it as it is.
+	 */
+	public var forceRenderTexture:Bool = false;
+
+	public function getFirstEffect(id:String):Null<funkin.graphics.effects.FunkinEffect>
+	{
+		if(effects != null)
+			for (effect in effects)
+				if(effect != null && effect.id == id) return effect;
+		return null;
+	}
+
+	public function stopAllEffects():Void
+	{
+		if(effects != null)
+			for (effect in effects)
+				if(effect != null && effect.active) effect.stop();
+	}
+
+	public function runAllEffects():Void
+	{
+		if(effects != null)
+			for (effect in effects)
+				if(effect != null && !effect.active) effect.run();
+	}
+
+	/**
+	 * The point of a virtual camera it's drawn from (0.9's camera editor), null for the real one.
+	 */
+	public var vcamPoint:Null<flixel.math.FlxPoint> = null;
+
+	override function getScreenPosition(?result:flixel.math.FlxPoint, ?camera:flixel.FlxCamera):flixel.math.FlxPoint
+	{
+		if(vcamPoint == null) return super.getScreenPosition(result, camera);
+		if(result == null) result = flixel.math.FlxPoint.get();
+		if(camera == null) camera = FlxG.camera;
+		result.set(x, y);
+		if(pixelPerfectPosition) result.floor();
+		return result.subtract((vcamPoint.x * scrollFactor.x) + camera.scroll.x, (vcamPoint.y * scrollFactor.y) + camera.scroll.y);
 	}
 }

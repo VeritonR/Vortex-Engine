@@ -39,6 +39,15 @@ class ChartingGridSprite extends FlxSprite
 		updateStripes();
 	}
 
+	/**
+	 * The colors of the lines between the fields and of the vortex's lines (every beat).
+	 */
+	public function setLineColors(stripeColor:FlxColor, beatColor:FlxColor)
+	{
+		if(stripe != null) stripe.color = stripeColor;
+		if(vortexLine != null) vortexLine.color = beatColor;
+	}
+
 	public function loadGrid(color1:FlxColor, color2:FlxColor)
 	{
 		loadGraphic(FlxGridOverlay.createGrid(1, 1, columns, 2, true, color1, color2), true, columns, 1);

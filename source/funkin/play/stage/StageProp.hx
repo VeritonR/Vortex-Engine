@@ -197,9 +197,11 @@ class StageProp extends FunkinSprite
 	public function onGameOver(event:ScriptEvent):Void {}
 	public function onNoteIncoming(event:Dynamic):Void {}
 	public function onNoteHit(event:Dynamic):Void {}
+	public function onNoteHoldHit(event:Dynamic):Void {}
 	public function onNoteHoldDrop(event:Dynamic):Void {}
 	public function onNoteMiss(event:Dynamic):Void {}
 	public function onSongEvent(event:Dynamic):Void {}
+	public function onCustomEvent(event:Dynamic):Void {}
 	public function onNoteGhostMiss(event:Dynamic):Void {}
 	public function onCountdownStart(event:Dynamic):Void {}
 	public function onCountdownStep(event:Dynamic):Void {}

@@ -11,7 +11,7 @@
 - `git`
 - (Windows only) Microsoft Visual Studio Community 2022
 - (Linux only) VLC
-- Haxe (4.3.4 or greater)
+- Haxe 4.3.7
 
 ---
 
@@ -132,6 +132,22 @@ e.g: Fedora is `gcc-c++`, Gentoo is `sys-devel/gcc`, and so on.
 ### "I have an error saying ApplicationMain.exe : fatal error LNK1120: 1 unresolved externals!"
 
 Run `lime test cpp -clean` again, or delete the export folder and compile again.
+
+---
+
+# Seasonal themes
+
+The engine changes the look of its menus for some times of the year, by the date of the computer: in December they get a Christmas
+look (their backgrounds, and snow falling on the main menu), and on January 1 they go back to the usual one. Its pictures are built
+into the game (`assets/seasonal`), so they aren't loose in its folder, and a mod's own menu backgrounds always come first.
+
+**To turn it off** in your own version, take this line out of `Project.xml` (or comment it) and build again:
+
+```xml
+<define name="SEASONAL_THEMES" />
+```
+
+The menus are then always the usual ones, and `assets/seasonal` isn't put in the game. The code is in `source/backend/Seasonal.hx`.
 
 ---
 

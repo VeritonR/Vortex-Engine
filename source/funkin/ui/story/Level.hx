@@ -49,6 +49,8 @@ class Level extends funkin.modding.ScriptedBase
 	public function buildTitleGraphic():FlxSprite
 	{
 		var asset:String = (_data != null && _data.titleAsset != null) ? Std.string(_data.titleAsset) : null;
+		// (0.9: a level with an empty one has no title, an empty picture)
+		if(asset == '') return new FlxSprite().makeGraphic(1, 1, FlxColor.TRANSPARENT);
 		return (asset != null) ? new FlxSprite().loadGraphic(funkin.Paths.image(asset)) : new FlxSprite();
 	}
 

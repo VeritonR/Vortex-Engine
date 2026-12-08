@@ -35,6 +35,7 @@ import sys.io.File;
  *                      A game over (3 seconds on its screen) ends it too.
  * --touch            The mouse counts as a finger on the menus too (dragging moves through them, a click picks), like on a phone.
  * --window=WIDTHxHEIGHT  The size of the window for this run ("--window=2560x1080" is an ultrawide screen).
+ * --date=YYYY-MM-DD  The day this run takes as today, for the themes of a time of the year ("--date=2026-12-25": Christmas's).
  * --pref=NAME=VALUE    One of the game's options as this run should have it ("--pref=songCredits=false", more separated by commas).
  * --menu=options       Opens the options menu instead of a song (--select=NUMBER picks which of its entries is selected, from 0).
  * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor", "modconfigs" (and "freeplay", "boot", "options").
@@ -62,6 +63,7 @@ import sys.io.File;
  *                      to hit notes like someone playing (the times of the chart's notes, divided by 1000).
  * --maxtexture=4096   The biggest texture the graphics card takes, smaller for this run (a cheap phone's): bigger images are shrunk.
  * --fullscreenat=SECONDS  The window goes fullscreen then, like with ALT+ENTER; --windowedat=SECONDS leaves it (and writes the size it's left with).
+ * --resizeat=SECONDS:WIDTHxHEIGHT  The window is resized then, like dragging its edge with the game open ("--resizeat=5:1578x720").
  * --scriptlog         Every message of the Lua scripts is written on the output, the ones hidden without "luaDebugMode" too.
  * --luatest          A bare Lua state runs a line when the game opens, each step written to last_steps.txt (finds where Lua breaks).
  * --crashat=SECONDS   Makes the game crash that long after the song (or menu) is opened, to try the crash screen.
@@ -141,6 +143,12 @@ class DirectPlay
 			var equals:Int = arg.indexOf('=');
 			if(equals < 0) options.set(arg.substr(2).toLowerCase(), '');
 			else options.set(arg.substring(2, equals).toLowerCase(), arg.substr(equals + 1));
+		}
+
+		// (the themes of a time of the year are by the date: see backend.Seasonal)
+		if(options.exists('date'))
+		{
+			try backend.Seasonal.fakeDate = Date.fromString(options.get('date')) catch(e:Dynamic) trace('--date: not a date (YYYY-MM-DD): ' + options.get('date'));
 		}
 	}
 
@@ -734,7 +742,7 @@ class DirectPlay
 			}
 			mouseActions.sort((a, b) -> Reflect.compare(a.time, b.time));
 		}
-		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
+		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('resizeat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
 
 		// "--imagesat=SECONDS": that long after what was asked for is open, the images loaded (flixel's cache), the biggest first, with
 		// what each one takes in memory, written on the output: what a song keeps loaded
@@ -1169,6 +1177,19 @@ class DirectPlay
 			say('DIRECTPLAY: the window went fullscreen');
 		}
 
+		// "--resizeat=SECONDS:WIDTHxHEIGHT": the window gets that size then, like dragging its edge
+		if(options.exists('resizeat') && !resized)
+		{
+			var parts:Array<String> = options.get('resizeat').split(':');
+			var size:Array<String> = (parts.length > 1) ? parts[1].toLowerCase().split('x') : [];
+			if(size.length == 2 && elapsed >= Std.parseFloat(parts[0]))
+			{
+				resized = true;
+				FlxG.stage.window.resize(Std.parseInt(size[0]), Std.parseInt(size[1]));
+				say('DIRECTPLAY: the window was resized to ' + size[0] + 'x' + size[1]);
+			}
+		}
+
 		// "--windowedat=SECONDS": back to a window then, like with ALT+ENTER again (the size it's left with is written down)
 		if(options.exists('windowedat') && !wentWindowed && elapsed >= number('windowedat', 0))
 		{
@@ -1277,6 +1298,7 @@ class DirectPlay
 
 	static var wentFullscreen:Bool = false;
 	static var wentWindowed:Bool = false;
+	static var resized:Bool = false;
 	static var mouseActions:Array<{time:Float, action:String, values:Array<Float>}> = [];
 	static var mouseX:Float = 640;
 	static var mouseY:Float = 360;

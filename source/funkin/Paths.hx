@@ -280,8 +280,8 @@ class Paths
 		return result;
 	}
 
-	// Where a file is, like `backend.Paths.getPath()`, from the mod that has it when the current one doesn't (see `itsMod()`)
-	static function anyModPath(file:String):String
+	/** Where a file is, like `backend.Paths.getPath()`, from the mod that has it when the current one doesn't (see `itsMod()`). */
+	public static function anyModPath(file:String):String
 		return fromItsMod(file, () -> backend.Paths.getPath(file));
 
 	public static function file(key:String, ?type:Dynamic, ?library:String):String

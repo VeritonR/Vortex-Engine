@@ -84,22 +84,43 @@ class BasePrompt extends MusicBeatSubstate
 	override function create()
 	{
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
-		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
-		bg.alpha = 0.8;
-		bg.scale.set(_sizeX, _sizeY);
-		bg.updateHitbox();
+
+		// (the editors' look, see ChartEditorStyle: what's behind is darkened, a dark panel with round corners and a line of the accent)
+		var dim:FlxSprite = new FlxSprite().makeGraphic(1, 1, ChartEditorStyle.INK);
+		dim.alpha = 0.6;
+		dim.scale.set(FlxG.width + 4, FlxG.height + 4);
+		dim.updateHitbox();
+		dim.screenCenter();
+		dim.scrollFactor.set();
+		dim.cameras = cameras;
+		add(dim);
+
+		var edge:FlxSprite = ChartEditorStyle.roundPanel(Std.int(_sizeX) + 2, Std.int(_sizeY) + 2, 11, ChartEditorStyle.SELECTED);
+		edge.screenCenter();
+		edge.cameras = cameras;
+		add(edge);
+
+		bg = ChartEditorStyle.roundPanel(Std.int(_sizeX), Std.int(_sizeY), 10, ChartEditorStyle.PANEL);
 		bg.screenCenter();
 		bg.cameras = cameras;
 		add(bg);
-		
+
+		var accent:FlxSprite = new FlxSprite(bg.x + 12, bg.y).makeGraphic(1, 1, ChartEditorStyle.ACCENT);
+		accent.scale.set(Math.max(1, _sizeX - 24), 2);
+		accent.updateHitbox();
+		accent.cameras = cameras;
+		add(accent);
+
 		titleText = new FlxText(0, bg.y + 30, 400, _title, 16);
 		titleText.screenCenter(X);
 		titleText.alignment = CENTER;
+		titleText.color = ChartEditorStyle.TEXT;
 		titleText.cameras = cameras;
 		add(titleText);
-		
+
 		if(onCreate != null)
 			onCreate(this);
+		ChartEditorStyle.styleEditor(this);
 		super.create();
 	}
 

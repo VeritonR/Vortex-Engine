@@ -43,6 +43,7 @@ class GameScaleMode extends RatioScaleMode
 			fitMenuCamera();
 		});
 		FlxG.signals.postUpdate.add(openZoomedCameras);
+		FlxG.signals.postUpdate.add(undoGameMask);
 		Supersampling.listen(); //(where the bars are filled)
 	}
 
@@ -150,6 +151,24 @@ class GameScaleMode extends RatioScaleMode
 	}
 
 	/**
+	 * Some V-Slice mods cut the game to its own area so nothing shows on the black bars around it, with
+	 * `FlxG.game.scrollRect = new Rectangle(0, 0, gameSize.x, gameSize.y)` (V-Slice leaves those bars black). With the Widescreen
+	 * option the bars are filled (the song's camera, the menus made for wide screens, the blurred sides): that cut would leave
+	 * them black again, and cut what's on the edges of the menus. Only a cut of the whole game is undone: a smaller one (an
+	 * effect of a song) stays. It's done after the scripts' update, before the frame is drawn.
+	 */
+	@:access(openfl.display.DisplayObject)
+	static function undoGameMask():Void
+	{
+		var game = FlxG.game;
+		if(game == null || game.__scrollRect == null || !ClientPrefs.data.wideScreen || FlxG.scaleMode == null) return;
+		var rect = game.__scrollRect;
+		var size = FlxG.scaleMode.gameSize;
+		if(rect.x == 0 && rect.y == 0 && rect.width >= size.x - 1 && rect.height >= size.y - 1)
+			game.scrollRect = null;
+	}
+
+	/**
 	 * Called by the world camera after it drew its flashes and fades: where it goes past the game, it also gets the ones of
 	 * the cameras over it, which only cover the middle (a song that fades the HUD to black at its end, a white flash). And the
 	 * pause menu's darkness.
@@ -241,6 +260,7 @@ class GameScaleMode extends RatioScaleMode
 	static var sideSteps:Array<BitmapData> = null; //the copy, then each one half the size of the one before
 	static var sideViews:Array<Bitmap> = null; //(drawn through these: the graphics card only smooths and darkens what a Bitmap shows)
 	static var sideMatrix:Matrix = new Matrix();
+	static var sideWhole:Bitmap = null; //(the finished picture is drawn on the first of them through this)
 	static var sideWait:Float = 0;
 	static final SIDE_DARKNESS:ColorTransform = new ColorTransform(0.45, 0.45, 0.45);
 
@@ -273,7 +293,7 @@ class GameScaleMode extends RatioScaleMode
 		sideMatrix.identity();
 		sideMatrix.scale(cover, cover);
 		sideMatrix.translate((target.width - small.width * cover) / 2, (target.height - small.height * cover) / 2);
-		target.draw(last, sideMatrix, SIDE_DARKNESS, null, null, true);
+		TextureDraw.draw(target, last, sideMatrix, SIDE_DARKNESS, true);
 	}
 
 	/**
@@ -309,11 +329,14 @@ class GameScaleMode extends RatioScaleMode
 		var shownHeight:Float = FlxG.height * FlxG.scaleMode.scale.y * game.scaleY * factor;
 		if(shownWidth <= 0 || shownHeight <= 0) return;
 
-		var whole:Bitmap = new Bitmap(source, AUTO, true);
+		if(sideWhole == null) sideWhole = new Bitmap(null, AUTO, true);
+		var whole:Bitmap = sideWhole;
+		whole.bitmapData = source;
+		whole.smoothing = true;
 		sideMatrix.identity();
 		sideMatrix.translate(-game.x * factor, -game.y * factor);
 		sideMatrix.scale(sideSteps[0].width / shownWidth, sideSteps[0].height / shownHeight);
-		sideSteps[0].draw(whole, sideMatrix, null, null, null, true);
+		TextureDraw.draw(sideSteps[0], whole, sideMatrix, null, true);
 		whole.bitmapData = null;
 
 		// (halved each time, smoothed: blurrier than shrinking it at once, where most of the picture is skipped)
@@ -321,7 +344,7 @@ class GameScaleMode extends RatioScaleMode
 		{
 			sideMatrix.identity();
 			sideMatrix.scale(0.5, 0.5);
-			sideSteps[i].draw(sideViews[i - 1], sideMatrix, null, null, null, true);
+			TextureDraw.draw(sideSteps[i], sideViews[i - 1], sideMatrix, null, true);
 		}
 	}
 

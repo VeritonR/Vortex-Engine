@@ -108,6 +108,7 @@
 						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
 						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory. Images in <code>.dds</code> files (DXT1, DXT3, DXT5) open too.</li>
 						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.</li>
+						<li>V-Slice 0.9 support has started (from the public playtest): mods made for 0.9 are found in its new folders, and their scripts can use what 0.9 added to the script language and its new classes, custom events included, with 0.9's data, its new song events (notes that slow down, stop and catch up with <code>ScrollVelocity</code>) and the new Character Select format. Their compiled <code>.cppia</code> scripts don't run.</li>
 					</ul>
 				</div>
 				<figure class="shot"><img src="img/vortex/freeplay.jpg" alt="The V-Slice Freeplay menu in Vortex Engine" width="960" height="540" loading="lazy"><figcaption>The V-Slice Freeplay, for Psych mods too.</figcaption></figure>
@@ -176,16 +177,16 @@
 				<table>
 					<thead><tr><th>Where the players are</th><th>Tunnel</th><th>What the host runs</th><th>Free plan</th></tr></thead>
 					<tbody>
-						<tr><td>Brazil / South America</td><td><a href="https://pinggy.io/">Pinggy</a> (has a server in Brazil, picked by itself)</td><td><code>ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io</code><br>(<code>ssh</code> comes with Windows 10 and 11)</td><td>No account, nothing to download. The tunnel ends after 60 minutes and a new one gets a new address.</td></tr>
+						<tr><td>Brazil / South America</td><td><a href="https://pinggy.io/">Pinggy</a> (has a server in Brazil, picked by itself)</td><td><code>ssh -p 443 -R0:127.0.0.1:8888 tcp@free.pinggy.io</code><br>(<code>ssh</code> comes with Windows 10 and 11)</td><td>No account, nothing to download. The tunnel ends after 60 minutes and a new one gets a new address.</td></tr>
 						<tr><td>United States</td><td><a href="https://github.com/ekzhang/bore">bore</a></td><td><code>bore local 8888 --to bore.pub</code></td><td>No account, no time limit. A small program from its GitHub releases. A free server kept by its author, with no promise it stays up.</td></tr>
-						<tr><td>Europe, UK, Asia (Singapore), Australia</td><td><a href="https://pinggy.io/">Pinggy</a> (picks the closest server by itself)</td><td><code>ssh -p 443 -R0:localhost:8888 tcp@free.pinggy.io</code></td><td>Like above: 60 minutes per tunnel.</td></tr>
+						<tr><td>Europe, UK, Asia (Singapore), Australia</td><td><a href="https://pinggy.io/">Pinggy</a> (picks the closest server by itself)</td><td><code>ssh -p 443 -R0:127.0.0.1:8888 tcp@free.pinggy.io</code></td><td>Like above: 60 minutes per tunnel.</td></tr>
 						<tr><td>Any region (choose the server)</td><td><a href="https://localtonet.com/">Localtonet</a></td><td>Its program, with a TCP tunnel to port 8888 on the server you choose</td><td>Needs an account. TCP tunnels stop after 30 minutes (they can be started again), 1 GB a month.</td></tr>
 						<tr><td>Any region</td><td><a href="https://ngrok.com/">ngrok</a> (servers in the US, Europe, São Paulo, India, Japan, Singapore, Australia)</td><td><code>ngrok tcp 8888</code></td><td>Its TCP tunnels need an account with a credit or debit card added (it isn't charged).</td></tr>
 						<tr><td>Any region (both PCs)</td><td>Radmin VPN, Hamachi, ZeroTier</td><td>Both players install it and join the same network</td><td>Free; the host's address is the VPN's IP, and the game talks straight between the two PCs.</td></tr>
 					</tbody>
 				</table>
 			</div>
-			<p style="margin-top:12px">With Pinggy, the first time <code>ssh</code> asks if the server can be trusted: type <code>yes</code> (and if it asks for a password, just press Enter). playit.gg's free plan only has UDP tunnels for other programs, and the game's online uses TCP. Free plans change: check the tunnel's own page. The address shown in the tunnel's window (with its port) is what the other player types; the game always listens on <code>8888</code>.</p>
+			<p style="margin-top:12px">With Pinggy, the first time <code>ssh</code> asks if the server can be trusted: type <code>yes</code> (and if it asks for a password, just press Enter). playit.gg's free plan only has UDP tunnels for other programs, and the game's online uses TCP. Free plans change: check the tunnel's own page. The address shown in the tunnel's window (with its port) is what the other player types; the game always listens on <code>8888</code>. Pinggy shows it as <code>tcp://name.run.pinggy-free.link:12345</code>: send it <strong>without</strong> the <code>tcp://</code> (the game also takes it out when it's pasted or typed). If the other player sees "the address answered, but the host's game didn't", the tunnel is up but the host isn't hosting in the game, or the tunnel goes to another port.</p>
 		</div>
 	</section>
 
@@ -332,13 +333,13 @@
 			<span class="eyebrow">Editors and tutorials</span>
 			<h2>Better tools, and a guide on every screen</h2>
 			<div class="grid two" style="margin-top:22px">
-				<figure class="shot"><img src="img/vortex/chart_select.png" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor, with a music player bar and box selection.</figcaption></figure>
+				<figure class="shot"><img src="img/vortex/chart_select.png" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor in its own look, with a music player bar and box selection.</figcaption></figure>
 				<figure class="shot"><img src="img/vortex/charselect_editor.jpg" alt="The Character Select and Results editor" width="960" height="540" loading="lazy"><figcaption>The Character Select and Results editor.</figcaption></figure>
 				<figure class="shot"><img src="img/vortex/stage_editor.jpg" alt="The stage editor" width="960" height="540" loading="lazy"><figcaption>The stage editor.</figcaption></figure>
 				<figure class="shot"><img src="img/vortex/editors.png" alt="The editors menu" width="960" height="540" loading="lazy"><figcaption>The editors menu.</figcaption></figure>
 			</div>
 			<div class="grid three" style="margin-top:22px">
-				<div class="card"><h3>Chart Editor</h3><p>A music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed, like <strong>Play Video</strong> for a cutscene at its place in the song.</p></div>
+				<div class="card"><h3>Chart Editor</h3><p>A look of its own, dark and monochrome like the engine's (each character's field marked with its health bar color, V-Slice characters included, and long notes drawn with the skin's own tails; Light and Custom are still in View → Theme), a music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed, like <strong>Play Video</strong> for a cutscene at its place in the song.</p></div>
 				<div class="card"><h3>Stage, Character and more</h3><p>Move things with the mouse, with undo, in the Stage, Character, Dialogue Portrait and Menu Character editors.</p></div>
 				<div class="card"><h3>Character Select &amp; Results editor</h3><p>Place the characters, portraits and results animations of a playable character, with a live preview. What it saves works in the official V-Slice too. The character can also be a spritesheet (Vortex only), and the "Icon" tab changes its icon.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can <a href="modding.html#tutorials">add their own</a> with a JSON file. It can be hidden in Options → Vortex Engine.</p></div>

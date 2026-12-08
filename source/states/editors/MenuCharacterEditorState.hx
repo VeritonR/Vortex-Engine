@@ -66,6 +66,7 @@ class MenuCharacterEditorState extends MusicBeatState implements PsychUIEventHan
 		FlxG.mouse.visible = true;
 		updateCharacters();
 
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 

@@ -141,6 +141,7 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		FlxG.mouse.visible = true;
 		updateCharTypeBox();
 		
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 

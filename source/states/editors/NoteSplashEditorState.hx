@@ -118,6 +118,7 @@ class NoteSplashEditorState extends MusicBeatState
         curText.x += 5;
         add(curText);
 
+        states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
         super.create();
     }
 

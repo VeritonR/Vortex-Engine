@@ -208,6 +208,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if(ClientPrefs.data.cacheOnGPU) Paths.clearUnusedMemory();
 
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 

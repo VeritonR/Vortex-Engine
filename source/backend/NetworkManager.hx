@@ -55,7 +55,7 @@ class NetworkManager {
     static var sendMutex:Mutex = new Mutex();
 
     // The one waiting for players (only while hosting) and the one being connected with (only while joining)
-    static var server:Socket = null;
+    static var server:OnlineListener = null;
     static var connecting:Socket = null;
 
     // Goes up with every connection made or dropped: a thread of an older one knows it's not the current one anymore
@@ -100,12 +100,11 @@ class NetworkManager {
         var mySession:Int = session;
 
         Thread.create(function() {
-            var listener:Socket = null;
+            var listener:OnlineListener = null;
             try {
-                listener = new Socket();
-                listener.bind(new Host("0.0.0.0"), PORT); // Abre a porta 8888
-                listener.listen(1);
+                listener = new OnlineListener(PORT); // Abre a porta 8888 (IPv4 and IPv6: see OnlineListener)
                 server = listener;
+                log('hosting: listening' + (listener.onIPv6 ? ' (IPv4 and IPv6)' : ' (IPv4 only)'));
 
                 // the port is asked to the router too (UPnP), for the other player to join from anywhere without Radmin
                 // (not on test runs: nothing is changed on the router for them)
@@ -115,23 +114,42 @@ class NetworkManager {
                     if (mySession != session) Upnp.closePort(); //(cancelled meanwhile)
                 });
 
-                var client:Socket = listener.accept(); // This waits here until someone joins
+                // This waits here until someone joins. A tunnel's address is open to anyone on the internet: whatever knocks and
+                // doesn't talk like the game (a bot looking for open ports...) is let go, and the host keeps waiting
+                var client:Socket = null;
+                var first:String = null;
+                while (client == null) {
+                    if (mySession != session) { listener.close(); return; } // cancelado enquanto esperava
+                    var knocked:Socket = listener.accept(0.5);
+                    if (knocked == null) continue;
+                    first = firstLine(knocked, GREETING_WAIT);
+                    if (first == null) {
+                        log('hosting: something that is not the game connected, still waiting');
+                        closeQuietly(knocked);
+                        continue;
+                    }
+                    client = knocked;
+                }
 
                 // Only one player joins: the port is closed (it can be opened again the next time)
-                closeQuietly(listener);
+                listener.close();
                 server = null;
                 if (mySession != session) { closeQuietly(client); return; } // cancelado enquanto esperava
 
                 // ---> ANTI-LAG: DESLIGA O ALGORITMO DE NAGLE (TCP_NODELAY) <---
                 client.setFastSend(true);
+                writeLine(client, HELLO); //(the other game is told this one is here)
                 statusString = Language.getPhrase('online_status_joined', "Player 2 connected!");
                 log('hosting: player 2 connected');
-                startSession(client, true); // (listens here until the connection ends)
+                startSession(client, true, first); // (listens here until the connection ends)
             } catch(e:Dynamic) {
-                closeQuietly(listener);
-                server = null;
-                busy = false;
-                if (mySession == session) statusString = Language.getPhrase('online_status_host_error', "Couldn't host (the port {1} may be in use).", [PORT]);
+                if (listener != null) listener.close();
+                if (server == listener) server = null;
+                // (closed by cancel() while waiting: nothing went wrong, and a new hosting may have started already)
+                if (mySession == session) {
+                    busy = false;
+                    statusString = Language.getPhrase('online_status_host_error', "Couldn't host (the port {1} may be in use).", [PORT]);
+                }
             }
         });
         #end
@@ -140,19 +158,12 @@ class NetworkManager {
     // ==========================================
     // ENTRAR EM UM SERVIDOR (CLIENT)
     // ==========================================
-    public static function joinServer(ip:String) {
+    public static function joinServer(address:String) {
         #if sys
         if (busy || connected) return;
-        // "address:port": a tunnel's (Pinggy, bore, ngrok...) that sends its port to the host's 8888. Just an IP goes to PORT
-        var port:Int = PORT;
-        var colon:Int = ip.lastIndexOf(':');
-        if (colon > 0 && ip.indexOf(':') == colon) {
-            var typedPort:Null<Int> = Std.parseInt(ip.substr(colon + 1));
-            if (typedPort != null && typedPort > 0 && typedPort < 65536) {
-                port = typedPort;
-                ip = ip.substr(0, colon);
-            }
-        }
+        var target = readAddress(address);
+        var ip:String = target.host;
+        var port:Int = target.port;
         busy = true;
         hosting = false;
         startPinging();
@@ -164,14 +175,30 @@ class NetworkManager {
             connecting = attempt;
             try {
                 attempt.connect(new Host(ip), port); //(a name, like a tunnel's, is looked up here too)
-                connecting = null;
-                if (mySession != session) { closeQuietly(attempt); return; } // cancelado enquanto conectava
+                if (mySession != session) { connecting = null; closeQuietly(attempt); return; } // cancelado enquanto conectava
 
                 // ---> ANTI-LAG: DESLIGA O ALGORITMO DE NAGLE (TCP_NODELAY) <---
                 attempt.setFastSend(true);
+
+                // A tunnel takes the connection by itself, even with the host's game not there (or not hosting): it only counts
+                // once the host's game answers
+                writeLine(attempt, HELLO);
+                statusString = Language.getPhrase('online_status_answer', "Waiting for the host's game to answer...");
+                log('joining: connected, waiting for the host to answer');
+                var first:String = firstLine(attempt, ANSWER_WAIT);
+                connecting = null;
+                if (mySession != session) { closeQuietly(attempt); return; } // cancelado enquanto esperava
+                if (first == null) {
+                    log('joining: the host never answered');
+                    closeQuietly(attempt);
+                    busy = false;
+                    statusString = Language.getPhrase('online_status_no_answer', "The address answered, but the host's game didn't.\nThe host must be hosting, with the tunnel going to port {1}.", [PORT]);
+                    return;
+                }
+
                 statusString = Language.getPhrase('online_status_connected', "Connected to the host!");
                 log('joined the host');
-                startSession(attempt, false); // (listens here until the connection ends)
+                startSession(attempt, false, first); // (listens here until the connection ends)
             } catch(e:Dynamic) {
                 connecting = null;
                 closeQuietly(attempt);
@@ -190,7 +217,7 @@ class NetworkManager {
         if (!busy || connected) return;
         session++;
         busy = false;
-        closeQuietly(server);
+        if (server != null) server.close();
         closeQuietly(connecting);
         server = null;
         connecting = null;
@@ -216,7 +243,7 @@ class NetworkManager {
         connected = false;
         busy = false;
         closeQuietly(socket);
-        closeQuietly(server);
+        if (server != null) server.close();
         closeQuietly(connecting);
         socket = null;
         server = null;
@@ -232,9 +259,83 @@ class NetworkManager {
         restoreSettings();
     }
 
+    /**
+     * What a player types as the host's address: an IP ("26.12.0.5", to the port `PORT`) or a tunnel's name and port
+     * ("name.run.pinggy-free.link:41234"). What tunnels show around it ("tcp://" before, a "/" after) and spaces are left out.
+     */
+    public static function readAddress(text:String):{host:String, port:Int} {
+        var address:String = (text != null) ? StringTools.trim(text) : '';
+        var scheme:Int = address.indexOf('://');
+        if (scheme >= 0) address = address.substr(scheme + 3);
+        var slash:Int = address.indexOf('/');
+        if (slash >= 0) address = address.substr(0, slash);
+        address = StringTools.replace(address, ' ', '');
+
+        // "address:port": a tunnel's (Pinggy, bore, ngrok...) that sends its port to the host's 8888. Just an IP goes to PORT
+        var port:Int = PORT;
+        var colon:Int = address.lastIndexOf(':');
+        if (colon > 0 && address.indexOf(':') == colon) {
+            var typedPort:Null<Int> = Std.parseInt(address.substr(colon + 1));
+            if (typedPort != null && typedPort > 0 && typedPort < 65536) {
+                port = typedPort;
+                address = address.substr(0, colon);
+            }
+        }
+        return {host: address, port: port};
+    }
+
+    /**
+     * Whether a line is one of the game's messages ("NAME|..."): what the first line from the other side has to be.
+     */
+    public static function isGameMessage(line:String):Bool {
+        if (line == null) return false;
+        var bar:Int = line.indexOf('|');
+        var name:String = (bar >= 0) ? line.substr(0, bar) : line;
+        if (name.length == 0 || name.length > 32) return false;
+        for (i in 0...name.length) {
+            var code:Int = name.charCodeAt(i);
+            if (!((code >= 65 && code <= 90) || code == 95)) return false; //(A-Z and "_")
+        }
+        return true;
+    }
+
     #if sys
-    // The connection is there: everything about it is set before it counts as connected (other code reads `isHost` once it is)
-    static function startSession(client:Socket, host:Bool) {
+    // The first thing each game says (anything of the game counts: an older one says "PING" first)
+    static inline var HELLO:String = "HELLO|vortex";
+    // How long the host waits for whoever connected to talk like the game, and how long the other player waits for the host's game
+    static inline var GREETING_WAIT:Float = 5;
+    static inline var ANSWER_WAIT:Float = 15;
+
+    // The first line that comes, if it's one of the game's in `seconds` (null if not, or if nothing came). Read a byte at a time, with
+    // the time and the length counted here: something that isn't the game can send a byte now and then, or a lot with no line break
+    static function firstLine(client:Socket, seconds:Float):String {
+        var line:haxe.io.BytesBuffer = new haxe.io.BytesBuffer();
+        var until:Float = haxe.Timer.stamp() + seconds;
+        try {
+            while (true) {
+                var left:Float = until - haxe.Timer.stamp();
+                if (left <= 0 || line.length > 1024) return null;
+                client.setTimeout(Math.max(left, 0.01));
+                var byte:Int = client.input.readByte();
+                if (byte == 10) break; //("\n")
+                if (byte != 13) line.addByte(byte);
+            }
+            client.setTimeout(0); //(no time limit again: a song loading can take a while to say anything)
+        } catch(e:Dynamic) {
+            return null;
+        }
+        var text:String = line.getBytes().toString();
+        return isGameMessage(text) ? text : null;
+    }
+
+    static function writeLine(client:Socket, msg:String) {
+        client.output.writeString(msg + "\n");
+        client.output.flush();
+    }
+
+    // The connection is there: everything about it is set before it counts as connected (other code reads `isHost` once it is).
+    // `first` is the line that came first (see firstLine())
+    static function startSession(client:Socket, host:Bool, first:String) {
         session++;
         var mySession:Int = session;
         mutex.acquire();
@@ -251,6 +352,7 @@ class NetworkManager {
         isHost = host;
         busy = false;
         connected = true;
+        if (first != null && !handleMessage(first, null, mySession)) { closeQuietly(client); return; }
         listenToSocket(client, mySession);
     }
 
@@ -335,6 +437,7 @@ class NetworkManager {
     static function handleMessage(msg:String, bin:haxe.io.Bytes, mySession:Int):Bool {
         var name:String = msg.split("|")[0];
         switch (name) {
+            case "HELLO": //(the first thing the other game says: nothing to do with it)
             case "PING":
                 sendNow("PONG|" + msg.substr(5));
             case "PONG":

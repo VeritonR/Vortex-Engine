@@ -157,6 +157,13 @@ class PlayState extends MusicBeatState
 	}
 
 	public static var SONG:SwagSong = null;
+
+	/**
+	 * V-Slice 0.9's "ScrollVelocity" events of the song: a lane for each column of each side ([opponent, player]), which says how
+	 * far its notes are from their receptor (see `objects.Note.followStrumNote()`). Null when the song has none.
+	 */
+	public static var velocityLanes:Array<Array<funkin.play.notes.ScrollVelocityLane>> = null;
+	static var velocityLaneList:Array<funkin.play.notes.ScrollVelocityLane> = null; //(each one once, sides and columns share them)
 	public static var isStoryMode:Bool = false;
 	public static var storyWeek:Int = 0;
 	public static var storyPlaylist:Array<String> = [];
@@ -387,6 +394,8 @@ class PlayState extends MusicBeatState
 	public var otherDownScroll:Bool = false;
 	public var otherLaneUnderlay:Bool = false;
 	public var otherLanes:FlxTypedGroup<FlxSprite>;
+	/** If the other side's lanes are shown (a V-Slice 0.9 script hides them with `strumline.background.visible = false`). */
+	public var showOtherLanes:Bool = true;
 
 	/**
 	 * If the notes of that side go down (`mustPress`: the right side's).
@@ -2683,6 +2692,7 @@ public var cameraSpeed:Float = 1;
 				makeEvent(event, i);
 
 		unspawnNotes.sort(sortByTime);
+		buildVelocityLanes();
 		#if sys
 		if(backend.DirectPlay.has('perf')) trace('Chart duplicate search: $candidateChecks candidates');
 		#end
@@ -3184,7 +3194,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				var lane:FlxSprite = otherLanes.members[i];
 				if (strum == null || lane == null) continue;
 				lane.x = strum.x + (strum.width - lane.width) / 2;
-				lane.visible = strum.visible;
+				lane.visible = showOtherLanes && strum.visible;
 				lane.alpha = strum.alpha * laneUnderlayAlpha; //(they come in and go away with the receptors)
 			}
 		}
@@ -3434,15 +3444,28 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		doDeathCheck();
 		backend.FrameProfile.mark('hud and song time');
 
+		updateVelocityLanes();
 		if (unspawnNotes[0] != null)
 		{
 			var time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) time /= songSpeed;
 			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
+			// (a lane slowed down or stopped by a "ScrollVelocity" shows the notes further ahead: they come in sooner)
+			if(velocityLaneList != null)
+				for (lane in velocityLaneList) time = Math.max(time, lane.spawnTime(time) - Conductor.songPosition);
 
 			// (a V-Slice strumline a script gave a distance of its own: its notes come in that long before their time, the others'
 			// as usual. The list is in order of time: what's further than the longest of them waits)
 			var ownTimes:Array<Null<Float>> = customSpawnTimes();
+			// (a side's own distance goes further too when its lanes are slowed down, like on V-Slice 0.9)
+			if(ownTimes != null && velocityLanes != null)
+				for (side in 0...2)
+					if(ownTimes[side] != null && velocityLanes[side] != null)
+					{
+						var own:Float = ownTimes[side];
+						for (lane in velocityLanes[side]) if(lane != null) own = Math.max(own, lane.spawnTime(ownTimes[side]) - Conductor.songPosition);
+						ownTimes[side] = own;
+					}
 			var longest:Float = time;
 			if(ownTimes != null) for (own in ownTimes) if(own != null && own > longest) longest = own;
 			var at:Int = 0;
@@ -6776,6 +6799,46 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return vsliceStopped || SONG == null || SONG.oldPsychChart != true;
 	}
 
+	// The lanes of V-Slice 0.9's "ScrollVelocity" events, when the V-Slice chart has some (see `velocityLanes`)
+	function buildVelocityLanes():Void
+	{
+		velocityLanes = null;
+		velocityLaneList = null;
+		var vslice:Dynamic = (SONG != null) ? SONG.vslice : null;
+		var list:Array<Dynamic> = (vslice != null) ? vslice.eventValues : null;
+		if(list == null) return;
+		var events:Array<funkin.data.song.SongData.SongEventData> = [
+			for (event in list)
+				if(event != null && event.e == 'ScrollVelocity')
+					new funkin.data.song.SongData.SongEventData((event.t != null) ? event.t : 0, event.e, event.v)
+		];
+		if(events.length < 1) return;
+
+		velocityLanes = [
+			funkin.play.notes.ScrollVelocityLane.build(events, 'opponent'),
+			funkin.play.notes.ScrollVelocityLane.build(events, 'player')
+		];
+		velocityLanesChanged();
+		updateVelocityLanes();
+	}
+
+	/**
+	 * After `velocityLanes` was changed (a script gave a strumline lanes of its own): the ones updated each frame.
+	 */
+	public static function velocityLanesChanged():Void
+	{
+		velocityLaneList = null;
+		if(velocityLanes == null) return;
+		velocityLaneList = [];
+		for (side in velocityLanes) if(side != null) for (lane in side) if(lane != null && !velocityLaneList.contains(lane)) velocityLaneList.push(lane);
+	}
+
+	function updateVelocityLanes():Void
+	{
+		if(velocityLaneList == null) return;
+		for (lane in velocityLaneList) lane.update(Conductor.songPosition, songSpeed);
+	}
+
 	// The time before their own each side's notes come in at, from V-Slice's strumlines that have one of their own
 	// (`useCustomRenderDistance`): [opponent, player], null for the sides without one, or null for no side
 	function customSpawnTimes():Array<Null<Float>>
@@ -7098,6 +7161,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	override function destroy() {
+		velocityLanes = null;
+		velocityLaneList = null;
 		for (kept in popUpPool)
 			for (sprite in kept) sprite.destroy();
 		popUpPool.clear();

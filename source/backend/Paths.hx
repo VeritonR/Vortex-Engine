@@ -524,6 +524,22 @@ class Paths
 		#if MODS_ALLOWED
 		if (recordedFiles != null) modFolders(key); //(one already read is taken from memory, without looking for its file)
 		#end
+		#if SEASONAL_THEMES
+		// (the picture of a time of the year's theme, inside the game: see backend.Seasonal. Kept in memory under its own name)
+		if (parentFolder == null)
+		{
+			var seasonal:String = backend.Seasonal.imageFor(key);
+			if (seasonal != null && OpenFlAssets.exists(seasonal, IMAGE))
+			{
+				if (currentTrackedAssets.exists(seasonal))
+				{
+					trackLocal(seasonal);
+					return currentTrackedAssets.get(seasonal);
+				}
+				return cacheBitmap(seasonal, null, OpenFlAssets.getBitmapData(seasonal), allowGPU, seasonal);
+			}
+		}
+		#end
 		if (currentTrackedAssets.exists(key))
 		{
 			trackLocal(key);
@@ -667,6 +683,15 @@ class Paths
 
 			if (astcInMod(Mods.currentModDirectory, modKey) != null) //(an image of a mod made for phones, see AstcDecoder)
 				return true;
+
+			// (a V-Slice 0.9 mod's file, "images/icons/icon-hex.png" in "gameplay/characters/hex/", and the base game's by its 0.9 place)
+			if (inNewLayout(Mods.currentModDirectory, modKey) != null)
+				return true;
+			if (PolymodCompat.isPolymod(Mods.currentModDirectory) && isMediaKey(modKey))
+			{
+				var base:String = VSliceLayout.baseFile(modKey);
+				if (base != null && FileSystem.exists(MobileStorage.realPath(base))) return true;
+			}
 		}
 		#end
 		return (OpenFlAssets.exists(getPath(key, type, parentFolder, false)));
@@ -962,6 +987,24 @@ class Paths
 		return found;
 	}
 
+	/**
+	 * A file of a V-Slice mod made for 0.9 asked for by its 0.8 place (see `VSliceLayout.newKeys()`): "images/gameplay/x.png" (a 0.9
+	 * script's `Paths.image('gameplay/x')`) is "gameplay/x.png", "data/characters/hex.json" is "gameplay/characters/hex/hex.json".
+	 * Only after the 0.8 place, which is the one of every mod made before. Null when it isn't there, or the mod isn't a V-Slice one.
+	 */
+	public static function inNewLayout(mod:String, key:String):String
+	{
+		if(mod == null || mod.length < 1 || !PolymodCompat.isPolymod(mod)) return null;
+		for (newKey in VSliceLayout.newKeys(key))
+		{
+			var path:String = MobileStorage.realPath(mods(mod + '/' + newKey));
+			if(FileSystem.exists(path)) return path;
+			path = astcInMod(mod, newKey);
+			if(path != null) return path;
+		}
+		return null;
+	}
+
 	static function findInMods(key:String)
 	{
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
@@ -978,6 +1021,10 @@ class Paths
 			fileToCheck = astcInMod(Mods.currentModDirectory, key);
 			if(fileToCheck != null)
 				return fileToCheck;
+
+			fileToCheck = inNewLayout(Mods.currentModDirectory, key);
+			if(fileToCheck != null)
+				return fileToCheck;
 		}
 
 		if(scriptModDirectory != null && scriptModDirectory != Mods.currentModDirectory)
@@ -991,6 +1038,10 @@ class Paths
 				return fileToCheck;
 
 			fileToCheck = astcInMod(scriptModDirectory, key);
+			if(fileToCheck != null)
+				return fileToCheck;
+
+			fileToCheck = inNewLayout(scriptModDirectory, key);
 			if(fileToCheck != null)
 				return fileToCheck;
 		}
@@ -1014,6 +1065,10 @@ class Paths
 		{
 			var fileToCheck:String = PolymodCompat.findFile(PolymodCompat.BASE_MOD, key);
 			if(fileToCheck != null) return fileToCheck;
+
+			// (asked for by its 0.9 place, "gameplay/notestyles/funkin/popup/sick.png", which is where 0.8 had it here)
+			fileToCheck = VSliceLayout.baseFile(key);
+			if(fileToCheck != null && FileSystem.exists(MobileStorage.realPath(fileToCheck))) return MobileStorage.realPath(fileToCheck);
 
 			// or the mod's the song took a character from (its images and sounds), when the engine doesn't have it either. Only those:
 			// every other mod's took the place of the engine's own (another mod's ratings), see PolymodCompat.findInBorrowedMods()

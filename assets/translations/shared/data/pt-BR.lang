@@ -454,6 +454,8 @@ online_status_host_error: "Erro ao criar a partida (a porta {1} pode estar em us
 online_status_connecting: "Conectando a {1}..."
 online_status_connected: "Conectado ao Host!"
 online_status_join_error: "Falha ao conectar nesse endereço."
+online_status_answer: "Esperando o jogo do Host responder..."
+online_status_no_answer: "O endereço respondeu, mas o jogo do Host não.\nO Host precisa estar hospedando, com o túnel indo para a porta {1}."
 online_status_lost: "Conexão Perdida."
 online_status_left: "O outro jogador saiu."
 online_status_disconnected: "Desconectado"

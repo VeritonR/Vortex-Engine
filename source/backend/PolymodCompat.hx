@@ -232,12 +232,14 @@ class PolymodCompat
 	}
 
 	/**
-	 * Looks for a file on the mod's root and then inside its libraries, returns null if it doesn't exist.
+	 * Looks for a file on the mod's root and then inside its libraries, then where a mod made for V-Slice 0.9 has it (see
+	 * `VSliceLayout.newKeys()`: "data/characters/hex.json" is "gameplay/characters/hex/hex.json"). Returns null if it doesn't exist.
 	 */
 	public static function findFile(mod:String, key:String):String
 	{
 		var path:String = Paths.mods('$mod/$key');
 		var found:String = FileSystem.exists(path) ? path : findInLibraries(mod, key);
+		if(found == null) found = Paths.inNewLayout(mod, key);
 		if(Paths.recordedFiles != null && found != null) Paths.recordedFiles.push(found);
 		return found;
 	}
@@ -257,10 +259,13 @@ class PolymodCompat
 		{
 			if(mod == current || mod == BASE_MOD || !isPolymod(mod)) continue;
 
-			var hasSongs:Bool = FileSystem.exists(Paths.mods('$mod/data/songs'));
+			var hasSongs:Bool = VSliceLayout.hasSongs(Paths.mods(mod));
 			for (library in mods.get(mod))
 				if(FileSystem.exists(Paths.mods('$mod/$library/data/songs'))) hasSongs = true;
-			if(!hasSongs && FileSystem.exists(Paths.mods('$mod/scripts'))) shared.push(mod);
+			// (a mod made for 0.9 keeps its scripts anywhere: "gameplay/scripts", "ui/scripts")
+			var hasScripts:Bool = FileSystem.exists(Paths.mods('$mod/scripts')) || FileSystem.exists(Paths.mods('$mod/gameplay/scripts'))
+				|| FileSystem.exists(Paths.mods('$mod/ui/scripts'));
+			if(!hasSongs && hasScripts) shared.push(mod);
 			else isolated.push(mod);
 		}
 		return {shared: shared, isolated: isolated};
@@ -288,18 +293,11 @@ class PolymodCompat
 			if(!isPolymod(owner)) continue;
 
 			var found:Array<String> = [];
-			var folders:Array<String> = [Paths.mods('$owner/data/characters')];
-			for (library in mods.get(owner)) folders.push(Paths.mods('$owner/$library/data/characters'));
-			for (folder in folders)
-			{
-				if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
-				for (file in FileSystem.readDirectory(folder))
-				{
-					if(!file.toLowerCase().endsWith('.json')) continue;
-					var id:String = file.substr(0, file.length - 5);
+			var roots:Array<String> = [Paths.mods(owner)];
+			for (library in mods.get(owner)) roots.push(Paths.mods('$owner/$library'));
+			for (root in roots)
+				for (id in VSliceLayout.listIds(root, 'data/characters'))
 					if(!found.contains(id)) found.push(id);
-				}
-			}
 			found.sort(Reflect.compare);
 			for (id in found)
 			{
@@ -325,18 +323,11 @@ class PolymodCompat
 			if(!isPolymod(owner)) continue;
 
 			var found:Array<String> = [];
-			var folders:Array<String> = [Paths.mods('$owner/data/$kind')];
-			for (library in mods.get(owner)) folders.push(Paths.mods('$owner/$library/data/$kind'));
-			for (folder in folders)
-			{
-				if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
-				for (file in FileSystem.readDirectory(folder))
-				{
-					if(!file.toLowerCase().endsWith('.json')) continue;
-					var id:String = file.substr(0, file.length - 5);
+			var roots:Array<String> = [Paths.mods(owner)];
+			for (library in mods.get(owner)) roots.push(Paths.mods('$owner/$library'));
+			for (root in roots)
+				for (id in VSliceLayout.listIds(root, 'data/$kind'))
 					if(!ids.contains(id) && !found.contains(id)) found.push(id);
-				}
-			}
 			found.sort(Reflect.compare);
 			ids = ids.concat(found);
 		}
@@ -411,13 +402,12 @@ class PolymodCompat
 		var songOrder:Array<String> = [];
 		var iconCache:Map<String, String> = [];
 
-		var songsFolder:String = Paths.mods('$mod/data/songs/');
-		if(FileSystem.exists(songsFolder) && FileSystem.isDirectory(songsFolder))
+		// (on 0.9 a song's chart, metadata and audio are in "gameplay/songs/<id>/", on 0.8 its data was in "data/songs/<id>/")
 		{
-			for (id in FileSystem.readDirectory(songsFolder))
+			for (entry in VSliceLayout.songFolders(Paths.mods(mod)))
 			{
-				var songFolder:String = songsFolder + id + '/';
-				if(!FileSystem.isDirectory(songFolder)) continue;
+				var id:String = entry.id;
+				var songFolder:String = entry.folder;
 
 				var variations:Array<VSliceVariation> = [];
 				var prefix:String = '$id-metadata'.toLowerCase();
@@ -480,11 +470,12 @@ class PolymodCompat
 		var songLevels:Map<String, String> = [];
 		var levelSongOrder:Array<String> = []; //(the songs in the order of the levels, which is the one of V-Slice's Freeplay)
 
-		var levelsFolder:String = Paths.mods('$mod/data/levels/');
-		if(FileSystem.exists(levelsFolder) && FileSystem.isDirectory(levelsFolder))
+		// (on 0.9 they're in "ui/story-mode/levels", on 0.8 in "data/levels")
+		var levelIds:Array<String> = VSliceLayout.listIds(Paths.mods(mod), 'data/levels');
+		if(levelIds.length > 0)
 		{
 			// in V-Slice's order (`LevelRegistry.listSortedLevelIds()`): the base game's weeks first, then the rest alphabetically
-			var levelFiles:Array<String> = FileSystem.readDirectory(levelsFolder);
+			var levelFiles:Array<String> = [for (id in levelIds) '$id.json'];
 			levelFiles.sort(function(a:String, b:String):Int
 			{
 				var idA:String = a.substr(0, a.length - '.json'.length);
@@ -503,7 +494,8 @@ class PolymodCompat
 			{
 				if(!file.toLowerCase().endsWith('.json')) continue;
 
-				var level:Dynamic = parseFile(levelsFolder + file);
+				var levelPath:String = findFile(mod, 'data/levels/$file');
+				var level:Dynamic = (levelPath != null) ? parseFile(levelPath) : null;
 				if(level == null) continue;
 
 				var color:Array<Int> = parseColor(VSliceConvert.str(level.background, ''));
@@ -803,6 +795,7 @@ class PolymodCompat
 			difficulty: difficultyId,
 			album: VSliceConvert.str(metadata.playData.album, 'volume1'),
 			stickerPack: VSliceConvert.str(metadata.playData.stickerPack, null),
+			loadingScreen: VSliceConvert.str(metadata.playData.loadingScreen, null), //(0.9)
 			artist: VSliceConvert.str(metadata.artist, 'Unknown'),
 			charter: VSliceConvert.str(metadata.charter, 'Unknown'),
 			characters: metadata.playData.characters,

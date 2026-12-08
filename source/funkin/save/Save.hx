@@ -138,6 +138,19 @@ class Save
 	}
 
 	/**
+	 * If a song was ever played (0.9): on a difficulty, or on any of the usual ones of its variation when none is given.
+	 */
+	public function hasSongScore(songId:String, ?difficultyId:String, ?variation:String):Bool
+	{
+		if(variation == null || variation.length < 1) variation = 'default';
+		if(difficultyId != null && difficultyId.length > 0) return getSongScore(songId, difficultyId, variation) != null;
+		var difficulties:Array<String> = (variation == 'erect') ? ['erect', 'nightmare'] : ['easy', 'normal', 'hard'];
+		for (difficulty in difficulties)
+			if(getSongScore(songId, difficulty, variation) != null) return true;
+		return false;
+	}
+
+	/**
 	 * The best score of a week on a difficulty, null if it was never finished (see getSongScore()).
 	 */
 	public function getLevelScore(levelId:String, difficultyId:String = 'normal'):Dynamic

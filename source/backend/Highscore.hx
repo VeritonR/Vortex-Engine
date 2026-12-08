@@ -215,6 +215,7 @@ class Highscore
 			for (song in candidates)
 			{
 				if(FileSystem.exists(Paths.mods('$mod/data/songs/$song')) || FileSystem.exists(Paths.mods('$mod/data/$song'))
+					|| FileSystem.exists(Paths.mods('$mod/${VSliceLayout.SONGS}/$song'))
 					|| FileSystem.exists(Paths.mods('$mod/songs/$song')))
 				{
 					count++;

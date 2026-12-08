@@ -63,45 +63,116 @@ class SongEventData implements ICloneable<SongEventData>
 	public var eventKind:String;
 	@:alias("v") @:optional
 	public var value:Dynamic;
+	/**
+	 * The layer of the chart editor it's on (0.9, "_layer" on the chart), null for the default one.
+	 */
+	@:alias("_layer") @:optional
+	public var editorLayer:Null<String>;
 	@:jignored
 	public var activated:Bool = false;
 
-	public function new(time:Float, eventKind:String, value:Dynamic = null)
+	public function new(time:Float, eventKind:String, value:Dynamic = null, ?editorLayer:String)
 	{
 		this.time = time;
 		this.eventKind = eventKind;
 		this.value = value;
+		this.editorLayer = editorLayer;
 	}
 
-	public function getStepTime(force:Bool = false):Float
+	/**
+	 * Where it is in steps. 0.9 takes the conductor to count with first, 0.8 only `force` (the engine's conductor counts the same).
+	 */
+	public function getStepTime(?conductor:Dynamic, force:Bool = false):Float
 	{
+		if(conductor != null && !Std.isOfType(conductor, Bool) && Std.isOfType(conductor, funkin.Conductor))
+			return (conductor:funkin.Conductor).getTimeInSteps(time);
 		return backend.Conductor.getStep(time);
 	}
 
 	/**
-	 * The event's values as an object, whatever they were written as.
+	 * When it happens, in ms of the song (0.9): its place, plus the offsets its event says it has (a "CustomEvent"'s `offset`,
+	 * `activationOffsetSteps` and `activationOffsetMs` of a scripted one).
 	 */
-	public function valueAsStruct(defaultKey:String = 'key'):Dynamic
+	public function getActivationTime(?conductor:Dynamic):Float
+	{
+		var handler:funkin.play.event.SongEvent = getHandler();
+		return (handler != null) ? handler.calculateActivationTime(this, conductor) : time;
+	}
+
+	public function getHandler():funkin.play.event.SongEvent
+	{
+		return funkin.data.event.SongEventRegistry.getEvent(eventKind);
+	}
+
+	public function getSchema():Dynamic
+	{
+		return funkin.data.event.SongEventRegistry.getEventSchema(eventKind);
+	}
+
+	/**
+	 * The event's values as an object, whatever they were written as. A value that isn't one is put under the name of the first field
+	 * of the event (0.9: a "FocusCamera" of `0` is `{char: 0}`), or of `defaultKey` when it's given.
+	 */
+	public function valueAsStruct(?defaultKey:String):Dynamic
 	{
 		if(value == null) return {};
 		if(Std.isOfType(value, Array) || !Reflect.isObject(value) || Std.isOfType(value, String))
 		{
 			var result:Dynamic = {};
-			Reflect.setField(result, defaultKey, value);
+			Reflect.setField(result, (defaultKey != null) ? defaultKey : firstFieldName(), value);
 			return result;
 		}
 		return value;
 	}
 
+	// (the first field of the event's schema, 'key' when it has none, like 0.8 did)
+	function firstFieldName():String
+	{
+		var schema:Dynamic = null;
+		try
+		{
+			schema = getSchema();
+		}
+		catch(e:Dynamic) {}
+		var first:Dynamic = null;
+		if(Std.isOfType(schema, funkin.data.event.SongEventSchema)) first = (schema:funkin.data.event.SongEventSchema).getFirstField();
+		else if(Std.isOfType(schema, Array) && (schema:Array<Dynamic>).length > 0) first = schema[0];
+		if(first != null && first.name != null) return Std.string(first.name);
+
+		var known:String = BUILT_IN_FIRST_FIELDS.get(eventKind);
+		return (known != null) ? known : 'key';
+	}
+
+	// The first field of the events of the base game, which the engine does by itself (from their schemas on 0.9)
+	static final BUILT_IN_FIRST_FIELDS:Map<String, String> = [
+		'FocusCamera' => 'char', 'PlayAnimation' => 'target', 'ScrollSpeed' => 'scroll', 'SetCameraBop' => 'intensity', 'SetHealthIcon' => 'char',
+		'SetTargetBopSpeed' => 'target', 'ZoomCamera' => 'zoom', 'CustomEvent' => 'name', 'BopCameraOnce' => 'camGame', 'RenderDistance' => 'distance',
+		'ScrollVelocity' => 'velocity'
+	];
+
 	public function getDynamic(key:String):Dynamic
 	{
-		return (value == null || !Reflect.isObject(value)) ? null : Reflect.field(value, key);
+		if(value == null) return null;
+		var struct:Dynamic = valueAsStruct();
+		return Reflect.isObject(struct) ? Reflect.field(struct, key) : null;
+	}
+
+	/**
+	 * Changes one of its values (0.9), turning a value that isn't an object into one first.
+	 */
+	public function set(key:String, newValue:Dynamic):Void
+	{
+		var struct:Dynamic = valueAsStruct();
+		Reflect.setField(struct, key, newValue);
+		value = struct;
 	}
 
 	public function getBool(key:String):Null<Bool>
 	{
 		var result:Dynamic = getDynamic(key);
-		return (result == null) ? null : (result == true || result == 'true');
+		if(result == null) return null;
+		if(result == 'false') return false;
+		return (result == true || result == 'true');
 	}
 
 	public function getInt(key:String):Null<Int>
@@ -143,7 +214,7 @@ class SongEventData implements ICloneable<SongEventData>
 
 	public function clone():SongEventData
 	{
-		return new SongEventData(time, eventKind, value);
+		return new SongEventData(time, eventKind, value, editorLayer);
 	}
 
 	public function toString():String
@@ -499,6 +570,12 @@ class SongPlayData implements ICloneable<SongPlayData>
   public var stickerPack:Null<String>;
 
   /**
+   * The loading screen of the song (0.9, metadata 2.2.9): the id of one, or a TransitionType's name. `null` is the default one.
+   */
+  @:optional
+  public var loadingScreen:Null<String>;
+
+  /**
    * The start time for the audio preview in Freeplay.
    * Defaults to 0 seconds in.
    * @since `2.2.2`
@@ -530,6 +607,8 @@ class SongPlayData implements ICloneable<SongPlayData>
     result.noteStyle = this.noteStyle;
     result.ratings = this.ratings.clone();
     result.album = this.album;
+    result.stickerPack = this.stickerPack;
+    result.loadingScreen = this.loadingScreen;
     result.previewStart = this.previewStart;
     result.previewEnd = this.previewEnd;
 

@@ -15,10 +15,28 @@ class SongEvent extends funkin.modding.ScriptedBase
 	public var id:String;
 	public var processOldEvents:Bool = false;
 
+	/**
+	 * How much later than its place on the chart an event of this kind happens (0.9), in ms and in steps. Negative is earlier.
+	 */
+	public var activationOffsetMs:Float = 0.0;
+	public var activationOffsetSteps:Float = 0.0;
+
 	public function new(id:String, ?params:Dynamic)
 	{
 		this.id = id;
 		if(params != null && params.processOldEvents == true) processOldEvents = true;
+		if(params != null && params.activationOffsetMs != null) activationOffsetMs = params.activationOffsetMs;
+		if(params != null && params.activationOffsetSteps != null) activationOffsetSteps = params.activationOffsetSteps;
+	}
+
+	/**
+	 * When an event of this kind happens, in ms of the song (0.9): its place plus `activationOffsetSteps` and `activationOffsetMs`.
+	 */
+	public function calculateActivationTime(data:SongEventData, ?conductor:Dynamic):Float
+	{
+		if(activationOffsetMs == 0 && activationOffsetSteps == 0) return data.time;
+		var counter:funkin.Conductor = Std.isOfType(conductor, funkin.Conductor) ? conductor : funkin.Conductor.instance;
+		return counter.getStepTimeInMs(data.getStepTime(counter) + activationOffsetSteps) + activationOffsetMs;
 	}
 
 	public function handleEvent(data:SongEventData):Void {}

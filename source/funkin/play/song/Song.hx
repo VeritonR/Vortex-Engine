@@ -377,6 +377,16 @@ class Song extends funkin.modding.ScriptedBase
 		return (difficulty != null) ? difficulty.stickerPack : null;
 	}
 
+	/**
+	 * The loading screen the song asks for (0.9's metadata `loadingScreen`), "default" when it doesn't. Scripted songs can give a
+	 * `TransitionType` instead.
+	 */
+	public function getLoadingScreenType(diffId:String, variation:String, ?fadeIn:Dynamic, ?fadeOut:Dynamic):Dynamic
+	{
+		var difficulty:SongDifficulty = getDifficulty(diffId, variation);
+		return (difficulty != null && difficulty.loadingScreen != null) ? difficulty.loadingScreen : 'default';
+	}
+
 	public function getAlbumId(diffId:String, variation:String):String
 	{
 		var difficulty:SongDifficulty = getDifficulty(diffId, variation);
@@ -460,6 +470,7 @@ class Song extends funkin.modding.ScriptedBase
 				difficulty.characters = play.characters;
 				difficulty.album = play.album;
 				difficulty.stickerPack = play.stickerPack;
+				difficulty.loadingScreen = play.loadingScreen;
 				difficulty.discordRPCImage = play.discordRPCImage;
 				if(play.ratings != null && Reflect.hasField(play.ratings, diffId))
 					difficulty.difficultyRating = Std.int(Reflect.field(play.ratings, diffId));
@@ -546,6 +557,7 @@ class SongDifficulty
 	public var difficultyRating:Int = 0;
 	public var album:Null<String> = null;
 	public var stickerPack:Null<String> = null;
+	public var loadingScreen:Null<String> = null;
 	public var discordRPCImage:Null<String> = null;
 
 	public function new(song:Song, difficulty:String, variation:String, notes:Array<SongNoteData>)

@@ -9,7 +9,7 @@ import funkin.ui.story.Level;
 class LevelRegistry
 {
 	// (V-Slice's versions of the files it reads)
-	public static final LEVEL_DATA_VERSION:String = '1.0.2';
+	public static final LEVEL_DATA_VERSION:String = '1.0.3';
 	public static final LEVEL_DATA_VERSION_RULE:String = '>=1.0.0 <1.1.0';
 
 	public static var instance:LevelRegistry = new LevelRegistry();
@@ -119,6 +119,31 @@ class LevelRegistry
 	{
 		var base = listBaseGameEntryIds();
 		return [for (id in listEntryIds()) if(!base.contains(id)) id];
+	}
+
+	/**
+	 * The tutorial's level (0.9), which there always is.
+	 */
+	public function fetchDefault():Level
+	{
+		var level:Level = fetchEntry('tutorial');
+		if(level == null) throw 'Default level was null! This should not happen!';
+		return level;
+	}
+
+	/**
+	 * The level a song is on (0.9), null when it's on none. A song on more than one is on the last one listed, like on V-Slice.
+	 */
+	public function fetchEntryBySongId(songId:String):Level
+	{
+		if(songId == null) return null;
+		var found:String = null;
+		for (id in listEntryIds())
+		{
+			var level:Level = fetchEntry(id);
+			if(level != null && level.getSongs().contains(songId)) found = id;
+		}
+		return (found != null) ? fetchEntry(found) : null;
 	}
 
 	public function listSortedLevelIds():Array<String>

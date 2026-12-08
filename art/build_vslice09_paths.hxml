@@ -1,0 +1,5 @@
+# Makes assets/base_game/compat/vslice-0.9-paths.txt: the base game files V-Slice 0.9 mods ask for by their new place (see backend.VSliceLayout).
+# From the engine's folder (the third folder, 0.9's own files, makes it check the bytes of the files):
+#   haxe art/build_vslice09_paths.hxml "F:/Funkin-0.9/source/funkin/modding/compat/Paths.hx" "F:/Vortex Engine" "F:/Funkin-0.9/assets" [--dry]
+-cp art/tools
+--run BuildVSlice09Paths

@@ -16,9 +16,11 @@ class ScriptEventType
 	public static var NOTE_INCOMING:String = 'NOTE_INCOMING';
 	public static var NOTE_HIT:String = 'NOTE_HIT';
 	public static var NOTE_MISS:String = 'NOTE_MISS';
+	public static var NOTE_HOLD_HIT:String = 'NOTE_HOLD_HIT';
 	public static var NOTE_HOLD_DROP:String = 'NOTE_HOLD_DROP';
 	public static var NOTE_GHOST_MISS:String = 'NOTE_GHOST_MISS';
 	public static var SONG_EVENT:String = 'SONG_EVENT';
+	public static var CUSTOM_EVENT:String = 'CUSTOM_EVENT';
 	public static var SONG_START:String = 'SONG_START';
 	public static var SONG_END:String = 'SONG_END';
 	public static var COUNTDOWN_START:String = 'COUNTDOWN_START';
@@ -53,6 +55,9 @@ class ScriptEventType
 	public static var FREEPLAY_INTRO:String = 'FREEPLAY_INTRO';
 	public static var FREEPLAY_OUTRO:String = 'FREEPLAY_OUTRO';
 	public static var FREEPLAY_CLOSE:String = 'FREEPLAY_CLOSE';
+	public static var FREEPLAY_NEW_RANK:String = 'FREEPLAY_NEW_RANK'; //(0.9: a song got a better rank, coming back from it)
+	public static var FREEPLAY_RANK_SLAM:String = 'FREEPLAY_RANK_SLAM'; //(0.9: the new rank slams down on its capsule)
+	public static var FREEPLAY_CAPSULE_SLAM:String = 'FREEPLAY_CAPSULE_SLAM'; //(0.9: the whole capsule slams down)
 	public static var CHARACTER_SELECTED:String = 'CHARACTER_SELECTED';
 	public static var CHARACTER_DESELECTED:String = 'CHARACTER_DESELECTED';
 	public static var CHARACTER_CONFIRMED:String = 'CHARACTER_CONFIRMED';
@@ -72,9 +77,11 @@ class ScriptEventType
 		'NOTE_INCOMING' => 'onNoteIncoming',
 		'NOTE_HIT' => 'onNoteHit',
 		'NOTE_MISS' => 'onNoteMiss',
+		'NOTE_HOLD_HIT' => 'onNoteHoldHit',
 		'NOTE_HOLD_DROP' => 'onNoteHoldDrop',
 		'NOTE_GHOST_MISS' => 'onNoteGhostMiss',
 		'SONG_EVENT' => 'onSongEvent',
+		'CUSTOM_EVENT' => 'onCustomEvent',
 		'SONG_START' => 'onSongStart',
 		'SONG_END' => 'onSongEnd',
 		'COUNTDOWN_START' => 'onCountdownStart',
@@ -105,6 +112,9 @@ class ScriptEventType
 		'FREEPLAY_INTRO' => 'onFreeplayIntroDone',
 		'FREEPLAY_OUTRO' => 'onFreeplayOutro',
 		'FREEPLAY_CLOSE' => 'onFreeplayClose',
+		'FREEPLAY_NEW_RANK' => 'onCapsuleNewRank',
+		'FREEPLAY_RANK_SLAM' => 'onRankSlam',
+		'FREEPLAY_CAPSULE_SLAM' => 'onCapsuleSlam',
 		'CHARACTER_SELECTED' => 'onCharacterSelect',
 		'CHARACTER_DESELECTED' => 'onCharacterDeselect',
 		'CHARACTER_CONFIRMED' => 'onCharacterConfirm'

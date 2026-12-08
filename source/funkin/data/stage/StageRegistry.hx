@@ -69,18 +69,12 @@ class StageRegistry
 	{
 		var ids:Array<String> = [];
 		#if MODS_ALLOWED
+		// (the mod's and the base game's, on 0.8's folder and on 0.9's, see backend.VSliceLayout)
 		for (mod in [backend.Mods.currentModDirectory, backend.PolymodCompat.BASE_MOD])
 		{
 			if(mod == null || mod.length < 1) continue;
-			var folder:String = backend.PolymodCompat.findFile(mod, 'data/stages');
-			if(folder == null || !sys.FileSystem.isDirectory(folder)) continue;
-
-			for (file in sys.FileSystem.readDirectory(folder))
-			{
-				if(!file.toLowerCase().endsWith('.json')) continue;
-				var id:String = file.substr(0, file.length - 5);
+			for (id in backend.PolymodCompat.listDataIds('stages', [mod]))
 				if(!ids.contains(id)) ids.push(id);
-			}
 		}
 		#end
 		return ids;

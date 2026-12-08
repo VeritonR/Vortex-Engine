@@ -130,6 +130,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		makePreviewBox();
 		setView(VIEW_CHAR_SELECT);
 
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 

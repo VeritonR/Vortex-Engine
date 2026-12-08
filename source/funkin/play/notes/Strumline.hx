@@ -363,6 +363,28 @@ class Strumline
 		});
 	}
 
+	/**
+	 * V-Slice 0.9's dark background behind the strumline (its scripts hide it: `strumline.background.visible = false`): here the
+	 * lanes of the "Lane Underlay" option on this side, when it has them. Its `alpha` is how dark they are.
+	 */
+	public var background(get, never):NoteList;
+	function get_background():NoteList
+	{
+		var first:StrumNote = (game != null && strums.length > 0) ? strums[0] : null;
+		if(first == null) return new NoteList([]);
+		var mine:Bool = game.playableStrums.members.contains(first);
+		if(!mine && !game.otherStrums.members.contains(first)) return new NoteList([]);
+
+		var lanes:FlxTypedGroup<FlxSprite> = mine ? game.laneUnderlays : game.otherLanes;
+		var list:NoteList = new NoteList((lanes != null) ? [for (lane in lanes.members) lane] : [], () -> game.laneUnderlayAlpha, (value:Float) -> game.laneUnderlayAlpha = value);
+		list.readVisible = () -> lanes != null && (mine ? game.showLaneUnderlay : game.showOtherLanes);
+		list.writeVisible = function(value:Bool) {
+			if(mine) game.showLaneUnderlay = value;
+			else game.showOtherLanes = value;
+		};
+		return list;
+	}
+
 	// Psych's notes follow the alpha of their receptor, so hiding a side is done with it and the notes go along
 	public var visible(get, set):Bool;
 	function get_visible():Bool return !hidden;
@@ -977,6 +999,58 @@ class Strumline
 	public function resetScrollSpeed(?newScrollSpeed:Float):Void
 	{
 		scrollSpeed = (newScrollSpeed != null) ? newScrollSpeed : ((game != null) ? game.songSpeed : 1.0);
+	}
+
+	/**
+	 * V-Slice 0.9's: the number of pixels a note moves per millisecond at a scroll speed (negative going up).
+	 */
+	public static function scrollRate(scrollSpeed:Float, downscroll:Bool = false):Float
+	{
+		return funkin.util.Constants.PIXELS_PER_MS * scrollSpeed * (downscroll ? -1 : 1);
+	}
+
+	/**
+	 * V-Slice 0.9's: the Y of a note, given its origin, distance from the strumline and scroll rate.
+	 */
+	public static function noteY(originY:Float, distance:Float, rate:Float, yOffset:Float):Float
+	{
+		return originY + distance * rate + yOffset;
+	}
+
+	/**
+	 * V-Slice 0.9's: the lanes of its columns with the song's "ScrollVelocity" events (the engine's, see `states.PlayState.velocityLanes`).
+	 * Scripts can give it lanes of their own.
+	 */
+	public var velocityLanes(get, set):Array<ScrollVelocityLane>;
+	var ownLanes:Array<ScrollVelocityLane> = null;
+	function get_velocityLanes():Array<ScrollVelocityLane>
+	{
+		if(ownLanes != null) return ownLanes;
+		var lanes:Array<Array<ScrollVelocityLane>> = states.PlayState.velocityLanes;
+		return (lanes != null && !detached) ? lanes[isPlayer ? 1 : 0] : [];
+	}
+	function set_velocityLanes(value:Array<ScrollVelocityLane>):Array<ScrollVelocityLane>
+	{
+		ownLanes = value;
+		if(!detached && value != null)
+		{
+			// (on the engine's notes, which read the song's)
+			var lanes:Array<Array<ScrollVelocityLane>> = states.PlayState.velocityLanes;
+			if(lanes == null) lanes = states.PlayState.velocityLanes = [null, null];
+			lanes[isPlayer ? 1 : 0] = value;
+			states.PlayState.velocityLanesChanged();
+		}
+		return value;
+	}
+
+	/**
+	 * V-Slice 0.9's: how far a note of a column is from the strumline, in ms of the song (times `scrollRate()` for pixels).
+	 */
+	public function noteDistance(direction:Int, strumTime:Float):Float
+	{
+		var lanes:Array<ScrollVelocityLane> = velocityLanes;
+		var lane:ScrollVelocityLane = (lanes != null && direction >= 0 && direction < lanes.length) ? lanes[direction] : null;
+		return (lane != null) ? lane.distance(strumTime) : strumTime - backend.Conductor.songPosition;
 	}
 
 	// (V-Slice's: its group sorted by `zIndex`. The receptors are the engine's)

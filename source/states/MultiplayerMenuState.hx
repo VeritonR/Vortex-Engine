@@ -193,13 +193,17 @@ class MultiplayerMenuState extends MusicBeatState
         else if (typingIP) {
             if (addressChar(charCode) && typedIP.length < 64) {
                 typedIP += String.fromCharCode(charCode);
+                // a tunnel's address typed as it shows it ("tcp://name:port"): the "tcp://" goes away as soon as it's typed
+                var scheme:Int = typedIP.indexOf('://');
+                if (scheme >= 0) typedIP = typedIP.substr(scheme + 3);
             }
         }
     }
 
-    // What the host's address can have: an IP ("26.12.0.5"), or a tunnel's name and port ("name.gl.at.ply.gg:12345")
+    // What the host's address can have: an IP ("26.12.0.5"), or a tunnel's name and port ("name.gl.at.ply.gg:12345"). The "/" of a
+    // "tcp://" typed with it too (it's taken out, see typeChar() and NetworkManager.readAddress())
     static function addressChar(code:Int):Bool
-        return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 46 || code == 45 || code == 58 || code == 95;
+        return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 46 || code == 45 || code == 58 || code == 95 || code == 47;
 
     function showNotice(text:String) {
         notice = text;

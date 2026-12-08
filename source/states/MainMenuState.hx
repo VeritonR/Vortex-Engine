@@ -20,7 +20,8 @@ enum MainMenuColumn {
 class MainMenuState extends MusicBeatState
 {
 	public static var psychEngineVersion:String = '1.0.4';
-	public static var vortexEngineVersion:String = '1.7'; // This is also used for Discord RPC
+	public static var vSliceVersion:String = '0.9 Preview #4';
+	public static var vortexEngineVersion:String = '1.8'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
 
 	// (V-Slice's name for it: the option the menu opens on)
@@ -62,6 +63,11 @@ class MainMenuState extends MusicBeatState
 	var menuBG:FlxSprite;
 	var menuFlash:FlxSprite;
 
+	// The Christmas theme, in December (backend.Seasonal): `images/snowbg.png` over the background (the gifts in the snow, drawn
+	// to fit `menuBG`) and snow falling (objects.MenuSnow)
+	var snowBG:FlxSprite;
+	var snow:objects.MenuSnow;
+
 	/**
 	 * The texts on the bottom corners of the screen, with the names V-Slice gives them: its mods write on them.
 	 */
@@ -70,6 +76,7 @@ class MainMenuState extends MusicBeatState
 
 	// (above the text V-Slice's mods write on, which they make taller)
 	var vortexVer:FlxText;
+	var vsliceVer:FlxText;
 	var psychVer:FlxText;
 
 	// The list doesn't fit on the screen: it goes up and down with the selected option, the background a little with it
@@ -78,6 +85,11 @@ class MainMenuState extends MusicBeatState
 	var itemsScroll:Float = 0;
 	var bgScroll:Float = 0.25;
 	var bgBaseY:Float = 0;
+
+	// (the Widescreen option: the size the menu was laid out on, to place its things again when the window changes size)
+	var wideMenu:Bool = false;
+	var laidWidth:Float = 0;
+	var laidHeight:Float = 0;
 
 	// The size the menu is laid out on: its camera's, the whole window with the Widescreen option (backend.GameScaleMode.widenMenu())
 	var screenWidth(get, never):Float;
@@ -136,6 +148,7 @@ class MainMenuState extends MusicBeatState
 
 		// (the Widescreen option: the menu covers the whole window, its things placed on the camera's size, see screenWidth)
 		var wide:Bool = backend.GameScaleMode.widenMenu(FlxG.camera);
+		wideMenu = wide;
 
 
 		// (V-Slice's two backgrounds, for its scripts: the engine's are menuBG and menuFlash. With a picture of their own, since
@@ -154,6 +167,24 @@ class MainMenuState extends MusicBeatState
 		menuFlash.color = 0xFFfd719b;
 		add(menuFlash);
 		bgBaseY = menuBG.y;
+
+		if (backend.Seasonal.christmas)
+		{
+			// (the gifts are drawn for the engine's own background: not over one a mod put in its place)
+			#if MODS_ALLOWED
+			var modBackground:String = Paths.modFolders('images/menuBG.png');
+			var ownBackground:Bool = (modBackground == null || !FileSystem.exists(modBackground));
+			#else
+			var ownBackground:Bool = true;
+			#end
+			if (ownBackground)
+			{
+				snowBG = makeBackground('snowbg', wide);
+				add(snowBG);
+			}
+			snow = new objects.MenuSnow(screenWidth, screenHeight);
+			add(snow);
+		}
 
 		menuItems = new MainMenuItemList(this);
 		add(menuItems);
@@ -182,6 +213,7 @@ class MainMenuState extends MusicBeatState
 		add(closeItem);
 
 		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion, screenHeight - 74);
+		vsliceVer = makeVersionText("V-Slice v" + vSliceVersion, screenHeight - 94);
 		psychVer = makeVersionText("Psych Engine v" + psychEngineVersion, screenHeight - 54);
 		leftWatermarkText = makeVersionText("Friday Night Funkin", screenHeight - 34);
 
@@ -202,6 +234,8 @@ class MainMenuState extends MusicBeatState
 		changeItem();
 		menuScroll = scrollTarget();
 		placeScrolled();
+		laidWidth = screenWidth;
+		laidHeight = screenHeight;
 
 		#if ACHIEVEMENTS_ALLOWED
 		// Unlocks "Freaky on a Friday Night" achievement if it's a Friday and between 18:00 PM and 23:59 PM
@@ -293,6 +327,8 @@ class MainMenuState extends MusicBeatState
 	var timeNotMoving:Float = 0;
 	override function update(elapsed:Float)
 	{
+		if (wideMenu && (screenWidth != laidWidth || screenHeight != laidHeight)) followWindow();
+
 		// (the beats of the menu's music, like V-Slice's main menu has: its mods' modules bop things with them)
 		if (FlxG.sound.music != null && FlxG.sound.music.playing) Conductor.songPosition = FlxG.sound.music.time;
 
@@ -592,7 +628,7 @@ class MainMenuState extends MusicBeatState
 			item.x = (screenWidth - item.width) / 2;
 			item.y = itemsBaseY[i] - menuScroll * itemsScroll;
 		}
-		for (layer in [menuBG, menuFlash])
+		for (layer in [menuBG, menuFlash, snowBG])
 			if (layer != null) layer.y = bgBaseY - menuScroll * bgScroll;
 	}
 
@@ -600,12 +636,13 @@ class MainMenuState extends MusicBeatState
 	// versions above it
 	function placeVersionTexts():Void
 	{
-		if (leftWatermarkText == null || vortexVer == null || psychVer == null) return;
+		if (leftWatermarkText == null || vortexVer == null || psychVer == null || vsliceVer == null) return;
 
 		var bottom:Float = screenHeight - 14;
 		if (leftWatermarkText.y + leftWatermarkText.height > bottom) leftWatermarkText.y = bottom - leftWatermarkText.height;
 		psychVer.y = leftWatermarkText.y - 20;
 		vortexVer.y = psychVer.y - 20;
+		vsliceVer.y = vortexVer.y - 20;
 	}
 
 	/**
@@ -680,6 +717,34 @@ class MainMenuState extends MusicBeatState
 			memb.animation.play((curColumn == CENTER && num == curSelected) ? 'selected' : 'idle');
 			memb.centerOffsets();
 		}
+		placeScrolled();
+	}
+
+	// The window changed size with the Widescreen option (the camera follows it, see backend.GameScaleMode.widenMenu()): what's
+	// anchored to the right and to the bottom goes to the new edges, the backgrounds cover it again and the list stays in the middle.
+	// Moved by how much the size changed, so what a mod's script moved stays where it put it, relative to those edges
+	function followWindow():Void
+	{
+		var moveX:Float = screenWidth - laidWidth;
+		var moveY:Float = screenHeight - laidHeight;
+		laidWidth = screenWidth;
+		laidHeight = screenHeight;
+
+		for (item in [rightItem, closeItem]) if (item != null) item.x += moveX;
+		for (item in [leftItem, rightItem]) if (item != null) item.y += moveY;
+		for (text in [vsliceVer, vortexVer, psychVer, leftWatermarkText, rightWatermarkText]) if (text != null) text.y += moveY;
+		if (rightWatermarkText != null) rightWatermarkText.fieldWidth = screenWidth - 12;
+
+		for (layer in [menuBG, menuFlash, snowBG])
+		{
+			if (layer == null) continue;
+			backend.GameScaleMode.cover(layer, FlxG.camera, 1.175, 60);
+			layer.x = (screenWidth - layer.width) / 2;
+		}
+		if (menuBG != null) bgBaseY = (screenHeight - menuBG.height) / 2;
+		if (snow != null) snow.setArea(screenWidth, screenHeight);
+
+		layoutOptions();
 		placeScrolled();
 	}
 

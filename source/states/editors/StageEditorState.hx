@@ -123,6 +123,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		};
 		add(editorMusic);
 
+		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 
@@ -2200,6 +2201,7 @@ class StageEditorAnimationSubstate extends MusicBeatSubstate {
 		UI_animationbox.scrollFactor.set();
 		add(UI_animationbox);
 		addAnimationsUI();
+		states.editors.content.ChartEditorStyle.styleEditor(UI_animationbox); //(the editors' look)
 
 		openCallback = function()
 		{

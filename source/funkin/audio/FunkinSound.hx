@@ -50,8 +50,15 @@ class FunkinSound extends FlxSound
 		return sound;
 	}
 
-	public static function setMusic(newMusic:FlxSound):Void
+	public static function setMusic(newMusic:FlxSound, autoDestroyOldMusic:Bool = false):Void
 	{
+		// (0.9's gets rid of the music there was: the one made by `playMusicTrack()` does)
+		if(autoDestroyOldMusic && FlxG.sound.music != null && FlxG.sound.music != newMusic)
+		{
+			var old:FlxSound = FlxG.sound.music;
+			FlxG.sound.music = null;
+			dispose(old);
+		}
 		FlxG.sound.music = newMusic;
 		if(newMusic != null) FlxG.sound.list.remove(newMusic);
 	}
@@ -129,6 +136,9 @@ class FunkinSound extends FlxSound
 	{
 		if(asset == null) return null;
 		if(Std.isOfType(asset, Sound)) return asset;
+		// (0.9's paths as objects, see funkin.assets.Paths)
+		if(Std.isOfType(asset, funkin.assets.Paths.AssetPath)) return cast(asset, funkin.assets.Paths.AssetPath).toSound();
+		if(Std.isOfType(asset, funkin.assets.Paths.MusicAssetPathBuilder)) return cast(asset, funkin.assets.Paths.MusicAssetPathBuilder).audio().toSound();
 
 		var key:String = Std.string(asset);
 
@@ -254,7 +264,183 @@ class FunkinSound extends FlxSound
 	override function updateTransform():Void
 	{
 		if(_transform == null) return;
+		var adjust:Float = _volumeAdjust;
+		_volumeAdjust *= gain;
 		super.updateTransform();
+		_volumeAdjust = adjust;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// V-Slice 0.9's
+	// ------------------------------------------------------------------------------------------
+
+	/** A volume of its own on top of its volume (0.9's), for effects that fade it without touching what was set. */
+	public var gain(default, set):Float = 1.0;
+	function set_gain(value:Float):Float
+	{
+		if(value == gain) return value;
+		gain = value;
+		updateTransform();
+		return value;
+	}
+
+	/** Where it's at, in milliseconds. */
+	public var playbackTime(get, never):Float;
+	function get_playbackTime():Float return time;
+
+	/** If it's read from the file while it plays (0.9's long musics): here every sound is loaded whole. */
+	public var isStreaming(get, never):Bool;
+	function get_isStreaming():Bool return false;
+
+	/** When it's set, the sounds played once (not looped) by `loadSound()` and the ones that use it aren't played. */
+	public static var suppressOneShots:Bool = false;
+
+	/**
+	 * 0.9's way of loading a sound, from its path (`funkin.assets.Paths.sound()`, or what the old functions take): `params` has its
+	 * `volume`, `looped`, `autoDestroy` (true unless said), `autoPlay`, `persist`, `onLoad` (given the sound) and `onComplete`.
+	 */
+	public static function loadSound(asset:Dynamic, ?params:Dynamic):FunkinSound
+	{
+		var looped:Bool = param(params, 'looped', false);
+		var autoPlay:Bool = param(params, 'autoPlay', false);
+		if(suppressOneShots && autoPlay && !looped) return null;
+
+		var sound:Sound = resolve(asset);
+		if(sound == null) return null;
+
+		var result:FunkinSound = new FunkinSound();
+		result.loadEmbedded(sound, looped, param(params, 'autoDestroy', true), param(params, 'onComplete', null));
+		result.volume = param(params, 'volume', 1.0);
+		result.persist = param(params, 'persist', false);
+		var onLoad:Dynamic = param(params, 'onLoad', null);
+		if(onLoad != null) onLoad(result);
+		if(autoPlay) result.play();
+		return result;
+	}
+
+	/** A sound played once and gotten rid of, 0.9's way (see `loadSound()`). */
+	public static function playSoundOnce(asset:Dynamic, ?params:Dynamic):FunkinSound
+	{
+		return loadSound(asset, {
+			autoDestroy: param(params, 'autoDestroy', true),
+			autoPlay: param(params, 'autoPlay', true),
+			looped: param(params, 'looped', false),
+			persist: param(params, 'persist', false),
+			volume: param(params, 'volume', 1.0),
+			onComplete: param(params, 'onComplete', null),
+			onLoad: param(params, 'onLoad', null)
+		});
+	}
+
+	/**
+	 * A part of a sound (0.9's): from `start` to `end` of `params`, each from 0 to 1 of its length. The whole sound is loaded here,
+	 * and starts at `start`. Gives a promise of it.
+	 */
+	public static function loadPartialSound(asset:Dynamic, ?params:Dynamic):lime.app.Future<FunkinSound>
+	{
+		var autoPlay:Bool = param(params, 'autoPlay', false);
+		var sound:FunkinSound = loadSound(asset, {
+			looped: param(params, 'looped', false),
+			autoDestroy: param(params, 'autoDestroy', true),
+			persist: param(params, 'persist', false),
+			volume: param(params, 'volume', 1.0),
+			onComplete: param(params, 'onComplete', null),
+			onLoad: param(params, 'onLoad', null)
+		});
+		if(sound != null && autoPlay) sound.play(false, Math.max(0, Math.min(1, param(params, 'start', 0.0))) * sound.length);
+		return lime.app.Future.withValue(sound);
+	}
+
+	/**
+	 * Makes a music the game's (0.9's): `music` is what `funkin.assets.Paths.music()` gives. With `mapTimeChanges` (the default) the
+	 * beat follows its metadata. False when it isn't played: it's missing, or it's the one playing already (without `forceRestart`).
+	 */
+	public static function playMusicTrack(music:Dynamic, ?params:Dynamic):Bool
+	{
+		var track:funkin.assets.Paths.MusicAssetPathBuilder = musicTrack(music);
+		if(track == null) return false;
+		var audio:funkin.assets.Paths.AssetPath = track.audio();
+
+		var current:FlxSound = FlxG.sound.music;
+		if(current != null && current.playing && Std.isOfType(current, FunkinSound))
+		{
+			var label:String = cast(current, FunkinSound).label;
+			if(label == audio.path && !param(params, 'forceRestart', false)) return false;
+			if(label != audio.path && !param(params, 'overrideExisting', true)) return false;
+		}
+
+		var looped:Dynamic = param(params, 'looped', null);
+		if(param(params, 'mapTimeChanges', true))
+		{
+			var metadata:Dynamic = musicMetadata(track);
+			if(metadata != null)
+			{
+				var changes:Array<Dynamic> = metadata.timeChanges;
+				if(changes != null && changes.length > 0) funkin.Conductor.instance.mapTimeChanges(changes);
+				if(looped == null && metadata.looped != null) looped = metadata.looped;
+			}
+		}
+
+		var sound:FunkinSound = loadSound(audio, {
+			looped: (looped != null) ? looped : true,
+			persist: param(params, 'persist', false),
+			autoDestroy: param(params, 'autoDestroy', false),
+			autoPlay: false,
+			volume: param(params, 'volume', 1.0),
+			onComplete: param(params, 'onComplete', null)
+		});
+		if(sound == null) return false;
+		sound.label = audio.path;
+
+		setMusic(sound, true);
+		if(param(params, 'autoPlay', true)) sound.play();
+		var onLoad:Dynamic = param(params, 'onLoad', null);
+		if(onLoad != null) onLoad(sound);
+		return true;
+	}
+
+	/** `playMusicTrack()` from a part of the music (`start` and `end` of `params`, see `loadPartialSound()`), as a promise. */
+	public static function playPartialMusicTrack(music:Dynamic, ?params:Dynamic):lime.app.Future<Bool>
+	{
+		var played:Bool = playMusicTrack(music, params);
+		if(played && FlxG.sound.music != null)
+		{
+			var start:Float = param(params, 'start', 0.0);
+			if(start > 0) FlxG.sound.music.time = Math.min(1, start) * FlxG.sound.music.length;
+		}
+		return lime.app.Future.withValue(played);
+	}
+
+	// What it was loaded from, to know if a music is the one playing already (see `playMusicTrack()`)
+	var label:String = null;
+
+	// A music as 0.9's builder of it, from that or from its name ("freakyMenu")
+	static function musicTrack(music:Dynamic):funkin.assets.Paths.MusicAssetPathBuilder
+	{
+		if(music == null) return null;
+		if(Std.isOfType(music, funkin.assets.Paths.MusicAssetPathBuilder)) return music;
+		return funkin.assets.Paths.music(Std.string(music));
+	}
+
+	// The metadata of a music (its BPM, if it loops), null when it has none
+	static function musicMetadata(track:funkin.assets.Paths.MusicAssetPathBuilder):Dynamic
+	{
+		var path:funkin.assets.Paths.AssetPath = track.metadata();
+		if(!path.exists()) return null;
+		try
+		{
+			return haxe.Json.parse(funkin.Assets.getText(path.path));
+		}
+		catch(e:Dynamic) {}
+		return null;
+	}
+
+	// A field of the parameters scripts give, or what it is when they don't
+	static function param(params:Dynamic, name:String, missing:Dynamic):Dynamic
+	{
+		if(params == null) return missing;
+		var value:Dynamic = Reflect.field(params, name);
+		return (value != null) ? value : missing;
 	}
 
 	public static function stopAllAudio(musicToo:Bool = false, persistToo:Bool = false):Void

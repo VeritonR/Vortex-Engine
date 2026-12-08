@@ -388,6 +388,18 @@ class PlayState
 	function get_isInCutscene():Bool return game.inCutscene;
 	function set_isInCutscene(value:Bool):Bool return game.inCutscene = value;
 
+	/** V-Slice 0.9's states of the song (`gameplayState.enterCutscene()` is `isInCutscene = true`), see GameplayStateMachine. */
+	public var gameplayState(get, never):GameplayStateMachine;
+	var _gameplayState:GameplayStateMachine = null;
+	function get_gameplayState():GameplayStateMachine
+	{
+		if(_gameplayState == null) _gameplayState = new GameplayStateMachine(this);
+		return _gameplayState;
+	}
+
+	/** V-Slice 0.9's custom events going on in the song (see `funkin.play.event.CustomSongEvent`). */
+	public var customEvents:funkin.play.event.CustomSongEvent.CustomEventRunner = new funkin.play.event.CustomSongEvent.CustomEventRunner();
+
 	public var mayPauseGame(get, set):Bool;
 	function get_mayPauseGame():Bool return game.canPause;
 	function set_mayPauseGame(value:Bool):Bool return game.canPause = value;
@@ -746,7 +758,7 @@ class PlayState
 	/**
 	 * Changes how fast the notes go. V-Slice has a speed for each side (`strumlines` says which), Psych a single one for both.
 	 */
-	public function tweenScrollSpeed(?speed:Float, ?duration:Float, ?ease:EaseFunction, ?strumlines:Array<String>):Void
+	public function tweenScrollSpeed(?speed:Float, ?duration:Float, ?ease:EaseFunction, ?strumlines:Array<String>, ?startSpeed:Float):Void
 	{
 		cancelScrollSpeedTweens();
 		if(speed == null) return;
@@ -756,6 +768,7 @@ class PlayState
 			game.songSpeed = speed;
 			return;
 		}
+		if(startSpeed != null) game.songSpeed = startSpeed; //(0.9: the tween starts from there)
 		scrollSpeedTweens.push(FlxTween.tween(game, {songSpeed: speed}, duration / Math.max(game.playbackRate, 0.01), {ease: (ease != null) ? ease : FlxEase.linear}));
 	}
 
@@ -1109,10 +1122,17 @@ class PlayState
 	/**
 	 * Sends an event to every script, like the game itself does.
 	 */
-	public function dispatchEvent(event:ScriptEvent):Void
+	public function dispatchEvent(event:ScriptEvent, finish:Bool = true):Void
 	{
 		backend.VSliceScripts.dispatch(event);
+		if(finish) event.finish();
 	}
+
+	/**
+	 * V-Slice 0.9's: how far the notes were moved from the music by the song's offset in beats (an instrumental of a variation that
+	 * starts later). Always 0: that offset isn't read yet.
+	 */
+	public var noteOffsetMs:Float = 0.0;
 
 	public function toString():String
 	{

@@ -57,6 +57,10 @@ class SpeakerRegistry
 				if(!ids.contains(id)) ids.push(id);
 			}
 		}
+		// (a mod made for V-Slice 0.9 has them in "gameplay/dialogue/speakers/<id>/<id>.json", see backend.VSliceLayout)
+		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'gameplay/dialogue/speakers/'))
+			for (id in backend.VSliceLayout.nestedIds(folder))
+				if(!ids.contains(id)) ids.push(id);
 		#end
 		return ids;
 	}

@@ -170,7 +170,7 @@ class HxcInterp extends FlowInterp
 		for (arg in func.args) arg.opt = true;
 		var oldLocals = locals;
 		locals = new Map(); //class functions don't capture anything
-		var raw:Dynamic = super.expr(makeExpr(EFunction(func.args, withDefaults(func.args, body), null, func.ret), body));
+		var raw:Dynamic = withRest(func.args, super.expr(makeExpr(EFunction(func.args, withDefaults(func.args, body), null, func.ret), body)));
 		locals = oldLocals;
 
 		var me = this;
@@ -314,7 +314,11 @@ class HxcInterp extends FlowInterp
 	 * when they're needed, the same way.
 	 */
 	public static function forgetDefaults():Void
+	{
 		defaultsDone = new haxe.ds.ObjectMap();
+		FlowInterp.forgetStaticLocals();
+		pathTypes = [];
+	}
 
 	/**
 	 * A parameter with a default value ("force:Bool = false") can be left out when calling the function. The library only knows that
@@ -402,6 +406,28 @@ class HxcInterp extends FlowInterp
 						var args:Array<Dynamic> = [for (param in params) expr(param)];
 						return fcall(target, field, args);
 
+					// `function.bind(_, 10)`: a function made of another with some of its values given, `_` being the ones left for the call
+					// (and `.bind()` on any function: the engine finds no fields on those)
+					case EField(object, 'bind', false):
+						#if hscriptPos
+						curExpr = e;
+						#end
+						var func:Dynamic = expr(object);
+						if(Reflect.isFunction(func))
+						{
+							var given:Array<Dynamic> = [];
+							var holes:Array<Bool> = [];
+							for (param in params)
+							{
+								var hole:Bool = Tools.expr(param).match(EIdent('_'));
+								holes.push(hole);
+								given.push(hole ? null : expr(param));
+							}
+							return bound(func, given, holes);
+						}
+						var args:Array<Dynamic> = [for (param in params) expr(param)];
+						return fcall(func, 'bind', args);
+
 					// V-Slice's loading ahead of time, away from a song: nothing is done, what it's given isn't even worked out (see funkin.FunkinMemory).
 					// `FunkinMemory.cacheTexture(Paths.image('characters/GF_Dead'))`: V-Slice's `Paths.image()` is only the file's path, the engine's
 					// loads it, so the 8192 x 4096 sheet was loaded anyway every time a menu made the module again
@@ -419,7 +445,12 @@ class HxcInterp extends FlowInterp
 
 			case EFunction(args, body, name, ret):
 				var full:Expr = withDefaults(args, body);
-				return protect(super.expr((full == body) ? e : makeExpr(EFunction(args, full, name, ret), e)));
+				return protect(withRest(args, super.expr((full == body) ? e : makeExpr(EFunction(args, full, name, ret), e))));
+
+			// A type by its whole path, without importing it (`flixel.FlxObject`, `funkin.play.PlayState.instance`)
+			case EField(_, _, _):
+				var found:Dynamic = byPath(e);
+				if(found != NOT_A_PATH) return found;
 
 			default:
 		}
@@ -483,6 +514,7 @@ class HxcInterp extends FlowInterp
 		var local = locals.get(id);
 		if(local != null) return local.r;
 		if(id == LOOP_GUARD && loopGuards.length > 0) return loopGuards[loopGuards.length - 1];
+		if(id == HxcParser.MAP_PUT) return mapPut;
 
 		// (what the script imported comes before the engine's own version of a name: `import funkin.util.tools.StringTools;` is V-Slice's
 		// StringTools, with its `stripSuffix()`, not Haxe's)
@@ -512,9 +544,161 @@ class HxcInterp extends FlowInterp
 			index--;
 		}
 
+		var wild:Dynamic = fromWildcards(id);
+		if(wild != null) return wild;
+
+		var constructor:Dynamic = fromImportedEnums(id);
+		if(constructor != null) return constructor;
+
 		error(EUnknownVariable(id));
 		return null;
 	}
+
+	override function isKnownName(name:String):Bool
+	{
+		if(super.isKnownName(name) || scope.exists(name) || imports.exists(name) || getImports().exists(name) || HxcRuntime.fallbacks.exists(name)) return true;
+		var index:Int = callNames.length - 2;
+		while(index >= 0)
+		{
+			for (arg in callNames[index]) if(arg.name == name) return true;
+			index--;
+		}
+		return false;
+	}
+
+	// A constructor of an enum the file imported, by its name alone, like Haxe has them (`import Transition.TransitionType;` then
+	// `transition: Throbber`). Put with its imports once found, null if none of them has it
+	function fromImportedEnums(id:String):Dynamic
+	{
+		var module:HxcModule = (instance != null && level > 0) ? instance.getClassAt(level).module : cls.module;
+		if(module == null) return null;
+		for (imported in module.imports)
+		{
+			if(!Std.isOfType(imported, Enum)) continue;
+			var type:Enum<Dynamic> = cast imported;
+			if(!Type.getEnumConstructs(type).contains(id)) continue;
+			var found:Dynamic = Reflect.field(type, id);
+			if(found == null) continue;
+			module.imports.set(id, found);
+			return found;
+		}
+		return null;
+	}
+
+	// What the file's `import some.pack.*;` has by this name (put with its imports once found), null if none of them has it
+	function fromWildcards(id:String):Dynamic
+	{
+		var module:HxcModule = (instance != null && level > 0) ? instance.getClassAt(level).module : cls.module;
+		if(module == null || module.wildcards.length == 0) return null;
+		for (pack in module.wildcards)
+		{
+			var found:Dynamic = HxcRuntime.importWildcard(pack, id);
+			if(found != null)
+			{
+				module.imports.set(id, found);
+				return found;
+			}
+		}
+		return null;
+	}
+
+	// The value of a field chain that is the whole path of a type (`flixel.FlxObject`), with what comes after it (`.new`, `.instance`).
+	// NOT_A_PATH when it isn't one: it starts with a name the script has, or no type is found
+	static final NOT_A_PATH:Dynamic = {};
+	static var pathTypes:Map<String, Dynamic> = [];
+
+	function byPath(e:Expr):Dynamic
+	{
+		var names:Array<String> = [];
+		var current:Expr = e;
+		while(true)
+		{
+			switch(Tools.expr(current))
+			{
+				case EField(inner, name, _):
+					names.unshift(name);
+					current = inner;
+				case EIdent(root):
+					var first:Int = root.charCodeAt(0);
+					if(first < 'a'.code || first > 'z'.code || root == 'this' || root == 'super' || isKnownName(root)) return NOT_A_PATH;
+					names.unshift(root);
+					break;
+				default:
+					return NOT_A_PATH;
+			}
+		}
+
+		// the shortest part of it that is a type: what's after it are its fields
+		var path:String = names[0];
+		for (index in 1...names.length)
+		{
+			path += '.' + names[index];
+			var type:Dynamic = pathTypes.get(path);
+			if(type == null && !pathTypes.exists(path))
+			{
+				type = HxcRuntime.resolveImport(path);
+				if(type == null) type = HxcRuntime.scriptTypeByPath(path);
+				pathTypes.set(path, type);
+			}
+			if(type == null) continue;
+
+			#if hscriptPos
+			curExpr = e;
+			#end
+			var value:Dynamic = type;
+			for (rest in (index + 1)...names.length) value = get(value, names[rest]);
+			return value;
+		}
+		return NOT_A_PATH;
+	}
+
+	// A function with some of its values given ahead (see `bind`)
+	static function bound(func:Dynamic, given:Array<Dynamic>, holes:Array<Bool>):Dynamic
+	{
+		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var full:Array<Dynamic> = [];
+			var next:Int = 0;
+			for (index in 0...given.length) full.push(holes[index] ? args[next++] : given[index]);
+			while(next < args.length) full.push(args[next++]);
+			return Reflect.callMethod(null, func, full);
+		});
+	}
+
+	/**
+	 * A function with a rest parameter (`...values`, see HxcParser.parseFunctionArgs()): what it's given past the others goes to it as
+	 * an array. Like Polymod, an array given there is that array.
+	 */
+	static function withRest(args:Array<Argument>, func:Dynamic):Dynamic
+	{
+		if(args.length == 0 || !HxcParser.isRest(args[args.length - 1])) return func;
+		var fixed:Int = args.length - 1;
+		return Reflect.makeVarArgs(function(given:Array<Dynamic>):Dynamic
+		{
+			var call:Array<Dynamic> = given.slice(0, fixed);
+			while(call.length < fixed) call.push(null);
+			var rest:Array<Dynamic> = (given.length > fixed) ? given.slice(fixed) : [];
+			if(rest.length == 1 && Std.isOfType(rest[0], Array)) rest = rest[0];
+			call.push(rest);
+			return Reflect.callMethod(null, func, call);
+		});
+	}
+
+	// Puts an entry of a map comprehension (see HxcParser.mapCompr()): the first one makes the map, of the kind its key asks for
+	static final mapPut:Dynamic = Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+	{
+		var map:Dynamic = args[0];
+		var key:Dynamic = args[1];
+		if(!Std.isOfType(map, haxe.Constraints.IMap))
+		{
+			if(Std.isOfType(key, Int)) map = new haxe.ds.IntMap<Dynamic>();
+			else if(Std.isOfType(key, String)) map = new haxe.ds.StringMap<Dynamic>();
+			else if(Reflect.isEnumValue(key)) map = new haxe.ds.EnumValueMap<Dynamic, Dynamic>();
+			else map = new haxe.ds.ObjectMap<Dynamic, Dynamic>();
+		}
+		(map:haxe.Constraints.IMap<Dynamic, Dynamic>).set(key, args[2]);
+		return map;
+	});
 
 	// The three ways of changing a variable, when it isn't a local one it goes to the scope instead of to HScript's globals
 
@@ -596,6 +780,12 @@ class HxcInterp extends FlowInterp
 		if(o == null) error(ECustom('Invalid access to field $f (of something that is null)'));
 
 		if(Std.isOfType(o, HxcSuper)) return cast(o, HxcSuper).getField(f, level);
+		// `Type.new`, the constructor as a function (Haxe 4)
+		if(f == 'new' && (Std.isOfType(o, HxcClass) || Std.isOfType(o, Class)))
+		{
+			var me:HxcInterp = this;
+			return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic return me.construct(o, args));
+		}
 		if(Std.isOfType(o, HxcClass)) return cast(o, HxcClass).getStatic(f);
 
 		var scripted:HxcInstance = HxcRuntime.getInstance(o);
@@ -778,8 +968,14 @@ class HxcInterp extends FlowInterp
 		var type:Dynamic = scope.exists(cl) ? scope.get(cl) : (current.exists(cl) ? current.get(cl) : (imports.exists(cl) ? imports.get(cl) : null));
 		if(type == null) type = HxcRuntime.fallbacks.get(cl);
 		if(type == null) type = HxcRuntime.resolveImport(cl);
+		if(type == null) type = fromWildcards(cl);
 		if(type == null) error(ECustom('The class "$cl" does not exist on this engine'));
+		return construct(type, args);
+	}
 
+	/** A new object of a class: a script's or the engine's. */
+	public function construct(type:Dynamic, args:Array<Dynamic>):Dynamic
+	{
 		if(Std.isOfType(type, HxcClass))
 		{
 			var created:HxcInstance = new HxcInstance(cast type, args);

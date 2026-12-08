@@ -51,10 +51,8 @@ enum abstract UndoAction(String)
 
 enum abstract ChartingTheme(String)
 {
+	var VORTEX = 'vortex'; //(the editor's own, see states.editors.content.ChartEditorStyle)
 	var LIGHT = 'light';
-	var DARK = 'dark';
-	var DEFAULT = 'default';
-	var VSLICE = 'vslice';
 	var CUSTOM = 'custom';
 }
 
@@ -235,7 +233,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	}
 
 	var bg:FlxSprite;
-	var theme:ChartingTheme = DEFAULT;
+	var bgShade:FlxSprite;
+	var laneGlow:FlxSprite;
+	var theme:ChartingTheme = VORTEX;
+
+	// The editor's look over the grid (ChartEditorStyle): a plate for each field with its character's color, the glow of the line
+	var headPlates:Array<FlxSprite> = [];
+	var headAccents:Array<FlxSprite> = [];
+	var headNames:Array<FlxText> = [];
+	var timeGlow:FlxSprite;
 
 	var copiedNotes:Array<Dynamic> = [];
 	var copiedEvents:Array<Dynamic> = [];
@@ -285,6 +291,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		bg.scrollFactor.set();
 		add(bg);
 
+		// (darker toward the bottom, where the bar is)
+		bgShade = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0x330D0D0E, 0xCC0D0D0E]);
+		bgShade.scrollFactor.set();
+		bgShade.active = false;
+		add(bgShade);
+
 		if(chartEditorSave.data.autoSave != null) autoSaveCap = chartEditorSave.data.autoSave;
 		if(chartEditorSave.data.backupLimit != null) backupLimit = chartEditorSave.data.backupLimit;
 		if(chartEditorSave.data.vortex != null) vortexEnabled = chartEditorSave.data.vortex;
@@ -295,9 +307,27 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(chartEditorSave.data.customNextGridColors == null || chartEditorSave.data.customNextGridColors.length < 2)
 			chartEditorSave.data.customNextGridColors = ['5F5F5F', '4A4A4A'];
 		
-		changeTheme(chartEditorSave.data.theme != null ? chartEditorSave.data.theme : DEFAULT, false);
+		// (the editor's own look is the one it opens with, once: who picked another one after that keeps it)
+		if(chartEditorSave.data.themeVersion == null)
+		{
+			chartEditorSave.data.themeVersion = 1;
+			chartEditorSave.data.theme = VORTEX;
+		}
+		// (the themes that aren't there anymore, Dark, Psych and V-Slice, are the editor's own)
+		var saved:ChartingTheme = chartEditorSave.data.theme;
+		changeTheme((saved == LIGHT || saved == CUSTOM) ? saved : VORTEX, false);
 
 		createGrids();
+
+		// a glow behind the grid, in the middle of the screen
+		laneGlow = flixel.util.FlxGradient.createGradientFlxSprite(Std.int(gridBg.width + 260), 2, [0x00000000, 0x1CE9E6E1, 0x00000000], 1, 0);
+		laneGlow.setGraphicSize(Std.int(gridBg.width + 260), FlxG.height);
+		laneGlow.updateHitbox();
+		laneGlow.x = gridBg.x + gridBg.width / 2 - laneGlow.width / 2;
+		laneGlow.scrollFactor.set();
+		laneGlow.active = false;
+		laneGlow.visible = (theme == VORTEX);
+		insert(members.indexOf(prevGridBg), laneGlow);
 
 		waveformSprite = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF);
 		waveformSprite.scrollFactor.x = 0;
@@ -375,11 +405,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		eventLockOverlay.updateHitbox();
 		add(eventLockOverlay);
 
-		timeLine = new FlxSprite(gridBg.x, 0).makeGraphic(1, 1, FlxColor.WHITE);
-		timeLine.setGraphicSize(Std.int(gridBg.width), 4);
-		timeLine.updateHitbox();
+		timeGlow = ChartEditorStyle.makeTimeGlow(Std.int(gridBg.width + 16));
+		timeGlow.x = gridBg.x - 8;
+		timeGlow.screenCenter(Y);
+		timeGlow.scrollFactor.set();
+		timeGlow.active = false;
+		add(timeGlow);
+
+		timeLine = ChartEditorStyle.makeTimeLine(Std.int(gridBg.width));
+		timeLine.x = gridBg.x;
 		timeLine.screenCenter(Y);
 		timeLine.scrollFactor.set();
+		timeLine.active = false;
 		add(timeLine);
 		
 		var startX:Float = gridBg.x;
@@ -410,6 +447,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var iconY:Float = 50;
 		if(SHOW_EVENT_COLUMN)
 		{
+			addHeadPlate(iconX, GRID_SIZE, ChartEditorStyle.COOL);
 			eventIcon = new FlxSprite(0, iconY).loadGraphic(Paths.image('editors/eventIcon'));
 			eventIcon.antialiasing = ClientPrefs.data.antialiasing;
 			eventIcon.alpha = 0.6;
@@ -424,6 +462,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 
 		mustHitIndicator = FlxSpriteUtil.drawTriangle(new FlxSprite(0, iconY - 20).makeGraphic(16, 16, FlxColor.TRANSPARENT), 0, 0, 16);
+		mustHitIndicator.color = ChartEditorStyle.ACCENT;
 		mustHitIndicator.scrollFactor.set();
 		mustHitIndicator.flipY = true;
 		mustHitIndicator.offset.x += mustHitIndicator.width/2;
@@ -435,6 +474,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(columns > 0) gridStripes.push(columns);
 			columns += GRID_COLUMNS_PER_PLAYER;
 
+			addHeadPlate(iconX, GRID_SIZE * GRID_COLUMNS_PER_PLAYER, ChartEditorStyle.FAINT);
 			var icon:HealthIcon = new HealthIcon();
 			icon.autoAdjustOffset = false;
 			icon.y = iconY;
@@ -447,6 +487,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			icons.push(icon);
 			
 			icon.x = iconX + GRID_SIZE * (GRID_COLUMNS_PER_PLAYER/2) - icon.width/2;
+
+			var name:FlxText = new FlxText(iconX, iconY + icon.height - 4, GRID_SIZE * GRID_COLUMNS_PER_PLAYER, '', 10);
+			name.alignment = CENTER;
+			name.color = ChartEditorStyle.MUTED;
+			name.borderStyle = OUTLINE;
+			name.borderColor = ChartEditorStyle.INK;
+			name.scrollFactor.set();
+			name.active = false;
+			add(name);
+			headNames.push(name);
 			iconX += GRID_SIZE * GRID_COLUMNS_PER_PLAYER;
 		}
 
@@ -457,6 +507,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			gridStripes.push(columns);
 			columns += GRID_COLUMNS_PER_PLAYER;
 
+			addHeadPlate(iconX, GRID_SIZE * GRID_COLUMNS_PER_PLAYER, extraColor(extra));
 			var icon:HealthIcon = new HealthIcon(extraIconName(extra));
 			icon.autoAdjustOffset = false;
 			icon.y = iconY;
@@ -470,8 +521,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 			var label:FlxText = new FlxText(iconX, iconY + icon.height - 4, GRID_SIZE * GRID_COLUMNS_PER_PLAYER, Std.string(extra.tag), 10);
 			label.alignment = CENTER;
+			label.color = ChartEditorStyle.MUTED;
 			label.borderStyle = OUTLINE;
-			label.borderColor = FlxColor.BLACK;
+			label.borderColor = ChartEditorStyle.INK;
 			label.scrollFactor.set();
 			add(label);
 			extraLabels.push(label);
@@ -479,14 +531,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 		prevGridBg.stripes = nextGridBg.stripes = gridBg.stripes = gridStripes;
 		
-		selectionBox = new FlxSprite().makeGraphic(1, 1, 0xFF3399FF);
-		selectionBox.alpha = 0.25;
+		selectionBox = new FlxSprite().makeGraphic(1, 1, ChartEditorStyle.ACCENT);
+		selectionBox.alpha = 0.12;
 		selectionBox.scrollFactor.set();
 		selectionBox.visible = false;
 		add(selectionBox);
 		for (i in 0...4)
 		{
-			var edge:FlxSprite = new FlxSprite().makeGraphic(1, 1, 0xFF66B2FF);
+			var edge:FlxSprite = new FlxSprite().makeGraphic(1, 1, ChartEditorStyle.ACCENT_SOFT);
 			edge.scrollFactor.set();
 			edge.visible = false;
 			selectionEdges.push(edge);
@@ -503,6 +555,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		infoBox.scrollFactor.set();
 		infoBox.cameras = [camUI];
 		infoText = new FlxText(15, 15, 230, '', 16);
+		infoText.color = ChartEditorStyle.TEXT;
 		infoText.scrollFactor.set();
 		infoBox.getTab('Information').menu.add(infoText);
 		add(infoBox);
@@ -567,6 +620,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		addEditTab();
 		addViewTab();
 		//
+		for (box in [infoBox, mainBox, upperBox])
+		{
+			ChartEditorStyle.styleBox(box);
+			ChartEditorStyle.styleWidgets(box);
+		}
+		upperBox.bg.visible = false;
 
 		loadMusic();
 		reloadNotesDropdowns();
@@ -611,20 +670,20 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var tipText:FlxText = new FlxText(FlxG.width - 210, FlxG.height - 30 - PLAYBAR_SPACE, 200, 'Press F1 for Help', 20);
 		tipText.cameras = [camUI];
-		tipText.setFormat(null, 16, FlxColor.WHITE, RIGHT);
-		tipText.borderColor = FlxColor.BLACK;
+		tipText.setFormat(null, 16, ChartEditorStyle.MUTED, RIGHT);
+		tipText.borderColor = ChartEditorStyle.INK;
 		tipText.scrollFactor.set();
 		tipText.borderSize = 1;
 		tipText.active = false;
 		add(tipText);
 
-		tipBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		tipBg = new FlxSprite().makeGraphic(1, 1, ChartEditorStyle.INK);
 		tipBg.cameras = [camUI];
 		tipBg.scale.set(FlxG.width, FlxG.height);
 		tipBg.updateHitbox();
 		tipBg.scrollFactor.set();
 		tipBg.visible = tipBg.active = false;
-		tipBg.alpha = 0.6;
+		tipBg.alpha = 0.88;
 		add(tipBg);
 		
 		fullTipText = new FlxText(0, 0, FlxG.width - 200);
@@ -685,24 +744,19 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				bg.color = 0xFFA0A0A0;
 				gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
 				gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
-			case DARK:
-				bg.color = 0xFF222222;
-				gridColors = [0xFF3F3F3F, 0xFF2F2F2F];
-				gridColorsOther = [0xFF1F1F1F, 0xFF111111];
-			case VSLICE:
-				bg.color = 0xFF673AB7;
-				gridColors = [0xFFD0D0D0, 0xFFAFAFAF];
-				gridColorsOther = [0xFF595959, 0xFF464646];
 			case CUSTOM:
 				bg.color = CoolUtil.colorFromString(chartEditorSave.data.customBgColor);
 				gridColors = [CoolUtil.colorFromString(chartEditorSave.data.customGridColors[0]), CoolUtil.colorFromString(chartEditorSave.data.customGridColors[1])];
 				gridColorsOther = [CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[0]), CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[1])];
 			default:
-				bg.color = 0xFF303030;
-				gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
-				gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
+				theme = VORTEX;
+				bg.color = ChartEditorStyle.BACKGROUND;
+				gridColors = ChartEditorStyle.GRID.copy();
+				gridColorsOther = ChartEditorStyle.GRID_OTHER.copy();
 		}
 
+		if(laneGlow != null) laneGlow.visible = (theme == VORTEX);
+		applyGridLines();
 		if(theme != oldTheme || theme == CUSTOM)
 		{
 			if(gridBg != null)
@@ -2233,6 +2287,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		nextGridBg = new ChartingGridSprite(columnCount, gridColorsOther[0], gridColorsOther[1]);
 		prevGridBg.x = nextGridBg.x = gridBg.x;
 		prevGridBg.stripes = nextGridBg.stripes = gridBg.stripes = stripes;
+		applyGridLines();
 		
 		if(destroyed)
 		{
@@ -2775,10 +2830,108 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		for (i in 1...GRID_PLAYERS+1)
 		{
 			//trace('adding iconP$i');
-			var data:CharacterFile = loadCharacterFile(Reflect.field(PlayState.SONG, 'player$i'));
+			var data:CharacterFile = loadCharacterFile(Reflect.field(PlayState.SONG, 'player$i'), i == 1);
 			Reflect.setField(characterData, 'iconP$i', data != null && data.healthicon != null ? data.healthicon : 'face');
 			Reflect.setField(characterData, 'vocalsP$i', data != null && data.vocals_file != null ? data.vocals_file : '');
+			Reflect.setField(characterData, 'colorP$i', healthColorOf(data, ChartEditorStyle.FAINT));
+			Reflect.setField(characterData, 'nameP$i', Std.string(Reflect.field(PlayState.SONG, 'player$i')));
 		}
+	}
+
+	static function healthColorOf(data:CharacterFile, fallback:FlxColor):FlxColor
+	{
+		if(data == null || data.healthbar_colors == null || data.healthbar_colors.length < 3) return fallback;
+		return FlxColor.fromRGB(Std.int(data.healthbar_colors[0]), Std.int(data.healthbar_colors[1]), Std.int(data.healthbar_colors[2]));
+	}
+
+	function extraColor(extra:Dynamic):FlxColor
+		return healthColorOf(loadCharacterFile(extra.character), ChartEditorStyle.FAINT);
+
+	// A plate over a field of the grid, where its icon goes, with a line of its color at the bottom
+	function addHeadPlate(x:Float, width:Float, accent:FlxColor):Void
+	{
+		var plateWidth:Int = Std.int(Math.max(8, width - 4));
+		var plate:FlxSprite = ChartEditorStyle.roundPanel(plateWidth, HEAD_HEIGHT, 10, FlxColor.WHITE);
+		plate.setPosition(x + 2, HEAD_TOP);
+		plate.color = ChartEditorStyle.PANEL;
+		plate.alpha = 0.94;
+		plate.scrollFactor.set();
+		plate.active = false;
+		add(plate);
+		headPlates.push(plate);
+
+		var line:FlxSprite = new FlxSprite(x + 10, HEAD_TOP + HEAD_HEIGHT - 7).makeGraphic(1, 1, FlxColor.WHITE);
+		line.setGraphicSize(Std.int(Math.max(1, width - 20)), 3);
+		line.updateHitbox();
+		line.color = accent;
+		line.scrollFactor.set();
+		line.active = false;
+		add(line);
+		headAccents.push(line);
+	}
+
+	static inline final HEAD_TOP:Int = 28;
+	static inline final HEAD_HEIGHT:Int = 86;
+
+	// The icons fit on their plates, their names under them
+	function fitIconsOnPlates():Void
+	{
+		var firstX:Float = gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0);
+		var fieldWidth:Float = GRID_SIZE * GRID_COLUMNS_PER_PLAYER;
+		var size:Int = Std.int(Math.min(56, fieldWidth * 0.8));
+		for (num => icon in icons.concat(extraIcons))
+		{
+			if(icon == null) continue;
+			icon.setGraphicSize(0, size);
+			icon.updateHitbox();
+			icon.x = firstX + fieldWidth * num + fieldWidth / 2 - icon.width / 2;
+			icon.y = HEAD_TOP + 6;
+		}
+		for (num => label in extraLabels)
+			if(label != null) label.y = HEAD_TOP + 6 + size;
+		if(eventIcon != null) eventIcon.y = HEAD_TOP + 6 + (size - eventIcon.height) / 2;
+	}
+
+	// The colors of the plates of the main fields: their characters', the one whose section it is lit
+	function updateHeadPlates(mustHitSection:Bool):Void
+	{
+		fitIconsOnPlates();
+		var first:Int = SHOW_EVENT_COLUMN ? 1 : 0;
+		for (i in 0...GRID_PLAYERS)
+		{
+			var plate:FlxSprite = headPlates[first + i];
+			var line:FlxSprite = headAccents[first + i];
+			if(plate == null || line == null) continue;
+			var color:Null<FlxColor> = Reflect.field(characterData, 'colorP${i + 1}');
+			line.color = (color != null) ? color : ChartEditorStyle.FAINT;
+			var lit:Bool = (icons.length > 1) && ((i == 0) == mustHitSection);
+			plate.color = lit ? ChartEditorStyle.PANEL_LIGHT : ChartEditorStyle.PANEL;
+			line.alpha = lit ? 1 : 0.45;
+			if(icons[i] != null) icons[i].alpha = lit ? 1 : 0.55;
+			var name:FlxText = headNames[i];
+			if(name != null)
+			{
+				var label:String = Reflect.field(characterData, 'nameP${i + 1}');
+				if(name.text != label) name.text = (label != null) ? label : '';
+				name.color = lit ? ChartEditorStyle.TEXT : ChartEditorStyle.MUTED;
+				if(icons[i] != null) name.y = icons[i].y + icons[i].height;
+			}
+		}
+		var lit:HealthIcon = icons[mustHitSection ? 0 : 1];
+		if(lit != null)
+		{
+			mustHitIndicator.x = lit.x + lit.width / 2;
+			mustHitIndicator.y = HEAD_TOP - 12;
+		}
+	}
+
+	// The lines of the grid in the theme's colors (between the fields, and every beat with the vortex)
+	function applyGridLines():Void
+	{
+		var stripe:FlxColor = (theme == VORTEX) ? ChartEditorStyle.STRIPE : FlxColor.BLACK;
+		var beat:FlxColor = (theme == VORTEX) ? ChartEditorStyle.BEAT : 0xFF660000;
+		for (grid in [prevGridBg, gridBg, nextGridBg])
+			if(grid != null) grid.setLineColors(stripe, beat);
 	}
 	
 	var _lastSec:Int = -1;
@@ -2815,6 +2968,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				mustHitIndicator.x = iconP1.x + iconP1.width/2;
 			else
 				mustHitIndicator.x = iconP2.x + iconP2.width/2;
+			updateHeadPlates(mustHitSection);
 		}
 		_lastGfSection = isGfSection;
 		_lastSec = curSec;
@@ -5477,29 +5631,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					state.add(btn);
 
 					var btnY = 320;
-					var btn:PsychUIButton = new PsychUIButton(0, btnY, 'Light', changeTheme.bind(LIGHT));
-					btn.screenCenter(X);
-					btn.x -= 180;
-					btn.cameras = state.cameras;
-					state.add(btn);
-			
-					var btn:PsychUIButton = new PsychUIButton(0, btnY, 'Dark', changeTheme.bind(DARK));
-					btn.screenCenter(X);
-					btn.x -= 60;
-					btn.cameras = state.cameras;
-					state.add(btn);
-					
-					var btn:PsychUIButton = new PsychUIButton(0, btnY, 'Default', changeTheme.bind(DEFAULT));
-					btn.screenCenter(X);
-					btn.cameras = state.cameras;
-					btn.x += 60;
-					state.add(btn);
-			
-					var btn:PsychUIButton = new PsychUIButton(0, btnY, 'V-Slice', changeTheme.bind(VSLICE));
-					btn.screenCenter(X);
-					btn.x += 180;
-					btn.cameras = state.cameras;
-					state.add(btn);
+					// (Vortex is the editor's own)
+					var picks:Array<{label:String, theme:ChartingTheme}> = [{label: 'Vortex', theme: VORTEX}, {label: 'Light', theme: LIGHT}];
+					for (num => pick in picks)
+					{
+						var btn:PsychUIButton = new PsychUIButton(0, btnY, pick.label, changeTheme.bind(pick.theme));
+						btn.screenCenter(X);
+						btn.x += (num - 0.5) * 90;
+						btn.cameras = state.cameras;
+						state.add(btn);
+					}
 
 					btnY += 60;
 					var btn:PsychUIButton = new PsychUIButton(0, btnY, 'Custom', changeTheme.bind(CUSTOM));
@@ -5981,7 +6122,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		return fileList;
 	}
 	
-	function loadCharacterFile(char:String):CharacterFile
+	function loadCharacterFile(char:String, isPlayer:Bool = false):CharacterFile
 	{
 		if(char != null)
 		{
@@ -5989,6 +6130,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			{
 				var path:String = Paths.getPath('characters/' + char + '.json', TEXT);
 				#if MODS_ALLOWED
+				// (a V-Slice character, as the song finds it: of its mod, of the base game or of another mod, see objects.Character)
+				var vslice:Dynamic = PolymodCompat.getSongCharacterFile(char, isPlayer, path);
+				if(vslice != null)
+				{
+					var size:Dynamic = vslice.vsliceIcon;
+					if(size != null && vslice.healthicon != null) HealthIcon.useVSliceSize(vslice.healthicon, size.isPixel == true, size.scale);
+					return cast vslice;
+				}
 				var unparsedJson = File.getContent(path);
 				#else
 				var unparsedJson = Assets.getText(path);

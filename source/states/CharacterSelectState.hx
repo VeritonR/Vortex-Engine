@@ -359,6 +359,12 @@ class CharacterSelectState extends MusicBeatState
 			var icon:FlxSprite = null;
 			if(player != null) withPlayerMod(player, function() icon = makePlayerIcon(player));
 			if(icon == null) icon = makeLock(i);
+			else if(player.pixelIconOffsets != null && Std.isOfType(icon, CharSelectIcon))
+			{
+				// (V-Slice 0.9's "pixelIconOffsets" of the player's file)
+				icon.offset.x -= player.pixelIconOffsets[0];
+				icon.offset.y -= player.pixelIconOffsets[1];
+			}
 
 			icon.x += cutoutSize + 450 + (i % 3) * 107;
 			icon.y += 120 + Math.floor(i / 3) * 127;
@@ -513,14 +519,21 @@ class CharacterSelectState extends MusicBeatState
 		var preview:FlxSprite = null;
 		withPlayerMod(player, function()
 		{
-			var atlasKey:String = 'charSelect/${key}Chill';
 			if(player != null && player.playerSheet != null)
 				preview = CharSelectSheet.make(cutoutSize, 0, player.playerSheet, CharSelectSheet.PLAYER_ROLES, onPreviewAnimFinished);
-			if(preview != null) {}
-			else if(Paths.fileExists('images/$atlasKey/Animation.json', TEXT))
-				preview = new CharSelectAtlas(cutoutSize, 0, atlasKey, onPreviewAnimFinished);
-			else if(player != null)
-				preview = makeCharacterPreview(player);
+			if(preview != null) return;
+
+			// (its texture atlas: where its file says (0.9), the usual place, or 0.9's usual place)
+			var atlasKeys:Array<String> = ['charSelect/${key}Chill', 'ui/character-select/characters/$key'];
+			if(player != null && player.playerAtlas != null) atlasKeys.unshift(player.playerAtlas);
+			for (atlasKey in atlasKeys)
+			{
+				if(!Paths.fileExists('images/$atlasKey/Animation.json', TEXT)) continue;
+				preview = new CharSelectAtlas(cutoutSize, 0, atlasKey, onPreviewAnimFinished,
+					(player != null) ? player.playerAtlasAnims : null, false, (player != null) ? player.playerOffsets : null);
+				return;
+			}
+			if(player != null) preview = makeCharacterPreview(player);
 		});
 
 		if(preview != null)
@@ -566,7 +579,7 @@ class CharacterSelectState extends MusicBeatState
 				gf = CharSelectSheet.make(cutoutSize, 0, player.gfSheet, CharSelectSheet.GF_ROLES, onGFAnimFinished);
 			if(gf != null || key == null) {}
 			else if(Paths.fileExists('images/$key/Animation.json', TEXT))
-				gf = new CharSelectAtlas(cutoutSize, 0, key, onGFAnimFinished);
+				gf = new CharSelectAtlas(cutoutSize, 0, key, onGFAnimFinished, player.gfAtlasAnims, true, player.gfOffsets);
 			else
 			{
 				// spritesheet with the same name inside the folder
@@ -925,7 +938,13 @@ class CharSelectAtlas extends FlxAnimate implements CharSelectSprite
 
 	var onFinish:CharSelectSprite->String->Void;
 
-	public function new(x:Float, y:Float, key:String, ?onFinish:CharSelectSprite->String->Void)
+	/**
+	 * @param anims 	V-Slice 0.9's animations of it (`{name: "slideIn", prefix: "my slide in label"}`), when its file has them: each one
+	 * 					is played where the frame label of the same name in 0.9's usual ones would be (see `CharSelectSheet.NAMES_09`).
+	 * @param gf 		If it's a girlfriend (for the names of 0.9's animations).
+	 * @param offsets 	Where it's moved from its place (0.9's "offsets").
+	 */
+	public function new(x:Float, y:Float, key:String, ?onFinish:CharSelectSprite->String->Void, ?anims:Array<Dynamic>, gf:Bool = false, ?offsets:Array<Float>)
 	{
 		super(x, y);
 		this.onFinish = onFinish;
@@ -935,8 +954,21 @@ class CharSelectAtlas extends FlxAnimate implements CharSelectSprite
 		stageAroundOrigin = true; //(V-Slice's Character Select atlases are all placed by their files: see PsychFlxAnimate)
 		if(anim.curSymbol != null)
 		{
-			for (label in anim.curSymbol.getFrameLabelNames())
+			var labels:Array<String> = anim.curSymbol.getFrameLabelNames();
+			for (label in labels)
 				addAnimByFrameLabel(label, label);
+
+			if(anims != null) for (data in anims)
+			{
+				var role:String = CharSelectSheet.roleOf09(backend.VSliceConvert.str(data.name, ''), gf);
+				var prefix:String = backend.VSliceConvert.str(data.prefix, '');
+				if(role != null && labels.contains(prefix)) addAnimByFrameLabel(role, prefix);
+			}
+		}
+		if(offsets != null)
+		{
+			this.x += offsets[0];
+			this.y += offsets[1];
 		}
 	}
 
@@ -998,6 +1030,19 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 	public static final PLAYER_ROLES:Array<Array<String>> = [['start', 'slidein'], ['loop', 'idle'], ['confirm', 'select'], ['cancel', 'deselect'], ['leave', 'slideout']];
 	public static final GF_ROLES:Array<Array<String>> = [['loop', 'idle'], ['confirm', 'confirm'], ['cancel', 'deselect']];
 
+	/**
+	 * V-Slice 0.9's names of the animations of a player and of a girlfriend ("characterData.animations"), and the frame label of the
+	 * menu each one is played as here.
+	 */
+	public static final NAMES_09:Map<String, String> = ['slideIn' => 'slidein', 'idle' => 'idle', 'select' => 'select', 'deselect' => 'deselect', 'slideOut' => 'slideout'];
+	public static final NAMES_09_GF:Map<String, String> = ['idle' => 'idle', 'select' => 'confirm', 'deselect' => 'deselect'];
+	// (0.9's prefixes of them when the file has none)
+	static final DEFAULT_PREFIXES_09:Map<String, String> = ['slideIn' => 'slidein', 'idle' => 'idle', 'select' => 'select', 'deselect' => 'deselect', 'slideOut' => 'slideout'];
+	static final DEFAULT_PREFIXES_09_GF:Map<String, String> = ['idle' => 'idle', 'select' => 'confirm', 'deselect' => 'deselect'];
+
+	public static function roleOf09(name:String, gf:Bool):String
+		return (gf ? NAMES_09_GF : NAMES_09).get(name);
+
 	public var curAnim(default, null):String = null;
 	public var animFinished(default, null):Bool = true;
 
@@ -1032,11 +1077,31 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 		var path:String = backend.VSliceConvert.stripLibrary(backend.VSliceConvert.str(sheet.assetPath, ''));
 		frames = Paths.getSparrowAtlas(path);
 		var fps:Float = backend.VSliceConvert.num(sheet.fps, 24);
-		var names:Dynamic = sheet.animations;
-		for (role in roles)
+		if(sheet.animationList != null)
 		{
-			var prefix:String = (names != null) ? backend.VSliceConvert.str(Reflect.field(names, role[0]), '') : '';
-			if(prefix.length > 0) animation.addByPrefix(role[1], prefix, fps, false);
+			// V-Slice 0.9's "characterData" of a spritesheet: its animations by 0.9's names, its usual ones when it has none
+			var gf:Bool = (roles == GF_ROLES);
+			var list:Array<Dynamic> = backend.VSliceConvert.list(sheet.animationList);
+			if(list.length < 1) list = [for (name => prefix in (gf ? DEFAULT_PREFIXES_09_GF : DEFAULT_PREFIXES_09)) {name: name, prefix: prefix}];
+			for (data in list)
+			{
+				var role:String = roleOf09(backend.VSliceConvert.str(data.name, ''), gf);
+				var prefix:String = backend.VSliceConvert.str(data.prefix, '');
+				if(role == null || prefix.length < 1) continue;
+				var rate:Float = backend.VSliceConvert.num(data.frameRate, fps);
+				var indices:Array<Int> = [for (i in backend.VSliceConvert.list(data.frameIndices)) Std.int(i)];
+				if(indices.length > 0) animation.addByIndices(role, prefix, indices, '', rate, false);
+				else animation.addByPrefix(role, prefix, rate, false);
+			}
+		}
+		else
+		{
+			var names:Dynamic = sheet.animations;
+			for (role in roles)
+			{
+				var prefix:String = (names != null) ? backend.VSliceConvert.str(Reflect.field(names, role[0]), '') : '';
+				if(prefix.length > 0) animation.addByPrefix(role[1], prefix, fps, false);
+			}
 		}
 
 		var size:Float = backend.VSliceConvert.num(sheet.scale, 1);

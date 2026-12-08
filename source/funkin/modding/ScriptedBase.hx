@@ -36,6 +36,7 @@ class ScriptedBase implements IPlayStateScriptedClass implements IStateChangingS
 	public function onGameOver(event:ScriptEvent):Void {}
 	public function onSongRetry(event:SongRetryEvent):Void {}
 	public function onSongEvent(event:SongEventScriptEvent):Void {}
+	public function onCustomEvent(event:CustomEventScriptEvent):Void {}
 
 	public function onCountdownStart(event:CountdownScriptEvent):Void {}
 	public function onCountdownStep(event:CountdownScriptEvent):Void {}
@@ -44,6 +45,7 @@ class ScriptedBase implements IPlayStateScriptedClass implements IStateChangingS
 	public function onNoteIncoming(event:NoteScriptEvent):Void {}
 	public function onNoteHit(event:HitNoteScriptEvent):Void {}
 	public function onNoteMiss(event:NoteScriptEvent):Void {}
+	public function onNoteHoldHit(event:HoldNoteScriptEvent):Void {}
 	public function onNoteHoldDrop(event:HoldNoteScriptEvent):Void {}
 	public function onNoteGhostMiss(event:GhostMissNoteScriptEvent):Void {}
 
@@ -64,6 +66,9 @@ class ScriptedBase implements IPlayStateScriptedClass implements IStateChangingS
 	public function onFreeplayIntroDone(event:FreeplayScriptEvent):Void {}
 	public function onFreeplayOutro(event:FreeplayScriptEvent):Void {}
 	public function onFreeplayClose(event:FreeplayScriptEvent):Void {}
+	public function onCapsuleNewRank(event:CapsuleScriptEvent):Void {}
+	public function onRankSlam(event:CapsuleScriptEvent):Void {}
+	public function onCapsuleSlam(event:CapsuleScriptEvent):Void {}
 	public function onCharacterSelect(event:CharacterSelectScriptEvent):Void {}
 	public function onCharacterDeselect(event:CharacterSelectScriptEvent):Void {}
 	public function onCharacterConfirm(event:CharacterSelectScriptEvent):Void {}

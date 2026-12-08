@@ -565,12 +565,19 @@ class HxcRuntime
 			switch(decl)
 			{
 				case DImport(path, everything, alias):
-					if(everything == true) continue; //whole packages can't be listed at runtime
+					// (whole packages can't be listed at runtime: what the script asks for is looked for in them when it's used, see
+					// HxcInterp.fromWildcards())
+					if(everything == true)
+					{
+						module.wildcards.push(path.join('.'));
+						continue;
+					}
 
 					var fullPath:String = path.join('.');
 					var name:String = (alias != null && alias.length > 0) ? alias : path[path.length - 1];
 					var value:Dynamic = resolveImport(fullPath);
 					if(value == null) value = scriptType(fullPath);
+					if(value == null) value = importField(path);
 					if(value != null) module.imports.set(name, value);
 					else
 					{
@@ -695,6 +702,64 @@ class HxcRuntime
 			return scriptTypes.get(parts.join('.'));
 		}
 		return null;
+	}
+
+	/** A script's type by its whole path (see HxcInterp.byPath()): its enums and typedefs, and its classes. */
+	public static function scriptTypeByPath(path:String):Dynamic
+	{
+		var found:Dynamic = scriptType(path);
+		if(found != null) return found;
+		var name:String = path.substr(path.lastIndexOf('.') + 1);
+		var cls:HxcClass = classes.get(name);
+		return (cls != null && cls.fullName == path) ? cls : null;
+	}
+
+	/**
+	 * A static field imported by itself (`import flixel.math.FlxMath.roundDecimal;`, with `as` another name), Haxe's field import:
+	 * its value (a function of the class, mostly). Null if the path isn't one of a type's field.
+	 */
+	static function importField(path:Array<String>):Dynamic
+	{
+		if(path.length < 2) return null;
+		var owner:String = path.slice(0, path.length - 1).join('.');
+		var type:Dynamic = resolveImport(owner);
+		if(type == null) type = scriptTypeByPath(owner);
+		return (type != null) ? staticField(type, path[path.length - 1]) : null;
+	}
+
+	static function staticField(type:Dynamic, name:String):Dynamic
+	{
+		if(Std.isOfType(type, HxcClass))
+		{
+			var cls:HxcClass = cast type;
+			return cls.hasStatic(name) ? cls.getStatic(name) : null;
+		}
+		if(type == TypeOnly) return null;
+		try
+		{
+			var value:Dynamic = Reflect.getProperty(type, name);
+			if(value != null) return value;
+		}
+		catch(e:Dynamic) {}
+		return null;
+	}
+
+	/**
+	 * What a name is in a package imported whole (`import flixel.math.*;` and `FlxRect`), or a static field of a class imported that way
+	 * (`import flixel.math.FlxMath.*;` and `roundDecimal`). Null if it has nothing by that name.
+	 */
+	public static function importWildcard(pack:String, name:String):Dynamic
+	{
+		var first:Int = name.charCodeAt(0);
+		if(first >= 'A'.code && first <= 'Z'.code)
+		{
+			var found:Dynamic = resolveImport(pack + '.' + name);
+			if(found == null) found = scriptTypeByPath(pack + '.' + name);
+			if(found != null) return found;
+		}
+		var type:Dynamic = resolveImport(pack);
+		if(type == null) type = scriptTypeByPath(pack);
+		return (type != null && !Std.isOfType(type, String)) ? staticField(type, name) : null;
 	}
 
 	// Gives the files loaded before a script that declares types what they import of it
@@ -1084,6 +1149,7 @@ class HxcModule
 	public var unusedImports:Array<String> = []; //missing as well, but the script never uses them
 	public var importNames:Map<String, String> = []; //the names the missing ones are imported as
 	public var usings:Array<String> = [];
+	public var wildcards:Array<String> = []; //the packages it imports whole (`import flixel.math.*;`), and classes whose static fields it does
 	public var classes:Array<HxcClass> = [];
 
 	/**
