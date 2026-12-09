@@ -36,3 +36,8 @@ auditoria-vslice/*
 # Test tools of the assistants (kept on this computer only)
 art/tools/dev/
 art/tools/tests/
+# Image tools of the assistants (Boyfriend's colors, edges of repainted sprites)
+art/tools/bf_colors.py
+art/tools/recolor_edges.py
+art/tools/bf_vslice_frames.py
+*.png~

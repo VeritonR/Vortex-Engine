@@ -39,6 +39,9 @@ class Strumline
 
 	var hidden:Bool = false;
 	var alphas:Array<Null<Float>> = [];
+	// The receptors `visible = false` hid. Only they come back with `visible = true`: the countdown applies it again, and it showed
+	// the ones a script hid by itself (`for (part in opponentStrumline.members) part.visible = false`, the LE SSERAFIM stage's)
+	var hidHere:Array<Bool> = [];
 
 	public function new(isPlayer:Dynamic, ?playerOfStyle:Dynamic)
 	{
@@ -416,12 +419,17 @@ class Strumline
 				// Caught in the middle of that their alpha isn't the one to go back to later
 				FlxTween.cancelTweensOf(strum, ['alpha']);
 
-				if(strum.visible) alphas[i] = (strum.alpha > 0.3) ? strum.alpha : 1;
+				if(strum.visible)
+				{
+					alphas[i] = (strum.alpha > 0.3) ? strum.alpha : 1;
+					hidHere[i] = true;
+				}
 				strum.visible = false;
 				strum.alpha = 0;
 			}
-			else if(!strum.visible)
+			else if(hidHere[i] == true)
 			{
+				hidHere[i] = false;
 				strum.visible = true;
 				strum.alpha = (alphas[i] != null) ? alphas[i] : 1;
 			}

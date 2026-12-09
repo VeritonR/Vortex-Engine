@@ -4085,6 +4085,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				boyfriend.stunned = true;
 				playableCharacter.stunned = true; //(the opponent, on "Play as Opponent")
 				deathCounter++;
+				#if ACHIEVEMENTS_ALLOWED
+				if(!chartingMode && !cpuControlled)
+				{
+					if(Achievements.exists('deaths_50')) Achievements.addScore('deaths_50');
+					countHitNotes();
+				}
+				#end
 
 				paused = true;
 				canResync = false;
@@ -5456,7 +5463,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		#if ACHIEVEMENTS_ALLOWED
 		var weekNoMiss:String = WeekData.getWeekFileName() + '_nomiss';
-		checkForAchievement([weekNoMiss, 'ur_bad', 'ur_good', 'hype', 'two_keys', 'toastie' #if BASE_GAME_FILES, 'debugger' #end]);
+		checkForAchievement([weekNoMiss, 'ur_bad', 'ur_good', 'hype', 'two_keys', 'toastie' #if BASE_GAME_FILES, 'debugger' #end,
+			'sick_only', 'combo_500', 'close_call', 'opponent_side', 'extra_keys', 'vslice_song', 'mod_song', 'night_owl']);
+		countHitNotes();
 		#end
 
 		var ret:Dynamic = callOnScripts('onEndSong', null, true);
@@ -8310,6 +8319,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	#if ACHIEVEMENTS_ALLOWED
+	// The notes hit on this song go to "Ten Thousand Taps", once: at its end, or when the player dies on it
+	var hitNotesCounted:Bool = false;
+	function countHitNotes():Void
+	{
+		if(hitNotesCounted || chartingMode || cpuControlled || songHits < 1 || !Achievements.exists('notes_10k')) return;
+		hitNotesCounted = true;
+		Achievements.addScore('notes_10k', songHits);
+	}
+
 	private function checkForAchievement(achievesToCheck:Array<String> = null)
 	{
 		if(chartingMode) return;
@@ -8347,6 +8365,31 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					case 'debugger':
 						unlock = (songName == 'test' && !usedPractice);
 					#end
+
+					case 'sick_only':
+						unlock = (!usedPractice && songMisses < 1 && sicks > 0 && goods < 1 && bads < 1 && shits < 1);
+
+					case 'combo_500':
+						unlock = (!usedPractice && maxCombo >= 500);
+
+					case 'close_call': //(5% of the bar or less)
+						unlock = (!usedPractice && health > 0 && health <= 0.1);
+
+					case 'opponent_side':
+						unlock = (!usedPractice && playAsOpponent);
+
+					case 'extra_keys':
+						unlock = (!usedPractice && backend.ExtraKeys.keyCount >= 7);
+
+					case 'vslice_song': //(the V-Slice songs that come with the engine count, the Erect remixes)
+						unlock = (!usedPractice && backend.PolymodCompat.isPolymod(_lastLoadedModDirectory));
+
+					case 'mod_song':
+						unlock = (!usedPractice && _lastLoadedModDirectory != null && _lastLoadedModDirectory.length > 0
+							&& _lastLoadedModDirectory != backend.PolymodCompat.BASE_MOD);
+
+					case 'night_owl':
+						unlock = (!usedPractice && Date.now().getHours() == 3);
 				}
 			}
 			else // any FC achievements, name should be "weekFileName_nomiss", e.g: "week3_nomiss";

@@ -10,6 +10,7 @@ import flixel.math.FlxPoint;
 import flxanimate.data.AnimationData;
 import flixel.math.FlxMatrix;
 import openfl.geom.ColorTransform;
+import flixel.util.FlxDestroyUtil;
 
 @:access(flxanimate.animate.SymbolParameters)
 class FlxElement extends FlxObject implements IFlxDestroyable
@@ -31,11 +32,26 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 	 */
 	public var matrix(default, set):FlxMatrix;
 
+	// VORTEX ENGINE: what the element is drawn with, made the first time it's drawn. An atlas has an element for each thing on each of its
+	// keyframes (V-Slice's LE SSERAFIM characters have 14 thousand), most never drawn, and they all had these: the garbage collector
+	// goes through every object there is each time it runs, and stops the game for it (115 ms on that song, every 10 seconds)
 	@:allow(flxanimate.FlxAnimate)
-	var _matrix:FlxMatrix = new FlxMatrix();
+	var _matrix(get, null):FlxMatrix;
+	var _matrixMade:FlxMatrix = null;
+	function get__matrix():FlxMatrix
+	{
+		if (_matrixMade == null) _matrixMade = new FlxMatrix();
+		return _matrixMade;
+	}
 
 	@:allow(flxanimate.FlxAnimate)
-	var _color:ColorTransform = new ColorTransform();
+	var _color(get, null):ColorTransform;
+	var _colorMade:ColorTransform = null;
+	function get__color():ColorTransform
+	{
+		if (_colorMade == null) _colorMade = new ColorTransform();
+		return _colorMade;
+	}
 
 	@:allow(flxanimate.FlxAnimate)
 	var _scrollF:FlxPoint;
@@ -58,6 +74,32 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 		this.matrix = (matrix == null) ? new FlxMatrix() : matrix;
 
 	}
+
+	// VORTEX ENGINE: an element doesn't move by itself, it's placed by its matrix: none of the points `FlxObject` makes for that
+	// (velocity, acceleration, drag, the last position...), which were six objects more on each of them (see `_matrix`)
+	override function initVars():Void
+	{
+		flixelType = OBJECT;
+		pixelPerfectPosition = FlxObject.defaultPixelPerfectPosition;
+		// (the two `FlxObject` makes for its checks, which an element never runs, go back to their pools: the next element takes them)
+		_point = FlxDestroyUtil.put(_point);
+		_rect = FlxDestroyUtil.put(_rect);
+	}
+
+	// VORTEX ENGINE: the names of the atlas, one text for each name. Each element had its own copies of them, as they were read from
+	// the file (the name of a symbol is on every keyframe that has it), and each is an object more for the garbage collector
+	static var names:Map<String, String> = [];
+
+	static function named(name:String):String
+	{
+		if (name == null) return null;
+		var known:String = names.get(name);
+		if (known != null) return known;
+		names.set(name, name);
+		return name;
+	}
+
+	override public function update(elapsed:Float):Void {}
 
 	override public function toString()
 	{
@@ -150,7 +192,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 		if (symbol)
 		{
 			params = new SymbolParameters();
-			params.instance = si.IN;
+			params.instance = named(si.IN);
 
 			params.type = switch (si.ST)
 			{
@@ -172,7 +214,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 					params.instance.substring(_bl, end)
 				);
 
-				params.instance = params.instance.substring(end + 1);
+				params.instance = named(params.instance.substring(end + 1));
 			}
 
 			var loopValue = si.LP;
@@ -194,7 +236,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 
 			params.firstFrame = si.FF ?? 0;
 			params.colorEffect = AnimationData.fromColorJson(si.C);
-			params.name = si.SN;
+			params.name = named(si.SN);
 
 			var trp = si.TRP;
 
@@ -230,7 +272,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 			pos = {x: 0, y: 0};
 
 		return new FlxElement(
-			symbol ? bitmap.N : asi.N,
+			named(symbol ? bitmap.N : asi.N),
 			params,
 			new FlxMatrix(
 				m[0],

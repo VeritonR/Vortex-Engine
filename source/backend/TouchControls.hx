@@ -1064,7 +1064,7 @@ class TouchMenus implements TouchArea
 	static inline final TAP_MOVE:Float = 24;
 	static inline final BACK_SIZE:Int = 72;
 
-	static final MOUSE_SCREENS:Array<String> = ['states.MainMenuState', 'states.ModsMenuState', 'states.GalleryState', 'states.LanguageSelectState',
+	static final MOUSE_SCREENS:Array<String> = ['states.MainMenuState', 'states.ModsMenuState', 'states.GalleryState', 'states.LanguageSelectState', 'states.AchievementsMenuState',
 		'options.OptionsMenu', 'options.NotesColorSubState', 'options.NoteOffsetState', 'options.LanguageSubState', 'substates.ModCompatSubState'];
 	static final LIST_GROUPS:Array<String> = ['grpMenuShit', 'grpSongs', 'grpWeekText', 'grpOptions', 'grpControls', 'grpTexts', 'menuItems'];
 	static final LIST_MOVES:Array<String> = ['changeSelection', 'changeItem', 'changeWeek'];

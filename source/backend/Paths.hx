@@ -115,6 +115,7 @@ class Paths
 		#if flxanimate
 		atlasFiles.clear();
 		atlasFilesSize = 0;
+		flxanimate.PsychFlxAnimate.forgetSharedBoxes();
 		#end
 
 		// clear anything not in the tracked assets list
@@ -1104,19 +1105,28 @@ class Paths
 	static var atlasFilesSize:Int = 0;
 	// (how much of them is kept, in characters of the files: the parsed data takes a few times that in memory)
 	static inline final ATLAS_FILES_LIMIT:Int = #if mobile 6 #else 24 #end * 1024 * 1024;
+	// (and the biggest one that's kept. The parsed files are lots of small objects, which the garbage collector goes through each
+	// time it runs, and it stops the game for that: the LE SSERAFIM song's characters and cutscene, 14 MB of them, made each of its
+	// pauses 40 ms longer for the whole song. Boyfriend's and Girlfriend's, the ones made again in the middle of songs, are small)
+	static inline final ATLAS_FILE_LIMIT:Int = 512 * 1024;
 
 	public static function loadAnimateAtlas(spr:FlxAnimate, folderOrImg:Dynamic, spriteJson:Dynamic = null, animationJson:Dynamic = null)
 	{
+		// (which files it's made from, when they're an atlas' folder: see `PsychFlxAnimate.atlasKey`)
+		var animate:flxanimate.PsychFlxAnimate = Std.downcast(spr, flxanimate.PsychFlxAnimate);
+		if(animate != null) animate.atlasKey = null;
+
 		// an atlas' folder, with its own files: the ones read before, if it was (and if it can't be, the usual way below)
 		if(spriteJson == null && animationJson == null && Std.isOfType(folderOrImg, String))
 		{
 			var folder:String = folderOrImg;
 			var key:String = folder + '|' + #if MODS_ALLOWED Mods.currentModDirectory + #end '|' + flxanimate.PsychFlxAnimate.atlasBlendModes;
+			if(animate != null) animate.atlasKey = key;
 			var files:AtlasFiles = atlasFiles.get(key);
 			if(files == null)
 			{
 				files = readAtlasFiles(folder);
-				if(files != null && atlasFilesSize + files.size <= ATLAS_FILES_LIMIT)
+				if(files != null && files.size <= ATLAS_FILE_LIMIT && atlasFilesSize + files.size <= ATLAS_FILES_LIMIT)
 				{
 					atlasFiles.set(key, files);
 					atlasFilesSize += files.size;

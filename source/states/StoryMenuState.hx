@@ -744,7 +744,7 @@ class StoryMenuState extends MusicBeatState
 				video.antialiasing = ClientPrefs.data.antialiasing;
 				add(video); 
 				
-				video.bitmap.onFormatSetup.add(function()
+				video.bitmap.onVideoFormatSetup.add(function()
 				{
 					video.setGraphicSize(FlxG.width, FlxG.height);
 					video.updateHitbox();

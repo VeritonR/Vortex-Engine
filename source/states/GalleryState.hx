@@ -8,11 +8,16 @@ import backend.Paths;
 import backend.ClientPrefs;
 import backend.MusicBeatState;
 import states.MainMenuState;
+import states.editors.content.ChartEditorStyle as Style;
 
 #if sys
 import sys.FileSystem;
 #end
 
+/**
+ * The gallery: the pictures of `captures/` and `images/gallery/`, one at a time, with the engine's dark look (the chart editor's and
+ * the options menu's, `ChartEditorStyle`): near black bars, warm off-white text and the pink accent.
+ */
 class GalleryState extends MusicBeatState
 {
     var imagesList:Array<{name:String, path:String, ?capture:Bool}> = [];
@@ -70,7 +75,7 @@ class GalleryState extends MusicBeatState
         DiscordClient.changePresence(Language.getPhrase('discord_gallery', 'Looking at the Gallery'), null, 'menu');
         #end
 
-        bgWhite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF120820);
+        bgWhite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, Style.INK);
         add(bgWhite);
 
         bgImage = new FlxSprite();
@@ -78,71 +83,73 @@ class GalleryState extends MusicBeatState
         bgImage.antialiasing = ClientPrefs.data.antialiasing;
         add(bgImage);
 
-        // (darker at the top and the bottom, a purple tint all over)
-        shade = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xEE120820, 0x8836164F, 0x5536164F, 0xEE120820]);
+        // (darker at the top and the bottom)
+        shade = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xEE0A0A0B, 0x880A0A0B, 0x660A0A0B, 0xEE0A0A0B]);
         add(shade);
         var pattern:flixel.addons.display.FlxBackdrop = new flixel.addons.display.FlxBackdrop(Paths.image('mainmenu/othermenus/bficom'));
         pattern.velocity.set(20, 20);
         pattern.spacing.set(50, 50);
         pattern.alpha = 0.05;
+        pattern.color = 0xFF8A8680; //(the icons in gray)
         pattern.antialiasing = ClientPrefs.data.antialiasing;
         add(pattern);
 
         shadow = new FlxSprite().makeGraphic(1, 1, 0x88000000);
         add(shadow);
-        frame = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
+        frame = new FlxSprite().makeGraphic(1, 1, Style.SELECTED);
         add(frame);
 
         imageSprite = new FlxSprite();
         imageSprite.antialiasing = ClientPrefs.data.antialiasing;
         add(imageSprite);
 
-        topBar = new FlxSprite(0, 0).makeGraphic(FlxG.width, 40, 0xE21C0A30);
+        topBar = new FlxSprite(0, 0).makeGraphic(FlxG.width, 40, 0xEE131314);
         add(topBar);
-        topLine = new FlxSprite(0, 40).makeGraphic(FlxG.width, 3, 0xFFFF5FC8);
+        topLine = new FlxSprite(0, 40).makeGraphic(FlxG.width, 1, Style.EDGE);
         add(topLine);
 
-        bottomBar = new FlxSprite(0, FlxG.height - 130).makeGraphic(FlxG.width, 130, 0xE21C0A30);
+        bottomBar = new FlxSprite(0, FlxG.height - 130).makeGraphic(FlxG.width, 130, 0xEE131314);
         add(bottomBar);
-        bottomLine = new FlxSprite(0, FlxG.height - 133).makeGraphic(FlxG.width, 3, 0xFFFF5FC8);
+        bottomLine = new FlxSprite(0, FlxG.height - 131).makeGraphic(FlxG.width, 1, Style.EDGE);
         add(bottomLine);
 
-        galleryTitle = new FlxText(160, 8, 0, Language.getPhrase('gallery_title', "GALLERY"), 22);
-        galleryTitle.setFormat(Paths.font("vcr.ttf"), 22, 0xFFFF8FD8, LEFT);
+        galleryTitle = new FlxText(20, 8, 0, Language.getPhrase('gallery_title', "GALLERY"), 22);
+        galleryTitle.setFormat(Paths.font("vcr.ttf"), 22, Style.ACCENT, LEFT);
         add(galleryTitle);
         counterText = new FlxText(FlxG.width - 216, 8, 200, "", 22);
-        counterText.setFormat(Paths.font("vcr.ttf"), 22, FlxColor.WHITE, RIGHT);
+        counterText.setFormat(Paths.font("vcr.ttf"), 22, Style.TEXT, RIGHT);
         add(counterText);
 
         leftArrow = new FlxText(14, 0, 0, "<", 64);
-        leftArrow.setFormat(Paths.font("vcr.ttf"), 64, FlxColor.WHITE, LEFT, OUTLINE, 0xFF36164F);
+        leftArrow.setFormat(Paths.font("vcr.ttf"), 64, Style.TEXT, LEFT, OUTLINE, Style.INK);
         leftArrow.borderSize = 3;
         leftArrow.screenCenter(Y);
         add(leftArrow);
         rightArrow = new FlxText(FlxG.width - 50, 0, 0, ">", 64);
-        rightArrow.setFormat(Paths.font("vcr.ttf"), 64, FlxColor.WHITE, LEFT, OUTLINE, 0xFF36164F);
+        rightArrow.setFormat(Paths.font("vcr.ttf"), 64, Style.TEXT, LEFT, OUTLINE, Style.INK);
         rightArrow.borderSize = 3;
         rightArrow.screenCenter(Y);
         add(rightArrow);
 
         infoText = new FlxText(0, 10, FlxG.width, Language.getPhrase('gallery_hint', "Press F for Fullscreen | Scroll = Zoom In/Out | Drag = Move | R = Reset"), 18);
-        infoText.setFormat(Paths.font("vcr.ttf"), 18, 0xFFE7D8FF, CENTER);
+        infoText.setFormat(Paths.font("vcr.ttf"), 18, Style.MUTED, CENTER);
         infoText.antialiasing = ClientPrefs.data.antialiasing;
         add(infoText);
 
         creatorText = new FlxText(20, bottomBar.y + 20, FlxG.width - 300, "", 24);
-        creatorText.setFormat(Paths.font("vcr.ttf"), 24, 0xFFFF8FD8, LEFT);
+        creatorText.setFormat(Paths.font("vcr.ttf"), 24, Style.ACCENT_SOFT, LEFT);
         creatorText.antialiasing = ClientPrefs.data.antialiasing;
         add(creatorText);
 
-        saveButton = new FlxSprite(FlxG.width - 300, bottomBar.y + 35).makeGraphic(280, 60, 0xFFD43FA8);
+        saveButton = new FlxSprite(FlxG.width - 300, bottomBar.y + 35).makeGraphic(280, 60, FlxColor.WHITE);
+        saveButton.color = Style.SELECTED;
         add(saveButton);
         saveText = new FlxText(saveButton.x, saveButton.y + 19, saveButton.width, Language.getPhrase("gallery_save", "SAVE A COPY (S)"), 20);
-        saveText.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, CENTER);
+        saveText.setFormat(Paths.font("vcr.ttf"), 20, Style.TEXT, CENTER);
         add(saveText);
 
         titleText = new FlxText(20, creatorText.y + 40, FlxG.width - 400, "", 36);
-        titleText.setFormat(Paths.font("vcr.ttf"), 36, FlxColor.WHITE, LEFT);
+        titleText.setFormat(Paths.font("vcr.ttf"), 36, Style.TEXT, LEFT);
         titleText.antialiasing = ClientPrefs.data.antialiasing;
         add(titleText);
 
@@ -201,10 +208,13 @@ class GalleryState extends MusicBeatState
         } else {
             titleText.text = Language.getPhrase('gallery_empty', "EMPTY FOLDER!");
             creatorText.text = Language.getPhrase('gallery_empty_info', "No pictures in captures/ or images/gallery/");
-            titleText.color = FlxColor.RED;
+            titleText.color = 0xFFE06C6C; //(a softer red)
         }
 
         FlxG.mouse.visible = true;
+        #if ACHIEVEMENTS_ALLOWED
+        Achievements.unlock('gallery_visit');
+        #end
     }
 
     override function update(elapsed:Float)
@@ -252,7 +262,8 @@ class GalleryState extends MusicBeatState
             }
 
             var overSave:Bool = saveButton.visible && FlxG.mouse.overlaps(saveButton);
-            saveButton.color = overSave ? 0xFFB0A0E0 : FlxColor.WHITE;
+            saveButton.color = overSave ? Style.ACCENT : Style.SELECTED;
+            saveText.color = overSave ? Style.INK : Style.TEXT;
             if (FlxG.keys.justPressed.S || (overSave && FlxG.mouse.justPressed)) saveCopy();
 
             if (FlxG.mouse.wheel != 0)
@@ -313,7 +324,7 @@ class GalleryState extends MusicBeatState
         for (item in imagesList) if (item.path == path) return;
         imagesList.push({name: haxe.io.Path.withoutExtension(haxe.io.Path.withoutDirectory(path)), path: path, capture: true});
         if (imagesList.length == 1) {
-            titleText.color = FlxColor.WHITE;
+            titleText.color = Style.TEXT;
             changeImage(0);
         }
     }

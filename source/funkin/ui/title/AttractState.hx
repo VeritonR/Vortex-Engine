@@ -160,7 +160,7 @@ class AttractState extends MusicBeatState
         onAttractEnd();
       });
       vid.bitmap.onEndReached.add(onAttractEnd);
-      vid.bitmap.onFormatSetup.add(() ->
+      vid.bitmap.onVideoFormatSetup.add(() ->
       {
         vid.setGraphicSize(FlxG.initialWidth, FlxG.initialHeight);
         vid.updateHitbox();

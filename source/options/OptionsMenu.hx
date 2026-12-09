@@ -7,11 +7,13 @@ import flixel.addons.display.FlxBackdrop;
 import flixel.group.FlxSpriteGroup;
 import objects.StrumNote;
 import objects.NoteSplash;
+import states.editors.content.ChartEditorStyle as Style;
 
 /**
  * The options menu itself: a panel with a tab for each kind of setting (Gameplay, Graphics, Visuals, V-Slice, Vortex Engine and
  * "More": note colors, controls, delay and combo, language), the settings of the tab as "Name: < value >" lines, and what the
- * selected one does at the bottom.
+ * selected one does at the bottom. It has the engine's dark look, the chart editor's (`ChartEditorStyle`): near black panels,
+ * warm off-white text and the pink accent on what's selected.
  *
  * It's a substate so it can be opened right on top of the main menu, the main menu staying where it is underneath. `OptionsState`
  * opens it too, when the options are opened from a song or come back from "Adjust Delay and Combo".
@@ -70,12 +72,7 @@ class OptionsMenu extends MusicBeatSubstate
 	static inline final LIST_TOP:Float = PANEL_Y + TAB_H + 32;
 	static inline final LIST_BOTTOM:Float = PANEL_Y + PANEL_H - 93;
 
-	static inline final COLOR_PANEL:Int = 0xD8261038;
-	static inline final COLOR_TABS:Int = 0xFF2E1248;
-	static inline final COLOR_TAB_ON:Int = 0xFF8C4FD6;
-	static inline final COLOR_ROW_ON:Int = 0x55FF5FC8;
-	static inline final COLOR_BOTTOM:Int = 0xFF1C0A2E;
-	static inline final COLOR_TEXT:Int = 0xFFE7D8FF;
+	static inline final ACCENT_H:Int = 3; //(the pink line under the tab picked, and along the left of the line picked)
 
 	var onPlayState:Bool;
 	var inMainMenu:Bool;
@@ -86,7 +83,9 @@ class OptionsMenu extends MusicBeatSubstate
 	var tabBacks:Array<FlxSprite> = [];
 	var tabTexts:Array<FlxText> = [];
 	var tabGlow:FlxSprite;
+	var tabMark:FlxSprite;
 	var rowHighlight:FlxSprite;
+	var rowMark:FlxSprite;
 	var scrollUp:FlxSprite;
 	var scrollDown:FlxSprite;
 	var rows:Array<FlxText> = [];
@@ -157,13 +156,23 @@ class OptionsMenu extends MusicBeatSubstate
 
 		FlxG.mouse.visible = true;
 
+		var ink:FlxSprite = new FlxSprite().makeGraphic(1, 1, Style.INK);
+		ink.setGraphicSize(FlxG.width, FlxG.height);
+		ink.updateHitbox();
+		ink.scrollFactor.set();
+		add(ink);
 		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
-		bg.color = 0xFFea71fd;
+		bg.color = Style.BACKGROUND;
+		bg.alpha = 0.55;
 		bg.updateHitbox();
 		bg.screenCenter();
 		bg.scrollFactor.set();
 		add(bg);
+		// (darker at the top and the bottom)
+		var shade:FlxSprite = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]);
+		shade.scrollFactor.set();
+		add(shade);
 
 		bfBackdrop = new FlxBackdrop(Paths.image('mainmenu/othermenus/bficom'));
 		bfBackdrop.antialiasing = ClientPrefs.data.antialiasing;
@@ -172,7 +181,8 @@ class OptionsMenu extends MusicBeatSubstate
 		bfBackdrop.scrollFactor.set();
 		bfBackdrop.alpha = 0;
 		add(bfBackdrop);
-		FlxTween.tween(bfBackdrop, {alpha: 0.125}, 1.2, {ease: FlxEase.quadOut});
+		bfBackdrop.color = 0xFF8A8680; //(the icons in gray, faint)
+		FlxTween.tween(bfBackdrop, {alpha: 0.06}, 1.2, {ease: FlxEase.quadOut});
 
 		content = new FlxSpriteGroup();
 		content.scrollFactor.set();
@@ -192,17 +202,22 @@ class OptionsMenu extends MusicBeatSubstate
 
 	function makePanel():Void
 	{
-		// a soft shadow, the panel, a pink line along its top
-		var shadow:FlxSprite = new FlxSprite(PANEL_X + 8, PANEL_Y + 10).makeGraphic(Std.int(PANEL_W), Std.int(PANEL_H), 0x55000000);
+		// a soft shadow, the panel with a thin border, the tabs on a darker bar
+		var shadow:FlxSprite = new FlxSprite(PANEL_X + 8, PANEL_Y + 10).makeGraphic(Std.int(PANEL_W), Std.int(PANEL_H), 0x66000000);
 		content.add(shadow);
-		var panel:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(PANEL_W), Std.int(PANEL_H), COLOR_PANEL);
+		var border:FlxSprite = new FlxSprite(PANEL_X - 1, PANEL_Y - 1).makeGraphic(Std.int(PANEL_W + 2), Std.int(PANEL_H + 2), Style.EDGE);
+		content.add(border);
+		var panel:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(PANEL_W), Std.int(PANEL_H), Style.PANEL);
+		panel.alpha = 0.94;
 		content.add(panel);
-		var tabBar:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(PANEL_W), Std.int(TAB_H), COLOR_TABS);
+		var tabBar:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(PANEL_W), Std.int(TAB_H), Style.INK);
 		content.add(tabBar);
 
 		var tabWidth:Float = PANEL_W / TABS.length;
-		tabGlow = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(tabWidth), Std.int(TAB_H), COLOR_TAB_ON);
+		tabGlow = new FlxSprite(PANEL_X, PANEL_Y).makeGraphic(Std.int(tabWidth), Std.int(TAB_H), Style.PANEL_LIGHT);
 		content.add(tabGlow);
+		tabMark = new FlxSprite(PANEL_X, PANEL_Y + TAB_H - ACCENT_H).makeGraphic(Std.int(tabWidth), ACCENT_H, Style.ACCENT);
+		content.add(tabMark);
 		for (i => tab in TABS)
 		{
 			var back:FlxSprite = new FlxSprite(PANEL_X + i * tabWidth, PANEL_Y).makeGraphic(Std.int(tabWidth), Std.int(TAB_H), 0x00FFFFFF);
@@ -210,28 +225,31 @@ class OptionsMenu extends MusicBeatSubstate
 			content.add(back);
 
 			var text:FlxText = new FlxText(back.x, PANEL_Y + 20, tabWidth, tabName(tab), 20);
-			text.setFormat(Paths.font('vcr.ttf'), 20, FlxColor.WHITE, CENTER, OUTLINE, 0xFF140820);
-			text.borderSize = 2;
+			text.setFormat(Paths.font('vcr.ttf'), 20, Style.TEXT, CENTER);
 			tabTexts.push(text);
 			content.add(text);
 		}
-		var line:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y + TAB_H).makeGraphic(Std.int(PANEL_W), 4, 0xFFFF5FC8);
+		var line:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y + TAB_H).makeGraphic(Std.int(PANEL_W), 1, Style.EDGE);
 		content.add(line);
 
-		rowHighlight = new FlxSprite(PANEL_X + 14, LIST_TOP).makeGraphic(Std.int(PANEL_W - 28), Std.int(ROW_H - 4), COLOR_ROW_ON);
+		rowHighlight = new FlxSprite(PANEL_X + 14, LIST_TOP).makeGraphic(Std.int(PANEL_W - 28), Std.int(ROW_H - 4), Style.PANEL_LIGHT);
 		content.add(rowHighlight);
+		rowMark = new FlxSprite(PANEL_X + 14, LIST_TOP).makeGraphic(ACCENT_H + 1, Std.int(ROW_H - 4), Style.ACCENT);
+		content.add(rowMark);
 		scrollUp = makeScrollArrow(LIST_TOP - 14, -90);
 		scrollDown = makeScrollArrow(LIST_BOTTOM + 15, 90);
 
-		var bottom:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y + PANEL_H - 62).makeGraphic(Std.int(PANEL_W), 62, COLOR_BOTTOM);
+		var bottom:FlxSprite = new FlxSprite(PANEL_X, PANEL_Y + PANEL_H - 62).makeGraphic(Std.int(PANEL_W), 62, Style.INK);
 		content.add(bottom);
+		var bottomLine:FlxSprite = new FlxSprite(PANEL_X, bottom.y).makeGraphic(Std.int(PANEL_W), 1, Style.EDGE);
+		content.add(bottomLine);
 		descText = new FlxText(PANEL_X + 16, bottom.y + 6, PANEL_W - 32, '', 18);
-		descText.setFormat(Paths.font('vcr.ttf'), 18, FlxColor.WHITE, LEFT);
+		descText.setFormat(Paths.font('vcr.ttf'), 18, Style.TEXT, LEFT);
 		content.add(descText);
 
 		hintText = new FlxText(PANEL_X, PANEL_Y + PANEL_H + 6, PANEL_W, Language.getPhrase('options_tabs_hint',
 			'Q/E or TAB: tab | UP/DOWN: setting | LEFT/RIGHT: change | ENTER: on/off, open | R: default'), 16);
-		hintText.setFormat(Paths.font('vcr.ttf'), 16, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+		hintText.setFormat(Paths.font('vcr.ttf'), 16, Style.MUTED, CENTER, OUTLINE, Style.INK);
 		content.add(hintText);
 	}
 
@@ -245,6 +263,7 @@ class OptionsMenu extends MusicBeatSubstate
 		arrow.updateHitbox();
 		arrow.setPosition(PANEL_X + (PANEL_W - arrow.width) / 2, centerY - arrow.height / 2);
 		arrow.angle = angle;
+		arrow.color = Style.MUTED;
 		arrow.antialiasing = ClientPrefs.data.antialiasing;
 		arrow.visible = false;
 		content.add(arrow);
@@ -297,17 +316,20 @@ class OptionsMenu extends MusicBeatSubstate
 		for (i in 0...count)
 		{
 			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', ROW_FONT);
-			text.setFormat(Paths.font('vcr.ttf'), ROW_FONT, COLOR_TEXT, LEFT, OUTLINE, 0xFF140820);
+			text.setFormat(Paths.font('vcr.ttf'), ROW_FONT, Style.MUTED, LEFT, OUTLINE, Style.INK);
 			text.borderSize = 2;
 			rows.push(text);
-			content.insert(content.members.indexOf(rowHighlight) + 1, text);
+			content.insert(content.members.indexOf(rowMark) + 1, text);
 		}
 		for (i in 0...rows.length) refreshRow(i);
 
 		var tabWidth:Float = PANEL_W / TABS.length;
-		FlxTween.cancelTweensOf(tabGlow);
-		FlxTween.tween(tabGlow, {x: content.x + PANEL_X + curTab * tabWidth}, 0.18, {ease: FlxEase.quadOut});
-		for (i => text in tabTexts) text.alpha = (i == curTab) ? 1 : 0.6;
+		for (sprite in [tabGlow, tabMark])
+		{
+			FlxTween.cancelTweensOf(sprite);
+			FlxTween.tween(sprite, {x: content.x + PANEL_X + curTab * tabWidth}, 0.18, {ease: FlxEase.quadOut});
+		}
+		for (i => text in tabTexts) text.color = (i == curTab) ? Style.TEXT : Style.FAINT;
 
 		curRow = lastRows.exists(curTab) ? lastRows.get(curTab) : 0;
 		scroll = scrollTarget = 0;
@@ -465,7 +487,7 @@ class OptionsMenu extends MusicBeatSubstate
 			var width:Int = Std.int(FlxG.width * KEYS_ZOOM);
 			var height:Int = Std.int(FlxG.height * KEYS_ZOOM);
 			keysFrame = new FlxSprite().makeGraphic(width, height, FlxColor.TRANSPARENT, true);
-			flixel.util.FlxSpriteUtil.drawRect(keysFrame, 1, 1, width - 2, height - 2, 0xFF3C3C46, {thickness: 2, color: 0xCCFFFFFF});
+			flixel.util.FlxSpriteUtil.drawRect(keysFrame, 1, 1, width - 2, height - 2, Style.PANEL_LIGHT, {thickness: 2, color: Style.EDGE});
 			keysFrame.scrollFactor.set();
 			keysFrame.cameras = cameras;
 			add(keysFrame);
@@ -482,7 +504,7 @@ class OptionsMenu extends MusicBeatSubstate
 		var count:Int = rows.length;
 		if(count < 1)
 		{
-			rowHighlight.visible = false;
+			rowHighlight.visible = rowMark.visible = false;
 			descText.text = '';
 			return;
 		}
@@ -508,7 +530,7 @@ class OptionsMenu extends MusicBeatSubstate
 			case 'Mods': Language.getPhrase('options_mod_configs_desc', 'The settings V-Slice mods add, on V-Slice\'s own options menu.\nPsych mods have theirs on the mods menu.');
 			default: tabOptions[curRow].description;
 		}
-		descText.color = FlxColor.WHITE;
+		descText.color = Style.TEXT;
 		holdTime = 0;
 	}
 
@@ -522,14 +544,16 @@ class OptionsMenu extends MusicBeatSubstate
 			text.y = content.y + y + 6;
 			text.visible = (y >= LIST_TOP - 2 && y + ROW_H <= LIST_BOTTOM + 2);
 			var isHeader:Bool = linksOf(TABS[curTab]) == null && tabOptions[i] != null && tabOptions[i].header;
-			text.color = isHeader ? 0xFFFF8ADA : ((i == curRow) ? FlxColor.WHITE : COLOR_TEXT);
-			text.alpha = (i == curRow) ? 1 : 0.75;
+			text.color = isHeader ? Style.ACCENT_SOFT : ((i == curRow) ? Style.TEXT : Style.MUTED);
+			text.alpha = 1;
 		}
 		var selectedY:Float = LIST_TOP + curRow * ROW_H - scroll;
 		scrollUp.visible = rows.length > 0 && !rows[0].visible;
 		scrollDown.visible = rows.length > 0 && !rows[rows.length - 1].visible;
 		rowHighlight.visible = rows.length > 0 && selectedY >= LIST_TOP - 2 && selectedY + ROW_H <= LIST_BOTTOM + 2;
 		rowHighlight.y = FlxMath.lerp(content.y + selectedY, rowHighlight.y, Math.exp(-elapsed * 20));
+		rowMark.visible = rowHighlight.visible;
+		rowMark.y = rowHighlight.y;
 	}
 
 	// ------------------------------------------------------------------------------------------

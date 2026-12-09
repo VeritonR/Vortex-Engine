@@ -22,6 +22,14 @@ class VictorySubstate extends MusicBeatSubstate {
 
         // (the song stops, with both voices: the opponent's went on singing when they were apart)
         var game = PlayState.instance;
+        // (the other player was knocked out: a match won)
+        #if ACHIEVEMENTS_ALLOWED
+        if (!game.cpuControlled)
+        {
+            Achievements.unlock('online_match');
+            Achievements.unlock('online_win');
+        }
+        #end
         if (FlxG.sound.music != null) FlxG.sound.music.stop();
         if (game.vocals != null) game.vocals.stop();
         if (game.opponentVocals != null) game.opponentVocals.stop();

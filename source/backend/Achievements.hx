@@ -59,6 +59,21 @@ class Achievements {
 		createAchievement('pessy_easter_egg',		{name: "Engine Gal Pal", description: "Teehee, you found me~!", hidden: true});
 		#end
 
+		// Vortex Engine's own (checked in PlayState.checkForAchievement, except where said)
+		createAchievement('sick_only',				{name: "Sick of It All", description: "Finish a Song hitting only Sicks."});
+		createAchievement('combo_500',				{name: "Unbreakable", description: "Reach a combo of 500 in a Song."});
+		createAchievement('close_call',				{name: "By a Hair", description: "Finish a Song with almost no health left."});
+		createAchievement('opponent_side',			{name: "Switching Sides", description: "Finish a Song playing as the Opponent."});
+		createAchievement('extra_keys',				{name: "Too Many Fingers", description: "Finish a Song with 7 keys or more."});
+		createAchievement('vslice_song',			{name: "Next Generation", description: "Finish a V-Slice Song (an Erect remix counts)."});
+		createAchievement('mod_song',				{name: "Mod Enjoyer", description: "Finish a Song from a Mod."});
+		createAchievement('online_match',			{name: "Plugged In", description: "Finish an Online match."}); //(OnlineResultsSubstate, VictorySubstate)
+		createAchievement('online_win',				{name: "Friendly Competition", description: "Win an Online match."}); //(the same)
+		createAchievement('notes_10k',				{name: "Ten Thousand Taps", description: "Hit 10,000 notes.", maxScore: 10000, maxDecimals: 0});
+		createAchievement('deaths_50',				{name: "Blue Balls Collector", description: "Get a Game Over 50 times.", maxScore: 50, maxDecimals: 0}); //(PlayState.doDeathCheck)
+		createAchievement('gallery_visit',			{name: "Art Critic", description: "Take a look at the Gallery."}); //(GalleryState)
+		createAchievement('night_owl',				{name: "Night Owl", description: "Finish a Song between 3 and 4 in the morning.", hidden: true});
+
 		//dont delete this thing below
 		_originalLength = _sortID + 1;
 	}
@@ -175,6 +190,38 @@ class Achievements {
 
 	inline public static function isUnlocked(name:String)
 		return achievementsUnlocked.contains(name);
+
+	/**
+	 * The picture of an achievement: "images/achievements/<name>.png" (of its mod, for a mod's), or "<name>-pixel.png" for pixel art
+	 * (drawn without smoothing). One without a picture yet gets "achievements/placeholder".
+	 */
+	public static function icon(name:String, allowGPU:Bool = true):{graphic:flixel.graphics.FlxGraphic, pixel:Bool}
+	{
+		var image:String = 'achievements/$name';
+		var graphic:flixel.graphics.FlxGraphic = null;
+		var pixel:Bool = false;
+		#if MODS_ALLOWED
+		var lastMod:String = Mods.currentModDirectory;
+		var achievement:Achievement = achievements.get(name);
+		Mods.currentModDirectory = (achievement != null && achievement.mod != null) ? achievement.mod : '';
+		#end
+		if(Paths.fileExists('images/$image-pixel.png', IMAGE))
+		{
+			graphic = Paths.image('$image-pixel', null, allowGPU);
+			pixel = true;
+		}
+		else if(Paths.fileExists('images/$image.png', IMAGE))
+			graphic = Paths.image(image, null, allowGPU);
+		#if MODS_ALLOWED
+		Mods.currentModDirectory = lastMod;
+		#end
+		if(graphic == null)
+		{
+			graphic = Paths.image('achievements/placeholder', null, allowGPU);
+			pixel = false;
+		}
+		return {graphic: graphic, pixel: pixel};
+	}
 
 	@:allow(objects.AchievementPopup)
 	private static var _popups:Array<AchievementPopup> = [];

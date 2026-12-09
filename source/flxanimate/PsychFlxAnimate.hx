@@ -456,6 +456,19 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	var _wholeBox:FlxRect = null;
 
 	/**
+	 * Which atlas' files this one was made from, set by `Paths.loadAnimateAtlas()` (null if it doesn't know): atlases made from the
+	 * same files have the same boxes, and one works it out for all of them (see `getWholeBox()`).
+	 */
+	public var atlasKey:String = null;
+	// (unless a script changed its symbols, see `forEachSymbol()`)
+	var _ownSymbols:Bool = false;
+	// The boxes of the main timelines already worked out, by `atlasKey` (cleared with the memory, `Paths.clearStoredMemory()`)
+	static var _sharedWholeBoxes:Map<String, FlxRect> = [];
+
+	public static function forgetSharedBoxes():Void
+		_sharedWholeBoxes.clear();
+
+	/**
 	 * Gives each symbol of the atlas to a function, the way V-Slice does it as an atlas is loaded (the "onSymbolCreate" of its settings):
 	 * scripts use it to hide layers, like the hat the base game's Monster only wears on Christmas.
 	 * What the function gets has the symbol's `name` and its `timeline`, with `forEachLayer()`, `getLayer()` and the `layers` themselves.
@@ -492,6 +505,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		// (the area the atlas takes can be another now)
 		_boxes = [];
 		_wholeBox = null;
+		_ownSymbols = true;
 	}
 
 	/**
@@ -500,7 +514,19 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	public function getWholeBox():FlxRect
 	{
 		if(_wholeBox == null)
-			_wholeBox = (anim != null && anim.stageInstance != null && anim.stageInstance.symbol != null) ? getTimelineBounds(anim.stageInstance.symbol.name) : FlxRect.get();
+		{
+			var hasTimeline:Bool = (anim != null && anim.stageInstance != null && anim.stageInstance.symbol != null);
+			// It takes going through the whole timeline: a long one is a while (the LE SSERAFIM singers' lip syncs, 8 thousand frames
+			// each, 90 ms), and four singers have the same one
+			var key:String = (hasTimeline && atlasKey != null && !_ownSymbols) ? atlasKey + '|' + anim.stageInstance.symbol.name : null;
+			var shared:FlxRect = (key != null) ? _sharedWholeBoxes.get(key) : null;
+			if(shared != null) _wholeBox = FlxRect.get(shared.x, shared.y, shared.width, shared.height);
+			else
+			{
+				_wholeBox = hasTimeline ? getTimelineBounds(anim.stageInstance.symbol.name) : FlxRect.get();
+				if(key != null) _sharedWholeBoxes.set(key, FlxRect.get(_wholeBox.x, _wholeBox.y, _wholeBox.width, _wholeBox.height));
+			}
+		}
 		return _wholeBox;
 	}
 
@@ -572,20 +598,51 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		}
 	}
 
+	// The keyframe a layer is on at a frame. Searched by halves when its keyframes are in order (they are on the files): the box of a
+	// whole timeline asks for every frame, and going through the keyframes for each was the square of their count (the LE SSERAFIM
+	// singers' lip syncs, 8 thousand keyframes on one layer: 67 million steps, 90 ms)
+	var _layersInOrder:haxe.ds.ObjectMap<FlxLayer, Bool> = new haxe.ds.ObjectMap();
+
+	function keyFrameAt(layer:FlxLayer, frame:Int):FlxKeyFrame
+	{
+		var list:Array<FlxKeyFrame> = @:privateAccess layer._keyframes;
+		if(list == null) return null;
+
+		var inOrder:Null<Bool> = _layersInOrder.get(layer);
+		if(inOrder == null)
+		{
+			inOrder = true;
+			for (i in 1...list.length)
+				if(list[i] == null || list[i - 1] == null || list[i].index < list[i - 1].index + list[i - 1].duration) { inOrder = false; break; }
+			_layersInOrder.set(layer, inOrder);
+		}
+
+		if(inOrder)
+		{
+			var low:Int = 0;
+			var high:Int = list.length - 1;
+			while(low <= high)
+			{
+				var middle:Int = (low + high) >> 1;
+				var candidate:FlxKeyFrame = list[middle];
+				if(frame < candidate.index) high = middle - 1;
+				else if(frame >= candidate.index + candidate.duration) low = middle + 1;
+				else return candidate;
+			}
+			return null;
+		}
+
+		for (candidate in list)
+			if(candidate != null && candidate.index <= frame && frame < candidate.index + candidate.duration)
+				return candidate;
+		return null;
+	}
+
 	// What one layer of a symbol shows on a frame
 	function addLayerBounds(layer:FlxLayer, frame:Int, matrix:FlxMatrix, bounds:Array<Float>, depth:Int):Void
 	{
 		{
-			var keyFrame = null;
-			@:privateAccess
-			for (candidate in layer._keyframes)
-			{
-				if(candidate.index <= frame && frame < candidate.index + candidate.duration)
-				{
-					keyFrame = candidate;
-					break;
-				}
-			}
+			var keyFrame = keyFrameAt(layer, frame);
 			if(keyFrame == null) return;
 
 			for (element in keyFrame.getList())

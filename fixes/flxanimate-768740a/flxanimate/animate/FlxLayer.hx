@@ -40,8 +40,14 @@ class FlxLayer extends FlxObject implements IFilterable
 	@:allow(flxanimate.FlxAnimate)
 	var _bmp2:BitmapData;
 
+	// VORTEX ENGINE: a property, like `IFilterable` has it now (a layer still makes its own right away)
 	@:allow(flxanimate.FlxAnimate)
-	var _filterMatrix:FlxMatrix;
+	var _filterMatrix(get, set):FlxMatrix;
+	var _filterMatrixValue:FlxMatrix = null;
+	function get__filterMatrix():FlxMatrix
+		return _filterMatrixValue;
+	function set__filterMatrix(value:FlxMatrix):FlxMatrix
+		return _filterMatrixValue = value;
 
 	@:allow(flxanimate.FlxAnimate)
 	var _renderable:Bool = true;

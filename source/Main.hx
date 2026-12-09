@@ -95,7 +95,8 @@ class Main extends Sprite
 		catch(e:Dynamic) {}
 		#end
 		#if VIDEOS_ALLOWED
-		hxvlc.util.Handle.init(#if (hxvlc >= "1.8.0")  ['--no-lua'] #end);
+		// (hxvlc 2.3's own options already have "--no-lua": options given here would take the place of all of them)
+		hxvlc.util.Handle.init();
 		#end
 
 		#if LUA_ALLOWED

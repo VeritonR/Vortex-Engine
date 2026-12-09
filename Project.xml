@@ -149,11 +149,9 @@
 	<haxeflag name="-lib" value="json2object" if="HSCRIPT_ALLOWED"/>
 	<haxeflag name="-lib" value="thx.core" if="HSCRIPT_ALLOWED"/>
 	<haxeflag name="-lib" value="thx.semver" if="HSCRIPT_ALLOWED"/>
-	<haxelib name="hxvlc" if="VIDEOS_ALLOWED" version="2.0.1"/>
+	<haxelib name="hxvlc" if="VIDEOS_ALLOWED" version="2.3.5"/>
 	<!-- A file of that version of the library with a fix, used on its place: see "fixes/README.md". It has to go when the library is updated -->
-	<source path="fixes/hxvlc-2.0.1" if="VIDEOS_ALLOWED" />
-	<!-- (Android: art/buildScripts/build_android.ps1 puts libVLC's binaries of hxvlc 2.3.0 in the APK in place of these, see
-		 "fixes/README.md") -->
+	<source path="fixes/hxvlc-2.3.5" if="VIDEOS_ALLOWED" />
 	<!-- The same for OpenFL 9.3.3: shaders that don't compile on phones are tried again written by their rules -->
 	<source path="fixes/openfl-9.3.3" />
 	<!-- The same for flixel 5.6.1: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->

@@ -189,18 +189,9 @@ foreach ($lib in $libs) {
 Set-Content -Path $hashFile -Value $hash
 
 # 3b. Phones with 16 KB memory pages (some new ones, Android 15 and newer) only load libraries made for them: every 64-bit library
-# has to have its parts aligned to 16 KB (NDK r28 and newer do it; libVLC's come from fixes/hxvlc-2.0.1). One that isn't stops
+# has to have its parts aligned to 16 KB (NDK r28 and newer do it; hxvlc 2.3's libVLC is). One that isn't stops
 # the game on those phones ("program alignment (4096) cannot be smaller than system page size")
 Step 'Conferindo as bibliotecas para celulares com paginas de 16 KB'
-# (libVLC and its libc++ of hxvlc 2.3.0, aligned for those phones, in place of 2.0.1's: see fixes/README.md)
-$vlcLibs = Join-Path $root 'fixes\hxvlc-2.0.1\project\vlc\lib\Android'
-foreach ($pair in @(@('arm64-v8a', '64'), @('armeabi-v7a', 'v7'))) {
-	foreach ($name in @('vlc', 'c++_shared')) {
-		$from = Join-Path $vlcLibs "lib$name-$($pair[1]).so"
-		$to = Join-Path $jniLibs "$($pair[0])\lib$name.so"
-		if ((Test-Path $from) -and (Test-Path $to)) { Copy-Item -LiteralPath $from -Destination $to -Force }
-	}
-}
 $readelf = Join-Path $ndkTools 'llvm-readelf.exe'
 $unaligned = @()
 Get-ChildItem -Path (Join-Path $jniLibs 'arm64-v8a') -Filter '*.so' | ForEach-Object {

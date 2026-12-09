@@ -19,7 +19,7 @@ class FlxVideo extends FunkinVideoSprite
 		super(0, 0);
 		if(bitmap != null)
 		{
-			bitmap.onFormatSetup.add(function()
+			bitmap.onVideoFormatSetup.add(function()
 			{
 				if(bitmap == null || bitmap.bitmapData == null) return;
 				setGraphicSize(FlxG.width, FlxG.height);

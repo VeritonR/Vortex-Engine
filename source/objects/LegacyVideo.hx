@@ -38,7 +38,7 @@ class LegacyVideo extends Sprite
 	public var onPlaying(get, never):Event<Void->Void>;
 	public var onPaused(get, never):Event<Void->Void>;
 	public var onStopped(get, never):Event<Void->Void>;
-	public var onTextureSetup(get, never):Event<Void->Void>; //(hxvlc's onFormatSetup)
+	public var onTextureSetup(get, never):Event<Void->Void>; //(hxvlc's onVideoFormatSetup)
 	public var bitmapData(get, never):BitmapData;
 	public var isPlaying(get, never):Bool;
 	public var volume(get, set):Float;
@@ -119,7 +119,7 @@ class LegacyVideo extends Sprite
 	function get_onPlaying() return video.onPlaying;
 	function get_onPaused() return video.onPaused;
 	function get_onStopped() return video.onStopped;
-	function get_onTextureSetup() return video.onFormatSetup;
+	function get_onTextureSetup() return video.onVideoFormatSetup;
 	function get_bitmapData():BitmapData return (video != null) ? video.bitmapData : null;
 	function get_isPlaying():Bool return video != null && video.isPlaying;
 	function get_volume():Float return (video != null) ? video.volumeAdjust : 1;

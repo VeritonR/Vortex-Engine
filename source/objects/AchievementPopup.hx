@@ -5,6 +5,7 @@ import openfl.events.Event;
 import openfl.geom.Matrix;
 import flash.display.BitmapData;
 import openfl.Lib;
+import states.editors.content.ChartEditorStyle as Style;
 
 class AchievementPopup extends openfl.display.Sprite {
 	public var onFinish:Void->Void = null;
@@ -14,35 +15,20 @@ class AchievementPopup extends openfl.display.Sprite {
 	{
 		super();
 
-		// bg
-		graphics.beginFill(FlxColor.BLACK);
+		// bg: the engine's dark look (a border, the panel, a pink line along its left)
+		graphics.beginFill(Style.EDGE);
 		graphics.drawRoundRect(0, 0, 420, 130, 16, 16);
+		graphics.beginFill(Style.PANEL);
+		graphics.drawRoundRect(2, 2, 416, 126, 14, 14);
+		graphics.beginFill(Style.ACCENT);
+		graphics.drawRect(2, 18, 4, 94);
 
 		// achievement icon
-		var graphic = null;
-		var hasAntialias:Bool = ClientPrefs.data.antialiasing;
-		var image:String = 'achievements/$achieve';
-		
 		var achievement:Achievement = null;
 		if(Achievements.exists(achieve)) achievement = Achievements.get(achieve);
-
-		#if MODS_ALLOWED
-		var lastMod = Mods.currentModDirectory;
-		if(achievement != null) Mods.currentModDirectory = achievement.mod != null ? achievement.mod : '';
-		#end
-
-		if(Paths.fileExists('images/$image-pixel.png', IMAGE))
-		{
-			graphic = Paths.image('$image-pixel', false);
-			hasAntialias = false;
-		}
-		else graphic = Paths.image(image, false);
-
-		#if MODS_ALLOWED
-		Mods.currentModDirectory = lastMod;
-		#end
-
-		if(graphic == null) graphic = Paths.image('unknownMod', false);
+		var icon = Achievements.icon(achieve, false);
+		var graphic = icon.graphic;
+		var hasAntialias:Bool = ClientPrefs.data.antialiasing && !icon.pixel;
 
 		var sizeX = 100;
 		var sizeY = 100;
@@ -66,8 +52,9 @@ class AchievementPopup extends openfl.display.Sprite {
 		var textY = imgY + 20;
 
 		var text:FlxText = new FlxText(0, 0, 270, 'TEST!!!', 16);
-		text.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT);
+		text.setFormat(Paths.font("vcr.ttf"), 16, Style.TEXT, LEFT);
 		drawTextAt(text, name, textX, textY);
+		text.color = Style.MUTED;
 		drawTextAt(text, desc, textX, textY + 30);
 		graphics.endFill();
 

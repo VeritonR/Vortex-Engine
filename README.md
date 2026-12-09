@@ -85,7 +85,7 @@ Vortex Engine is made and maintained by **VeritonR**, who has been modding FNF s
 
 ### Building
 
-See the **[build instructions](docs/BUILDING.md)** (Windows, Linux, Mac and Android). The setup scripts install the library versions the engine is made with (on Haxe 4.3.7): hxcpp 4.3.2, lime 8.1.2, OpenFL 9.3.3, flixel 5.6.1, flixel-addons 3.2.2, hscript-iris 1.1.3 and hxvlc 2.0.1. **Other versions may not work**: `fixes` replaces files of some of them.
+See the **[build instructions](docs/BUILDING.md)** (Windows, Linux, Mac and Android). The setup scripts install the library versions the engine is made with (on Haxe 4.3.7): hxcpp 4.3.2, lime 8.1.2, OpenFL 9.3.3, flixel 5.6.1, flixel-addons 3.2.2, hscript-iris 1.1.3 and hxvlc 2.3.5. **Other versions may not work**: `fixes` replaces files of some of them.
 
 * **Turning parts off:** `Project.xml` has a line for each one (`LUA_ALLOWED`, `HSCRIPT_ALLOWED`, `VIDEOS_ALLOWED`, `DISCORD_ALLOWED`...). Delete it or comment it out: `<!-- the line -->`.
 * **A build without the base game's songs**, to make or share a mod: [how to export it](docs/BUILDING.md#a-build-for-mod-makers-no-base-songs).

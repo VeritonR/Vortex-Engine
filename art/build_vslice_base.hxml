@@ -1,4 +1,6 @@
 # Makes assets/base_game/vslice out of V-Slice's own assets (only Haxe is needed). From the engine's folder:
 #   haxe art/build_vslice_base.hxml "F:/Funkin/assets" "F:/Vortex Engine/assets" "F:/Vortex Engine/assets/base_game/vslice" [--dry] [--list=FILE]
+# Then give its Boyfriend the engine's colors again (a tool kept only on the engine's own computer):
+#   python art/tools/bf_vslice_frames.py
 -cp art/tools
 --run BuildVSliceBase

@@ -181,6 +181,13 @@ class OnlineResultsSubstate extends MusicBeatSubstate
 
 		var comparison = NetworkManager.compareResults(mine, other, NetworkManager.winCondition);
 		var result:Int = otherKnockedOut ? 1 : comparison.result;
+		#if ACHIEVEMENTS_ALLOWED
+		if (!game.cpuControlled)
+		{
+			Achievements.unlock('online_match');
+			if (result > 0) Achievements.unlock('online_win');
+		}
+		#end
 		NetworkManager.log('results: ' + (result > 0 ? 'won' : (result < 0 ? 'lost' : 'draw')) + ' by ' + NetworkManager.winCondition
 			+ ' (decided by ' + comparison.decidedBy + ') - mine ' + mine.score + '/' + mine.misses + '/' + mine.accuracy
 			+ ', theirs ' + other.score + '/' + other.misses + '/' + other.accuracy);

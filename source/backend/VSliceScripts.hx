@@ -983,9 +983,9 @@ class VSliceScripts
 		}));
 		HxcRuntime.customImports.set('hxcodec.flixel.FlxVideoSprite', hxvlc.flixel.FlxVideoSprite);
 		HxcRuntime.customImports.set('hxcodec.flixel.FlxVideo', objects.LegacyVideo); //(the one over the whole game)
-		// (hxCodec's "the picture is ready" is hxvlc's onFormatSetup)
+		// (hxCodec's "the picture is ready" is hxvlc's onVideoFormatSetup)
 		var textureSetup:Map<String, Dynamic> = [];
-		textureSetup.set('hxvlc.openfl.Video', function(video:hxvlc.openfl.Video):Dynamic return video.onFormatSetup);
+		textureSetup.set('hxvlc.openfl.Video', function(video:hxvlc.openfl.Video):Dynamic return video.onVideoFormatSetup);
 		HxcRuntime.memberGetters.set('onTextureSetup', textureSetup);
 		#end
 		HxcRuntime.memberReplacements.set('play', atlasPlay);
@@ -1197,6 +1197,14 @@ class VSliceScripts
 			var swap = sameAsLastSong();
 			if(swap != null)
 				for (module in modules) module.swapKept(swap, undo);
+
+			// On V-Slice the stage is the same one on the next try, it isn't told it's made again, and what its script decided at the
+			// countdown is still so: the LE SSERAFIM stage keeps that its cutscene was played (it's cleared on `onCreate()`, for when
+			// the song is left). Here the stage is made again: what its script changed then is given back to it before it's told the
+			// song starts over. Only that: the rest is about the last try's things (that the opponent's receptors were hidden, Blazin's
+			// camera put in place), which are made again here, and on V-Slice are those same ones
+			if(keptStageFields != null && stageScript != null && stageScript.cls != null && stageScript.cls.name == keptStageFields.cls)
+				stageScript.restoreFields(keptStageFields.values);
 			hxc.HxcRuntime.quietErrors = true;
 			try
 			{
@@ -1208,6 +1216,7 @@ class VSliceScripts
 			for (putBack in undo) putBack();
 		}
 		lastSong = null;
+		keptStageFields = null;
 
 		// (the update of the modules before the song is theirs, see below)
 		var playState:funkin.play.PlayState = funkin.play.PlayState.instance;
@@ -2303,6 +2312,10 @@ class VSliceScripts
 	// The stage and characters of the song that was left, for the modules on the next try (see start())
 	static var lastSong:Array<Dynamic> = null;
 
+	// What the stage's script changed when it was told the countdown starts (see start()), and those values when the song was left
+	static var countdownFields:Map<String, Bool> = [];
+	static var keptStageFields:{cls:String, values:Map<String, Dynamic>} = null;
+
 	static function songObjects():Array<Dynamic>
 	{
 		var stage = (active && facade != null) ? facade.currentStage : null;
@@ -2327,6 +2340,16 @@ class VSliceScripts
 	public static function destroy():Void
 	{
 		lastSong = songObjects();
+		keptStageFields = null;
+		if(active && stageScript != null && stageScript.cls != null && countdownFields.keys().hasNext())
+		{
+			var now:Map<String, Dynamic> = stageScript.plainFields();
+			var kept:Map<String, Dynamic> = [];
+			for (name in countdownFields.keys())
+				if(now.exists(name)) kept.set(name, now.get(name));
+			keptStageFields = {cls: stageScript.cls.name, values: kept};
+		}
+		countdownFields = [];
 
 		// PlayState.performCleanup() in V-Slice sends DESTROY to modules before the song's sprites are destroyed.
 		if(active) dispatch(new ScriptEvent(ScriptEventType.DESTROY), !facade.needsReset);
@@ -2648,7 +2671,12 @@ class VSliceScripts
 			case 'onStartCountdown':
 				// (started by `PlayState.startSong()` because a script cancelled it: it's not asked about again)
 				if(countdownForced) return false;
-				return cancelable(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_START, 'BEFORE'));
+				var before:Map<String, Dynamic> = (stageScript != null) ? stageScript.plainFields() : null;
+				var stopped:Bool = cancelable(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_START, 'BEFORE'));
+				if(before != null && stageScript != null)
+					for (name => value in stageScript.plainFields())
+						if(!before.exists(name) || before.get(name) != value) countdownFields.set(name, true);
+				return stopped;
 
 			case 'onCountdownStarted':
 				// the receptors exist now
