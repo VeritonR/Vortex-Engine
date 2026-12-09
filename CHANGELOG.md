@@ -2,6 +2,7 @@
 
 ## v1.7
 
+- The Ghost Notes afterimage (two notes at once) is painted like its character, also when a script paints it black or white through its color offsets, and it's drawn on the character's camera when a script moved the character to another one.
 - In Play as Opponent, incoming notes and holds follow the visible receptors when a song moves the opponent's lanes offscreen during an update.
 - Editor tabs skip redundant updates to hidden dropdown entries while the camera scroll factor stays the same.
 - Background PNG loading converts indexed colors once per palette and reuses the pixel buffer for 8-bit RGBA images. Repeated atlas requests reuse loaded frames before looking up the sheet description.
@@ -264,6 +265,7 @@
   - Each singer that came in stopped the game for around 100 ms. The box of their lip sync atlas (8 thousand frames) was worked out when it first showed up, and its search went through every frame for each frame. It's done while the song loads now, with a faster search, and once for all atlases made from the same files.
   - The garbage collector stops the game for around 55 ms instead of 125. Big atlas files are no longer kept in memory after loading, and the atlas library makes fewer small objects for each of their parts (a fix to the flxanimate library).
 - Videos are played by a newer version of the hxvlc library (2.3.5), with libVLC 3.0.23 on computers too. The game folder has 150 fewer libVLC files (formats games don't use, like DVDs and Blu-rays).
+- The game is built with newer versions of the Lime (8.3.2) and OpenFL (9.5.2) libraries. On Android, the APK is made with a newer Gradle (8.9).
 
 ---
 

@@ -472,7 +472,10 @@ class PsychUIInputText extends FlxSpriteGroup
 		if(textObj == null || !textObj.exists) return;
 
 		var textField = textObj.textField;
-		textField.setSelection(caretIndex, caretIndex);
+		// (only a place that's in the text: the caret is -1 before it's clicked, and OpenFL 9.5 throws on one outside it when the
+		// text is wider than the box. -1 put the text at its start, and 0 does the same)
+		var place:Int = Std.int(Math.max(0, Math.min(caretIndex, textField.text.length)));
+		textField.setSelection(place, place);
 		_caretTime = 0;
 		if(caret != null && caret.exists)
 		{

@@ -153,7 +153,7 @@
 	<!-- A file of that version of the library with a fix, used on its place: see "fixes/README.md". It has to go when the library is updated -->
 	<source path="fixes/hxvlc-2.3.5" if="VIDEOS_ALLOWED" />
 	<!-- The same for OpenFL 9.3.3: shaders that don't compile on phones are tried again written by their rules -->
-	<source path="fixes/openfl-9.3.3" />
+	<source path="fixes/openfl-9.5.2" />
 	<!-- The same for flixel 5.6.1: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->
 	<source path="fixes/flixel-5.6.1" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>

@@ -8608,6 +8608,37 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         return best;
     }
 
+    // The cameras a character is drawn on: its own, or the ones of the innermost group it's in that has some (a script that put
+    // the character, or its group, on another camera). Null when it's drawn on the default ones
+    function camerasOf(target:flixel.FlxBasic):Array<FlxCamera>
+    {
+        @:privateAccess if (target._cameras != null) return target._cameras;
+        function search(list:Array<flixel.FlxBasic>, found:Array<FlxCamera>):Array<FlxCamera>
+        {
+            for (member in list)
+            {
+                if (member == null) continue;
+                if (member == target) return (found != null) ? found : [];
+                var inner:Array<flixel.FlxBasic> = null;
+                var group:FlxTypedGroup<flixel.FlxBasic> = Std.downcast(member, FlxTypedGroup);
+                if (group != null) inner = group.members;
+                else
+                {
+                    var spriteGroup = Std.downcast(member, flixel.group.FlxSpriteGroup);
+                    if (spriteGroup != null) inner = cast spriteGroup.members;
+                }
+                if (inner == null) continue;
+                var own:Array<FlxCamera> = null;
+                @:privateAccess own = member._cameras;
+                var result = search(inner, (own != null) ? own : found);
+                if (result != null) return result;
+            }
+            return null;
+        }
+        var result = search(members, null);
+        return (result != null && result.length > 0) ? result : null;
+    }
+
     function spawnGhost(singer:Character, noteDirection:Int)
     {
         // (the one that's showing: see shownFor())
@@ -8649,7 +8680,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         ghost.flipX = char.flipX;
         ghost.flipY = char.flipY;
         ghost.angle = char.angle;
-        ghost.color = char.color;
+        // (the whole tint, not only `color`: a character painted black or white by a script, with the offsets of its color
+        // transform, has a ghost painted the same. Its own transparency stays the ghost's)
+        var tint = char.colorTransform;
+        if (tint != null)
+            ghost.setColorTransform(tint.redMultiplier, tint.greenMultiplier, tint.blueMultiplier, 1, tint.redOffset, tint.greenOffset, tint.blueOffset, 0);
+        else
+            ghost.color = char.color;
+        ghost.blend = char.blend;
         ghost.shader = char.shader; //(a character tinted by one, the ghost the same)
         ghost.scale.set(char.scale.x, char.scale.y);
         ghost.antialiasing = char.antialiasing;
@@ -8660,6 +8698,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
     function showGhost(ghost:FlxSprite, char:Character, singer:Character, noteDirection:Int):Void
     {
         ghost.alpha = 0.75;
+        // (on the character's camera: a script that moved it to another one, with its own zoom and place, has the ghost there too)
+        var characterCameras:Array<FlxCamera> = camerasOf(char);
+        if (characterCameras != null) ghost.cameras = characterCameras.copy();
 
         var groupIndex = members.indexOf(char);
         if (groupIndex == -1) groupIndex = members.indexOf(singer);

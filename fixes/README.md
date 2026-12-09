@@ -48,7 +48,7 @@ Fewer small objects for each part of an atlas. The garbage collector's full pass
 the sprite's rectangle is touched, a sprite that asked for a hitbox in its shape (`backend.DynamicHitbox.useDynamicHitbox()`) is
 only touched where it's seen. Every other sprite is checked like before.
 
-## openfl-9.3.3
+## openfl-9.5.2
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter
 than a computer's (NVIDIA's above all, which most mods were made on), and a shader that didn't compile left what had it invisible:

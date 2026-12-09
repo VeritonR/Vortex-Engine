@@ -75,6 +75,12 @@ $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 # (with this one set, Windows doesn't find gradlew.bat in its own folder)
 Remove-Item Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
+# Java (17) connects to itself through the file of a "Unix" socket in the temporary folder, and on this computer Windows refused
+# it there ("Unable to establish loopback connection": Gradle 8.9, of lime 8.3, stopped before doing anything). In a folder of the
+# build itself it works
+$socketFolder = Join-Path $root 'export\release\android\sockets'
+New-Item -ItemType Directory -Force $socketFolder | Out-Null
+$env:JAVA_TOOL_OPTIONS = "`"-Djdk.net.unixdomain.tmpdir=$($socketFolder.Replace('\', '/'))`""
 # Gradle's memory: with its own (512 MB) it ran out of it packing the game's files, and each time it left a copy of its memory
 # (java_pid*.hprof, about 500 MB) in export/release/android/bin
 $gradleMemory = '-Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"'
@@ -213,6 +219,26 @@ foreach ($abi in @('x86', 'x86_64')) {
 	if (Test-Path $extra) { Remove-Item -Recurse -Force $extra }
 }
 Step 'Montando o APK (Gradle)'
+# flixel 5.6.1 asks for android:appCategory with a condition written as `if="${lime &ge; 8.2.0}"` (its include.xml), which lime 8.2
+# and newer copy into the manifest as it is, and Gradle can't read it ("Error parsing AndroidManifest.xml"). flixel 5.9 fixed it:
+# this goes away with the next flixel
+$manifest = Join-Path $bin 'app\src\main\AndroidManifest.xml'
+if (Test-Path $manifest) {
+	$manifestText = [IO.File]::ReadAllText($manifest)
+	$cleanManifest = $manifestText.Replace(' if="lime &ge; 8.2.0"', '')
+	if ($cleanManifest -ne $manifestText) { [IO.File]::WriteAllText($manifest, $cleanManifest, (New-Object Text.UTF8Encoding $false)) }
+}
+# The native libraries go compressed in the APK, the way the manifest asks for them (extractNativeLibs, see
+# setup/android/vortexengine/src/main/AndroidManifest.xml). Gradle 8 (lime 8.3) doesn't follow the manifest: it kept them
+# uncompressed, and the APK went from 854 to 1030 MB while the phone still took a copy of them out of it when installing
+$appGradle = Join-Path $bin 'app\build.gradle'
+if (Test-Path $appGradle) {
+	$gradleText = [IO.File]::ReadAllText($appGradle)
+	if (-not $gradleText.Contains('useLegacyPackaging')) {
+		$gradleText = $gradleText.Replace("android {", "android {`n`tpackaging { jniLibs { useLegacyPackaging true } }")
+		[IO.File]::WriteAllText($appGradle, $gradleText, (New-Object Text.UTF8Encoding $false))
+	}
+}
 Push-Location $bin
 try {
 	$ErrorActionPreference = 'Continue'

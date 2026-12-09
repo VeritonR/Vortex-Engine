@@ -28,7 +28,7 @@ class AtlasGhost extends FlxSprite
 
 	override function draw():Void
 	{
-		if(character != null && character.exists) character.drawAtlasPose(pose, x, y, alpha, age);
+		@:privateAccess if(character != null && character.exists) character.drawAtlasPose(pose, x, y, alpha, age, _cameras);
 	}
 
 	override function destroy():Void
