@@ -156,33 +156,7 @@ class OptionsMenu extends MusicBeatSubstate
 
 		FlxG.mouse.visible = true;
 
-		var ink:FlxSprite = new FlxSprite().makeGraphic(1, 1, Style.INK);
-		ink.setGraphicSize(FlxG.width, FlxG.height);
-		ink.updateHitbox();
-		ink.scrollFactor.set();
-		add(ink);
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		bg.color = Style.BACKGROUND;
-		bg.alpha = 0.55;
-		bg.updateHitbox();
-		bg.screenCenter();
-		bg.scrollFactor.set();
-		add(bg);
-		// (darker at the top and the bottom)
-		var shade:FlxSprite = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]);
-		shade.scrollFactor.set();
-		add(shade);
-
-		bfBackdrop = new FlxBackdrop(Paths.image('mainmenu/othermenus/bficom'));
-		bfBackdrop.antialiasing = ClientPrefs.data.antialiasing;
-		bfBackdrop.velocity.set(35, 35);
-		bfBackdrop.spacing.set(50, 50);
-		bfBackdrop.scrollFactor.set();
-		bfBackdrop.alpha = 0;
-		add(bfBackdrop);
-		bfBackdrop.color = 0xFF8A8680; //(the icons in gray, faint)
-		FlxTween.tween(bfBackdrop, {alpha: 0.06}, 1.2, {ease: FlxEase.quadOut});
+		bfBackdrop = DarkMenu.addBackground(this).icons;
 
 		content = new FlxSpriteGroup();
 		content.scrollFactor.set();
@@ -275,6 +249,14 @@ class OptionsMenu extends MusicBeatSubstate
 		return (tab == 'More') ? Language.getPhrase('options_more', 'More') : Language.getPhrase('options_$tab', tab);
 	}
 
+	// A menu of "More" whose settings are shown on the panel, in the place of the tab's lines (ESC goes back to them). Null on the tab's own
+	var openList:String = null;
+	var openListRow:Int = 0; //(the line of "More" it was opened from)
+
+	// What the lines are now: the tab's, or the ones of a menu of "More" opened on the panel
+	inline function listName():String
+		return (openList != null) ? openList : TABS[curTab];
+
 	// The settings of a tab, read from the menu that has them
 	function optionsOf(tab:String):Array<Option>
 	{
@@ -289,6 +271,7 @@ class OptionsMenu extends MusicBeatSubstate
 				case 'Gameplay': new options.GameplaySettingsSubState();
 				case 'V-Slice': new options.InterfaceSettingsSubState();
 				case 'Vortex Engine': new options.VortexSettingsSubState();
+				case 'Mobile Options': new options.MobileSettingsSubState();
 				default: null;
 			}
 			if(menu == null) return [];
@@ -300,28 +283,13 @@ class OptionsMenu extends MusicBeatSubstate
 
 	function showTab(index:Int, playSound:Bool = true):Void
 	{
-		lastRows[curTab] = curRow;
+		lastRows[curTab] = (openList != null) ? openListRow : curRow;
+		openList = null;
 		curTab = FlxMath.wrap(index, 0, TABS.length - 1);
 		lastTab = curTab;
 		var tab:String = TABS[curTab];
 		tabOptions = optionsOf(tab);
-
-		for (row in rows)
-		{
-			content.remove(row, true);
-			row.destroy();
-		}
-		rows = [];
-		var count:Int = (linksOf(tab) != null) ? linksOf(tab).length : tabOptions.length;
-		for (i in 0...count)
-		{
-			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', ROW_FONT);
-			text.setFormat(Paths.font('vcr.ttf'), ROW_FONT, Style.MUTED, LEFT, OUTLINE, Style.INK);
-			text.borderSize = 2;
-			rows.push(text);
-			content.insert(content.members.indexOf(rowMark) + 1, text);
-		}
-		for (i in 0...rows.length) refreshRow(i);
+		makeRows();
 
 		var tabWidth:Float = PANEL_W / TABS.length;
 		for (sprite in [tabGlow, tabMark])
@@ -337,11 +305,61 @@ class OptionsMenu extends MusicBeatSubstate
 		if(playSound) FlxG.sound.play(Paths.sound('scrollMenu'));
 	}
 
+	// A menu of "More" shown on the panel, with its name over its settings
+	function showList(name:String):Void
+	{
+		openListRow = curRow;
+		openList = name;
+		var title:Option = Type.createEmptyInstance(Option);
+		title.header = true;
+		title.name = Language.getPhrase('options_' + name, name);
+		title.description = '';
+		tabOptions = [title].concat(optionsOf(name));
+		makeRows();
+		curRow = 0;
+		scroll = scrollTarget = 0;
+		changeRow(1, false); //(past its name)
+		FlxG.sound.play(Paths.sound('scrollMenu'));
+	}
+
+	// Back to the lines of "More"
+	function closeList():Void
+	{
+		openList = null;
+		tabOptions = optionsOf(TABS[curTab]);
+		makeRows();
+		curRow = openListRow;
+		scroll = scrollTarget = 0;
+		changeRow(0, false);
+	}
+
+	// A line for each setting (or menu) of what's shown
+	function makeRows():Void
+	{
+		for (row in rows)
+		{
+			content.remove(row, true);
+			row.destroy();
+		}
+		rows = [];
+		var links:Array<String> = linksOf(listName());
+		var count:Int = (links != null) ? links.length : tabOptions.length;
+		for (i in 0...count)
+		{
+			var text:FlxText = new FlxText(PANEL_X + 34, LIST_TOP + i * ROW_H + 6, PANEL_W - 68, '', ROW_FONT);
+			text.setFormat(Paths.font('vcr.ttf'), ROW_FONT, Style.MUTED, LEFT, OUTLINE, Style.INK);
+			text.borderSize = 2;
+			rows.push(text);
+			content.insert(content.members.indexOf(rowMark) + 1, text);
+		}
+		for (i in 0...rows.length) refreshRow(i);
+	}
+
 	// "Name: < value >", or the name of a menu of "More"
 	function refreshRow(index:Int):Void
 	{
 		var text:FlxText = rows[index];
-		var links:Array<String> = linksOf(TABS[curTab]);
+		var links:Array<String> = linksOf(listName());
 		if(links != null)
 		{
 			text.text = Language.getPhrase('options_' + links[index], links[index]);
@@ -400,8 +418,8 @@ class OptionsMenu extends MusicBeatSubstate
 	function updatePreview(elapsed:Float):Void
 	{
 		if(previewNotes == null) return;
-		var option:Option = (linksOf(TABS[curTab]) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
-		var wanted:Bool = TABS[curTab] == 'Visuals' && option != null && ['noteSkin', 'splashSkin', 'splashAlpha'].contains(option.variable);
+		var option:Option = (linksOf(listName()) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
+		var wanted:Bool = listName() == 'Visuals' && option != null && ['noteSkin', 'splashSkin', 'splashAlpha'].contains(option.variable);
 		var splashOption:Bool = wanted && option.variable.startsWith('splash');
 		if(wanted && !previewWanted && splashOption) splashesPending = true;
 		if(wanted && previewWanted && splashOption && previewShown >= 1 && option != lastPreviewOption) splashesPending = true;
@@ -437,7 +455,7 @@ class OptionsMenu extends MusicBeatSubstate
 
 	function updateKeysPreview(elapsed:Float):Void
 	{
-		var option:Option = (linksOf(TABS[curTab]) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
+		var option:Option = (linksOf(listName()) == null && curRow >= 0 && curRow < tabOptions.length) ? tabOptions[curRow] : null;
 		var style:String = (option != null && option.variable == 'keystrokes') ? Std.string(option.getValue()) : 'Off';
 		var wanted:Bool = style != 'Off';
 		if(wanted && style != keysPreviewStyle) makeKeysPreview(style);
@@ -511,7 +529,7 @@ class OptionsMenu extends MusicBeatSubstate
 		rowHighlight.visible = true;
 		curRow = FlxMath.wrap(curRow + change, 0, count - 1);
 		// (the titles of the "Mods" tab are skipped, in the way it was going)
-		if(linksOf(TABS[curTab]) == null)
+		if(linksOf(listName()) == null)
 		{
 			var step:Int = (change < 0) ? -1 : 1;
 			var tries:Int = 0;
@@ -524,7 +542,7 @@ class OptionsMenu extends MusicBeatSubstate
 		if(curRow < top) scrollTarget = curRow * ROW_H;
 		else if(curRow >= top + visibleRows) scrollTarget = (curRow - visibleRows + 1) * ROW_H;
 
-		descText.text = switch(TABS[curTab])
+		descText.text = switch(listName())
 		{
 			case 'More': Language.getPhrase('options_more_desc', 'Press ENTER to open.');
 			case 'Mods': Language.getPhrase('options_mod_configs_desc', 'The settings V-Slice mods add, on V-Slice\'s own options menu.\nPsych mods have theirs on the mods menu.');
@@ -543,7 +561,7 @@ class OptionsMenu extends MusicBeatSubstate
 			var y:Float = LIST_TOP + i * ROW_H - scroll;
 			text.y = content.y + y + 6;
 			text.visible = (y >= LIST_TOP - 2 && y + ROW_H <= LIST_BOTTOM + 2);
-			var isHeader:Bool = linksOf(TABS[curTab]) == null && tabOptions[i] != null && tabOptions[i].header;
+			var isHeader:Bool = linksOf(listName()) == null && tabOptions[i] != null && tabOptions[i].header;
 			text.color = isHeader ? Style.ACCENT_SOFT : ((i == curRow) ? Style.TEXT : Style.MUTED);
 			text.alpha = 1;
 		}
@@ -582,7 +600,7 @@ class OptionsMenu extends MusicBeatSubstate
 				exiting = true;
 				MusicBeatState.switchState(new options.NoteOffsetState());
 			case 'Mobile Options':
-				openSubState(new options.MobileSettingsSubState());
+				showList(label);
 			case 'Language':
 				openSubState(new options.LanguageSubState());
 			case 'Open Mod Configs':
@@ -655,12 +673,13 @@ class OptionsMenu extends MusicBeatSubstate
 		if(controls.BACK)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
-			goBack();
+			if(openList != null) closeList();
+			else goBack();
 			return;
 		}
 
 		if(rows.length < 1) return;
-		var links:Array<String> = linksOf(TABS[curTab]);
+		var links:Array<String> = linksOf(listName());
 		if(links != null)
 		{
 			if(controls.ACCEPT || clicked) openSelectedSubstate(links[curRow]);
@@ -775,7 +794,7 @@ class OptionsMenu extends MusicBeatSubstate
 	override function destroy()
 	{
 		if(current == this) current = null;
-		lastRows[curTab] = curRow;
+		lastRows[curTab] = (openList != null) ? openListRow : curRow;
 		// (the preview is the Visuals menu's own: it goes with it)
 		if(previewNotes != null) remove(previewNotes, true);
 		if(previewSplashes != null) remove(previewSplashes, true);

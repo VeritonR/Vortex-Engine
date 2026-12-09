@@ -44,13 +44,28 @@ class Seasonal
 		#if SEASONAL_THEMES
 		if (!christmas || !key.startsWith('images/') || !key.endsWith('.png')) return null;
 		if (!CHRISTMAS_IMAGES.contains(key.substring('images/'.length, key.length - '.png'.length))) return null;
-		#if MODS_ALLOWED
-		var modded:String = Paths.modFolders(key);
-		if (modded != null && FileSystem.exists(modded)) return null;
-		#end
+		if (modHasImage(key)) return null;
 		return 'assets/seasonal/christmas/' + key;
 		#else
 		return null;
+		#end
+	}
+
+	/**
+	 * If a mod has its own picture with that name ("images/menuBG.png"), which it shows in place of the game's: one in the mods'
+	 * folder. The game's own don't count: a V-Slice mod is given the base game's pictures when it doesn't have its own (see
+	 * `Paths.findInMods()`), which are the usual ones. After a menu with a V-Slice mod picked (Freeplay), the main menu found the
+	 * usual background that way and took it for the mod's: back on it, it had the usual pictures with the snow falling on them.
+	 */
+	public static function modHasImage(key:String):Bool
+	{
+		#if MODS_ALLOWED
+		var modded:String = Paths.modFolders(key);
+		if (modded == null || !FileSystem.exists(modded)) return false;
+		var folder:String = haxe.io.Path.addTrailingSlash(haxe.io.Path.normalize(Paths.mods())).toLowerCase();
+		return haxe.io.Path.normalize(modded).toLowerCase().startsWith(folder);
+		#else
+		return false;
 		#end
 	}
 }

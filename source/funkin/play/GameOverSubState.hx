@@ -128,10 +128,18 @@ class GameOverSubState
 	var real:GameOverSubstate;
 
 	/**
-	 * On V-Slice it stops the player from leaving or retrying, for the characters that have something to show first.
-	 * The engine's game over doesn't wait.
+	 * Stops the player from leaving or retrying, for the characters that have something to show first (the base game's Boyfriend,
+	 * on its rare death).
 	 */
 	public var mustNotExit:Bool = false;
+
+	// If a script made the game over on the screen wait (see `mustNotExit`)
+	public static function holdsExit(real:GameOverSubstate):Bool
+		return facade != null && facade.real == real && facade.mustNotExit;
+
+	// (the engine went on from the rare death by itself)
+	public static function letExit(real:GameOverSubstate):Void
+		if(facade != null && facade.real == real) facade.mustNotExit = false;
 
 	public var hasPlayedDeathQuote:Bool = false;
 

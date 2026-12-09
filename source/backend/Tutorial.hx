@@ -231,7 +231,7 @@ class Tutorial extends Sprite
 		button = new Sprite();
 		button.buttonMode = true;
 		button.mouseChildren = false;
-		buttonText = makeField(18, 0xFFFFFF);
+		buttonText = makeField(18, 0xE9E6E1);
 		buttonText.autoSize = LEFT;
 		buttonText.wordWrap = false;
 		buttonText.x = 12;
@@ -304,7 +304,8 @@ class Tutorial extends Sprite
 
 		var show:Bool = areaFile != null && ClientPrefs.data.tutorialButton && !OnlineChat.typing;
 		button.visible = show;
-		if(show) button.alpha = buttonHover ? 1 : 0.7;
+		if(show) button.alpha = buttonHover ? 1 : 0.8;
+		if(show && buttonHover != drawnHover) drawButton();
 
 		// (the key works even with the button hidden, but not while something is being typed)
 		if(areaFile != null && FlxG.keys != null && FlxG.keys.enabled && backend.ui.PsychUIInputText.focusOn == null && !OnlineChat.typing
@@ -361,16 +362,33 @@ class Tutorial extends Sprite
 		return null;
 	}
 
+	// The engine's dark look (the options menu's and the chart editor's, see `ChartEditorStyle`): a near black button with a thin
+	// border, the "?" in the pink accent, and the border in that pink while the mouse is on it
+	var drawnHover:Bool = false;
+
+	function drawButton():Void
+	{
+		drawnHover = buttonHover;
+		var width:Float = buttonText.textWidth + 28;
+		var height:Float = 30;
+		button.graphics.clear();
+		button.graphics.lineStyle(buttonHover ? 2 : 1, buttonHover ? 0xE07BA5 : 0x3A3A3D, 1);
+		button.graphics.beginFill(0x131314, 0.94);
+		button.graphics.drawRoundRect(0, 0, width, height, 10, 10);
+		button.graphics.endFill();
+		// (a mark of the accent on its left)
+		button.graphics.lineStyle(0, 0, 0);
+		button.graphics.beginFill(0xE07BA5, 1);
+		button.graphics.drawRect(5, 8, 3, height - 16);
+		button.graphics.endFill();
+	}
+
 	function placeButton():Void
 	{
 		buttonText.text = '? ' + Language.getPhrase('tutorial_button', 'Tutorial');
 		var width:Float = buttonText.textWidth + 28;
 		var height:Float = 30;
-		button.graphics.clear();
-		button.graphics.lineStyle(2, 0xFF5FB4, 1);
-		button.graphics.beginFill(0x1C0A30, 0.92);
-		button.graphics.drawRoundRect(0, 0, width, height, 14, 14);
-		button.graphics.endFill();
+		drawButton();
 
 		var where:Dynamic = 'top-right';
 		if(areaFile != null)

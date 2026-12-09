@@ -185,7 +185,10 @@ class GameOverSubstate extends MusicBeatSubstate
 		boyfriend.skipDance = true;
 		add(boyfriend);
 
-		FlxG.sound.play(Paths.sound(deathSoundName));
+		// V-Slice's rare death: one in 4096, Boyfriend gets up as if nothing happened, and then dies after all. The character's
+		// script does the rest (the base game's Boyfriend plays its sound and goes on to the usual death when it ends)
+		fakingOut = !opponentDeath && !fadingDeath && boyfriend.hasAnimation('fakeoutDeath') && FlxG.random.bool(fakeoutChance);
+		if(!fakingOut) FlxG.sound.play(Paths.sound(deathSoundName));
 		FlxG.camera.scroll.set();
 		FlxG.camera.target = null;
 
@@ -193,6 +196,7 @@ class GameOverSubstate extends MusicBeatSubstate
 		// Boyfriend on his saw death. What it moved it by is kept)
 		camFollow = new FlxObject(0, 0, 1, 1);
 		if(fadingDeath) startOpponentDeath();
+		else if(fakingOut) boyfriend.playAnim('fakeoutDeath', true);
 		else boyfriend.playAnim(deathAnimation('firstDeath'));
 
 		var movedX:Float = camFollow.x;
@@ -273,6 +277,16 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
 
+		// (a character with the rare death and no script for it, like V-Slice's Boyfriend of the car: the usual death after it)
+		if(fakingOut && boyfriend.getAnimationName() != 'fakeoutDeath') fakingOut = false;
+		else if(fakingOut && boyfriend.isAnimationFinished())
+		{
+			fakingOut = false;
+			funkin.play.GameOverSubState.letExit(this);
+			boyfriend.playAnim(deathAnimation('firstDeath'), true);
+			FlxG.sound.play(Paths.sound(deathSoundName));
+		}
+
 		var justPlayedLoop:Bool = false;
 		if (fadingDeath)
 		{
@@ -317,11 +331,13 @@ class GameOverSubstate extends MusicBeatSubstate
 			}
 			// ---------------------------
 
-			if (controls.ACCEPT)
+			// (V-Slice scripts can make it wait: the rare death is seen whole)
+			var held:Bool = funkin.play.GameOverSubState.holdsExit(this);
+			if (controls.ACCEPT && !held)
 			{
 				endBullshit();
 			}
-			else if (controls.BACK)
+			else if (controls.BACK && !held)
 			{
 				leaveToMenu();
 			}
@@ -369,6 +385,12 @@ class GameOverSubstate extends MusicBeatSubstate
 	/** The one who died is the opponent (Play as Opponent). */
 	public var opponentDeath(default, null):Bool = false;
 	var fadingDeath:Bool = false;
+
+	/**
+	 * The chance, in percent, of V-Slice's rare death (`fakeoutDeath`) when the character has it: one in 4096, like on V-Slice.
+	 */
+	public static var fakeoutChance:Float = 100 / 4096;
+	var fakingOut:Bool = false;
 	var fadingTime:Float = 0;
 	var fadingLooped:Bool = false;
 	var deathColor:FlxColor = FlxColor.WHITE;

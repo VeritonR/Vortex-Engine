@@ -61,8 +61,9 @@ class ControlsSubState extends MusicBeatSubstate
 	var grpBinds:FlxTypedGroup<Alphabet>;
 	var selectSpr:AttachedSprite;
 
-	var gamepadColor:FlxColor = 0xfffd7194;
-	var keyboardColor:FlxColor = 0xff7192fd;
+	// (the picture behind it: the options' gray for the keyboard, a bit of their pink for a controller)
+	var gamepadColor:FlxColor = 0xFF5A3A4A;
+	var keyboardColor:FlxColor = states.editors.content.ChartEditorStyle.BACKGROUND;
 	var onKeyboardMode:Bool = true;
 	
 	var controllerSpr:FlxSprite;
@@ -79,17 +80,10 @@ class ControlsSubState extends MusicBeatSubstate
 		options.push([true]);
 		options.push([true, defaultKey]);
 
-		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		// The engine's dark look, the options menu's (see `DarkMenu`): the list on a dark panel, the keys on light caps
+		bg = DarkMenu.addBackground(this).picture;
 		bg.color = keyboardColor;
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		bg.screenCenter();
-		add(bg);
-
-		var grid:FlxBackdrop = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x33FFFFFF, 0x0));
-		grid.velocity.set(40, 40);
-		grid.alpha = 0;
-		FlxTween.tween(grid, {alpha: 1}, 0.5, {ease: FlxEase.quadOut});
-		add(grid);
+		DarkMenu.addPanel(this, 170, -2, 960, FlxG.height + 4);
 
 		grpDisplay = new FlxTypedGroup<Alphabet>();
 		add(grpDisplay);
@@ -98,9 +92,9 @@ class ControlsSubState extends MusicBeatSubstate
 		grpBlacks = new FlxTypedGroup<AttachedSprite>();
 		add(grpBlacks);
 		selectSpr = new AttachedSprite();
-		selectSpr.makeGraphic(250, 78, FlxColor.WHITE);
+		selectSpr.makeGraphic(250, 78, states.editors.content.ChartEditorStyle.ACCENT_SOFT);
 		selectSpr.copyAlpha = false;
-		selectSpr.alpha = 0.75;
+		selectSpr.alpha = 1;
 		add(selectSpr);
 		grpBinds = new FlxTypedGroup<Alphabet>();
 		add(grpBinds);
@@ -111,10 +105,9 @@ class ControlsSubState extends MusicBeatSubstate
 		controllerSpr.animation.add('gamepad', [1], 1, false);
 		add(controllerSpr);
 
-		var text:Alphabet = new Alphabet(60, 90, 'CTRL', false);
-		text.alignment = CENTERED;
-		text.setScale(0.4);
-		add(text);
+		// (its lines are black: made light for the dark background)
+		controllerSpr.setColorTransform(1, 1, 1, 1, 200, 196, 190, 0);
+		add(DarkMenu.makeText(41, 108, 100, 'CTRL', 18, states.editors.content.ChartEditorStyle.MUTED, CENTER));
 
 		createTexts();
 	}
@@ -147,7 +140,9 @@ class ControlsSubState extends MusicBeatSubstate
 					var str:String = option[1];
 					var keyStr:String = option[2];
 					if(isDefaultKey) str = Language.getPhrase(str);
-					var text:Alphabet = new Alphabet(475, 300, !isDisplayKey ? Language.getPhrase('key_$keyStr', str) : Language.getPhrase('keygroup_$str', str), !isDisplayKey);
+					// (the names of the groups in the dark look's pink: the thin letters they had are black, lost on the dark panel)
+					var text:Alphabet = new Alphabet(475, 300, !isDisplayKey ? Language.getPhrase('key_$keyStr', str) : Language.getPhrase('keygroup_$str', str), true);
+					if(isDisplayKey) text.color = states.editors.content.ChartEditorStyle.ACCENT_SOFT;
 					text.isMenuItem = true;
 					text.changeX = false;
 					text.distancePerItem.y = 60;
@@ -217,8 +212,8 @@ class ControlsSubState extends MusicBeatSubstate
 
 			// spawn black bars at the right of the key name
 			var black:AttachedSprite = new AttachedSprite();
-			black.makeGraphic(250, 78, FlxColor.BLACK);
-			black.alphaMult = 0.4;
+			black.makeGraphic(250, 78, states.editors.content.ChartEditorStyle.MUTED);
+			black.alphaMult = 0.9;
 			black.sprTracker = text;
 			black.yAdd = -6;
 			black.xAdd = 75 + n * 300;
@@ -272,8 +267,8 @@ class ControlsSubState extends MusicBeatSubstate
 	var binding:Bool = false;
 	var holdingEsc:Float = 0;
 	var bindingBlack:FlxSprite;
-	var bindingText:Alphabet;
-	var bindingText2:Alphabet;
+	var bindingText:FlxText;
+	var bindingText2:FlxText;
 
 	var timeForMoving:Float = 0.1;
 	override function update(elapsed:Float)
@@ -304,19 +299,18 @@ class ControlsSubState extends MusicBeatSubstate
 			{
 				if(options[curOptions[curSelected]][1] != defaultKey)
 				{
-					bindingBlack = new FlxSprite().makeGraphic(1, 1, /*FlxColor.BLACK*/ FlxColor.WHITE);
+					bindingBlack = new FlxSprite().makeGraphic(1, 1, states.editors.content.ChartEditorStyle.INK);
 					bindingBlack.scale.set(FlxG.width, FlxG.height);
 					bindingBlack.updateHitbox();
 					bindingBlack.alpha = 0;
-					FlxTween.tween(bindingBlack, {alpha: 0.6}, 0.35, {ease: FlxEase.linear});
+					FlxTween.tween(bindingBlack, {alpha: 0.85}, 0.35, {ease: FlxEase.linear});
 					add(bindingBlack);
 
-					bindingText = new Alphabet(FlxG.width / 2, 160, Language.getPhrase('controls_rebinding', 'Rebinding {1}', [options[curOptions[curSelected]][3]]), false);
-					bindingText.alignment = CENTERED;
+					bindingText = DarkMenu.makeText(0, 200, FlxG.width, Language.getPhrase('controls_rebinding', 'Rebinding {1}', [options[curOptions[curSelected]][3]]), 48, null, CENTER);
 					add(bindingText);
-					
-					bindingText2 = new Alphabet(FlxG.width / 2, 340, Language.getPhrase('controls_rebinding2', 'Hold ESC to Cancel\nHold Backspace to Delete'), true);
-					bindingText2.alignment = CENTERED;
+
+					bindingText2 = DarkMenu.makeText(0, 340, FlxG.width, Language.getPhrase('controls_rebinding2', 'Hold ESC to Cancel\nHold Backspace to Delete'), 28,
+						states.editors.content.ChartEditorStyle.MUTED, CENTER);
 					add(bindingText2);
 
 					binding = true;
@@ -529,13 +523,13 @@ class ControlsSubState extends MusicBeatSubstate
 
 		if(conflictBox == null)
 		{
-			conflictBox = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+			conflictBox = new FlxSprite().makeGraphic(1, 1, states.editors.content.ChartEditorStyle.INK);
 			conflictBox.scale.set(FlxG.width - 200, 170);
 			conflictBox.updateHitbox();
 			conflictBox.screenCenter();
 			add(conflictBox);
 			conflictText = new FlxText(120, 0, FlxG.width - 240, '', 28);
-			conflictText.setFormat(Paths.font('vcr.ttf'), 28, FlxColor.YELLOW, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			conflictText.setFormat(Paths.font('vcr.ttf'), 28, states.editors.content.ChartEditorStyle.ACCENT_SOFT, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			add(conflictText);
 		}
 		conflictText.text = Language.getPhrase('controls_conflict', 'WARNING: the key {1} is also used by {2}!\nDuring a song both happen at once.\nChange one of them.',

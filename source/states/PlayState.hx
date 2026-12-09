@@ -8388,8 +8388,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						unlock = (!usedPractice && _lastLoadedModDirectory != null && _lastLoadedModDirectory.length > 0
 							&& _lastLoadedModDirectory != backend.PolymodCompat.BASE_MOD);
 
-					case 'night_owl':
-						unlock = (!usedPractice && Date.now().getHours() == 3);
+					case 'night_owl': //(from 2:00 to 4:59)
+						var hour:Int = Date.now().getHours();
+						unlock = (!usedPractice && hour >= 2 && hour < 5);
 				}
 			}
 			else // any FC achievements, name should be "weekFileName_nomiss", e.g: "week3_nomiss";

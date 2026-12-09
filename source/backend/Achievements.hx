@@ -72,7 +72,7 @@ class Achievements {
 		createAchievement('notes_10k',				{name: "Ten Thousand Taps", description: "Hit 10,000 notes.", maxScore: 10000, maxDecimals: 0});
 		createAchievement('deaths_50',				{name: "Blue Balls Collector", description: "Get a Game Over 50 times.", maxScore: 50, maxDecimals: 0}); //(PlayState.doDeathCheck)
 		createAchievement('gallery_visit',			{name: "Art Critic", description: "Take a look at the Gallery."}); //(GalleryState)
-		createAchievement('night_owl',				{name: "Night Owl", description: "Finish a Song between 3 and 4 in the morning.", hidden: true});
+		createAchievement('night_owl',				{name: "Night Owl", description: "Finish a Song between 2 and 5 in the morning.", hidden: true});
 
 		//dont delete this thing below
 		_originalLength = _sortID + 1;

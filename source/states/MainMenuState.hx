@@ -171,13 +171,7 @@ class MainMenuState extends MusicBeatState
 		if (backend.Seasonal.christmas)
 		{
 			// (the gifts are drawn for the engine's own background: not over one a mod put in its place)
-			#if MODS_ALLOWED
-			var modBackground:String = Paths.modFolders('images/menuBG.png');
-			var ownBackground:Bool = (modBackground == null || !FileSystem.exists(modBackground));
-			#else
-			var ownBackground:Bool = true;
-			#end
-			if (ownBackground)
+			if (!backend.Seasonal.modHasImage('images/menuBG.png'))
 			{
 				snowBG = makeBackground('snowbg', wide);
 				add(snowBG);

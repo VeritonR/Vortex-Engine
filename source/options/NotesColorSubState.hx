@@ -55,26 +55,17 @@ class NotesColorSubState extends MusicBeatSubstate
 		#end
 		
 		onPixel = PlayState.isPixelStage;
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		bg.color = 0xFFEA71FD;
-		bg.screenCenter();
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		add(bg);
+		// The engine's dark look, the options menu's (see `DarkMenu`): the notes on a panel, the color picker on another
+		DarkMenu.addBackground(this);
+		DarkMenu.addPanel(this, 20, 20, 680, 625);
+		DarkMenu.addPanel(this, 720, 20, 540, 680);
 
-		var grid:FlxBackdrop = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x33FFFFFF, 0x0));
-		grid.velocity.set(40, 40);
-		grid.alpha = 0;
-		FlxTween.tween(grid, {alpha: 1}, 0.5, {ease: FlxEase.quadOut});
-		add(grid);
-
-		modeBG = new FlxSprite(215, 85).makeGraphic(315, 115, FlxColor.BLACK);
+		modeBG = new FlxSprite(215, 85).makeGraphic(315, 115, states.editors.content.ChartEditorStyle.PANEL_HOVER);
 		modeBG.visible = false;
-		modeBG.alpha = 0.4;
 		add(modeBG);
 
-		notesBG = new FlxSprite(90, 192).makeGraphic(570, 190, FlxColor.BLACK);
+		notesBG = new FlxSprite(90, 192).makeGraphic(570, 190, states.editors.content.ChartEditorStyle.PANEL_HOVER);
 		notesBG.visible = false;
-		notesBG.alpha = 0.4;
 		add(notesBG);
 
 		modeNotes = new FlxTypedGroup<FlxSprite>();
@@ -85,20 +76,14 @@ class NotesColorSubState extends MusicBeatSubstate
 		previews = new FlxTypedGroup<Note>();
 		add(previews);
 		noteLabel = new FlxText(40, 620, 660, '', 22);
-		noteLabel.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+		noteLabel.setFormat(Paths.font('vcr.ttf'), 22, states.editors.content.ChartEditorStyle.TEXT, CENTER, OUTLINE, states.editors.content.ChartEditorStyle.INK);
 		add(noteLabel);
 
-		var bg:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
-		var bg:FlxSprite = new FlxSprite(750, 160).makeGraphic(FlxG.width - 780, 540, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
+		// (where the color is picked)
+		var picker:FlxSprite = new FlxSprite(750, 160).makeGraphic(FlxG.width - 780, 520, states.editors.content.ChartEditorStyle.PANEL_LIGHT);
+		add(picker);
 		
-		var text:Alphabet = new Alphabet(50, 86, 'CTRL', false);
-		text.alignment = CENTERED;
-		text.setScale(0.4);
-		add(text);
+		add(DarkMenu.makeText(30, 104, 100, 'CTRL', 18, states.editors.content.ChartEditorStyle.MUTED, CENTER));
 
 		copyButton = new FlxSprite(760, 50).loadGraphic(Paths.image('noteColorMenu/copy'));
 		copyButton.alpha = 0.6;
@@ -153,12 +138,12 @@ class NotesColorSubState extends MusicBeatSubstate
 		var tipX = 20;
 		var tipY = 660;
 		var tip:FlxText = new FlxText(tipX, tipY, 0, Language.getPhrase('note_colors_tip', 'Press RESET to Reset the selected Note Part.'), 16);
-		tip.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		tip.setFormat(Paths.font("vcr.ttf"), 16, states.editors.content.ChartEditorStyle.MUTED, LEFT, FlxTextBorderStyle.OUTLINE, states.editors.content.ChartEditorStyle.INK);
 		tip.borderSize = 2;
 		add(tip);
 
 		tipTxt = new FlxText(tipX, tipY + 24, 0, '', 16);
-		tipTxt.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		tipTxt.setFormat(Paths.font("vcr.ttf"), 16, states.editors.content.ChartEditorStyle.MUTED, LEFT, FlxTextBorderStyle.OUTLINE, states.editors.content.ChartEditorStyle.INK);
 		tipTxt.borderSize = 2;
 		add(tipTxt);
 		updateTip();
