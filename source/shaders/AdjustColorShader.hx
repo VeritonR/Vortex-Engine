@@ -114,7 +114,7 @@ class AdjustColorShader extends ErrorHandledRuntimeShader
 		];
 	}
 
-	public function toString():String
+	override public function toString():String
 	{
 		return 'AdjustColorShader($hue, $saturation, $brightness, $contrast)';
 	}

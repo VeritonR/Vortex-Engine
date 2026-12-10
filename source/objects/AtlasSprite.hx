@@ -402,8 +402,8 @@ class AtlasSprite extends FlxAnimate
 		{
 			@:privateAccess
 			{
-				frame.tileMatrix[0] = original.frame.width / frame.frame.width;
-				frame.tileMatrix[3] = original.frame.height / frame.frame.height;
+				frame.tileMatrix.a = original.frame.width / frame.frame.width;
+				frame.tileMatrix.d = original.frame.height / frame.frame.height;
 			}
 		}
 		return true;

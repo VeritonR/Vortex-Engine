@@ -924,7 +924,8 @@ class FunkinLua {
 			if(split.length > 1) {
 				obj = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length-1]);
 			}
-			if(obj != null) return obj.getGraphicMidpoint().x;
+			// (like flixel 5 counted it, which Psych's scripts were made with: see Character.getGraphicMidpoint())
+			if(obj != null) return (obj is objects.Character) ? obj.getGraphicMidpoint().x : obj.x + obj.frameWidth * 0.5;
 
 			return 0;
 		});
@@ -934,7 +935,7 @@ class FunkinLua {
 			if(split.length > 1) {
 				obj = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length-1]);
 			}
-			if(obj != null) return obj.getGraphicMidpoint().y;
+			if(obj != null) return (obj is objects.Character) ? obj.getGraphicMidpoint().y : obj.y + obj.frameHeight * 0.5;
 
 			return 0;
 		});

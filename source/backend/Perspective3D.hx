@@ -100,10 +100,10 @@ class Perspective3D
 		left -= sprite.origin.x;
 		top -= sprite.origin.y;
 
-		var uvLeft:Float = frame.uv.x;
-		var uvTop:Float = frame.uv.y;
-		var uvRight:Float = frame.uv.width;
-		var uvBottom:Float = frame.uv.height;
+		var uvLeft:Float = frame.uv.left;
+		var uvTop:Float = frame.uv.top;
+		var uvRight:Float = frame.uv.right;
+		var uvBottom:Float = frame.uv.bottom;
 		if(flipX) { var swap:Float = uvLeft; uvLeft = uvRight; uvRight = swap; }
 		if(flipY) { var swap:Float = uvTop; uvTop = uvBottom; uvBottom = swap; }
 		uvs[0] = uvLeft;  uvs[1] = uvTop;

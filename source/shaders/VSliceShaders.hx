@@ -219,15 +219,11 @@ class WiggleEffectRuntime extends ErrorHandledRuntimeShader
  */
 class RuntimePostEffectShader extends ErrorHandledRuntimeShader
 {
-	// The one every shader of the engine has, with the screen coord added. Without flixel's part of it (the alpha and the colors of what's drawn)
-	// the shader could only be on a camera: sprites are drawn with those
+	// The one every shader of the engine has, with the screen coord added. Flixel's part of it (the alpha and the colors of what's drawn,
+	// without which the shader could only be on a camera) comes with `#pragma header` and `#pragma body` since flixel 6: declaring it
+	// again here doesn't compile
 	static inline var VERTEX_SOURCE:String = '
 		#pragma header
-
-		attribute float alpha;
-		attribute vec4 colorMultiplier;
-		attribute vec4 colorOffset;
-		uniform bool hasColorTransform;
 
 		// normalized screen coord
 		//   (0, 0) is the top left of the window
@@ -237,14 +233,6 @@ class RuntimePostEffectShader extends ErrorHandledRuntimeShader
 		void main(void)
 		{
 			#pragma body
-
-			openfl_Alphav = openfl_Alpha * alpha;
-
-			if (hasColorTransform)
-			{
-				openfl_ColorOffsetv = colorOffset / 255.0;
-				openfl_ColorMultiplierv = colorMultiplier;
-			}
 
 			screenCoord = vec2(
 				openfl_TextureCoord.x > 0.0 ? 1.0 : 0.0,
@@ -366,8 +354,7 @@ class RuntimePostEffectShader extends ErrorHandledRuntimeShader
 		// (texture atlases have no frame of their own)
 		if(frame == null || frame.uv == null) return;
 
-		// the "width" and "height" of a frame's UV are really its right and bottom edges
-		setFloatArray('uFrameBounds', [frame.uv.x, frame.uv.y, frame.uv.width, frame.uv.height]);
+		setFloatArray('uFrameBounds', [frame.uv.left, frame.uv.top, frame.uv.right, frame.uv.bottom]);
 	}
 }
 

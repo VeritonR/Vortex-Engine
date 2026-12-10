@@ -86,6 +86,9 @@ class LegacyCompat
 		// (flixel's own, moved by flixel 5.3)
 		'flixel.system.FlxSound' => 'flixel.sound.FlxSound',
 		'flixel.system.FlxSoundGroup' => 'flixel.sound.FlxSoundGroup',
+		// (and by flixel 6: FlxVector was always a FlxPoint)
+		'flixel.util.FlxPath' => 'flixel.path.FlxPath',
+		'flixel.math.FlxVector' => 'flixel.math.FlxPoint',
 		// (the video players of older versions, hxCodec's: objects.LegacyVideo is them on hxvlc)
 		'hxcodec.flixel.FlxVideo' => 'objects.LegacyVideo',
 		'hxcodec.VideoHandler' => 'objects.LegacyVideo',

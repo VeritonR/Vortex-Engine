@@ -422,8 +422,7 @@ class DropShadowShader extends ErrorHandledRuntimeShader
 			return;
 		}
 
-		// (the "width" and "height" of a frame's UV are really its right and bottom edges)
-		setFloatArray('uFrameBounds', [frame.uv.x, frame.uv.y, frame.uv.width, frame.uv.height]);
+		setFloatArray('uFrameBounds', [frame.uv.left, frame.uv.top, frame.uv.right, frame.uv.bottom]);
 
 		var frameAngle:Float = frame.angle;
 		if(frameAngle != angleOffset) angleOffset = frameAngle; //a rotated frame would get the light from the wrong side
@@ -466,7 +465,7 @@ class DropShadowShader extends ErrorHandledRuntimeShader
 		];
 	}
 
-	public function toString():String
+	override public function toString():String
 	{
 		return 'DropShadowShader($angle, $distance, $strength, $threshold)';
 	}

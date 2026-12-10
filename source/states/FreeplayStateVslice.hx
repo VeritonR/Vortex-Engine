@@ -2461,7 +2461,7 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 
 		if(fadeShader == null) fadeShader = new BlueFade();
-		FlxG.camera.setFilters([new ShaderFilter(fadeShader)]);
+		FlxG.camera.filters = [new ShaderFilter(fadeShader)];
 		FlxG.camera.filtersEnabled = true;
 		fadeShader.fade(from, to, 0.8, {
 			ease: FlxEase.quadIn,

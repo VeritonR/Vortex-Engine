@@ -131,20 +131,13 @@ class FunkinSoundTray extends FlxSoundTray
     screenCenter();
   }
 
-  // VORTEX ENGINE: the engine's flixel calls show() for both (V-Slice's calls showIncrement() and showDecrement())
-  override public function show(up:Bool = false):Void
-  {
-    moveTrayMakeVisible(up);
-    saveVolumePreferences();
-  }
-
-  public function showIncrement():Void
+  override public function showIncrement():Void
   {
     moveTrayMakeVisible(true);
     saveVolumePreferences();
   }
 
-  public function showDecrement():Void
+  override public function showDecrement():Void
   {
     moveTrayMakeVisible(false);
     saveVolumePreferences();

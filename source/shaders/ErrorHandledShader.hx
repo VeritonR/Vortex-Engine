@@ -93,8 +93,20 @@ class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandle
 	public function new(?shaderName:String, ?fragmentSource:String, ?vertexSource:String)
 	{
 		this.shaderName = shaderName;
-		super(fragmentSource, vertexSource);
+		super(fragmentSource, withoutFlixelDeclarations(vertexSource));
 		fillEmptySamplers();
+	}
+
+	/**
+	 * Vertex shaders made for flixel 5 declare flixel's part of it (the alpha and the colors of what's drawn) after `#pragma header`,
+	 * which flixel 6 puts in the header itself: declared twice, the shader doesn't compile and the game closed. Those lines are taken
+	 * out (what the shader does with them in `main` still works).
+	 */
+	static final FLIXEL_DECLARATION:EReg = ~/^[ \t]*(attribute[ \t]+float[ \t]+alpha|attribute[ \t]+vec4[ \t]+colorMultiplier|attribute[ \t]+vec4[ \t]+colorOffset|uniform[ \t]+bool[ \t]+hasColorTransform)[ \t]*;/gm;
+	static function withoutFlixelDeclarations(vertexSource:String):String
+	{
+		if (vertexSource == null || vertexSource.indexOf('#pragma header') < 0) return vertexSource;
+		return FLIXEL_DECLARATION.replace(vertexSource, '');
 	}
 
 	/**

@@ -237,11 +237,11 @@ class Sprite3D extends Node3D
 
 		// the part of the texture: the frame, mirrored with the sprite
 		var flip:Bool = sprite.flipX != frame.flipX;
-		var uv = frame.uv; // (left, top, right, bottom)
-		material.uvOffsetX = flip ? uv.width : uv.x;
-		material.uvScaleX = flip ? (uv.x - uv.width) : (uv.width - uv.x);
-		material.uvOffsetY = uv.y;
-		material.uvScaleY = uv.height - uv.y;
+		var uv = frame.uv;
+		material.uvOffsetX = flip ? uv.right : uv.left;
+		material.uvScaleX = flip ? (uv.left - uv.right) : (uv.right - uv.left);
+		material.uvOffsetY = uv.top;
+		material.uvScaleY = uv.bottom - uv.top;
 
 		// where its picture is drawn, in the sprite's own pixels: the frame's box, scaled around its origin, moved by its offset
 		var fw:Float = sprite.frameWidth;

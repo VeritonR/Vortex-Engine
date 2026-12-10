@@ -257,6 +257,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	var lilBf:FlxSprite;
     var lilOpp:FlxSprite;
+    var lilExtraOpp:FlxSprite;
 
 	override function create()
 	{
@@ -357,7 +358,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilStage.antialiasing = false;
         lilStage.scrollFactor.set(0, 0);
         lilStage.x = 10;
-        lilStage.y = FlxG.height - 266 - PLAYBAR_SPACE;
+        lilStage.y = FlxG.height - 60 - PLAYBAR_SPACE;
         lilStage.setGraphicSize(Std.int(lilStage.width));
         lilStage.updateHitbox();
         add(lilStage);
@@ -374,7 +375,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilBf.animation.addByPrefix('3', 'lilbf right', 12);
         lilBf.scrollFactor.set(0, 0);
         lilBf.setGraphicSize(Std.int(lilBf.width));
-        lilBf.x = 0;
+        lilBf.x = 50;
         lilBf.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilBf.updateHitbox();
         add(lilBf);
@@ -392,10 +393,29 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilOpp.animation.addByPrefix('3', 'lilOpp right', 12);
         lilOpp.scrollFactor.set(0, 0);
         lilOpp.setGraphicSize(Std.int(lilOpp.width));
-        lilOpp.x = 15;
+        lilOpp.x = 100;
         lilOpp.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilOpp.updateHitbox();
         add(lilOpp);
+
+		lilExtraOpp = new FlxSprite(0, 0);
+        lilExtraOpp.antialiasing = false;
+        lilExtraOpp.frames = Paths.getSparrowAtlas('ChartEditor/lilExtraOpp');
+        
+        lilExtraOpp.animation.addByPrefix('idle', 'idle', 11);
+        lilExtraOpp.animation.play('idle');
+        
+        lilExtraOpp.animation.addByPrefix('0', 'left', 11);
+        lilExtraOpp.animation.addByPrefix('1', 'down', 11);
+        lilExtraOpp.animation.addByPrefix('2', 'up', 11);
+        lilExtraOpp.animation.addByPrefix('3', 'right', 11);
+        lilExtraOpp.scrollFactor.set(0, 0);
+        lilExtraOpp.scale.set(0.25, 0.25);
+        lilExtraOpp.x = -15;
+        lilExtraOpp.y = FlxG.height - 210 - PLAYBAR_SPACE;
+        lilExtraOpp.updateHitbox();
+		lilExtraOpp.visible = false;
+        add(lilExtraOpp);
 
 		eventLockOverlay = new FlxSprite(gridBg.x, 0).makeGraphic(1, 1, FlxColor.BLACK);
 		eventLockOverlay.alpha = 0.6;
@@ -602,6 +622,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			openNewChart();
 		}
+		lilExtraOpp.visible = getExtras().length > 0;
 
 		updateJsonData();
 		
@@ -903,6 +924,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var backupLimit:Int = 10;
 	var lilBfResetAnim:Float = 0;
     var lilOppResetAnim:Float = 0;
+    var lilExtraOppResetAnim:Float = 0;
 
 	var lastBeatHit:Int = 0;
 	override function update(elapsed:Float)
@@ -1195,6 +1217,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(!songFinished) Conductor.songPosition = FlxMath.bound(FlxG.sound.music.time + Conductor.offset, 0, FlxG.sound.music.length - 1);
 			updateScrollY();
 		}
+
+		if(lilExtraOppResetAnim > 0) {
+            lilExtraOppResetAnim -= elapsed;
+            if(lilExtraOppResetAnim <= 0) {
+                lilExtraOpp.animation.play('idle');
+                lilExtraOppResetAnim = 0;
+            }
+        }
 
 		if(lilOppResetAnim > 0) {
             lilOppResetAnim -= elapsed;
@@ -1764,7 +1794,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						}
 					}
 					if (!note.noAnimation) {
-                        if (note.mustPress)
+                        if (note.singers != null && note.singers != ExtraCharacter.MAIN)
+						{
+							lilExtraOpp.animation.play("" + (note.noteData % 4), true);
+							lilExtraOppResetAnim = ((Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
+						}
+						else if (note.mustPress)
                         {
                             lilBf.animation.play("" + (note.noteData % 4), true);
                             lilBfResetAnim = ((Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;

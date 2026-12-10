@@ -109,8 +109,9 @@ class TouchMouse extends FlxBasic
 	static function moveTo(touch:FlxTouch):Void
 	{
 		var mouse = FlxG.mouse;
-		mouse._globalScreenX = touch._globalScreenX;
-		mouse._globalScreenY = touch._globalScreenY;
+		// (its place in the game, as it is: flixel 6.1.2's `_globalScreenX` setter multiplies it by the window's scale)
+		mouse._rawX = touch._rawX;
+		mouse._rawY = touch._rawY;
 		mouse.updatePositions();
 	}
 

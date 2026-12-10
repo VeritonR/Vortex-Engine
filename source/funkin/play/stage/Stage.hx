@@ -661,11 +661,11 @@ class Stage extends funkin.modding.ScriptedBase
 		return [for (member in allMembers()) if(member != null && isLiveSprite(member) && !isSongGroup(member) && onGameCamera(member)) member];
 	}
 
-	// (a sprite that was destroyed has no `colorTransform` anymore, every other one has one)
+	// (a sprite that was destroyed has no `scale` anymore, every other one has one. Not `colorTransform`: flixel 6 keeps it)
 	static function isLiveSprite(member:FlxBasic):Bool
 	{
 		var sprite:FlxSprite = Std.downcast(member, FlxSprite);
-		return sprite != null && sprite.colorTransform != null;
+		return sprite != null && sprite.scale != null;
 	}
 
 	function isSongGroup(member:FlxBasic):Bool

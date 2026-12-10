@@ -42,11 +42,14 @@ Fewer small objects for each part of an atlas. The garbage collector's full pass
 - `FlxLayer.hx`: the filter matrix goes through the same property as above.
 - `FlxKeyFrame.hx`: the list of callbacks is made the first time one is added, and two matrices it never used are gone.
 
-## flixel-5.6.1
+## flixel-6.1.2
 
-`flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). One change: after
+`flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). Two changes. After
 the sprite's rectangle is touched, a sprite that asked for a hitbox in its shape (`backend.DynamicHitbox.useDynamicHitbox()`) is
 only touched where it's seen. Every other sprite is checked like before.
+
+And `screenX`/`screenY`, which flixel 6 keeps only as names that are always 0 (they became `viewX`/`viewY`): they give what they
+gave on flixel 5 again (`getScreenPosition()` on the main camera), because Psych mods' scripts read them.
 
 ## openfl-9.5.2
 

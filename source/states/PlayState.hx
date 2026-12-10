@@ -551,7 +551,7 @@ public var cameraSpeed:Float = 1;
 			}
 			if(!empty) continue;
 
-			camera.setFilters([for (filter in camera.filters) if(filter != null && !(Std.isOfType(filter, openfl.filters.ShaderFilter) && cast(filter, openfl.filters.ShaderFilter).shader == null)) filter]);
+			camera.filters = [for (filter in camera.filters) if(filter != null && !(Std.isOfType(filter, openfl.filters.ShaderFilter) && cast(filter, openfl.filters.ShaderFilter).shader == null)) filter];
 		}
 	}
 
@@ -3733,7 +3733,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (enable && camHUD != null && camHUD.filters != null)
 			for (filter in camHUD.filters)
 				if (filter != null) filters.push(filter);
-		if (!sameFilters(camSus.filters, filters)) camSus.setFilters(filters);
+		if (!sameFilters(camSus.filters, filters)) camSus.filters = filters;
 	}
 
 	static function sameFilters(a:Array<openfl.filters.BitmapFilter>, b:Array<openfl.filters.BitmapFilter>):Bool
@@ -3846,7 +3846,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		camera.flashSprite.scaleY = camHUD.flashSprite.scaleY;
 		// (the HUD's shaders, on the part of it under the long notes only while there's one: they'd be done twice for nothing)
 		var wanted:Array<openfl.filters.BitmapFilter> = (camera == camHUDUnder && !susCameraInUse) ? [] : ((camHUD.filters != null) ? camHUD.filters.copy() : []);
-		if (camera != camSus && !sameFilters(camera.filters, wanted)) camera.setFilters(wanted);
+		if (camera != camSus && !sameFilters(camera.filters, wanted)) camera.filters = wanted;
 	}
 
 	function updateBreakTimer(elapsed:Float)
@@ -4109,7 +4109,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				persistentDraw = false;
 				FlxTimer.globalManager.clear();
 				FlxTween.globalManager.clear();
-				FlxG.camera.setFilters([]);
+				FlxG.camera.filters = [];
 
 				if(GameOverSubstate.deathDelay > 0)
 				{
@@ -7231,7 +7231,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyPress);
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyRelease);
 
-		FlxG.camera.setFilters([]);
+		FlxG.camera.filters = [];
 
 		#if FLX_PITCH FlxG.sound.music.pitch = 1; #end
 		FlxG.animationTimeScale = 1;

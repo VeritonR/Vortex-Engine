@@ -118,7 +118,8 @@ class HxcInstance
 		for (name => value in fields)
 		{
 			var sprite = Std.downcast(value, flixel.FlxSprite);
-			if(sprite != null && sprite.colorTransform == null && added.exists(sprite))
+			// (destroyed: it has no `scale` anymore. Not `colorTransform`, which flixel 6 keeps)
+			if(sprite != null && sprite.scale == null && added.exists(sprite))
 				fields.set(name, null);
 		}
 	}

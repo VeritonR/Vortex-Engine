@@ -474,12 +474,12 @@ class TouchControls
 			// otherwise it was never down at all, and the note was missed)
 			var quickTap:Bool = touch.justReleased && !seenTouches.exists(touch.touchPointID);
 			if(logTouches && (touch.justPressed || quickTap))
-				logTouch('down at game ' + Math.round(touch._globalScreenX) + ',' + Math.round(touch._globalScreenY) + ' window '
-					+ Math.round(touch._globalScreenX * FlxG.scaleMode.scale.x + FlxG.game.x) + ',' + Math.round(touch._globalScreenY * FlxG.scaleMode.scale.y + FlxG.game.y)
+				logTouch('down at game ' + touch.gameX + ',' + touch.gameY + ' window '
+					+ Math.round(touch.gameX * FlxG.scaleMode.scale.x + FlxG.game.x) + ',' + Math.round(touch.gameY * FlxG.scaleMode.scale.y + FlxG.game.y)
 					+ ' (stage ' + FlxG.stage.stageWidth + 'x' + FlxG.stage.stageHeight + ', game at ' + Math.round(FlxG.game.x) + ',' + Math.round(FlxG.game.y)
 					+ ' scale ' + flixel.math.FlxMath.roundDecimal(FlxG.scaleMode.scale.x, 3) + ')');
 			if(touch.pressed || quickTap)
-				points.push(FlxPoint.get(touch._globalScreenX, touch._globalScreenY));
+				points.push(FlxPoint.get(touch.gameX, touch.gameY));
 			// (a finger seen for the first time: when it really touched the screen. With more than one in the same frame, the
 			// newest one's moment is used for all: they're less than a frame apart, and no press counts before its finger touched)
 			if((touch.pressed && !seenTouches.exists(touch.touchPointID)) || quickTap)
@@ -497,7 +497,7 @@ class TouchControls
 		// (a touch screen moves the mouse too: only when nothing is being touched)
 		if(points.length == 0 && FlxG.mouse.pressed)
 		{
-			points.push(FlxPoint.get(FlxG.mouse._globalScreenX, FlxG.mouse._globalScreenY));
+			points.push(FlxPoint.get(FlxG.mouse.gameX, FlxG.mouse.gameY));
 			fromMouse = true;
 		}
 		#end

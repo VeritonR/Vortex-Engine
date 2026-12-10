@@ -2,7 +2,6 @@ package states.editors;
 
 import flixel.graphics.FlxGraphic;
 
-import flixel.system.debug.interaction.tools.Pointer.GraphicCursorCross;
 import flixel.util.FlxDestroyUtil;
 
 import openfl.net.FileReference;
@@ -154,7 +153,10 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		addCharacter();
 
-		cameraFollowPointer = new FlxSprite().loadGraphic(FlxGraphic.fromClass(GraphicCursorCross));
+		// (a white cross, the one flixel 5's debugger had: flixel 6 keeps it only in debug builds)
+		cameraFollowPointer = new FlxSprite().makeGraphic(11, 11, FlxColor.TRANSPARENT, true, 'characterEditorCross');
+		cameraFollowPointer.pixels.fillRect(new openfl.geom.Rectangle(5, 0, 1, 11), FlxColor.WHITE);
+		cameraFollowPointer.pixels.fillRect(new openfl.geom.Rectangle(0, 5, 11, 1), FlxColor.WHITE);
 		cameraFollowPointer.setGraphicSize(40, 40);
 		cameraFollowPointer.updateHitbox();
 

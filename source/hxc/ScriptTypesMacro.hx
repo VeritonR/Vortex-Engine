@@ -37,8 +37,9 @@ class ScriptTypesMacro
 	{
 		// (and V-Slice's fields on every sprite, see hxc.FlxSpriteMacro)
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.build())', 'flixel.FlxSprite');
-		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildAnimationController())', 'flixel.animation.FlxAnimationController');
-		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCameraFrontEnd())', 'flixel.system.frontEnds.CameraFrontEnd');
+		// (and what flixel 5 had that Psych mods' scripts use, which flixel 6 took out)
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCamera())', 'flixel.FlxCamera');
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildTween())', 'flixel.tweens.FlxTween');
 
 		Context.onAfterTyping(function(types:Array<ModuleType>)
 		{

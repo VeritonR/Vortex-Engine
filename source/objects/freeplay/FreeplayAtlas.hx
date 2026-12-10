@@ -198,8 +198,8 @@ class FreeplayAtlas extends FlxAnimate
 		frame.name = spriteName;
 		@:privateAccess
 		{
-			frame.tileMatrix[0] = size.x / frame.frame.width;
-			frame.tileMatrix[3] = size.y / frame.frame.height;
+			frame.tileMatrix.a = size.x / frame.frame.width;
+			frame.tileMatrix.d = size.y / frame.frame.height;
 		}
 		return true;
 	}

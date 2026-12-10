@@ -1568,9 +1568,11 @@ class Character extends FlxSprite
 	override function getGraphicMidpoint(?point:FlxPoint):FlxPoint
 	{
 		var box:flixel.math.FlxRect = cornerPosition ? getAtlasBox() : null;
-		if(box == null) return super.getGraphicMidpoint(point);
-
 		if(point == null) point = FlxPoint.get();
+		// (counted like flixel 5 did, which Psych's camera on Girlfriend and Psych mods' scripts were made with: flixel 6 counts the
+		// animation's offset in, which moves it on every pose. V-Slice's characters don't use it, they have `cameraFocusPoint`)
+		if(box == null) return point.set(x + frameWidth * 0.5, y + frameHeight * 0.5);
+
 		return point.set(x + box.width * 0.5 * scale.x, y + box.height * 0.5 * scale.y);
 	}
 

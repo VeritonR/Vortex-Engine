@@ -219,15 +219,6 @@ foreach ($abi in @('x86', 'x86_64')) {
 	if (Test-Path $extra) { Remove-Item -Recurse -Force $extra }
 }
 Step 'Montando o APK (Gradle)'
-# flixel 5.6.1 asks for android:appCategory with a condition written as `if="${lime &ge; 8.2.0}"` (its include.xml), which lime 8.2
-# and newer copy into the manifest as it is, and Gradle can't read it ("Error parsing AndroidManifest.xml"). flixel 5.9 fixed it:
-# this goes away with the next flixel
-$manifest = Join-Path $bin 'app\src\main\AndroidManifest.xml'
-if (Test-Path $manifest) {
-	$manifestText = [IO.File]::ReadAllText($manifest)
-	$cleanManifest = $manifestText.Replace(' if="lime &ge; 8.2.0"', '')
-	if ($cleanManifest -ne $manifestText) { [IO.File]::WriteAllText($manifest, $cleanManifest, (New-Object Text.UTF8Encoding $false)) }
-}
 # The native libraries go compressed in the APK, the way the manifest asks for them (extractNativeLibs, see
 # setup/android/vortexengine/src/main/AndroidManifest.xml). Gradle 8 (lime 8.3) doesn't follow the manifest: it kept them
 # uncompressed, and the APK went from 854 to 1030 MB while the phone still took a copy of them out of it when installing
