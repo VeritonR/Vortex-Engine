@@ -650,6 +650,8 @@ class FreeplayDJ extends FreeplayAtlas
 	function onAnimFrame(name:String, frame:Int):Void
 	{
 		frameChanged.dispatch(animPrefix(name), frame, frame);
+		// (and flixel's own, which scripts listen on: `dj.animation.onFrameChange.add(...)`. The DJ's animations are its atlas', flixel's never play)
+		if(animation != null) animation.onFrameChange.dispatch(animPrefix(name), frame, frame);
 		if(name != 'cartoon' || hasScript) return;
 
 		// more than one frame can go by at once when the game lags

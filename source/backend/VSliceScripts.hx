@@ -86,7 +86,7 @@ class VSliceScripts
 	// Functions of an object that are being done by its script, see callOverride()
 	static var overrideGuards:haxe.ds.ObjectMap<Dynamic, Array<String>> = new haxe.ds.ObjectMap();
 
-	// Signals made for the animations of the sprites scripts asked them from, see getAnimationSignal()
+	// Signals made for the animations of texture atlas characters scripts asked them from, see getAnimationSignal()
 	static var animationSignals:haxe.ds.ObjectMap<flixel.animation.FlxAnimationController, Map<String, Dynamic>> = new haxe.ds.ObjectMap();
 
 	// Classes scripts reach by name, they wouldn't be part of the game if nothing mentioned them
@@ -538,10 +538,7 @@ class VSliceScripts
 			// V-Slice's sounds have the shape of their audio, what its waveforms draw (`FlxG.sound.music.waveformData`, the boomboxes of mods)
 			if(name == 'waveformData' && Std.isOfType(object, flixel.sound.FlxSound)) return funkin.audio.waveform.WaveformDataParser.cachedWaveform(cast object);
 
-			// The animations of newer versions of the library tell about their frames and their end with signals: "sprite.animation.onFrameChange.add(...)"
-			if(Std.isOfType(object, flixel.animation.FlxAnimationController)) return getAnimationSignal(cast object, name);
-
-			// and so do V-Slice's texture atlases, for the ones scripts make: "sprite.anim.onFrameChange.add(...)"
+			// V-Slice's texture atlases tell about their frames and their end with signals, like flixel's animations: "sprite.anim.onFrameChange.add(...)"
 			if(Std.isOfType(object, flxanimate.animate.FlxAnim))
 			{
 				var parent:FlxSprite = null;
@@ -774,29 +771,6 @@ class VSliceScripts
 			}
 		});
 		HxcRuntime.memberExtras.set('flixel.FlxCamera', cameraExtras);
-
-		// (newer flixel's: a camera put at a place of the list instead of on top, `FlxG.cameras.insert(camera, index, defaultDrawTarget)`.
-		// V-Slice's mods put a camera of their own right above the HUD with it)
-		var cameraListExtras:Map<String, Dynamic> = [];
-		cameraListExtras.set('insert', Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
-		{
-			var front:flixel.system.frontEnds.CameraFrontEnd = args[0];
-			var camera:FlxCamera = args[1];
-			var position:Int = (args.length > 2 && args[2] != null) ? Std.int(args[2]) : front.list.length;
-			var defaultDrawTarget:Bool = (args.length > 3 && args[3] != null) ? args[3] == true : true;
-			if(front == null || camera == null) return camera;
-			if(position < 0) position += front.list.length;
-			if(position < 0) position = 0;
-			if(position >= front.list.length) return front.add(camera, defaultDrawTarget);
-
-			@:privateAccess FlxG.game.addChildAt(camera.flashSprite, FlxG.game.getChildIndex(front.list[position].flashSprite));
-			front.list.insert(position, camera);
-			if(defaultDrawTarget) @:privateAccess front.defaults.push(camera);
-			for (i in position...front.list.length) front.list[i].ID = i;
-			front.cameraAdded.dispatch(camera);
-			return camera;
-		}));
-		HxcRuntime.memberExtras.set('flixel.system.frontEnds.CameraFrontEnd', cameraListExtras);
 
 		// V-Slice's flixel-addons calls a shader's images "BitmapData" (`setBitmapData()`), this one "Sampler2D" (Vs Impostor's heat wave)
 		var shaderExtras:Map<String, Dynamic> = [];
@@ -3925,79 +3899,55 @@ class VSliceScripts
 		}
 	}
 
-	// What scripts get for `animation.onFrameChange`, `animation.onFinish` and `animation.onLoop`, which this version of the library doesn't have:
-	// signals made on the spot, dispatched by the two callbacks it does have. They're given the same values as the library's own
-	// (name of the animation, and for the frames their number and their position on the image).
+	// What scripts get for `animation.onFrameChange`, `animation.onFinish` and `animation.onLoop` of a character. Flixel has these signals,
+	// but a character that's a texture atlas doesn't play anything with flixel's animations, its atlas does: its signals are made here,
+	// dispatched by the atlas, with the same values as flixel's (name of the animation, and for the frames their number twice)
 	public static function getAnimationSignal(controller:flixel.animation.FlxAnimationController, name:String):Dynamic
 	{
 		if(name != 'onFrameChange' && name != 'onFinish' && name != 'onLoop') return null;
 
-		// the Freeplay menu's DJ is a texture atlas, its frames don't go through here
+		#if flxanimate
 		var sprite:FlxSprite = null;
 		@:privateAccess sprite = controller._sprite;
-		if(Std.isOfType(sprite, objects.freeplay.FreeplayDJ)) return (name == 'onFrameChange') ? cast(sprite, objects.freeplay.FreeplayDJ).frameChanged : null;
-
-		var signals:Map<String, Dynamic> = animationSignals.get(controller);
-		if(signals == null)
-		{
-			signals = [];
-			animationSignals.set(controller, signals);
-		}
-		if(signals.exists(name)) return signals.get(name);
-
-		// characters that are texture atlases don't play anything with this, their atlas is what tells
-		#if flxanimate
 		var char:Character = Std.downcast(sprite, Character);
 		if(char != null && char.isAnimateAtlas && char.atlas != null)
 		{
-			var frameChange = new flixel.util.FlxSignal.FlxTypedSignal<String->Int->Int->Void>();
-			var finish = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
-			var loop = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
-			for (atlas in char.getAtlases())
+			var signals:Map<String, Dynamic> = animationSignals.get(controller);
+			if(signals == null)
 			{
-				atlas.anim.onFrame.add(function(frame:Int)
+				signals = [];
+				animationSignals.set(controller, signals);
+
+				var frameChange = new flixel.util.FlxSignal.FlxTypedSignal<String->Int->Int->Void>();
+				var finish = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
+				var loop = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
+				for (atlas in char.getAtlases())
 				{
-					if(char.atlas == atlas) frameChange.dispatch(char.getAnimationName(), frame, frame);
-				});
-				atlas.anim.onComplete.add(function()
-				{
-					if(char.atlas != atlas || atlas.anim == null) return;
-					if(atlas.anim.finished) finish.dispatch(char.getAnimationName());
-					else loop.dispatch(char.getAnimationName());
-				});
+					atlas.anim.onFrame.add(function(frame:Int)
+					{
+						if(char.atlas == atlas) frameChange.dispatch(char.getAnimationName(), frame, frame);
+					});
+					atlas.anim.onComplete.add(function()
+					{
+						if(char.atlas != atlas || atlas.anim == null) return;
+						if(atlas.anim.finished) finish.dispatch(char.getAnimationName());
+						else loop.dispatch(char.getAnimationName());
+					});
+				}
+				signals.set('onFrameChange', frameChange);
+				signals.set('onFinish', finish);
+				signals.set('onLoop', loop);
 			}
-			signals.set('onFrameChange', frameChange);
-			signals.set('onFinish', finish);
-			signals.set('onLoop', loop);
 			return signals.get(name);
 		}
 		#end
 
-		if(name == 'onFrameChange')
+		return switch(name)
 		{
-			var signal = new flixel.util.FlxSignal.FlxTypedSignal<String->Int->Int->Void>();
-			var previous = controller.callback;
-			controller.callback = function(animName:String, frameNumber:Int, frameIndex:Int)
-			{
-				if(previous != null) previous(animName, frameNumber, frameIndex);
-				signal.dispatch(animName, frameNumber, frameIndex);
-			};
-			signals.set(name, signal);
-			return signal;
+			case 'onFrameChange': controller.onFrameChange;
+			case 'onFinish': controller.onFinish;
+			default: controller.onLoop;
 		}
-
-		// a looped animation never "finishes" for the library, so both come from the same place
-		var finish = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
-		var loop = new flixel.util.FlxSignal.FlxTypedSignal<String->Void>();
-		var previous = controller.finishCallback;
-		controller.finishCallback = function(animName:String)
-		{
-			if(previous != null) previous(animName);
-			finish.dispatch(animName);
-		};
-		signals.set('onFinish', finish);
-		signals.set('onLoop', loop);
-		return signals.get(name);
 	}
 
 	// ------------------------------------------------------------------------------------------

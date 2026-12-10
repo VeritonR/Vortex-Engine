@@ -16,7 +16,7 @@ import openfl.display.BitmapData;
  *
  * Only the sprites that ask for it (`useDynamicHitbox(sprite)`), everything else is touched by its rectangle like always (and like
  * on V-Slice). It works with what already checks the pointer: `FlxG.mouse.overlaps(sprite)` and the touches' `overlaps()` (see
- * `fixes/flixel-5.6.1`), and in Lua with `mouseOverlaps()`.
+ * `fixes/flixel-6.1.2`), and in Lua with `mouseOverlaps()`.
  *
  * The pixel is found with the sprite's frame, scale, angle, flip and offset, the way it's drawn. An image that's only on the graphics
  * card is read from its file the first time (`Paths.readablePixels()`). Texture atlases (Adobe Animate) keep their rectangle.
