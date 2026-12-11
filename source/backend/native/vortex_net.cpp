@@ -9,6 +9,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <unistd.h>
 #include <string.h>
 typedef int SOCKET;
@@ -71,5 +72,43 @@ namespace vortex_net
 		if (s == INVALID_SOCKET) return false;
 		adopt(client, s);
 		return true;
+	}
+
+	// This PC's IPv6 address on the internet (the one it would send from), or "" with none. A UDP socket "connected" to an address
+	// on the internet sends nothing: it only makes the system pick the address it would use. Only global ones count (2000::/3),
+	// and not Teredo (2001:0::/32) or 6to4 (2002::/16), which are IPv4 in disguise
+	static ::String publicIPv6()
+	{
+		SOCKET s = socket(AF_INET6, SOCK_DGRAM, 0);
+		if (s == INVALID_SOCKET) return HX_CSTRING("");
+		struct sockaddr_in6 target;
+		memset(&target, 0, sizeof(target));
+		target.sin6_family = AF_INET6;
+		target.sin6_port = htons(53);
+		static const unsigned char dns[16] = {0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88}; //(2001:4860:4860::8888)
+		memcpy(&target.sin6_addr, dns, 16);
+		::String result = HX_CSTRING("");
+		if (connect(s, (struct sockaddr *)&target, sizeof(target)) == 0)
+		{
+			struct sockaddr_in6 mine;
+			memset(&mine, 0, sizeof(mine));
+			#ifdef HX_WINDOWS
+			int length = sizeof(mine);
+			#else
+			socklen_t length = sizeof(mine);
+			#endif
+			if (getsockname(s, (struct sockaddr *)&mine, &length) == 0)
+			{
+				const unsigned char *b = (const unsigned char *)&mine.sin6_addr;
+				bool global = (b[0] & 0xE0) == 0x20;
+				bool teredo = b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0;
+				bool sixToFour = b[0] == 0x20 && b[1] == 0x02;
+				char text[64];
+				if (global && !teredo && !sixToFour && inet_ntop(AF_INET6, &mine.sin6_addr, text, sizeof(text)) != NULL)
+					result = ::String::create(text);
+			}
+		}
+		closesocket(s);
+		return result;
 	}
 }

@@ -64,6 +64,21 @@ class OnlineListener
 		return null;
 	}
 
+	/**
+	 * This PC's address on the internet in IPv6 (what the other player types to join it directly), or null without one.
+	 * Nothing is sent to find it out.
+	 */
+	public static function publicIPv6():String
+	{
+		#if cpp
+		try {
+			var address:String = untyped __cpp__('vortex_net::publicIPv6()');
+			if (address != null && address.length > 0) return address;
+		} catch(e:Dynamic) {}
+		#end
+		return null;
+	}
+
 	var closed:Bool = false;
 
 	/** (only once: the game's thread closes it when hosting is cancelled, and the waiting one too) */

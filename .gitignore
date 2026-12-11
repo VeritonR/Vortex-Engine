@@ -41,3 +41,6 @@ art/tools/bf_colors.py
 art/tools/recolor_edges.py
 art/tools/bf_vslice_frames.py
 *.png~
+
+# marks an official build (see source/backend/macro/OfficialBuild.hx)
+source/backend/macro/OFFICIAL

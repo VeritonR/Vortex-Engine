@@ -32,7 +32,8 @@ This page has the technical details and the notices. **Everything the engine doe
 > [!WARNING]
 > **Mods have scripts, and scripts run code on your computer.** Only use mods, and only accept mods sent to you online, from people you trust.
 
-* **Online is a direct connection** (TCP, port `8888`): the players connect by IP, so each one can see the other's address unless a VPN or a tunnel is used. Hosting asks the router to open the port (UPnP).
+* **Online is a direct connection** (TCP, port `8888`): the players connect by IP, so each one can see the other's address unless a VPN or a tunnel is used. Hosting asks the router to open the port (UPnP). IPv6 works too, when both players have it and the host's router lets port `8888` in.
+* **Online is only supported between official builds** (the releases of this repository). A fork or a copy built from the source says so in the online menu, and the other player is told when the game they're playing with isn't official or is another version. Playing online with forks, or using their features, is at your own risk: a modified copy can send anything.
 * **Online checks the mod's files.** Before a song of a mod, both games compare its charts, scripts and data by MD5. A player whose copy is different can take the host's files: the ones that change are moved to `mods_backup` (next to `mods`), not deleted.
 * **Mods made with Vortex Engine are not recommended for other engines.** One that uses what only Vortex has (its functions, blend modes, gameplay changers, editors' files...) breaks or behaves differently on Psych Engine, V-Slice or other forks. Check for Vortex with the `VortexEngine` variable before using them; the **CHECK MOD** button of the mods menu lists everything, with the file and line.
 * **Android:** an APK signed with another key can't be installed over the official one. Uninstalling it first takes its save data with it.

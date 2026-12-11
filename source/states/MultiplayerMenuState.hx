@@ -119,6 +119,13 @@ class MultiplayerMenuState extends MusicBeatState
         add(skinText);
         refreshSkinText();
 
+        // a copy that isn't an official build (a fork, or built from the source by someone else): online is at the player's own risk
+        if (!NetworkManager.officialBuild) {
+            var unofficial:FlxText = new FlxText(0, FlxG.height - 40, FlxG.width, t('unofficial_build', "This copy isn't an official Vortex Engine build: online is at your own risk."), 18);
+            unofficial.setFormat(Paths.font("vcr.ttf"), 18, 0xFFFFB347, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+            add(unofficial);
+        }
+
         connectionMenu = new flixel.group.FlxGroup.FlxTypedGroup<Alphabet>();
         add(connectionMenu);
 
@@ -203,7 +210,8 @@ class MultiplayerMenuState extends MusicBeatState
     // What the host's address can have: an IP ("26.12.0.5"), or a tunnel's name and port ("name.gl.at.ply.gg:12345"). The "/" of a
     // "tcp://" typed with it too (it's taken out, see typeChar() and NetworkManager.readAddress())
     static function addressChar(code:Int):Bool
-        return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 46 || code == 45 || code == 58 || code == 95 || code == 47;
+        return (code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 46 || code == 45 || code == 58 || code == 95 || code == 47
+            || code == 91 || code == 93; //(the "[" and "]" of an IPv6 address with its port: "[2804:...]:8888")
 
     function showNotice(text:String) {
         notice = text;
@@ -220,6 +228,7 @@ class MultiplayerMenuState extends MusicBeatState
             typingIP = typingNickname = false;
             OnlineChat.blocked = false;
             OnlineRoomState.introPlayed = false;
+            OnlineRoomState.gameNoticeShown = false;
             MusicBeatState.switchState(new OnlineRoomState());
             return;
         }
@@ -286,7 +295,7 @@ class MultiplayerMenuState extends MusicBeatState
         else if (typingIP)
         {
             var cursor = (Math.floor(FlxG.game.ticks / 500) % 2 == 0) ? "_" : "";
-            promptText.text = t('type_address', "Type the HOST's IP (Radmin/Hamachi)\nor tunnel address (Pinggy, bore: name:port):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
+            promptText.text = t('type_address', "Type the HOST's IP (their public IP, IPv6, Radmin/Hamachi)\nor tunnel address (Pinggy, bore: name:port):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
                 + '\n' + t('paste_ip', "(CTRL+V to paste)");
             promptText.visible = true;
 
@@ -331,6 +340,11 @@ class MultiplayerMenuState extends MusicBeatState
                 FlxG.sound.play(Paths.sound('confirmMenu'));
                 showNotice(t('upnp_copied', "Your IP was copied! Paste it to your friend."));
             }
+            if (FlxG.keys.justPressed.V && NetworkManager.hosting && NetworkManager.publicIPv6 != null) {
+                lime.system.Clipboard.text = NetworkManager.publicIPv6;
+                FlxG.sound.play(Paths.sound('confirmMenu'));
+                showNotice(t('ipv6_copied', "Your IPv6 was copied! Paste it to your friend."));
+            }
             if (controls.BACK) {
                 FlxG.sound.play(Paths.sound('cancelMenu'));
                 NetworkManager.cancel();
@@ -369,11 +383,12 @@ class MultiplayerMenuState extends MusicBeatState
     // What the router said about the port, while waiting for the other player as the host
     function updateUpnpText() {
         var waitingAsHost:Bool = NetworkManager.busy && !NetworkManager.connected && NetworkManager.hosting;
-        upnpText.visible = waitingAsHost && Upnp.result != null;
+        var ipv6:String = NetworkManager.publicIPv6;
+        upnpText.visible = waitingAsHost && (Upnp.result != null || ipv6 != null);
         if (!upnpText.visible) return;
 
         var color:FlxColor = FlxColor.WHITE;
-        var text:String = switch (Upnp.result) {
+        var text:String = (Upnp.result == null) ? "" : switch (Upnp.result) {
             case Upnp.SEARCHING: t('upnp_searching', "Opening the port on your router (UPnP)...");
             case Upnp.OPEN:
                 color = FlxColor.LIME;
@@ -388,8 +403,20 @@ class MultiplayerMenuState extends MusicBeatState
                 color = FlxColor.ORANGE;
                 t('upnp_failed_tunnel', "Your router didn't open the port. Open port {1} on it,\nuse a TCP tunnel (Pinggy, bore) to port {1}, or Radmin VPN.", [NetworkManager.PORT]);
         }
+        // the IPv6 address: a direct connection even behind CGNAT, when the other player has IPv6 too
+        if (ipv6 != null) {
+            if (text.length > 0) text += '\n\n';
+            else color = FlxColor.LIME;
+            text += t('ipv6_address', "Your IPv6: {1}\n[V] Copy. It works if your friend has IPv6 and port {2} is open on your router.", [maskedIPv6(ipv6), NetworkManager.PORT]);
+        }
         if (upnpText.text != text) upnpText.text = text;
         upnpText.color = color;
+    }
+
+    // An IPv6 address without most of it (people stream the game): its first part, the provider's, and the end hidden
+    static function maskedIPv6(address:String):String {
+        var parts:Array<String> = address.split(':');
+        return (parts.length > 2) ? parts[0] + ':' + parts[1] + ':****:****' : '****';
     }
 
     // What was on the screen before typing

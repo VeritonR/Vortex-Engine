@@ -28,7 +28,7 @@ class OnlineChat extends Sprite
 	 */
 	public static var blocked:Bool = false;
 
-	static inline var MAX_LENGTH:Int = 120;
+	public static inline var MAX_LENGTH:Int = 120;
 	static inline var SHOWN_LINES:Int = 6;
 	static inline var LINE_TIME:Float = 8;
 

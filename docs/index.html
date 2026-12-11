@@ -154,7 +154,7 @@
 					<span class="eyebrow">Online multiplayer</span>
 					<h2>Play a song against a friend</h2>
 					<ul class="feature-list">
-						<li><strong>Host or join by IP</strong> (port <code>8888</code>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
+						<li><strong>Host or join by IP</strong> (port <code>8888</code>), IPv4 or IPv6 (<a href="#direct">see below</a>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
 						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
 						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
 						<li><strong>Nickname:</strong> <kbd>TAB</kbd> on the connection screen.</li>
@@ -170,6 +170,15 @@
 				</div>
 				<figure class="shot"><img src="img/vortex/online.png" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
 			</div>
+
+			<h3 id="direct" style="margin-top:34px">Connecting directly: the host's IP is the code</h3>
+			<p>When the two games can connect straight to each other, with no tunnel or VPN, what the other player types on <strong>Join</strong> is the host's <strong>public IP</strong>. The game shows it while hosting (<kbd>C</kbd> copies the IPv4 address once the port is open, <kbd>V</kbd> copies the IPv6 one). It can also be seen on <a href="https://test-ipv6.com/">test-ipv6.com</a>, which shows both. The IP from <code>ipconfig</code> (<code>192.168...</code>) is the one inside your home and doesn't work from outside.</p>
+			<ul class="feature-list">
+				<li><strong>IPv4:</strong> the host's router needs an IP of its own (not shared by the provider, called CGNAT) and port <code>8888</code> open. Hosting tries to open it by itself (UPnP) and says when the provider shares the IP.</li>
+				<li><strong>IPv6:</strong> connects directly even when the provider shares the IPv4 address, as long as <strong>both players have IPv6 turned on</strong> and port <code>8888</code> is open for IPv6 on the host's router (many routers block connections coming from outside on IPv6: it's in the router's firewall settings). To check, open <a href="https://test-ipv6.com/">test-ipv6.com</a>: 10/10 means IPv6 works on that PC. Type the address as the game shows it (with another port: <code>[address]:port</code>).</li>
+				<li><strong>Is it safe to send my IP?</strong> An IP shows your internet provider and roughly your city, not your address. Send it to friends, not on public channels: someone who has it could flood your connection. A tunnel hides it (the other player only sees the tunnel's address).</li>
+				<li><strong>Forks:</strong> online is made and tested for the official builds (the releases on this site). Playing online with a fork or a modified copy, or using its features, is at your own risk: the game says when the other player's isn't official or is another version, and a copy that isn't official says so in its online menu. Mods sent online can have scripts: only accept them from people you trust.</li>
+			</ul>
 
 			<h3 id="tunnels" style="margin-top:34px">Playing without a VPN: TCP tunnels</h3>
 			<p>When the router can't open the port, the host can use a tunnel: it gives an address like <code>name:12345</code> that leads to the host's port <code>8888</code>. The host creates the room in the game, starts the tunnel and sends its address; the other player types or pastes it on <strong>Join</strong> and needs nothing installed. Every message goes through the tunnel's server, so pick one close to <em>both</em> players: the ping is the way to that server and back, for each of them.</p>

@@ -51,6 +51,9 @@ class OnlineRoomState extends MusicBeatState
 
 	/** The lights' intro is played once a connection (not again after each match). Set again by the connection menu. */
 	public static var introPlayed:Bool = false;
+	/** Whether the player was told about the other one's game (another version, or not an official build): once a connection. */
+	public static var gameNoticeShown:Bool = false;
+	var gameNoticePending:Bool = false;
 
 	// What this player picked, for the next round (the room is made again after each match)
 	static var keptSong:String = null; //("name|mod folder")
@@ -813,10 +816,10 @@ class OnlineRoomState extends MusicBeatState
 		for (button in buttons) button.bg.color = (button.text == readyButton && myReady) ? 0xFF3C8F4A : FlxColor.WHITE;
 	}
 
-	function showNotice(text:String) {
+	function showNotice(text:String, seconds:Float = 5) {
 		noticeText.text = text;
 		noticeText.visible = true;
-		noticeTime = 5;
+		noticeTime = seconds;
 	}
 
 	function showCenter(text:String) {
@@ -835,6 +838,16 @@ class OnlineRoomState extends MusicBeatState
 		super.update(elapsed);
 		placeRows(elapsed);
 
+		// another version of the game, or a copy that isn't official: told once the room is there
+		if (gameNoticePending && phase != 'intro') {
+			gameNoticePending = false;
+			gameNoticeShown = true;
+			var gameNotice:String = NetworkManager.opponentGameNotice();
+			if (gameNotice != null) {
+				showNotice(gameNotice, 9);
+				NetworkManager.log('told: ' + gameNotice);
+			}
+		}
 		if (noticeTime > 0) {
 			noticeTime -= elapsed;
 			if (noticeTime <= 0) noticeText.visible = false;
@@ -940,6 +953,7 @@ class OnlineRoomState extends MusicBeatState
 		switch (data[0]) {
 			case "ROOM_HELLO":
 				lastState = null;
+				if (!gameNoticeShown) gameNoticePending = true; //(their nickname came right before it)
 				if (phase != 'intro') sendState();
 				if (NetworkManager.isHost) {
 					NetworkManager.send("ROOM_SETTINGS|" + winCondition);
@@ -1493,7 +1507,7 @@ class OnlineRoomState extends MusicBeatState
 		var text:String = null;
 		if (pendingOffer != null && pendingOffer.changed != null) {
 			var all:Array<String> = pendingOffer.changed.concat(pendingOffer.removed);
-			text = t('mod_sync_offer', "Your copy of the mod \"{1}\" isn't the same as {2}'s:\n{3} files are different (charts, scripts or data).\nThe match only starts with the same files.\n\n{4}\n\nENTER: take {2}'s files (yours are kept in \"mods_backup\") | ESC: no",
+			text = t('mod_sync_offer', "Your copy of the mod \"{1}\" isn't the same as {2}'s:\n{3} files are different (charts, scripts or data).\nThe match only starts with the same files. Only take them from people you trust.\n\n{4}\n\nENTER: take {2}'s files (yours are kept in \"mods_backup\") | ESC: no",
 				[pendingOffer.folder, NetworkManager.opponentNickname, all.length, OnlineGuard.shortList(all, 5)]);
 		} else if (pendingOffer != null) {
 			text = (pendingOffer.bytes < 0)

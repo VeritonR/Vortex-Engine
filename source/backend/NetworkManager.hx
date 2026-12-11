@@ -31,6 +31,30 @@ class NetworkManager {
     public static var myNickname:String = "Player";
     public static var opponentNickname:String = "Opponent";
 
+    /** Whether this copy of the game is an official build (see backend.macro.OfficialBuild). */
+    public static final officialBuild:Bool = backend.macro.OfficialBuild.check();
+    /** The other player's game, from the first thing it said: its version (null for one older than 1.8, which doesn't say it) and
+     * whether it's an official build of the Vortex Engine. */
+    public static var opponentVersion(default, null):String = null;
+    public static var opponentOfficial(default, null):Bool = false;
+
+    /**
+     * What to tell the player about the other one's game, or null if it's the same version, official: an older or newer version,
+     * or a copy that isn't an official build (a fork, or built from the source by someone else).
+     */
+    public static function opponentGameNotice():String {
+        if (opponentVersion == null)
+            return Language.getPhrase('online_other_older', "{1} is playing on an older version of the Vortex Engine: something may not work.", [opponentNickname]);
+        if (!opponentOfficial)
+            return Language.getPhrase('online_other_unofficial', "{1}'s game isn't an official Vortex Engine build (a fork or a modified copy): playing with it is at your own risk.", [opponentNickname]);
+        if (opponentVersion != states.MainMenuState.vortexEngineVersion)
+            return Language.getPhrase('online_other_version', "{1} is playing on the Vortex Engine {2} (you have {3}): something may not work.", [opponentNickname, opponentVersion, states.MainMenuState.vortexEngineVersion]);
+        return null;
+    }
+
+    /** This PC's address on the internet in IPv6, found while hosting (null without one, see OnlineListener.publicIPv6()). */
+    public static var publicIPv6(default, null):String = null;
+
     /** Test runs (see DirectPlay): what goes on with the connection is written on the game's output, and botplay stays on. */
     public static var testLog:Bool = false;
     public static var testBotplay:Bool = false;
@@ -105,6 +129,8 @@ class NetworkManager {
                 listener = new OnlineListener(PORT); // Abre a porta 8888 (IPv4 and IPv6: see OnlineListener)
                 server = listener;
                 log('hosting: listening' + (listener.onIPv6 ? ' (IPv4 and IPv6)' : ' (IPv4 only)'));
+                publicIPv6 = listener.onIPv6 ? OnlineListener.publicIPv6() : null;
+                if (publicIPv6 != null) log('hosting: this PC has an IPv6 address on the internet');
 
                 // the port is asked to the router too (UPnP), for the other player to join from anywhere without Radmin
                 // (not on test runs: nothing is changed on the router for them)
@@ -271,8 +297,18 @@ class NetworkManager {
         if (slash >= 0) address = address.substr(0, slash);
         address = StringTools.replace(address, ' ', '');
 
-        // "address:port": a tunnel's (Pinggy, bore, ngrok...) that sends its port to the host's 8888. Just an IP goes to PORT
+        // "[IPv6]" or "[IPv6]:port" (how an IPv6 address is written with a port)
         var port:Int = PORT;
+        if (address.startsWith('[') && address.indexOf(']') > 1) {
+            var close:Int = address.indexOf(']');
+            var after:String = address.substr(close + 1);
+            var typedPort:Null<Int> = after.startsWith(':') ? Std.parseInt(after.substr(1)) : null;
+            if (typedPort != null && typedPort > 0 && typedPort < 65536) port = typedPort;
+            return {host: address.substring(1, close), port: port};
+        }
+
+        // "address:port": a tunnel's (Pinggy, bore, ngrok...) that sends its port to the host's 8888. Just an IP goes to PORT
+        // (an IPv6 address, with more than one ":", is left whole)
         var colon:Int = address.lastIndexOf(':');
         if (colon > 0 && address.indexOf(':') == colon) {
             var typedPort:Null<Int> = Std.parseInt(address.substr(colon + 1));
@@ -300,8 +336,15 @@ class NetworkManager {
     }
 
     #if sys
-    // The first thing each game says (anything of the game counts: an older one says "PING" first)
-    static inline var HELLO:String = "HELLO|vortex";
+    // The first thing each game says (anything of the game counts: an older one says "PING" first): its version, and whether it's an
+    // official build. (1.7 and older only said "HELLO|vortex")
+    static var HELLO(get, never):String;
+    static function get_HELLO():String
+        return "HELLO|vortex|" + states.MainMenuState.vortexEngineVersion + "|" + (officialBuild ? "official" : "unofficial");
+
+    /** The longest line read from the other player (a mod's list of files can be long): anything longer ends the connection, so
+     * a game that sends lines without end can't fill up the memory. */
+    static inline var MAX_LINE:Int = 8 * 1024 * 1024;
     // How long the host waits for whoever connected to talk like the game, and how long the other player waits for the host's game
     static inline var GREETING_WAIT:Float = 5;
     static inline var ANSWER_WAIT:Float = 15;
@@ -347,12 +390,16 @@ class NetworkManager {
         recentPings = [];
         OnlineChat.clear(); //(a new match: the last one's messages are gone)
         opponentPrefs = new Map();
+        opponentVersion = null;
+        opponentOfficial = false;
+        opponentNickname = "Opponent";
 
         socket = client;
         isHost = host;
+        // (what the other game said first, its version, is known before the screens see the connection)
+        if (first != null && !handleMessage(first, null, mySession)) { busy = false; closeQuietly(client); return; }
         busy = false;
         connected = true;
-        if (first != null && !handleMessage(first, null, mySession)) { closeQuietly(client); return; }
         listenToSocket(client, mySession);
     }
 
@@ -387,8 +434,9 @@ class NetworkManager {
         while (mySession == session) {
             var msg:String = null;
             try {
-                msg = client.input.readLine(); // Fica escutando...
+                msg = readLine(client.input); // Fica escutando...
             } catch(e:Dynamic) {
+                log('connection lost: ' + e);
                 if (mySession == session) {
                     connected = false;
                     statusString = Language.getPhrase('online_status_lost', "Connection lost.");
@@ -433,11 +481,28 @@ class NetworkManager {
         closeQuietly(client);
     }
 
+    // A line from the other player, up to MAX_LINE (throws past that, or when the connection ends). The same as Input.readLine():
+    // read a byte at a time too, without the "\r"
+    static function readLine(input:haxe.io.Input):String {
+        var line:haxe.io.BytesBuffer = new haxe.io.BytesBuffer();
+        while (true) {
+            var byte:Int = input.readByte();
+            if (byte == 10) break; //("\n")
+            if (line.length >= MAX_LINE) throw 'line too long';
+            line.addByte(byte);
+        }
+        return line.getBytes().toString();
+    }
+
     // What came from the other player: answered right here, or kept for whichever screen asks for it. False once nothing more is read
     static function handleMessage(msg:String, bin:haxe.io.Bytes, mySession:Int):Bool {
         var name:String = msg.split("|")[0];
         switch (name) {
-            case "HELLO": //(the first thing the other game says: nothing to do with it)
+            case "HELLO": //(the first thing the other game says: "HELLO|vortex|version|official")
+                var parts:Array<String> = msg.split("|");
+                opponentVersion = (parts.length > 2 && parts[2].length > 0 && parts[2].length <= 16) ? cleanText(parts[2], 16) : null;
+                opponentOfficial = parts.length > 3 && parts[3] == "official";
+                log('the other game: ' + (opponentVersion != null ? opponentVersion : 'older than 1.8') + (opponentOfficial ? ' (official)' : ' (not official)'));
             case "PING":
                 sendNow("PONG|" + msg.substr(5));
             case "PONG":
@@ -451,7 +516,7 @@ class NetworkManager {
                     latency = lowest;
                 }
             case "NICK_EXCHANGE":
-                var nick:String = msg.substr(name.length + 1);
+                var nick:String = cleanText(msg.substr(name.length + 1), NICKNAME_LENGTH);
                 if (nick.length > 0) opponentNickname = nick;
             case "PREFS":
                 var prefs:Map<String, String> = new Map();
@@ -470,7 +535,8 @@ class NetworkManager {
                     mutex.release();
                 }
             case "CHAT":
-                OnlineChat.receive(msg.substr(5));
+                var text:String = cleanText(msg.substr(5), OnlineChat.MAX_LENGTH);
+                if (text.length > 0) OnlineChat.receive(text);
             // a mod being sent by the host (see ModTransfer): its files are written here, as they come
             case "MOD_FILE":
                 var parts:Array<String> = msg.split("|");
@@ -608,13 +674,33 @@ class NetworkManager {
         });
     }
 
+    /** How long a nickname can be (the one typed in the menu, and the other player's). */
+    public static inline var NICKNAME_LENGTH:Int = 15;
+
     /**
      * A nickname that can go in a message: without the separator, and not empty.
      */
     public static function cleanNickname(name:String):String {
         if (name == null) return "Player";
-        name = StringTools.trim(StringTools.replace(StringTools.replace(name, "|", ""), "\n", ""));
+        name = cleanText(name, NICKNAME_LENGTH);
         return (name.length > 0) ? name : "Player";
+    }
+
+    /**
+     * Text that came from the other player, to show on the screen: without control characters or the separator, and at most `max` long.
+     */
+    public static function cleanText(text:String, max:Int):String {
+        if (text == null) return "";
+        var clean:StringBuf = new StringBuf();
+        var length:Int = 0;
+        for (i in 0...text.length) {
+            var code:Int = text.charCodeAt(i);
+            if (code < 32 || code == 124 || code == 127) continue; //(124 is "|")
+            if (length >= max) break;
+            clean.addChar(code);
+            length++;
+        }
+        return StringTools.trim(clean.toString());
     }
 
     /**

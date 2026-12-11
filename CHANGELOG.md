@@ -1,13 +1,8 @@
 # Changelog
 
-## v1.7
+## v1.8
 
 - The Ghost Notes afterimage (two notes at once) is painted like its character, also when a script paints it black or white through its color offsets, and it's drawn on the character's camera when a script moved the character to another one.
-- In Play as Opponent, incoming notes and holds follow the visible receptors when a song moves the opponent's lanes offscreen during an update.
-- Editor tabs skip redundant updates to hidden dropdown entries while the camera scroll factor stays the same.
-- Background PNG loading converts indexed colors once per palette and reuses the pixel buffer for 8-bit RGBA images. Repeated atlas requests reuse loaded frames before looking up the sheet description.
-- F3 saves full-resolution PNGs in `captures/` and prepares the PNG and thumbnail in the background. The Gallery also shows captures by their full filename.
-- Older Psych scripts can switch back to the stock note and receptor sheet using its original name, including after a custom skin.
 - The Framerate option (Graphics) goes up to 320 FPS instead of 240. A new save starts at the screen's refresh rate up to 320.
 - The chart editor has a look of its own, the "Vortex" theme, dark and monochrome like the engine's logo and site: near black panels, tabs, fields and lists, warm off-white text and a pink accent, a plate over each field of the grid with its character's icon, name and health bar color (the one whose section it is lit), a line of the song's time in the accent, and the music player bar in the same colors. The other editors (character, stage, week, note splash, dialogue...) and the windows that open over them have the same look now: dark panels, tabs and fields, and buttons of a meaning (red to remove, green to add) in softer shades. Notes held down are drawn with the note skin's own hold and its end, instead of a white bar (a skin without them still gets the bar). It's what the editor opens with, once; Light and Custom are still in View → Theme (Dark, Psych and V-Slice were taken out: a chart editor that had one of them opens in Vortex).
 - The options menu has the same dark look as the chart editor: near black panels and tabs, warm off-white text, and a pink line under the tab picked and along the setting picked, over a darkened background (it was pink and purple). So does the Gallery: near black bars, gray lines, and its button pink only under the mouse; its title no longer runs into the hint at the top.
@@ -32,6 +27,48 @@
 - V-Slice 0.9's screens: Character Select reads players of the 1.1.0 format (their art from `characterData`, a texture atlas or a spritesheet, with 0.9's animations and offsets, the girlfriend's too, and `pixelIconOffsets`), Freeplay tells scripts about a new rank (`onCapsuleNewRank()`, `onRankSlam()`, `onCapsuleSlam()`), a song whose `loadingScreen` is `none` opens with no transition, the quick panel's classes exist for the scripts of its buttons, and a 0.9 mod that changes a file of the base game in its new place (the title's `ui/title/intro-text.txt`) is used.
 - V-Slice 0.9's cutscenes: a song's script can line up cutscenes before its countdown and before it ends (`CutsceneQueue`, `PlayState.cutscenePlayer.setAutoPlayQueue()`), played one after the other: cutscenes made by scripts (`class ... extends Cutscene`, with a sequence of timed steps), dialogues and videos. The countdown starts, or the song ends, once the last one is over. They aren't played again on a retry, and the ones only for Story Mode aren't played from Freeplay. Scripts are told when one starts, pauses, is skipped or ends (`onCutsceneStart()`...), and dialogues also say each letter typed and when a line is done (`onDialogueTyping()`, `onDialogueTypingComplete()`), and use their music's `volume` and the lines' `typingVolume`. Also for scripts: `Song.songState` (`SongState.Starting`...), 0.9's names for the animations of Character Select and Freeplay's DJ, and its old `CutsceneType` by its new place.
 - The rest of V-Slice 0.9, so 0.9 mods don't find missing classes: the pause menu during a cutscene has **Skip Cutscene** and **Restart Cutscene**. Note styles can have receptors made from a texture atlas (`"renderType": "animateatlas"`) and long notes moved apart for each direction (`leftOffsets`...). A player's Girlfriend (or the player) on Character Select can be made by a script class of its mod (`scriptClass`, like 0.9's Nene with her speaker's visualizer). Freeplay DJ scripts made for 0.9 work: their animations by name, `playAnimation()`, their own `Custom` state and the base game's cartoons found with `Assets.listInPath()`. Also for scripts: `PixelShader`, the blur, boil, mask, cut and fade shaders, `PropertyAnimator`, `FlxStateUtil`, `DiffCalcUtil`, `StateMachine`, `TaskHandler`, `MathUtil.tanh()`, `ScrollingTextBox`, `FunkinSoundscape`, 0.9's typedefs and the places 0.9 gave to loading screens and stickers. What's left of 0.9 is its own engine's insides (asset cache, phone menus, the editors, its copy of Lime).
+
+### Online: the same files and fair play
+
+- Before a song of a mod, both games compare the mod's files that change how it's played (charts, scripts and data: `.json`, `.lua`, `.hx`, `.hxc`, `.hscript`, `.hxs`, not images, sounds or videos) by their MD5. When the other player's copy isn't the same, they see which files are different and can take the host's: only those files are sent, and theirs are kept in `mods_backup`. Without the same files the match doesn't start. Each file's MD5 is only worked out again when it changes.
+- When the song is loaded, both compare its chart (notes and events): a chart that isn't the same sends both back to the lobby. The scripts running on each side are compared too, and both see the ones only one of them has.
+- During the match, what a script could change to help its player is put back, and both players are told: Botplay, Practice Mode, a song speed only one of them has, and misses taken away. "Health Drain" and "Miss Speed Up" (Gameplay Changers) are off online too, like the other changers that change the song.
+- Joining by an IPv6 address works, also as `[address]:port`: a direct connection even when the provider shares the IPv4 address (CGNAT), when both players have IPv6 and the host's router lets port 8888 in. While hosting, the game shows its IPv6 address (hidden in part, for streams) and `V` copies it.
+- Each game tells the other its version and whether it's an official build. The player is told when the other one plays on another version, an older one, or a copy that isn't official (a fork or a modified one). A copy that isn't official says in its online menu that online is at the player's own risk.
+- What comes from the other player is kept in check: a line that never ends drops the connection instead of filling the memory, their nickname and chat messages are cut to the size the game allows (and lose control characters), and a mod sent online that's bigger than its offer said isn't kept. File names Windows would change (ending in a dot or a space, `CON`, `NUL`...) are refused in mods and skins sent online. Taking another player's files of a mod also says to only take them from people you trust.
+
+### "Play Video" event
+
+- A chart event that plays a video at its place in the song, instead of looking for the right step to call `startVideo` from a script. Value 1 is the video's name (in `videos`), value 2 can have `pause` (the song waits for the video to end, like a cutscene), `skip` (holding ENTER skips it) and `hud` (behind the notes instead of over everything). With both values blank, it stops the videos playing over the song even if they haven't ended: a video can start at one step and be cut at another. The first videos are loaded with the song, so they start at once, and they stop with the pause menu. Online, `pause` isn't used: the video plays over the song.
+
+### Fixes
+
+- V-Slice songs: a stage that played its cutscene at the countdown doesn't play it again when the song starts over right after it, like on V-Slice, where the stage stays the same on the next try. The characters of the cutscene were left on the stage with the ones of the song (Boyfriend and Girlfriend twice). What the stage script decided at the countdown is now kept for the next try.
+- V-Slice songs: receptors a script hid (`opponentStrumline.members`) came back when the countdown started. Only the receptors the engine hid itself are shown again now.
+- V-Slice songs: starting a song over (Restart, a difficulty changed on the pause menu, or coming back from the chart editor) no longer makes the characters vanish with some mods turned on together. Modules of the same priority are now told things in V-Slice's order (alphabetical, capitals or not), and a module that puts back the characters it kept at the start gets this try's characters, which on V-Slice are the same ones.
+- Chart editor: the characters of a V-Slice song (opened from a mod, like in Freeplay) showed the gray face as their icon and the player's marked as the opponent. The editor now finds them the way the song does, with their icons, the size V-Slice gives them and the health bar colors.
+- When the game ran below its FPS limit (a limit of 165 on a computer that only reaches 100, or a frame limiter outside the game), everything went in slow motion and the song was a bit behind the music, so notes hit on time were judged late ("Shit"). Each frame now moves the game by the time it really took, like on V-Slice. It came from Psych: flixel turned its fixed step back on when it started the game.
+- Widescreen: with a V-Slice mod that cuts the game to its 1280x720 area (`FlxG.game.scrollRect`, so nothing shows on the bars around it), a window wider than 16:9 had black bars again, and the main menu's and the options' edges were cut. That cut is undone with the option on; a smaller one (an effect of a song) stays. The main menu also follows the window when its size changes while it's open: the buttons on the right go to the new edge and the background covers it again.
+
+### Performance
+
+- Widescreen: with the bars on the sides filled (a window a little wider or taller than 16:9), the game no longer stutters every second or two, on every screen. Each picture drawn for them on every frame made a new renderer of OpenFL's, with three shaders, and the garbage collector stopped the game to clear them: 45 ms every 1.6 seconds, 180 ms every 3 seconds with a lot of mods turned on. The renderers are kept and used again now, and with the option on it's as smooth as with it off.
+- V-Slice songs with big lip sync atlases stutter much less:
+  - Each singer that came in stopped the game for around 100 ms. The box of their lip sync atlas (8 thousand frames) was worked out when it first showed up, and its search went through every frame for each frame. It's done while the song loads now, with a faster search, and once for all atlases made from the same files.
+  - The garbage collector stops the game for around 55 ms instead of 125. Big atlas files are no longer kept in memory after loading, and the atlas library makes fewer small objects for each of their parts (a fix to the flxanimate library).
+- Videos are played by a newer version of the hxvlc library (2.3.5), with libVLC 3.0.23 on computers too. The game folder has 150 fewer libVLC files (formats games don't use, like DVDs and Blu-rays).
+- The game is built with newer versions of the Lime (8.3.2), OpenFL (9.5.2), Flixel (6.1.2) and flixel-addons (4.0.1) libraries, the same Flixel V-Slice is made with. Psych mods' scripts that use what Flixel 6 took out keep working (`setFilters`, `FlxTween.PINGPONG`, `FlxG.mouse.screenX`, the old `flixel.system.FlxSound`...), and so do vertex shaders made for the older Flixel. On Android, the APK is made with a newer Gradle (8.9).
+
+## v1.7
+
+- In Play as Opponent, incoming notes and holds follow the visible receptors when a song moves the opponent's lanes offscreen during an update.
+- Editor tabs skip redundant updates to hidden dropdown entries while the camera scroll factor stays the same.
+- Background PNG loading converts indexed colors once per palette and reuses the pixel buffer for 8-bit RGBA images. Repeated atlas requests reuse loaded frames before looking up the sheet description.
+- F3 saves full-resolution PNGs in `captures/` and prepares the PNG and thumbnail in the background. The Gallery also shows captures by their full filename.
+- Older Psych scripts can switch back to the stock note and receptor sheet using its original name, including after a custom skin.
+
+### V-Slice mods
+
 - The V-Slice tab now also controls whether other Psych mods can run gameplay scripts on V-Slice songs.
 - Note splashes follow the smaller receptors in five- through nine-key charts. The options panel has larger rows and alphabet arrows showing when more settings are above or below.
 
@@ -186,16 +223,6 @@
 
 - "Menu Music" (Visuals tab, under "Pause Music"): which music the menus play. "Mods" (how it was) lets the mods that are on decide, "Off" makes the menus silent, "Default" is the game's own, and after them comes each mod installed that has one, by the name of its folder, for every menu. What a mod's script plays on the menus gives way to it too. Songs, Freeplay's previews, the pause and the results aren't touched.
 
-### Online: the same files and fair play
-
-- Before a song of a mod, both games compare the mod's files that change how it's played (charts, scripts and data: `.json`, `.lua`, `.hx`, `.hxc`, `.hscript`, `.hxs`, not images, sounds or videos) by their MD5. When the other player's copy isn't the same, they see which files are different and can take the host's: only those files are sent, and theirs are kept in `mods_backup`. Without the same files the match doesn't start. Each file's MD5 is only worked out again when it changes.
-- When the song is loaded, both compare its chart (notes and events): a chart that isn't the same sends both back to the lobby. The scripts running on each side are compared too, and both see the ones only one of them has.
-- During the match, what a script could change to help its player is put back, and both players are told: Botplay, Practice Mode, a song speed only one of them has, and misses taken away. "Health Drain" and "Miss Speed Up" (Gameplay Changers) are off online too, like the other changers that change the song.
-
-### "Play Video" event
-
-- A chart event that plays a video at its place in the song, instead of looking for the right step to call `startVideo` from a script. Value 1 is the video's name (in `videos`), value 2 can have `pause` (the song waits for the video to end, like a cutscene), `skip` (holding ENTER skips it) and `hud` (behind the notes instead of over everything). With both values blank, it stops the videos playing over the song even if they haven't ended: a video can start at one step and be cut at another. The first videos are loaded with the song, so they start at once, and they stop with the pause menu. Online, `pause` isn't used: the video plays over the song.
-
 ### Hitboxes in the shape of sprites
 
 - Sprites can be touched only where they're seen, not on the clear corners of their rectangle: buttons that aren't rectangles (two halves of a picture cut on the diagonal) don't take each other's clicks. Only for the sprites that ask for it, with `useDynamicHitbox(tag, true)` in Lua or `DynamicHitbox.useDynamicHitbox(sprite, true)` in HScript, V-Slice scripts and the source. Then `FlxG.mouse.overlaps(sprite)`, the touches on phones and the new Lua function `mouseOverlaps(tag)` only count where it's seen. It follows the sprite's animation, scale, angle and flip, and reads images kept only on the graphics card from their files. Texture atlases keep their rectangle.
@@ -208,11 +235,6 @@
 
 ### Fixes
 
-- V-Slice songs: a stage that played its cutscene at the countdown (LE SSERAFIM's) doesn't play it again when the song starts over right after it, like on V-Slice, where the stage stays the same on the next try. The characters of the cutscene were left on the stage with the ones of the song (Boyfriend and Girlfriend twice). What the stage script decided at the countdown is now kept for the next try.
-- V-Slice songs: receptors a script hid (`opponentStrumline.members`, LE SSERAFIM's opponent) came back when the countdown started. Only the receptors the engine hid itself are shown again now.
-- V-Slice songs: starting a song over (Restart, a difficulty changed on the pause menu, or coming back from the chart editor) no longer makes the characters vanish with some mods turned on together. Modules of the same priority are now told things in V-Slice's order (alphabetical, capitals or not), and a module that puts back the characters it kept at the start gets this try's characters, which on V-Slice are the same ones.
-- Chart editor: the characters of a V-Slice song (opened from a mod, like in Freeplay) showed the gray face as their icon and the player's marked as the opponent. The editor now finds them the way the song does, with their icons, the size V-Slice gives them and the health bar colors.
-- When the game ran below its FPS limit (a limit of 165 on a computer that only reaches 100, or a frame limiter outside the game), everything went in slow motion and the song was a bit behind the music, so notes hit on time were judged late ("Shit"). Each frame now moves the game by the time it really took, like on V-Slice. It came from Psych: flixel turned its fixed step back on when it started the game.
 - A sound of the countdown no longer plays again when the song starts ("intro2" or "introGo" twice), on songs that don't have voices for a side: flixel counts a sound that never loaded any audio as free, and gave the song's empty voices to the countdown's sounds, which "the voices" then played when the song started. Empty voices are kept for the song now.
 - The countdown of V-Slice songs is their note style's, like on V-Slice: its pictures (their size and place) and its sounds. A mod whose style has a countdown of its own (no pictures and ticks for sounds, with a traffic light of its own) had the engine's "Ready? Set! Go!" and sounds over it, like a second countdown.
 - V-Slice modules are told when a song is started over (`onSongRetry()`), like on V-Slice, and that the state changes when another song comes next (a retry, Story Mode's next song): they kept what they had of the last try. Sonic.exe's ring mechanic was gone after a retry (no ring lane, no counter) and stopped with errors, and a mod's misses and rings went on from the last try.
@@ -238,7 +260,6 @@
 - The Discord button of the game's status on Discord opens the server's new permanent invite: the old one had expired.
 - Phones: a song could close with "Null Object Reference" (`TouchControls.holdLayout()`) when it was drawn once more while the screens changed, with its receptors already taken apart.
 - "Enable All" on the mods menu enabled every mod and "Disable All", shown in its place, took the same click and disabled them again: it did nothing, or disabled the mods that were on.
-- Widescreen: with a V-Slice mod that cuts the game to its 1280x720 area (`FlxG.game.scrollRect`, so nothing shows on the bars around it), a window wider than 16:9 had black bars again, and the main menu's and the options' edges were cut. That cut is undone with the option on; a smaller one (an effect of a song) stays. The main menu also follows the window when its size changes while it's open: the buttons on the right go to the new edge and the background covers it again.
 
 ### Performance
 
@@ -254,7 +275,6 @@
   - The search for each song's pixel icon is done once per character, not every time a capsule shows the song (a few file checks each, slow on phones).
   - Going through the songs fast no longer freezes the game for 100 to 300 ms every few seconds. Finding a song's files and the translation of a text made two regular expressions each time, and on C++ each one is a native object the garbage collector finishes off one by one: a few seconds of scrolling made 11 to 15 thousand of them. Now the most it stops is around 50 ms, like when standing still.
   - An album's picture that isn't loaded yet is read and decoded on another thread, once its song stays picked for a moment, and shows up with its title when it's ready (a JPEG named `.png` is still decoded by the game itself, which stops for around 125 ms when its song is stopped on). Mods with a big album for each song (one has 41, of 1000 x 1000 pixels) stopped the game for 150 to 340 ms on every song passed by.
-- Widescreen: with the bars on the sides filled (a window a little wider or taller than 16:9), the game no longer stutters every second or two, on every screen. Each picture drawn for them on every frame made a new renderer of OpenFL's, with three shaders, and the garbage collector stopped the game to clear them: 45 ms every 1.6 seconds, 180 ms every 3 seconds with a lot of mods turned on. The renderers are kept and used again now, and with the option on it's as smooth as with it off.
 - The PNGs decoded on other threads (the loading screen, the albums) no longer hold the game's thread up while they're decoded: the garbage collector waits for every thread, and the decoding didn't let it in until the whole image was done.
 - On phones whose graphics card reads ASTC (almost every one since 2017), the `.astc` images of mods made for phones go to it as they are, like on V-Slice for phones, when they look the same that way (opaque ones, like most backgrounds): they take 4 to 36 times less of its memory (a background of 8196 x 8196 pixels takes 7 MB instead of 256). The rest, and every image on computers, is decoded like a PNG.
 - Texture atlases with masked layers (a character coming out from behind something, the static of locked characters on Character Select) are cut by their mask on the graphics card, like V-Slice does. Each one was read back from the graphics card and cut pixel by pixel on every frame it moved, with a new picture made for the mask each time: songs with a few of them stuttered on phones (a song of the base game has 13). The masks look the same.
@@ -263,42 +283,8 @@
   - A character a script makes and puts on the player's side is only turned around, like on V-Slice. It was made all over again, so Boyfriend was loaded twice on each change.
   - The files of a texture atlas are read once per song. Characters made again (Boyfriend and Girlfriend at every stage change) read and parsed all of their atlases again, six for Boyfriend.
   - Taking a texture atlas off the screen no longer goes through every image the game has loaded, for each of its layers (a fix to the flxanimate library).
-- LE SSERAFIM's song stutters much less:
-  - Each singer that came in stopped the game for around 100 ms. The box of their lip sync atlas (8 thousand frames) was worked out when it first showed up, and its search went through every frame for each frame. It's done while the song loads now, with a faster search, and once for all atlases made from the same files.
-  - The garbage collector stops the game for around 55 ms instead of 125. Big atlas files are no longer kept in memory after loading, and the atlas library makes fewer small objects for each of their parts (a fix to the flxanimate library).
-- Videos are played by a newer version of the hxvlc library (2.3.5), with libVLC 3.0.23 on computers too. The game folder has 150 fewer libVLC files (formats games don't use, like DVDs and Blu-rays).
-- The game is built with newer versions of the Lime (8.3.2), OpenFL (9.5.2), Flixel (6.1.2) and flixel-addons (4.0.1) libraries, the same Flixel V-Slice is made with. Psych mods' scripts that use what Flixel 6 took out keep working (`setFilters`, `FlxTween.PINGPONG`, `FlxG.mouse.screenX`, the old `flixel.system.FlxSound`...), and so do vertex shaders made for the older Flixel. On Android, the APK is made with a newer Gradle (8.9).
 
 ---
-
-## v1.6.1
-
-A hotfix for phones, with a few improvements to the touch controls.
-
-### Android
-
-- The game installs and runs on phones with 16 KB memory pages (some new ones, Android 15 and newer), where it said "App not installed as package appears to be invalid": its 64-bit libraries are aligned for them now (the game's own and libVLC's, which is a newer release of the same libVLC 3.0, so videos and what mods do with them stay the same). The APK is also about 150 MB smaller: the libraries go compressed in it.
-- 32-bit phones (armeabi-v7a) didn't open the game, with "dlopen failed: cannot locate symbol __atomic_compare_exchange_4": the game's library needed functions that weren't in the APK (from the NDK's libatomic), which now go inside it.
-- Phones: songs with Nene's A-Bot speaker (V-Slice mods and the base game) went at about half the frame rate: its sound bars did a 16 times bigger calculation on every frame than on a computer (an old Psych Engine setting meant for computers only), while the screen was drawn. They do the same as on a computer now, like V-Slice on phones.
-
-### Touch controls
-
-- The touch layout keeps the arrows where it puts them and at its size, like V-Slice on phones: a song's note style made them huge and on top of each other, and mods could move them away. Their transparency is still the mods'.
-- Computer Interface (Mobile Options): the phone shows songs like a computer does, with the arrows where the song puts them.
-- On phones, V-Slice mods' scripts see a phone, like on V-Slice there (`#if mobile`, `FlxG.onMobile`, `ControlsHandler.usingExternalInputDevice`): their own things for phones show up (unless Computer Interface is on). `PlayState.instance.pauseButton` is the touch controls' pause button, which mods touch to skip their cutscenes.
-- Each touch is judged at the moment the finger touched the screen, which the phone writes down, instead of when the game's next frame saw it: a tap in the middle of a frame counted up to a whole frame late (16 ms at 60 FPS, 33 ms at 30). The same as the keyboard's Click Between Frames on a computer.
-- The notes of songs with a V-Slice note style (V-Slice mods, the base game's songs) were drawn a bit to the right of the arrows in the touch layout, which showed most on their long notes: they're in the middle of them now.
-- Hitbox: each lane has a frame in its arrow's color, so where the lanes are can be seen, and lights up when touched.
-- Buttons: their place and size can be changed: press ENTER (or touch) on Touch Controls with Buttons picked, and drag each side's buttons where you want them.
-
-### Fixes
-
-- The hold covers of a strumline a script put on a camera of its own are drawn there with its notes (on V-Slice they're part of it): an opponent's covers showed up on the HUD, away from its notes.
-- State scripts (the "states" folder): a mod's custom menu went back to the normal one after coming back from another screen (Credits, Achievements...), which had left another mod as the current one. Menus use the scripts of the mod at the top of the mods list, as documented.
-
-### Translations
-
-- Brazilian Portuguese for all new text.
 
 ---
 

@@ -55,8 +55,29 @@ class ModTransfer
 	{
 		if(folder == null || folder.length < 1 || folder.length > 120) return false;
 		if(folder.indexOf('/') > -1 || folder.indexOf('\\') > -1 || folder.indexOf(':') > -1 || folder.indexOf('|') > -1) return false;
-		return folder != '.' && folder != '..' && !folder.startsWith('.');
+		return folder != '.' && folder != '..' && !folder.startsWith('.') && windowsName(folder);
 	}
+
+	// A name Windows keeps as it is: it takes the dots and spaces off the end of a name ("mod." would be "mod", and "..." nothing),
+	// doesn't take some characters, and some names are devices ("CON", "NUL", "COM1"...), not files
+	static function windowsName(name:String):Bool
+	{
+		if(name.endsWith('.') || name.endsWith(' ')) return false;
+		for (i in 0...name.length)
+		{
+			var code:Int = name.charCodeAt(i);
+			if(code < 32 || '<>"?*'.indexOf(name.charAt(i)) > -1) return false;
+		}
+		var base:String = name.split('.')[0].toUpperCase();
+		if(['CON', 'PRN', 'AUX', 'NUL'].contains(base)) return false;
+		if(base.length == 4 && (base.startsWith('COM') || base.startsWith('LPT')) && base.charCodeAt(3) >= 48 && base.charCodeAt(3) <= 57) return false;
+		return true;
+	}
+
+	/** How many bytes past what the host said it would send are taken (a file can change a little while it's sent), and the most of
+	 * all a mod can have when it didn't say. Past that, the mod isn't kept: it can't fill up the other player's disk. */
+	static inline var EXTRA_BYTES:Float = 1024 * 1024;
+	static inline var MAX_BYTES:Float = 8.0 * 1024 * 1024 * 1024;
 
 	/**
 	 * A path inside a mod's folder, with "/": null if it would go out of it.
@@ -67,7 +88,7 @@ class ModTransfer
 		path = path.replace('\\', '/');
 		if(path.startsWith('/') || path.indexOf(':') > -1 || path.indexOf('|') > -1) return null;
 		for (part in path.split('/'))
-			if(part == '..' || part == '.' || part.length < 1) return null;
+			if(part == '..' || part == '.' || part.length < 1 || !windowsName(part)) return null;
 		return path;
 	}
 
@@ -245,7 +266,7 @@ class ModTransfer
 	public static function beginFile(path:String):Void
 	{
 		closeFile();
-		if(!receiving) return;
+		if(!receiving || receiveFailed) return; //(once it failed, nothing more of it is written)
 		var safe:String = safePath(path);
 		if(safe == null)
 		{
@@ -268,7 +289,13 @@ class ModTransfer
 	public static function writeBlock(bytes:haxe.io.Bytes, length:Int):Void
 	{
 		receivedBytes += length;
-		if(output == null) return;
+		if(receiving && receivedBytes > ((expectedBytes > 0) ? expectedBytes + EXTRA_BYTES : MAX_BYTES))
+		{
+			if(!receiveFailed) trace('[ONLINE] The mod "$receivingFolder" is bigger than the host said: it won\'t be kept');
+			receiveFailed = true;
+			closeFile();
+		}
+		if(output == null || receiveFailed) return;
 		try output.writeBytes(bytes, 0, length) catch(e:Dynamic) receiveFailed = true;
 	}
 
