@@ -146,6 +146,17 @@ class MusicBeatState extends FlxState
 	public function takeMenuScripts():Void
 		_menuScripts = 2;
 
+	/**
+	 * Loads the mods' scripts while the menu is being made, for the things of it that are made by script classes (V-Slice 0.9's
+	 * Character Select characters). They're told the menu is open on its first update, like always.
+	 */
+	function startMenuScriptsNow():Void
+	{
+		if(_menuScripts != 0 || states.LoadingState.isBusy() || !runsMenuScripts()) return;
+		backend.VSliceScripts.startMenu(this, true, true);
+		_menuScripts = 2;
+	}
+
 	function runsMenuScripts():Bool
 	{
 		return Std.isOfType(this, states.TitleState) || Std.isOfType(this, states.StoryMenuState) || Std.isOfType(this, states.FreeplayState)

@@ -58,6 +58,16 @@ class VSliceScripts
 	static var game:states.PlayState = null;
 	static var facade:funkin.play.PlayState = null;
 
+	/**
+	 * The player of V-Slice 0.9's cutscenes while it's playing a queue of them (see `funkin.play.cutscene.CutscenePlayer`), null otherwise:
+	 * the pause menu has their options then.
+	 */
+	public static function playingCutscenes():funkin.play.cutscene.CutscenePlayer
+	{
+		var player:funkin.play.cutscene.CutscenePlayer = (facade != null) ? @:privateAccess facade._cutscenePlayer : null;
+		return (player != null && player.playing) ? player : null;
+	}
+
 	static var modules:Array<HxcInstance> = [];
 	static var songEvents:Map<String, HxcInstance> = [];
 
@@ -396,10 +406,17 @@ class VSliceScripts
 		// other way: the engine's are on the old places)
 		for (name => cls in ([
 			'funkin.ui.charSelect.CharacterSelectState' => states.CharacterSelectState,
-			'funkin.ui.charSelect.characters.CharSelectCharacter' => funkin.ui.charSelect.CharSelectPlayer,
 			'funkin.ui.charSelect.characters.Nametag' => funkin.ui.charSelect.Nametag,
 			'funkin.ui.charSelect.icons.Lock' => funkin.ui.charSelect.Lock,
 			'funkin.ui.transition.loading.LoadingState' => funkin.ui.transition.LoadingState,
+			'funkin.ui.transition.loading.StickerLoadingState' => funkin.ui.transition.LoadingState,
+			'funkin.ui.transition.loading.ThrobberLoadingState' => funkin.ui.transition.LoadingState,
+			'funkin.ui.transition.loading.FunkayLoadingState' => funkin.ui.transition.LoadingState,
+			'funkin.ui.transition.StickerTransition' => funkin.ui.transition.stickers.StickerSubState,
+			'funkin.ui.transition.Transition.FlxTransition' => flixel.addons.transition.Transition, //(0.9's typedef of it)
+			'funkin.modding.compat.StickerSubState.StickerTransitionSprite' => funkin.ui.transition.stickers.StickerSubState.StickerTransitionSprite,
+			'funkin.modding.compat.Paths' => funkin.Paths,
+			'funkin.graphics.video.platform.WebVideo' => funkin.graphics.video.platform.NativeVideo, //(the web's, made on the web only)
 			'funkin.memory.FunkinMemory' => funkin.FunkinMemory,
 			'funkin.modding.compat.VideoCutscene' => funkin.play.cutscene.VideoCutscene,
 			'funkin.modding.compat.CutsceneType' => funkin.play.cutscene.CutsceneType,
@@ -408,6 +425,8 @@ class VSliceScripts
 			'funkin.play.song.Song.SongStateMachine' => funkin.play.song.Song.SongStateMachine,
 			'funkin.ui.freeplay.dj.BaseFreeplayDJ.FreeplayDJAnimation' => funkin.ui.freeplay.dj.FreeplayDJAnimation,
 			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation' => funkin.ui.charSelect.characters.CharacterAnimation,
+			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType' => funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType,
+			'funkin.play.GameplayStateMachine.GameplayState' => funkin.play.GameplayStateMachine.GameplayState,
 			'funkin.play.cutscene.CutsceneQueue.QueueCutsceneParams' => funkin.play.cutscene.CutsceneQueue,
 			'funkin.modding.compat.CharacterDataParser' => funkin.data.character.CharacterDataParser,
 			'funkin.modding.compat.DebugMenuSubState' => funkin.ui.debug.DebugMenuSubState,
@@ -548,6 +567,13 @@ class VSliceScripts
 
 			// V-Slice's sounds have the shape of their audio, what its waveforms draw (`FlxG.sound.music.waveformData`, the boomboxes of mods)
 			if(name == 'waveformData' && Std.isOfType(object, flixel.sound.FlxSound)) return funkin.audio.waveform.WaveformDataParser.cachedWaveform(cast object);
+
+			// (and the audio source that plays it, which visualizers read: `new SpectralAnalyzer(FlxG.sound.music._source, 7, 0.1)`)
+			if(name == '_source' && Std.isOfType(object, flixel.sound.FlxSound))
+			{
+				var channel:openfl.media.SoundChannel = @:privateAccess cast(object, flixel.sound.FlxSound)._channel;
+				return (channel != null) ? @:privateAccess channel.__audioSource : null;
+			}
 
 			// V-Slice's texture atlases tell about their frames and their end with signals, like flixel's animations: "sprite.anim.onFrameChange.add(...)"
 			if(Std.isOfType(object, flxanimate.animate.FlxAnim))
@@ -4166,6 +4192,28 @@ class VSliceScripts
 		Mods.currentModDirectory = oldMod;
 		#end
 		return (script != null) ? Std.downcast(script.base, objects.freeplay.FreeplayDJ) : null;
+	}
+
+	/**
+	 * A player or girlfriend of Character Select out of the script class a player's file asks for (V-Slice 0.9's
+	 * "characterData.scriptClass", by its name or its whole path), told it was made (`onCreate()`). Null if there's no such class.
+	 */
+	public static function makeCharSelectCharacter(className:String, playerId:String, x:Float, y:Float, gf:Bool, data:Dynamic,
+			onFinish:states.CharacterSelectState.CharSelectSprite->String->Void):funkin.ui.charSelect.characters.CharSelectCharacter
+	{
+		if(className == null) return null;
+		var cls:HxcClass = HxcRuntime.classes.get(className);
+		if(cls == null && className.indexOf('.') > -1) cls = HxcRuntime.classes.get(className.substr(className.lastIndexOf('.') + 1));
+		if(cls == null || !cls.isSubclassOf(funkin.ui.charSelect.characters.CharSelectCharacter)) return null;
+
+		var type:funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType = gf ? GF : PLAYER;
+		var script:HxcInstance = HxcRuntime.instantiate(cls, [playerId, x, y, type, data, false]);
+		var character:funkin.ui.charSelect.characters.CharSelectCharacter = (script != null) ? Std.downcast(script.base, funkin.ui.charSelect.characters.CharSelectCharacter) : null;
+		if(character == null) return null;
+
+		@:privateAccess character.onFinish = onFinish;
+		tellObject(character, new ScriptEvent(ScriptEventType.CREATE, false));
+		return character;
 	}
 
 	// The players the loaded scripts have a class for

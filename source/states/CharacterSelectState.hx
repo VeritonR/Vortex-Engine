@@ -110,6 +110,15 @@ class CharacterSelectState extends MusicBeatState
 		#end
 
 		loadPlayers();
+		#if HSCRIPT_ALLOWED
+		// (the players whose characters here are made by a script of their mod need the scripts before they're made)
+		for (player in slots)
+			if(player != null && (player.playerScript != null || player.gfScript != null))
+			{
+				startMenuScriptsNow();
+				break;
+			}
+		#end
 
 		var bg:FlxSprite = new FlxSprite(cutoutSize - 153, -140).loadGraphic(Paths.image('charSelect/charSelectBG'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -519,6 +528,11 @@ class CharacterSelectState extends MusicBeatState
 		var preview:FlxSprite = null;
 		withPlayerMod(player, function()
 		{
+			// (a script class of its own, V-Slice 0.9's "characterData.scriptClass")
+			if(player != null && player.playerScript != null)
+				preview = backend.VSliceScripts.makeCharSelectCharacter(player.playerScript, player.id, cutoutSize, 0, false, player.playerArtData, onPreviewAnimFinished);
+			if(preview != null) return;
+
 			if(player != null && player.playerSheet != null)
 				preview = CharSelectSheet.make(cutoutSize, 0, player.playerSheet, CharSelectSheet.PLAYER_ROLES, onPreviewAnimFinished);
 			if(preview != null) return;
@@ -568,14 +582,16 @@ class CharacterSelectState extends MusicBeatState
 	function getGF(player:PlayableCharacter):FlxSprite
 	{
 		if(player == null || (player.gfAsset == null && player.gfSheet == null)) return null;
-		var cacheKey:String = (player.gfSheet != null) ? 'sheet:' + player.id : player.gfAsset;
+		var cacheKey:String = (player.gfScript != null) ? 'script:' + player.id : ((player.gfSheet != null) ? 'sheet:' + player.id : player.gfAsset);
 		if(gfSprites.exists(cacheKey)) return gfSprites.get(cacheKey);
 
 		var gf:FlxSprite = null;
 		withPlayerMod(player, function()
 		{
 			var key:String = player.gfAsset;
-			if(player.gfSheet != null)
+			if(player.gfScript != null)
+				gf = backend.VSliceScripts.makeCharSelectCharacter(player.gfScript, player.id, cutoutSize, 0, true, player.gfArtData, onGFAnimFinished);
+			if(gf == null && player.gfSheet != null)
 				gf = CharSelectSheet.make(cutoutSize, 0, player.gfSheet, CharSelectSheet.GF_ROLES, onGFAnimFinished);
 			if(gf != null || key == null) {}
 			else if(Paths.fileExists('images/$key/Animation.json', TEXT))

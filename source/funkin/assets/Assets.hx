@@ -217,6 +217,10 @@ class Assets
 			}
 		}
 		for (root in roots) read(root, folder);
+
+		// (and the base game's by their 0.9 place, which is where 0.8 had them: "ui/freeplay/dj/bf/cartoons/" is "shared/sounds/cartoons/")
+		for (file in backend.VSliceLayout.baseFilesIn(folder, nested))
+			if(!files.contains(file)) files.push(file);
 		#end
 		return files;
 	}

@@ -367,6 +367,10 @@ class NoteStyle
 		}
 
 		var path:String = withoutLibrary(Std.string(info.assetPath));
+
+		// (V-Slice 0.9: a part can be a texture atlas, drawn once as a spritesheet of its frame labels)
+		if(info.renderType == 'animateatlas') return flxanimate.PsychFlxAnimate.bakeLabels(path);
+
 		var frames:FlxAtlasFrames = sheets.get(path);
 		if(frames != null && sheetScreens.get(path) == screen && frames.parent != null && frames.parent.bitmap != null) return frames;
 
@@ -401,6 +405,17 @@ class NoteStyle
 		var flipX:Bool = anim.flipX == true;
 		var flipY:Bool = anim.flipY == true;
 		var indices:Array<Int> = anim.frameIndices;
+
+		// (an atlas made a spritesheet: the animation is its frame label, and only that label)
+		if(flxanimate.PsychFlxAnimate.isBaked(sprite.frames))
+		{
+			var names:Array<String> = flxanimate.PsychFlxAnimate.bakedLabelFrames(sprite.frames, Std.string(anim.prefix));
+			if(indices != null && indices.length > 0) names = [for (i in indices) if(i >= 0 && i < names.length) names[i]];
+			if(names.length < 1) return false;
+			sprite.animation.addByNames(name, names, frameRate, loop, flipX, flipY);
+			return sprite.animation.exists(name);
+		}
+
 		if(indices != null && indices.length > 0) sprite.animation.addByIndices(name, Std.string(anim.prefix), indices, '', frameRate, loop, flipX, flipY);
 		else sprite.animation.addByPrefix(name, Std.string(anim.prefix), frameRate, loop, flipX, flipY);
 		return sprite.animation.exists(name);
@@ -511,10 +526,18 @@ class NoteStyle
 		if(note.rgbShader != null) note.rgbShader.enabled = false;
 
 		// (V-Slice's long notes are in the middle of the lane: `SustainTrail`'s x is the lane's plus half of it, minus half of their width)
-		if(!note.hasStyleLook) note.engineOffsetX = note.offsetX;
+		if(!note.hasStyleLook)
+		{
+			note.engineOffsetX = note.offsetX;
+			note.engineOffsetY = note.offsetY;
+		}
 		if(note.styleCenter == null) note.styleCenter = FlxPoint.get();
 		note.styleCenter.set(STRUMLINE_SIZE / 2, Math.NaN);
-		note.offsetX = 0;
+
+		// and moved by the style's offsets, which are the sprite's `offset` there (V-Slice 0.9 can have one for each direction)
+		var offsets:Array<Float> = getHoldNoteOffsets(direction);
+		note.offsetX = -offsets[0] * note.touchScale;
+		note.offsetY = note.engineOffsetY - offsets[1] * note.touchScale;
 		return true;
 	}
 
@@ -862,7 +885,19 @@ class NoteStyle
 
 	public function isHoldNotePixel():Bool return isPartPixel('holdNote');
 	public function fetchHoldNoteScale():Float return partScale('holdNote');
-	public function getHoldNoteOffsets():Array<Float> return offsetsOf('holdNote');
+	/**
+	 * Where the long notes are moved from their place, for one direction (0 to 3) when given: V-Slice 0.9's styles can have one for
+	 * each ("leftOffsets"... in the data of their long notes), with the long notes' "offsets" for the ones that don't.
+	 */
+	public function getHoldNoteOffsets(?direction:Int):Array<Float>
+	{
+		if(direction != null)
+		{
+			var own:Array<Float> = partAnimation('holdNote', DIRECTION_NAMES[((direction % 4) + 4) % 4] + 'Offsets');
+			if(own != null && own.length > 1) return own;
+		}
+		return offsetsOf('holdNote');
+	}
 
 	public function isSplashAnimated():Bool return partValue('noteSplash', 'animated') == true;
 	public function getSplashScale():Float return partScale('noteSplash');

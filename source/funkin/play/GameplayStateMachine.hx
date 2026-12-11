@@ -1,6 +1,17 @@
 package funkin.play;
 
 /**
+ * The names of V-Slice 0.9's states of a song (`GameplayState.Cutscene`...), the ones `GameplayStateMachine` has.
+ */
+class GameplayState
+{
+	public static final Cutscene:String = 'Cutscene';
+	public static final InCountdown:String = 'InCountdown';
+	public static final Song:String = 'Song';
+	public static final GameOver:String = 'GameOver';
+}
+
+/**
  * V-Slice 0.9's states of a song (`PlayState.instance.gameplayState`): in a cutscene, in the countdown, playing, or the game over.
  * Its scripts call `enterCutscene()` where 0.8's set `isInCutscene = true`. Here each is what the engine's song already keeps
  * (see `funkin.play.PlayState`'s `isInCutscene`, `isInCountdown` and `isGameOverState`).

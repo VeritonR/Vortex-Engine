@@ -18,6 +18,7 @@ enum FreeplayDJState
 	FistPump;
 	NewUnlock; //A character was just unlocked (the engine never gets to it by itself, scripts can)
 	CharSelect; //Leaving to Character Select
+	Custom; //Nothing by itself: the DJ's script plays what it wants (V-Slice 0.9)
 }
 
 /**
@@ -34,6 +35,7 @@ class FreeplayDJStates
 	public static var FistPump:FreeplayDJState = FreeplayDJState.FistPump;
 	public static var NewUnlock:FreeplayDJState = FreeplayDJState.NewUnlock;
 	public static var CharSelect:FreeplayDJState = FreeplayDJState.CharSelect;
+	public static var Custom:FreeplayDJState = FreeplayDJState.Custom;
 }
 
 /**
@@ -134,6 +136,31 @@ class FreeplayDJ extends FreeplayAtlas
 	var hasScript(get, never):Bool;
 	inline function get_hasScript():Bool
 		return #if HSCRIPT_ALLOWED hxc.HxcRuntime.getInstance(this) != null #else false #end;
+
+	/**
+	 * If the DJ's script is made for V-Slice 0.9, which knows the animations by what they're for (their `name`: "idle", "cartoon"...)
+	 * where 0.8's knew them by their prefix: it has 0.9's functions (`onAnimationFinished()`...), or it's in 0.9's folders.
+	 * A 0.9 script also deals with what the DJ does after a long time without doing anything (the TV, `FreeplayDJState.Custom`).
+	 */
+	var scriptUsesIds(get, never):Bool;
+	var usesIds:Null<Bool> = null;
+	function get_scriptUsesIds():Bool
+	{
+		if(usesIds != null) return usesIds;
+		#if HSCRIPT_ALLOWED
+		var script:hxc.HxcInstance = hxc.HxcRuntime.getInstance(this);
+		if(script == null) return false;
+		var path:String = (script.cls != null && script.cls.module != null && script.cls.module.path != null) ? script.cls.module.path.replace('\\', '/') : '';
+		usesIds = script.hasMethod('onAnimationFinished') || script.hasMethod('onAnimationFrame') || path.indexOf('/ui/freeplay/') > -1;
+		return usesIds;
+		#else
+		return false;
+		#end
+	}
+
+	// What the script knows an animation by
+	inline function scriptAnimName(name:String):String
+		return scriptUsesIds ? name : animPrefix(name);
 
 	/**
 	 * The player's mod has to be the current one when this is called, so its files are found.
@@ -404,6 +431,17 @@ class FreeplayDJ extends FreeplayAtlas
 		playDJAnim(animName(id), loop, frame);
 	}
 
+	/**
+	 * V-Slice 0.9's: plays an animation by what it's for ("idle", `FreeplayDJAnimation.IDLE`), or by its prefix. One that's already
+	 * playing only starts over with `restart`.
+	 */
+	public function playAnimation(id:String, restart:Bool = false, reverse:Bool = false, loop:Bool = false, frame:Int = 0, ?_runByCompat:Bool):Void
+	{
+		var name:String = animName(id);
+		if(!restart && curAnim == name && !animFinished) return;
+		playDJAnim(name, loop, frame);
+	}
+
 	public function hasAnimation(id:String):Bool
 	{
 		return hasAnim(animName(id));
@@ -411,7 +449,7 @@ class FreeplayDJ extends FreeplayAtlas
 
 	public function getCurrentAnimation():String
 	{
-		return (curAnim != null) ? animPrefix(curAnim) : '';
+		return (curAnim != null) ? scriptAnimName(curAnim) : '';
 	}
 
 	public function isAnimationFinished():Bool
@@ -593,7 +631,7 @@ class FreeplayDJ extends FreeplayAtlas
 				case NewUnlock:
 					if(curAnim != 'newUnlock' && !playDJAnim('newUnlock', true)) state = Idle;
 
-				case CharSelect:
+				case CharSelect, Custom:
 			}
 		}
 
@@ -601,10 +639,11 @@ class FreeplayDJ extends FreeplayAtlas
 		super.update(elapsed);
 	}
 
-	// An animation ended. Scripts are told with its prefix, and decide what comes next by themselves
+	// An animation ended. Scripts are told with its prefix (0.8's `onFinishAnim()`) or what it's for (0.9's `onAnimationFinished()`),
+	// and decide what comes next by themselves
 	function finishedAnim(name:String):Void
 	{
-		if(scripted('onFinishAnim', [animPrefix(name)]))
+		if(scripted('onFinishAnim', [animPrefix(name)]) || scripted('onAnimationFinished', [scriptAnimName(name)]))
 		{
 			// (the menu waits for the intro, however the script got out of it)
 			if(name == 'intro' && !introDone)
@@ -614,6 +653,15 @@ class FreeplayDJ extends FreeplayAtlas
 			}
 			return;
 		}
+		onFinishAnim(name);
+	}
+
+	/**
+	 * V-Slice 0.9's: what the DJ does when an animation ends, which a script's own version runs with `super.onAnimationFinished(name)`.
+	 */
+	public function onAnimationFinished(name:String):Void
+	{
+		if(scripted('onAnimationFinished', [name])) return;
 		onFinishAnim(name);
 	}
 
@@ -634,12 +682,13 @@ class FreeplayDJ extends FreeplayAtlas
 					state = IdleEasterEgg;
 					onIdleEasterEgg.dispatch();
 				}
-				else if(timeIdling >= IDLE_CARTOON_PERIOD && hasAnim('cartoon')) state = Cartoon;
+				else if(timeIdling >= IDLE_CARTOON_PERIOD && hasAnim('cartoon') && !scriptUsesIds) state = Cartoon;
 
 			case 'fistPump', 'loss', 'idleEasterEgg':
 				state = Idle;
 
 			case 'cartoon':
+				if(scriptUsesIds) return;
 				// keeps watching, blinking every now and then and changing the channel on a 10% chance
 				var frame:Int = FlxG.random.bool(33) ? cartoonBlinkFrame : cartoonLoopFrame;
 				if(FlxG.random.bool(10)) frame = cartoonChangeChannelFrame;
@@ -649,9 +698,9 @@ class FreeplayDJ extends FreeplayAtlas
 
 	function onAnimFrame(name:String, frame:Int):Void
 	{
-		frameChanged.dispatch(animPrefix(name), frame, frame);
+		frameChanged.dispatch(scriptAnimName(name), frame, frame);
 		// (and flixel's own, which scripts listen on: `dj.animation.onFrameChange.add(...)`. The DJ's animations are its atlas', flixel's never play)
-		if(animation != null) animation.onFrameChange.dispatch(animPrefix(name), frame, frame);
+		if(animation != null) animation.onFrameChange.dispatch(scriptAnimName(name), frame, frame);
 		if(name != 'cartoon' || hasScript) return;
 
 		// more than one frame can go by at once when the game lags

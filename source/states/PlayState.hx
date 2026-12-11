@@ -2971,6 +2971,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			#if VIDEOS_ALLOWED
 			for (video in eventVideosPlaying) video.resume();
 			#end
+			#if HSCRIPT_ALLOWED
+			var cutscenes:funkin.play.cutscene.CutscenePlayer = backend.VSliceScripts.playingCutscenes();
+			if (cutscenes != null) cutscenes.resumeCutscene();
+			#end
 
 			paused = false;
 			callOnScripts('onResume');
@@ -3365,6 +3369,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
 		}
 
+		#if HSCRIPT_ALLOWED
+		// (a skip asked for on the pause menu is done once the game goes on, like on V-Slice 0.9)
+		if (!paused && backend.VSliceScripts.playingCutscenes() != null) backend.VSliceScripts.playingCutscenes().processQueuedSkip();
+		#end
+
 		if (controls.PAUSE && startedCountdown && canPause)
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
@@ -3372,6 +3381,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				openPauseMenu();
 			}
 		}
+		#if HSCRIPT_ALLOWED
+		// (V-Slice 0.9: a mod's cutscenes before the countdown or at the end can be paused, to skip one or start it over)
+		else if (controls.PAUSE && canPause && !paused && !backend.NetworkManager.connected && backend.VSliceScripts.playingCutscenes() != null)
+		{
+			var ret:Dynamic = callOnScripts('onPause', null, true);
+			if(ret != LuaUtils.Function_Stop) openPauseMenu(false, true);
+		}
+		#end
 
 		if(!endingSong && !inCutscene && allowDebugKeys)
 		{
@@ -3990,7 +4007,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return health;
 	}
 
-	function openPauseMenu(fromNetwork:Bool = false)
+	function openPauseMenu(fromNetwork:Bool = false, cutscene:Bool = false)
 	{
 		if (backend.NetworkManager.connected && !fromNetwork) {
 			backend.NetworkManager.send("PAUSE_GAME|" + Conductor.songPosition);
@@ -4017,7 +4034,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					note.resetAnim = 0;
 				}
 		}
-		openSubState(new PauseSubState());
+		var pauseMenu:PauseSubState = new PauseSubState();
+		#if HSCRIPT_ALLOWED
+		if(cutscene)
+		{
+			pauseMenu.cutsceneMode = true;
+			backend.VSliceScripts.playingCutscenes().pauseCutscene();
+		}
+		#end
+		openSubState(pauseMenu);
 
 		#if DISCORD_ALLOWED
 		discordPresence('paused');

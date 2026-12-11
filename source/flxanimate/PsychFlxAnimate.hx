@@ -1673,7 +1673,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	@:access(flxanimate.display.FlxAnimateFilterRenderer)
 	@:access(openfl.display.Stage)
 	@:access(openfl.display._internal.Context3DGraphics)
-	function _renderWhole(graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle):Bool
+	function _renderWhole(graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle, atX:Float = 0, atY:Float = 0, clear:Bool = true):Bool
 	{
 		var drawer:openfl.display.OpenGLRenderer = renderer.renderer;
 		if(drawer == null || graphics.__bounds == null) return false;
@@ -1686,6 +1686,9 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		var lastDepthStencil = context.__state.renderToTextureDepthStencil;
 		var lastAntiAlias = context.__state.renderToTextureAntiAlias;
 		var lastSurface = context.__state.renderToTextureSurfaceSelector;
+		// (the screen's last clip is still set, the size of the window: what went past it on the texture was lost)
+		var lastScissor:Rectangle = context.__state.scissorEnabled ? context.__state.scissorRectangle.clone() : null;
+		context.setScissorRectangle(null);
 
 		// (see `renderFilter()`)
 		_forgetRendererState(drawer);
@@ -1694,17 +1697,18 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		drawer.__worldAlpha = 1;
 		drawer.__worldColorTransform.__identity();
 		drawer.__worldTransform.identity();
-		drawer.__worldTransform.translate(-bounds.x, -bounds.y);
+		drawer.__worldTransform.translate(atX - bounds.x, atY - bounds.y);
 
 		drawer.__setRenderTarget(target);
 		context.setRenderToTexture(texture);
-		context.clear(0, 0, 0, 0, 1, 0, openfl.display3D.Context3DClearMask.COLOR);
+		if(clear) context.clear(0, 0, 0, 0, 1, 0, openfl.display3D.Context3DClearMask.COLOR);
 		openfl.display._internal.Context3DGraphics.render(graphics, drawer);
 
 		drawer.__worldTransform.identity();
 
 		if(lastTarget != null) context.setRenderToTexture(lastTarget, lastDepthStencil, lastAntiAlias, lastSurface);
 		else context.setRenderToBackBuffer();
+		context.setScissorRectangle(lastScissor);
 
 		_forgetRendererState(Std.downcast(FlxG.stage.__renderer, openfl.display.OpenGLRenderer));
 		return true;
@@ -1783,5 +1787,187 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	{
 		if(anim.curInstance == null || anim.curSymbol == null) return;
 		anim.play();
+	}
+	// ------------------------------------------------------------------------------------------
+	// An atlas as a spritesheet
+	// ------------------------------------------------------------------------------------------
+
+	static var bakedSheets:Map<String, FlxAtlasFrames> = [];
+
+	/**
+	 * If these frames are an atlas made into a spritesheet by `bakeLabels()`: their pictures are named after the atlas' frame labels,
+	 * and an animation of a label takes the pictures of that label only ("Left Confirm" is not "Left Confirm Hold").
+	 */
+	public static function isBaked(frames:flixel.graphics.frames.FlxFramesCollection):Bool
+	{
+		if(frames == null) return false;
+		for (baked in bakedSheets) if(baked == frames) return true;
+		return false;
+	}
+
+	/**
+	 * The names of the pictures of a frame label of a sheet made by `bakeLabels()`, in order.
+	 */
+	public static function bakedLabelFrames(frames:flixel.graphics.frames.FlxFramesCollection, label:String):Array<String>
+	{
+		var names:Array<String> = [];
+		if(frames == null || label == null) return names;
+		for (frame in frames.frames)
+		{
+			var name:String = frame.name;
+			if(name != null && name.length == label.length + 4 && StringTools.startsWith(name, label) && Std.parseInt(name.substr(label.length)) != null)
+				names.push(name);
+		}
+		names.sort(function(a, b) return (a < b) ? -1 : ((a > b) ? 1 : 0));
+		return names;
+	}
+
+	/**
+	 * Draws every frame of the main timeline of an atlas on one texture, as the pictures of a spritesheet named after the frame labels
+	 * they're under ("Left Static0000", "Left Confirm0003"...), all of the same size with the atlas' coordinates kept: like the
+	 * spritesheet the atlas would have been exported as. V-Slice 0.9's note styles can have receptors (and other parts) that are
+	 * atlases ("renderType": "animateatlas"), and what the engine has for them plays spritesheets. Made once for each atlas.
+	 * Null if it can't be done (no frame labels, nothing drawn, too big, or no graphics card renderer).
+	 */
+	public static function bakeLabels(folder:String):FlxAtlasFrames
+	{
+		var key:String = folder + #if MODS_ALLOWED '|' + Mods.currentModDirectory + #end '';
+		var cached:FlxAtlasFrames = bakedSheets.get(key);
+		if(cached != null && cached.parent != null && cached.parent.bitmap != null) return cached;
+
+		var sprite:PsychFlxAnimate = new PsychFlxAnimate();
+		var result:FlxAtlasFrames = null;
+		try
+		{
+			Paths.loadAnimateAtlas(sprite, folder);
+			result = sprite._bakeLabels();
+		}
+		catch(e:Dynamic)
+		{
+			trace('Couldn\'t make the atlas "$folder" a spritesheet: $e');
+			result = null;
+		}
+		sprite.destroy();
+
+		if(result != null) bakedSheets.set(key, result);
+		return result;
+	}
+
+	function _bakeFrame(instance:FlxElement, frame:Int):Rectangle
+	{
+		@:privateAccess _wholeCamera.clearDrawStack();
+		_wholeCamera.canvas.graphics.clear();
+		instance.updateRender(0, frame, anim.symbolDictionary, anim.swfRender);
+		_wholeMatrix.identity();
+		_drawingWhole = true;
+		super.parseElement(instance, _wholeMatrix, new ColorTransform(), {instance: instance}, [_wholeCamera]);
+		_drawingWhole = false;
+		@:privateAccess _wholeCamera.render();
+		return _wholeCamera.canvas.getBounds(null);
+	}
+
+	function _bakeLabels():FlxAtlasFrames
+	{
+		if(anim == null || anim.stageInstance == null || anim.symbolDictionary == null) return null;
+		var main:FlxSymbol = anim.symbolDictionary.get(anim.stageInstance.symbol.name);
+		if(main == null || main.timeline == null) return null;
+
+		// The labels and their frames, on every layer
+		var labels:Array<{name:String, index:Int, duration:Int}> = [];
+		for (layer in main.timeline.getList())
+		{
+			@:privateAccess
+			for (keyframe in layer._keyframes)
+				if(keyframe.name != null && keyframe.name.length > 0)
+					labels.push({name: keyframe.name, index: keyframe.index, duration: Std.int(Math.max(1, keyframe.duration))});
+		}
+		if(labels.length < 1) return null;
+
+		if(_wholeCamera == null) _wholeCamera = new FlxCamera(0, 0, 0, 0, 1);
+		var instance:FlxElement = anim.stageInstance;
+		anim.curInstance = instance;
+
+		// (each frame is drawn on the camera first, where it is on the atlas' coordinates, to know its size and place: see `_bakeFrame()`)
+
+		var length:Int = main.length;
+		var bounds:Array<Rectangle> = [];
+		var minX:Float = Math.POSITIVE_INFINITY, minY:Float = Math.POSITIVE_INFINITY;
+		var maxX:Float = Math.NEGATIVE_INFINITY, maxY:Float = Math.NEGATIVE_INFINITY;
+		for (frame in 0...length)
+		{
+			var rect:Rectangle = _bakeFrame(instance, frame).clone();
+			bounds.push(rect);
+			if(rect.width < 1 || rect.height < 1) continue;
+			minX = Math.min(minX, rect.x);
+			minY = Math.min(minY, rect.y);
+			maxX = Math.max(maxX, rect.right);
+			maxY = Math.max(maxY, rect.bottom);
+		}
+		if(minX > maxX || minY > maxY) return null;
+
+		// Their places on the texture, in rows
+		var places:Array<Point> = [];
+		var rowX:Int = 0, rowY:Int = 0, rowTall:Int = 0, wide:Int = 1;
+		for (rect in bounds)
+		{
+			var w:Int = Math.ceil(rect.width) + 2;
+			var h:Int = Math.ceil(rect.height) + 2;
+			if(rowX + w > WHOLE_MAX_SIZE)
+			{
+				rowX = 0;
+				rowY += rowTall;
+				rowTall = 0;
+			}
+			places.push(new Point(rowX + 1, rowY + 1));
+			rowX += w;
+			rowTall = Std.int(Math.max(rowTall, h));
+			wide = Std.int(Math.max(wide, rowX));
+		}
+		var tall:Int = rowY + rowTall;
+		if(tall > WHOLE_MAX_SIZE || tall < 1) return null;
+
+		var graphic:FlxGraphic = FlxGraphic.fromBitmapData(new BitmapData(wide, tall, true, 0), false, null, false);
+		graphic.persist = true;
+		graphic.destroyOnNoUse = false;
+		for (frame in 0...length)
+		{
+			var rect:Rectangle = bounds[frame];
+			if(rect.width < 1 || rect.height < 1) continue;
+			_bakeFrame(instance, frame);
+			var drawn:Bool = _renderWhole(_wholeCamera.canvas.graphics, graphic.bitmap, rect, places[frame].x, places[frame].y, frame == 0);
+			if(!drawn)
+			{
+				@:privateAccess _wholeCamera.clearDrawStack();
+				_wholeCamera.canvas.graphics.clear();
+				graphic.destroy();
+				return null;
+			}
+		}
+		@:privateAccess _wholeCamera.clearDrawStack();
+		_wholeCamera.canvas.graphics.clear();
+
+		var frames:FlxAtlasFrames = new FlxAtlasFrames(graphic);
+		var size:flixel.math.FlxPoint = flixel.math.FlxPoint.get(Math.ceil(maxX - minX), Math.ceil(maxY - minY));
+		var empty:FlxRect = FlxRect.get(0, 0, 1, 1);
+		for (label in labels)
+		{
+			for (i in 0...label.duration)
+			{
+				var frame:Int = label.index + i;
+				if(frame >= length) break;
+				var rect:Rectangle = bounds[frame];
+				var name:String = label.name + StringTools.lpad(Std.string(i), '0', 4);
+				if(rect.width < 1 || rect.height < 1)
+				{
+					frames.addAtlasFrame(empty.copyTo(FlxRect.get()), size.clone(), flixel.math.FlxPoint.get(), name);
+					continue;
+				}
+				var region:FlxRect = FlxRect.get(places[frame].x, places[frame].y, Math.ceil(rect.width), Math.ceil(rect.height));
+				frames.addAtlasFrame(region, size.clone(), flixel.math.FlxPoint.get(rect.x - minX, rect.y - minY), name);
+			}
+		}
+		size.put();
+		empty.put();
+		return frames;
 	}
 }

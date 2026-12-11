@@ -17,6 +17,11 @@ class PauseSubState extends MusicBeatSubstate
 
 	var menuItems:Array<String> = [];
 	var menuItemsOG:Array<String> = ['Resume', 'Restart Song', 'Change Difficulty', 'Options', 'Exit to menu'];
+
+	/**
+	 * Opened during V-Slice 0.9's cutscenes (its `PauseMode.Cutscene`): the options are to skip the cutscene or start it over.
+	 */
+	public var cutsceneMode:Bool = false;
 	var difficultyChoices = [];
 	var curSelected:Int = 0;
 
@@ -187,6 +192,7 @@ class PauseSubState extends MusicBeatSubstate
 
 		// Online, the song is the other player's too: it can only go on, or both go back to the lobby
 		if(backend.NetworkManager.connected) menuItemsOG = ['Resume', 'Exit to Lobby'];
+		else if(cutsceneMode) menuItemsOG = ['Resume', 'Skip Cutscene', 'Restart Cutscene', 'Exit to menu'];
 		else addExtraEntries();
 		menuItems = menuItemsOG;
 
@@ -512,6 +518,16 @@ class PauseSubState extends MusicBeatSubstate
 			{
 				case "Resume":
 					resume();
+				#if HSCRIPT_ALLOWED
+				case 'Skip Cutscene':
+					var cutscenes:funkin.play.cutscene.CutscenePlayer = backend.VSliceScripts.playingCutscenes();
+					if(cutscenes != null && cutscenes.currentCutscene != null) cutscenes.queueSkip();
+					close();
+				case 'Restart Cutscene':
+					var cutscenes:funkin.play.cutscene.CutscenePlayer = backend.VSliceScripts.playingCutscenes();
+					if(cutscenes != null && cutscenes.currentCutscene != null) cutscenes.currentCutscene.restartCutscene();
+					close();
+				#end
 				case 'Exit to Lobby':
 					backend.NetworkManager.send("RETURN_TO_LOBBY");
 					PlayState.instance.onlineBackToLobby();

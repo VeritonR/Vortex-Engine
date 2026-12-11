@@ -252,6 +252,22 @@ class VSliceLayout
 		return path;
 	}
 
+	/**
+	 * The base game's files inside of a folder by its 0.9 place ("ui/freeplay/dj/bf/cartoons/"), by their 0.9 places too, the ones
+	 * inside of its folders as well when `nested`.
+	 */
+	public static function baseFilesIn(folder:String, nested:Bool = false):Array<String>
+	{
+		var files:Array<String> = [];
+		if(folder == null) return files;
+		if(table == null) table = readTable();
+		folder = haxe.io.Path.addTrailingSlash(folder.replace('\\', '/'));
+		for (key in table.keys())
+			if(key.startsWith(folder) && (nested || key.indexOf('/', folder.length) < 0)) files.push(key);
+		files.sort(function(a, b) return a < b ? -1 : (a > b ? 1 : 0));
+		return files;
+	}
+
 	static function readTable():Map<String, String>
 	{
 		var read:Map<String, String> = [];

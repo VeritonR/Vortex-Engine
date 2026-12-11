@@ -18,6 +18,10 @@ typedef PlayableCharacter =
 	@:optional var playerOffsets:Array<Float>; //V-Slice 0.9: where it's moved from its place ("characterData.offsets")
 	@:optional var gfAtlasAnims:Array<Dynamic>; //V-Slice 0.9: the same for the girlfriend
 	@:optional var gfOffsets:Array<Float>;
+	@:optional var playerScript:String; //V-Slice 0.9: the script class of the player on Character Select ("characterData.scriptClass")
+	@:optional var gfScript:String; //V-Slice 0.9: the same for the girlfriend
+	@:optional var playerArtData:Dynamic; //V-Slice 0.9: the player's "characterData", what its script is made with
+	@:optional var gfArtData:Dynamic; //V-Slice 0.9: the girlfriend's
 	@:optional var pixelIconOffsets:Array<Float>; //V-Slice 0.9: where its pixel icon on the grid is moved
 	var freeplayStyle:String; //Look of the V-Slice Freeplay menu ("data/ui/freeplay/styles"), null for the default one
 	var freeplayDJ:Dynamic; //"freeplayDJ" of the player's file as it is: who's on the turntable of the V-Slice Freeplay menu, null for nobody
@@ -32,6 +36,8 @@ typedef CharSelectArt =
 	var anims:Array<Dynamic>;
 	var offsets:Array<Float>;
 	var sheet:Dynamic;
+	@:optional var script:String;
+	@:optional var data:Dynamic;
 }
 
 typedef PlayerOverride =
@@ -297,6 +303,10 @@ class PlayableCharacters
 				playerOffsets: (playerArt != null) ? playerArt.offsets : null,
 				gfAtlasAnims: (gfArt != null) ? gfArt.anims : null,
 				gfOffsets: (gfArt != null) ? gfArt.offsets : null,
+				playerScript: (playerArt != null) ? playerArt.script : null,
+				gfScript: (gfArt != null) ? gfArt.script : null,
+				playerArtData: (playerArt != null) ? playerArt.data : null,
+				gfArtData: (gfArt != null) ? gfArt.data : null,
 				pixelIconOffsets: (charSelect != null && charSelect.pixelIconOffsets != null) ? VSliceConvert.pair(charSelect.pixelIconOffsets, 0, 0) : null,
 				freeplayStyle: VSliceConvert.str(data.freeplayStyle, null),
 				freeplayDJ: data.freeplayDJ,
@@ -331,9 +341,10 @@ class PlayableCharacters
 		var anims:Array<Dynamic> = (data != null) ? VSliceConvert.list(data.animations) : [];
 		var offsets:Array<Float> = (data != null) ? VSliceConvert.pair(data.offsets, 0, 0) : [0, 0];
 		var type:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas') : 'animateatlas';
+		var script:String = (data != null) ? VSliceConvert.str(data.scriptClass, '').trim() : '';
 		if(type != 'animateatlas')
 			return {atlas: null, anims: anims, offsets: offsets, sheet: {assetPath: path, offsets: offsets, fps: 24, animationList: anims}};
-		return {atlas: path, anims: anims, offsets: offsets, sheet: null};
+		return {atlas: path, anims: anims, offsets: offsets, sheet: null, script: (script.length > 0) ? script : null, data: data};
 	}
 
 	/**

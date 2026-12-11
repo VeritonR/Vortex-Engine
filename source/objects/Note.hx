@@ -546,6 +546,7 @@ class Note extends FlxSprite
 
 	// The `offsetX` the engine's look had, given back by `restoreEngineLook()` (a style's look is placed by `styleCenter`)
 	public var engineOffsetX:Float = 0;
+	public var engineOffsetY:Float = 0;
 
 	/**
 	 * How much bigger the touch layout made the note (see `backend.TouchControls.fitNote()`): a note style's look given after keeps it.
@@ -583,6 +584,7 @@ class Note extends FlxSprite
 		}
 		styleCenter = null;
 		offsetX = engineOffsetX;
+		offsetY = engineOffsetY;
 	}
 
 	/**
