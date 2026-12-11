@@ -139,7 +139,11 @@ class VSliceScripts
 		shaders.VSliceShaders.Grayscale, shaders.VSliceShaders.HSVShader, shaders.VSliceShaders.MosaicEffect, shaders.VSliceShaders.InverseDotsShader,
 		shaders.VSliceShaders.PuddleShader, shaders.FreeplayShaders.PureColor, shaders.VSliceShaders.RuntimeCustomBlendShader,
 		shaders.FreeplayShaders.AngleMask, shaders.FreeplayShaders.StrokeShader, shaders.FreeplayShaders.BlueFade, shaders.LeftMaskShader,
-		funkin.input.Cursor, #if hxvlc funkin.graphics.video.FunkinVideoSprite, #end
+		funkin.input.Cursor, #if hxvlc funkin.graphics.video.FunkinVideoSprite, funkin.graphics.video.platform.NativeVideo, #end
+		funkin.play.cutscene.Cutscene, funkin.play.cutscene.CutsceneQueue, funkin.play.cutscene.CutscenePlayer,
+		funkin.play.cutscene.CutsceneSequence, funkin.play.cutscene.type.CutsceneType, funkin.play.song.Song.SongState,
+		funkin.ui.freeplay.dj.FreeplayDJAnimation, funkin.ui.charSelect.characters.CharacterAnimation,
+		funkin.ui.debug.cameraeditor.CameraEditorState,
 
 		// from the libraries, only part of the game if something uses them
 		flixel.addons.display.FlxBackdrop, flixel.addons.display.FlxTiledSprite, flixel.addons.display.FlxRuntimeShader,
@@ -398,6 +402,13 @@ class VSliceScripts
 			'funkin.ui.transition.loading.LoadingState' => funkin.ui.transition.LoadingState,
 			'funkin.memory.FunkinMemory' => funkin.FunkinMemory,
 			'funkin.modding.compat.VideoCutscene' => funkin.play.cutscene.VideoCutscene,
+			'funkin.modding.compat.CutsceneType' => funkin.play.cutscene.CutsceneType,
+			'funkin.modding.compat.CutsceneType.OldCutsceneType' => funkin.play.cutscene.CutsceneType,
+			'funkin.play.song.Song.SongState' => funkin.play.song.Song.SongState,
+			'funkin.play.song.Song.SongStateMachine' => funkin.play.song.Song.SongStateMachine,
+			'funkin.ui.freeplay.dj.BaseFreeplayDJ.FreeplayDJAnimation' => funkin.ui.freeplay.dj.FreeplayDJAnimation,
+			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation' => funkin.ui.charSelect.characters.CharacterAnimation,
+			'funkin.play.cutscene.CutsceneQueue.QueueCutsceneParams' => funkin.play.cutscene.CutsceneQueue,
 			'funkin.modding.compat.CharacterDataParser' => funkin.data.character.CharacterDataParser,
 			'funkin.modding.compat.DebugMenuSubState' => funkin.ui.debug.DebugMenuSubState,
 			'funkin.modding.compat.StickerSubState' => funkin.ui.transition.stickers.StickerSubState,
@@ -1929,6 +1940,31 @@ class VSliceScripts
 	}
 
 	/**
+	 * The cutscene of a script (`class X extends Cutscene`) whose id is that one (it says so on its constructor, `super('id')`), or the
+	 * one of that script class (`className`). Null if no script has it. Like 0.9's, it isn't told it's made (`onCreate` comes when it plays).
+	 */
+	public static function makeCutsceneScript(id:String, ?className:String):funkin.play.cutscene.Cutscene
+	{
+		if(!active) return null;
+		for (cls in modFirst(HxcRuntime.listSubclasses(funkin.play.cutscene.Cutscene)))
+		{
+			if(className != null)
+			{
+				if(cls.name != className) continue;
+			}
+			else if(!couldBeFor(cls, funkin.play.cutscene.Cutscene, id)) continue;
+
+			// (made with "unknown" like V-Slice's: one that takes the id it's given is only for the ones that extend it)
+			var script:HxcInstance = HxcRuntime.instantiate(cls, ['unknown']);
+			if(script == null || script.base == null) continue;
+			var cutscene:funkin.play.cutscene.Cutscene = cast script.base;
+			if(className != null || cutscene.cutsceneId == id) return cutscene;
+			cutscene.destroy();
+		}
+		return null;
+	}
+
+	/**
 	 * Tells an object's script about something, if it has one.
 	 */
 	public static function tellObject(object:Dynamic, event:ScriptEvent):Void
@@ -2259,6 +2295,7 @@ class VSliceScripts
 		offStageCharacters = [];
 		characterClasses = null;
 		pendingHit = null;
+		if(facade != null) facade.endCutscenes();
 		facade = null;
 		funkin.play.PlayState.instance = null;
 		moduleMods = new haxe.ds.ObjectMap();
@@ -2395,6 +2432,13 @@ class VSliceScripts
 
 		// then the dialogue being shown, its script if it has one, like on V-Slice
 		if(game != null && game.conversation != null) tellObject(game.conversation, event);
+
+		// (0.9: and the cutscene it's playing. What happens to a cutscene it's told by itself, see funkin.play.cutscene.Cutscene)
+		if(facade != null && @:privateAccess facade._cutscenePlayer != null && !Std.isOfType(event, CutsceneScriptEvent) && !Std.isOfType(event, DialogueScriptEvent))
+		{
+			var cutscene:funkin.play.cutscene.Cutscene = @:privateAccess facade._cutscenePlayer.currentCutscene;
+			if(cutscene != null && cutscene.exists) cutscene.receive(event);
+		}
 
 		// and the characters: the opponent, the player and Girlfriend, then the rest, in V-Slice's order
 		if(game != null)
@@ -2645,6 +2689,13 @@ class VSliceScripts
 			case 'onStartCountdown':
 				// (started by `PlayState.startSong()` because a script cancelled it: it's not asked about again)
 				if(countdownForced) return false;
+				// (0.9: the song's cutscenes of before the countdown play first, then it's started again)
+				if(facade != null && @:privateAccess facade._cutscenePlayer != null && facade.cutscenePlayer.canPlayQueue(funkin.play.song.Song.SongState.Starting))
+				{
+					var playState:funkin.play.PlayState = facade;
+					facade.cutscenePlayer.startAutoPlayQueue(funkin.play.song.Song.SongState.Starting, function() playState.startCountdown());
+					return true;
+				}
 				var before:Map<String, Dynamic> = (stageScript != null) ? stageScript.plainFields() : null;
 				var stopped:Bool = cancelable(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_START, 'BEFORE'));
 				if(before != null && stageScript != null)
@@ -2680,7 +2731,20 @@ class VSliceScripts
 					skipSongEnd = false;
 					return false;
 				}
-				return cancelable(new ScriptEvent(ScriptEventType.SONG_END, true));
+				if(cancelable(new ScriptEvent(ScriptEventType.SONG_END, true))) return true;
+				// (0.9: the song's cutscenes of its end play first, then it ends)
+				if(facade != null && @:privateAccess facade._cutscenePlayer != null && facade.cutscenePlayer.canPlayQueue(funkin.play.song.Song.SongState.Ending))
+				{
+					var playState:funkin.play.PlayState = facade;
+					playState.songEndCutscene = true;
+					facade.cutscenePlayer.startAutoPlayQueue(funkin.play.song.Song.SongState.Ending, function()
+					{
+						playState.songEndCutscene = false;
+						playState.endSong(true);
+					});
+					return true;
+				}
+				return false;
 
 			case 'onPause':
 				return cancelable(new PauseScriptEvent(false));

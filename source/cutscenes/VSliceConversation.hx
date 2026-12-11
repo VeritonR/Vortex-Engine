@@ -30,6 +30,14 @@ class VSliceConversation extends FlxSpriteGroup
 	 */
 	public var completeCallback:Void->Void = null;
 
+	// (0.9's: a dialogue is a cutscene there, these are told when it starts, is skipped, started over and ended)
+	public var onCutsceneStarted:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+	public var onCutscenePaused:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+	public var onCutsceneResumed:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+	public var onCutsceneRestarted:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+	public var onCutsceneSkipped:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+	public var onCutsceneEnded:flixel.util.FlxSignal = new flixel.util.FlxSignal();
+
 	var data:Dynamic;
 	var entries:Array<Dynamic>;
 	var curEntry:Int = 0;
@@ -117,6 +125,11 @@ class VSliceConversation extends FlxSpriteGroup
 		scrollFactor.set();
 	}
 
+	override public function toString():String
+	{
+		return 'Conversation($id)';
+	}
+
 	// A function the conversation's script has its own version of is done by it (which can still ask for this one, `super.thing()`)
 	inline function byScript(name:String, ?args:Array<Dynamic>):Bool
 		return #if HSCRIPT_ALLOWED backend.VSliceScripts.callOverride(this, name, args) #else false #end;
@@ -141,7 +154,14 @@ class VSliceConversation extends FlxSpriteGroup
 	function tellScripts(type:String, cancelable:Bool):Bool
 	{
 		#if HSCRIPT_ALLOWED
-		var event = new funkin.modding.events.ScriptEvent.DialogueScriptEvent(type, this, cancelable);
+		var event:funkin.modding.events.ScriptEvent = null;
+		if(type.startsWith('CUTSCENE_')) event = new funkin.modding.events.ScriptEvent.CutsceneScriptEvent(type, this, cancelable);
+		else
+		{
+			var dialogueEvent = new funkin.modding.events.ScriptEvent.DialogueScriptEvent(type, this, cancelable);
+			dialogueEvent.typing = (state == SPEAKING);
+			event = dialogueEvent;
+		}
 		backend.VSliceScripts.dispatch(event);
 		// (its own script, when it isn't the song's dialogue, which gets everything already: see VSliceScripts.dispatch())
 		if(states.PlayState.instance == null || states.PlayState.instance.conversation != this) backend.VSliceScripts.tellObject(this, event);
@@ -167,6 +187,9 @@ class VSliceConversation extends FlxSpriteGroup
 		if(state != START) return;
 		if(byScript('startConversation')) return;
 		if(tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_START, true)) return;
+		// (0.9's name for it: the dialogue is a cutscene there)
+		if(tellScripts(funkin.modding.events.ScriptEventType.CUTSCENE_START, true)) return;
+		if(onCutsceneStarted != null) onCutsceneStarted.dispatch();
 
 		curEntry = 0;
 		curLine = 0;
@@ -207,7 +230,10 @@ class VSliceConversation extends FlxSpriteGroup
 	public function skip():Void
 	{
 		if(state == DONE || state == ENDING) return;
-		if(!tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_SKIP, true)) end();
+		if(tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_SKIP, true)) return;
+		if(tellScripts(funkin.modding.events.ScriptEventType.CUTSCENE_SKIP, true)) return;
+		if(onCutsceneSkipped != null) onCutsceneSkipped.dispatch();
+		end();
 	}
 
 	// (V-Slice's names for these, which its pause menu uses)
@@ -219,6 +245,8 @@ class VSliceConversation extends FlxSpriteGroup
 	public function resetConversation():Void
 	{
 		if(state == DONE || state == ENDING || state == START) return;
+		if(tellScripts(funkin.modding.events.ScriptEventType.CUTSCENE_RESTART, true)) return;
+		if(onCutsceneRestarted != null) onCutsceneRestarted.dispatch();
 		curEntry = 0;
 		curLine = 0;
 		state = OPENING;
@@ -232,7 +260,7 @@ class VSliceConversation extends FlxSpriteGroup
 		{
 			// another line of the same speaker, typed after what's already there
 			state = SPEAKING;
-			if(box != null) box.appendText(line, typingSounds());
+			if(box != null) box.appendText(line, typingSounds(), typingVolume());
 			else state = IDLE;
 			return;
 		}
@@ -260,7 +288,7 @@ class VSliceConversation extends FlxSpriteGroup
 				// Dialogues are made around that: boxes whose animation loops would never get to say anything
 				state = SPEAKING;
 				showSpeaker();
-				if(box != null) box.setText(line, typingSounds());
+				if(box != null) box.setText(line, typingSounds(), typingVolume());
 				else state = IDLE;
 
 			case ENDING:
@@ -317,6 +345,10 @@ class VSliceConversation extends FlxSpriteGroup
 		visible = false;
 		active = false;
 
+		// (0.9: the dialogue is over, fade and all)
+		tellScripts(funkin.modding.events.ScriptEventType.CUTSCENE_END, false);
+		if(onCutsceneEnded != null) onCutsceneEnded.dispatch();
+
 		// whoever started it takes it from here, getting rid of it included
 		if(completeCallback != null) completeCallback();
 	}
@@ -341,6 +373,10 @@ class VSliceConversation extends FlxSpriteGroup
 		speakers.clear();
 		boxes.clear();
 
+		for (signal in [onCutsceneStarted, onCutscenePaused, onCutsceneResumed, onCutsceneRestarted, onCutsceneSkipped, onCutsceneEnded])
+			if(signal != null) signal.destroy();
+		onCutsceneStarted = onCutscenePaused = onCutsceneResumed = onCutsceneRestarted = onCutsceneSkipped = onCutsceneEnded = null;
+
 		super.destroy();
 	}
 
@@ -357,9 +393,10 @@ class VSliceConversation extends FlxSpriteGroup
 		if(sound == null) return;
 
 		var fadeTime:Float = (info.fadeTime != null) ? info.fadeTime : 0;
-		music = FlxG.sound.load(sound, (fadeTime > 0) ? 0 : 1, true);
+		var volume:Float = (info.volume != null) ? info.volume : 1; //(0.9: how loud it gets)
+		music = FlxG.sound.load(sound, (fadeTime > 0) ? 0 : volume, true);
 		music.play();
-		if(fadeTime > 0) FlxTween.tween(music, {volume: 1}, fadeTime);
+		if(fadeTime > 0) FlxTween.tween(music, {volume: volume}, fadeTime);
 	}
 
 	function setupBackdrop():Void
@@ -421,6 +458,7 @@ class VSliceConversation extends FlxSpriteGroup
 				if(next != null)
 				{
 					next.typingCompleteCallback = onTypingComplete;
+					next.typingCallback = onTyping;
 					boxes.set(boxId, next);
 				}
 				else trace('The dialogue box "$boxId" of the conversation "$id" does not exist');
@@ -468,6 +506,9 @@ class VSliceConversation extends FlxSpriteGroup
 	function onTypingComplete():Void
 	{
 		if(state != SPEAKING) return;
+		// (0.9: the line is typed)
+		tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_TYPING_COMPLETE, false);
+		if(state != SPEAKING) return;
 		state = IDLE;
 
 		// (0.9: a line that goes on by itself once it's typed, from its line `autoAdvanceFromLine` on)
@@ -476,6 +517,20 @@ class VSliceConversation extends FlxSpriteGroup
 			var from:Int = (entry.autoAdvanceFromLine != null) ? Std.int(entry.autoAdvanceFromLine) : 0;
 			if(curLine >= from) advance();
 		}
+	}
+
+	// (0.9: a letter of the line was typed)
+	function onTyping():Void
+	{
+		if(state == SPEAKING) tellScripts(funkin.modding.events.ScriptEventType.DIALOGUE_TYPING, false);
+	}
+
+	/**
+	 * How loud the sounds of the letters of this line are (0.9's `typingVolume` of a line, 0.6 when it has none).
+	 */
+	function typingVolume():Float
+	{
+		return (entry != null && entry.typingVolume != null) ? entry.typingVolume : 0.6;
 	}
 
 	/**
@@ -531,6 +586,12 @@ class VSliceDialogueBox extends FlxSpriteGroup
 {
 	public var id(default, null):String;
 	public var typingCompleteCallback:Void->Void = null;
+
+	/**
+	 * Told for each letter typed (0.9's `typingCallback`).
+	 */
+	public var typingCallback:Void->Void = null;
+	var typedLength:Int = 0;
 
 	var data:Dynamic;
 	var boxSprite:FlxSprite = null;
@@ -602,6 +663,13 @@ class VSliceDialogueBox extends FlxSpriteGroup
 			}
 		}
 		super.update(elapsed);
+		// (each letter typed, for 0.9's DIALOGUE_TYPING)
+		if(typingCallback != null && textDisplay != null)
+		{
+			var typed:Int = textDisplay.text.length;
+			if(typed > typedLength) typingCallback();
+			typedLength = typed;
+		}
 		// (a box of a script is told about every frame, like on V-Slice)
 		#if HSCRIPT_ALLOWED
 		if(hxc.HxcRuntime.getInstance(this) != null) backend.VSliceScripts.tellObject(this, new funkin.modding.events.ScriptEvent.UpdateScriptEvent(elapsed));
@@ -747,10 +815,11 @@ class VSliceDialogueBox extends FlxSpriteGroup
 	 * The sounds of the letters being typed ("gameplay/dialogue/boxes/roses/click"), at 60% volume like on V-Slice 0.9. None for an
 	 * empty list.
 	 */
-	public function setTypingSounds(soundPaths:Array<String>):Void
+	public function setTypingSounds(soundPaths:Array<String>, ?volume:Float):Void
 	{
 		if(textDisplay == null || soundPaths == null) return;
-		var key:String = soundPaths.join('|');
+		if(volume == null) volume = 0.6;
+		var key:String = soundPaths.join('|') + '@' + volume;
 		if(key == typingSoundPaths && textDisplay.sounds == cast typingSounds) return; //(the same ones, already loaded)
 		clearTypingSounds();
 
@@ -759,7 +828,7 @@ class VSliceDialogueBox extends FlxSpriteGroup
 		{
 			if(path == null || path.length < 1) continue;
 			var sound:openfl.media.Sound = VSliceConversation.findSound('sounds', path);
-			if(sound != null) typingSounds.push(FlxG.sound.load(sound, 0.6));
+			if(sound != null) typingSounds.push(FlxG.sound.load(sound, volume));
 		}
 		// (FlxTypeText plays one of the list for each letter, and an empty list would close the game)
 		textDisplay.sounds = (typingSounds.length > 0) ? typingSounds : null;
@@ -786,10 +855,10 @@ class VSliceDialogueBox extends FlxSpriteGroup
 	/**
 	 * Types a line on the box. `soundPaths` are the sounds of its letters (the ones it has when not given).
 	 */
-	public function setText(text:String, ?soundPaths:Array<String>):Void
+	public function setText(text:String, ?soundPaths:Array<String>, ?typingVolume:Float):Void
 	{
-		if(byScript('setText', [text, soundPaths]) || textDisplay == null) return;
-		setTypingSounds(soundPaths);
+		if(byScript('setText', [text, soundPaths, typingVolume]) || textDisplay == null) return;
+		setTypingSounds(soundPaths, typingVolume);
 		textDisplay.prefix = '';
 		textDisplay.resetText(text);
 		textDisplay.start(null, true);
@@ -798,10 +867,10 @@ class VSliceDialogueBox extends FlxSpriteGroup
 	/**
 	 * Types something after what's already on the box.
 	 */
-	public function appendText(text:String, ?soundPaths:Array<String>):Void
+	public function appendText(text:String, ?soundPaths:Array<String>, ?typingVolume:Float):Void
 	{
-		if(byScript('appendText', [text, soundPaths]) || textDisplay == null) return;
-		setTypingSounds(soundPaths);
+		if(byScript('appendText', [text, soundPaths, typingVolume]) || textDisplay == null) return;
+		setTypingSounds(soundPaths, typingVolume);
 		textDisplay.prefix = textDisplay.text;
 		textDisplay.resetText(text);
 		textDisplay.start();

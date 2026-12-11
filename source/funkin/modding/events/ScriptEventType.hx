@@ -47,6 +47,17 @@ class ScriptEventType
 	public static var DIALOGUE_COMPLETE_LINE:String = 'DIALOGUE_COMPLETE_LINE';
 	public static var DIALOGUE_SKIP:String = 'DIALOGUE_SKIP';
 	public static var DIALOGUE_END:String = 'DIALOGUE_END';
+	public static var DIALOGUE_TYPING:String = 'DIALOGUE_TYPING'; //(0.9: a letter of the line was typed)
+	public static var DIALOGUE_TYPING_COMPLETE:String = 'DIALOGUE_TYPING_COMPLETE'; //(0.9: the whole line is typed)
+
+	// Cutscenes (0.9: funkin.play.cutscene.Cutscene, dialogues included; 0.9 sends these where 0.8 sent DIALOGUE_START/SKIP/END)
+	public static var CUTSCENE_START:String = 'CUTSCENE_START';
+	public static var CUTSCENE_NEXT:String = 'CUTSCENE_NEXT';
+	public static var CUTSCENE_PAUSE:String = 'CUTSCENE_PAUSE';
+	public static var CUTSCENE_RESUME:String = 'CUTSCENE_RESUME';
+	public static var CUTSCENE_SKIP:String = 'CUTSCENE_SKIP';
+	public static var CUTSCENE_RESTART:String = 'CUTSCENE_RESTART';
+	public static var CUTSCENE_END:String = 'CUTSCENE_END';
 
 	// The Freeplay menu and Character Select
 	public static var CAPSULE_SELECTED:String = 'CAPSULE_SELECTED';
@@ -106,6 +117,15 @@ class ScriptEventType
 		'DIALOGUE_COMPLETE_LINE' => 'onDialogueCompleteLine',
 		'DIALOGUE_SKIP' => 'onDialogueSkip',
 		'DIALOGUE_END' => 'onDialogueEnd',
+		'DIALOGUE_TYPING' => 'onDialogueTyping',
+		'DIALOGUE_TYPING_COMPLETE' => 'onDialogueTypingComplete',
+		'CUTSCENE_START' => 'onCutsceneStart',
+		'CUTSCENE_NEXT' => 'onCutsceneNext',
+		'CUTSCENE_PAUSE' => 'onCutscenePause',
+		'CUTSCENE_RESUME' => 'onCutsceneResume',
+		'CUTSCENE_SKIP' => 'onCutsceneSkip',
+		'CUTSCENE_RESTART' => 'onCutsceneRestart',
+		'CUTSCENE_END' => 'onCutsceneEnd',
 		'CAPSULE_SELECTED' => 'onCapsuleSelected',
 		'DIFFICULTY_SWITCH' => 'onDifficultySwitch',
 		'SONG_SELECTED' => 'onSongSelected',

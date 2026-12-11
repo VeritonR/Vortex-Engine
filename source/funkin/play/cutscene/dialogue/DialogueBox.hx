@@ -65,6 +65,16 @@ class DialogueBox extends cutscenes.VSliceConversation.VSliceDialogueBox
 	public function onDialogueLine(event:Dynamic):Void {}
 	public function onDialogueSkip(event:Dynamic):Void {}
 	public function onDialogueEnd(event:Dynamic):Void {}
+	// (0.9's)
+	public function onDialogueTyping(event:Dynamic):Void {}
+	public function onDialogueTypingComplete(event:Dynamic):Void {}
+	public function onCutsceneStart(event:Dynamic):Void {}
+	public function onCutsceneNext(event:Dynamic):Void {}
+	public function onCutscenePause(event:Dynamic):Void {}
+	public function onCutsceneResume(event:Dynamic):Void {}
+	public function onCutsceneSkip(event:Dynamic):Void {}
+	public function onCutsceneRestart(event:Dynamic):Void {}
+	public function onCutsceneEnd(event:Dynamic):Void {}
 
 	public function setScale(scale:Null<Float>):Void
 	{

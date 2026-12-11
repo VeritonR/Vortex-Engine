@@ -49,6 +49,18 @@ class Song extends funkin.modding.ScriptedBase
 	}
 
 	/**
+	 * V-Slice 0.9's: where the song is (`songState.is(SongState.Ending)`, `songState.currentStateId`): before the countdown,
+	 * in it, playing or ending. Read from the song being played, see `SongStateMachine`.
+	 */
+	public var songState(get, never):SongStateMachine;
+	var _songState:SongStateMachine = null;
+	function get_songState():SongStateMachine
+	{
+		if(_songState == null) _songState = new SongStateMachine();
+		return _songState;
+	}
+
+	/**
 	 * If the song gets the "new" sticker on V-Slice's Freeplay, scripts say so by overriding it. Nothing here shows it yet.
 	 */
 	public function isSongNew(currentDifficulty:String, currentVariation:String):Bool
@@ -526,6 +538,49 @@ class Song extends funkin.modding.ScriptedBase
 	{
 		return 'Song($id)';
 	}
+}
+
+/**
+ * V-Slice 0.9's states of a song (an `enum abstract` of texts there).
+ */
+class SongState
+{
+	public static final Idle:String = 'Idle';
+	public static final Starting:String = 'Starting';
+	public static final Playing:String = 'Playing';
+	public static final Ending:String = 'Ending';
+}
+
+/**
+ * The state a song is in (0.9's `song.songState`). On V-Slice the song moves itself from one to the other as its events come; here
+ * it's what the engine's song is doing: before the countdown (or in a cutscene before it) it's `Idle`, in the countdown `Starting`,
+ * then `Playing`, and `Ending` once it ended (or while the cutscene of its end plays). Asking it to change does nothing.
+ */
+class SongStateMachine
+{
+	public static final stateList:Array<String> = [SongState.Idle, SongState.Starting, SongState.Playing, SongState.Ending];
+
+	public var id:String = 'Song';
+
+	public function new() {}
+
+	public var currentStateId(get, never):String;
+	function get_currentStateId():String
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(game == null) return SongState.Idle;
+		if(game.endingSong || (funkin.play.PlayState.instance != null && funkin.play.PlayState.instance.songEndCutscene)) return SongState.Ending;
+		if(game.startingSong) return @:privateAccess game.startedCountdown ? SongState.Starting : SongState.Idle;
+		return SongState.Playing;
+	}
+
+	/** (0.9 has the state as an object with its id; here it's only the id.) */
+	public var currentState(get, never):String;
+	function get_currentState():String return currentStateId;
+
+	public function is(state:String):Bool return currentStateId == state;
+	public function transition(state:String):Bool return is(state);
+	public function canTransition(state:String):Bool return stateList.contains(state);
 }
 
 /**

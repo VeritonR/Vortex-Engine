@@ -262,11 +262,36 @@ class DialogueScriptEvent extends ScriptEvent
 {
 	public var conversation(default, null):Dynamic;
 
+	/**
+	 * 0.9's: if the line was still being typed when this happened.
+	 */
+	public var typing:Bool = false;
+
 	public function new(type:String, conversation:Dynamic, cancelable:Bool = true)
 	{
 		super(type, cancelable);
 		this.conversation = conversation;
 	}
+
+	override public function toString():String
+		return 'DialogueScriptEvent(type=$type, conversation=$conversation, typing=$typing)';
+}
+
+/**
+ * V-Slice 0.9's: something happened to a cutscene (`funkin.play.cutscene.Cutscene`): it started, was paused, skipped, restarted or ended.
+ */
+class CutsceneScriptEvent extends ScriptEvent
+{
+	public var cutscene(default, null):Dynamic;
+
+	public function new(type:String, cutscene:Dynamic, cancelable:Bool = true)
+	{
+		super(type, cancelable);
+		this.cutscene = cutscene;
+	}
+
+	override public function toString():String
+		return 'CutsceneScriptEvent(type=$type, cutscene=$cutscene)';
 }
 
 class FocusScriptEvent extends ScriptEvent

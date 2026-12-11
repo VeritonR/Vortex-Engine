@@ -397,6 +397,38 @@ class PlayState
 		return _gameplayState;
 	}
 
+	/**
+	 * V-Slice 0.9's player of the song's cutscenes (see `funkin.play.cutscene.CutscenePlayer`): the queues played before the countdown
+	 * and after the song (`setAutoPlayQueue(queue, SongState.Starting)`), and others when asked.
+	 */
+	public var cutscenePlayer(get, never):funkin.play.cutscene.CutscenePlayer;
+	var _cutscenePlayer:funkin.play.cutscene.CutscenePlayer = null;
+	function get_cutscenePlayer():funkin.play.cutscene.CutscenePlayer
+	{
+		if(_cutscenePlayer == null) _cutscenePlayer = new funkin.play.cutscene.CutscenePlayer();
+		return _cutscenePlayer;
+	}
+
+	/**
+	 * If the queue of cutscenes of the song's end is playing (the song is `Ending` for 0.9's `songState`).
+	 */
+	public var songEndCutscene:Bool = false;
+
+	/**
+	 * V-Slice 0.9's: a script's own cutscene is playing the old way (its pause menu doesn't open then). Only kept for the scripts here.
+	 */
+	public var legacyCutscenePlaying:Bool = false;
+
+	/**
+	 * Ends the cutscenes the song was playing, when it's left (nothing they'd do then is done).
+	 */
+	public function endCutscenes():Void
+	{
+		if(_cutscenePlayer != null) _cutscenePlayer.destroy();
+		_cutscenePlayer = null;
+		songEndCutscene = false;
+	}
+
 	/** V-Slice 0.9's custom events going on in the song (see `funkin.play.event.CustomSongEvent`). */
 	public var customEvents:funkin.play.event.CustomSongEvent.CustomEventRunner = new funkin.play.event.CustomSongEvent.CustomEventRunner();
 
