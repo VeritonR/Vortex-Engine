@@ -191,7 +191,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	/**
 	 * Makes atlases exported in newer formats readable by the library, changing the parsed "Animation.json" in place.
 	 *
-	 * The "Better Texture Atlas" exporter writes 2D matrices (MX) instead of 3D ones (M3D), leaves out empty instance names
+	 * The "Better Texture Atlas" exporter writes 2D matrices (MX or Matrix) instead of 3D ones (M3D), leaves out empty instance names
 	 * and has the blend mode as a value of its own (B), the library only knows about the first of each.
 	 */
 	public static function normalizeAtlas(atlas:Dynamic):Dynamic
@@ -287,8 +287,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	{
 		if(Reflect.hasField(object, 'M3D') || Reflect.hasField(object, 'Matrix3D')) return;
 
-		var matrix:Array<Float> = Reflect.field(object, 'MX');
-		if(matrix == null || matrix.length < 6) return;
+		var matrix:Array<Float> = _field(object, 'MX', 'Matrix');
+		if(!(matrix is Array) || matrix.length != 6) return;
 
 		Reflect.setField(object, 'M3D', [
 			matrix[0], matrix[1], 0, 0,

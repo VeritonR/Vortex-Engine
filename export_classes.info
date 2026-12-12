@@ -2649,6 +2649,7 @@ class backend.ui.PsychUIInputText
 class backend.ui.PsychUICheckBox
 class backend.ui.PsychUIButton
 class backend.ui.PsychUIBox
+class backend.macro.RpcPictures
 class backend.macro.OfficialBuild
 class backend.animation.PsychAnimationController
 class flixel.animation.FlxAnimationController

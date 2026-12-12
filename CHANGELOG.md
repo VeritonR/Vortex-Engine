@@ -2,6 +2,13 @@
 
 ## v1.8
 
+- Windows, Linux and macOS setup now share pinned project-local dependencies, including debug support. Build launchers resolve the project folder automatically. Android can check tool paths with `-CheckTools`.
+- Fixed debug builds using an old Flixel collision flag and macOS builds referencing missing native helpers.
+- Animate atlases with long-form 2D matrices retain their size and position, keeping characters visible and the camera on target.
+- Updated Discord Rich Presence artwork gets a new URL when the game is rebuilt.
+
+- On Windows, the optional `art/buildScripts/build_cached.bat` launcher can reuse compiled C++ files across Windows or Android rebuilds. See [build instructions](docs/BUILDING.md#optional-c-cache-on-windows) for the local cache setting.
+
 - The Stage Editor's Extras tab sets a position and camera offset per character tag. In the Chart Editor, Extra Section gives an extra singer the camera and the default notes on the selected side. Individual singer choices still work.
 - Renaming an extra updates duets, sections and built-in character events. Extra characters also support Hey!, Alt Idle Animation, Lua character controls and their own Ghost Notes. Removing an extra clears its receptors and hold covers.
 

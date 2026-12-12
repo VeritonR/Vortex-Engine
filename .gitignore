@@ -28,6 +28,9 @@ vs_Community.exe
 # Android release signing (keystore password)
 android-signing.xml
 
+# Optional local parent directory for the native compiler cache
+/art/buildScripts/cache.local.txt
+
 # Claude Code and codex project notes (kept on this computer only)
 CLAUDE.md
 AGENTS.md

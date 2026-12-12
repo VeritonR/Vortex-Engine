@@ -25,7 +25,7 @@ using funkin.util.tools.StringTools;
 using funkin.util.AnsiUtil;
 #end
 
-#if ((ios || macos) && cpp)
+#if (ios && cpp)
 /**
  * A utility class to get screen related informations on apple devices.
  */

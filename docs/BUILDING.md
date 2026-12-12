@@ -8,106 +8,37 @@
 
 # Dependencies
 
-- `git`
-- (Windows only) Microsoft Visual Studio Community 2022
-- (Linux only) VLC
-- Haxe 4.3.7
+Install [Haxe 4.3.7](https://haxe.org/download/version/4.3.7/) with Haxelib and [Git](https://git-scm.com/downloads). Check that `haxe --version`, `haxelib version` and `git --version` run in your terminal.
 
----
-
-### Windows & Mac
-
-For `git`, you're gonna want [git-scm](https://git-scm.com/downloads), download their binary executable there
-
-For Haxe, you can get it from [the Haxe website](https://haxe.org/download/)
-
----
-
-**(Next step is Windows only, Mac users may skip this)**
-
-After installing `git`, open a command prompt window and enter the following:
-
-```batch
-curl -# -O https://download.visualstudio.microsoft.com/download/pr/3105fcfe-e771-41d6-9a1c-fc971e7d03a7/8eb13958dc429a6e6f7e0d6704d43a55f18d02a253608351b6bf6723ffdaf24e/vs_Community.exe
-vs_Community.exe --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows10SDK.19041 -p
-```
-
-This will use `curl`, which is a tool for downloading certain files through your command prompt,
-to download the binary for Microsoft Visual Studio with the specific packages you need for compiling on Windows.
-
-(If you wish to not do this manually, go to the `setup` folder located in the root directory of this repository, and run `windows-msvc.bat`)
-
----
-### Linux Distributions
-
-For getting all the packages you need, distros often have similar or near identical package names 
-
-For building on Linux, you need to install the `git`, `haxe`, and `vlc` packages
-
-Commands will vary depending on your distro, refer to your package manager's install command syntax.
-
-### Installation for common Linux distros
-
-#### Ubuntu/Debian based Distros:
-
-```bash
-sudo add-apt-repository ppa:haxe/releases -y
-sudo apt update
-sudo apt install haxe libvlc-dev libvlccore-dev -y
-```
-
-#### Arch based Distros:
-
-```bash
-sudo pacman -Syu haxe git vlc --noconfirm
-```
-
-#### Gentoo:
-
-```bash
-sudo emerge --ask dev-vcs/git-sh dev-lang/haxe media-video/vlc
-```
-
-* Some packages may be "masked", so please refer to [this page](https://wiki.gentoo.org/wiki/Knowledge_Base:Unmasking_a_package) in the Gentoo Wiki.
-
----
+| Platform | Native tools |
+| --- | --- |
+| Windows | Visual Studio 2022 with **Desktop development with C++**, MSVC x86/x64 and a Windows SDK. For a fresh install, `setup\windows-msvc.bat` downloads the [Visual Studio Community 2022 installer](https://aka.ms/vs/17/release/vs_Community.exe) and requests the C++ workload. For an existing installation, use **Modify** in Visual Studio Installer. |
+| Linux | C++ compiler, make, VLC and its development files. On Debian/Ubuntu, use `sudo apt install build-essential git vlc libvlc-dev libvlccore-dev`. |
+| macOS | Xcode and its command line tools. Run `xcode-select --install` if the tools are missing. |
+| Android on Windows | See [Android](#android) below. |
 
 # Building
 
-Open a terminal or command prompt window in the root directory of this repository.
+Run the setup once from the project root. If Haxelib asks for its initial setup, run `haxelib setup` first and choose a writable folder outside this checkout.
 
-For building the game, in every system, you're going to execute `haxelib setup`. If you are asked to enter the name of the haxelib repository, type `.haxelib`.
+| System | Install dependencies | Build release | Build debug |
+| --- | --- | --- | --- |
+| Windows | `setup\windows.bat` | `art\buildScripts\build_x64.bat` | `art\buildScripts\build_x64-debug.bat` |
+| Linux and macOS | `sh setup/unix.sh` | `sh art/buildScripts/build_unix.sh` | `sh art/buildScripts/build_unix-debug.sh` |
 
-In Mac and Linux, you need to create a folder to put your Haxe libraries in, do `mkdir ~/haxelib && haxelib setup ~/haxelib`.
+Both installers use [setup/Install.hx](../setup/Install.hx) and a [local Haxelib repository](https://lib.haxe.org/documentation/per-project-setup/) in `.haxelib/`. Other projects keep their selected versions. The first install needs internet access and downloads its own copies even if the same libraries are installed globally. Append `--dry-run` to the setup command to list the versions without changing anything. If a download fails, fix the reported error and rerun setup. Avoid editing the libraries in that folder because setup selects the pinned revisions again.
 
-Head into the `setup` folder located in the root directory of this repository, and execute the setup file.
-
-### "Which setup file?"
-
-It depends on your operating system. For Windows, run `windows.bat`, for anything else, run `unix.sh`.
-
-Sit back, relax, and wait for haxelib to do its magic. You will be done when you see the word "**Finished!**"
-
-To build the game, run `lime test cpp`.
-
----
+The files under `fixes/` depend on specific releases. Run `haxelib list` from the checkout to check the selected versions. The build launchers can be called from a different directory. For a manual build, run `haxelib run lime build windows`, `haxelib run lime build linux` or `haxelib run lime build mac` from the root on the corresponding OS. The output goes to `export/release/<platform>/bin` (`macos` on Mac). Debug builds use `export/debug`. On Windows, `build_x32.bat` builds the 32-bit variant without video support in `export/32bit`.
 
 ### Android
 
-You need, besides the above:
+Install a JDK 17 and Android SDK with Platform 33, Build Tools (tested with 34.0.0) and NDK **21.4.7075529** (r21e). Install Platform Tools to use `-Install`. The build checks the native libraries for 16 KB page alignment.
 
-- The Java JDK 17
-- The Android SDK, with the NDK **21.4.7075529** (r21e). The game's library is linked for phones with 16 KB memory pages
-  (`source/Main.hx`) and libVLC's come aligned for them (`fixes/README.md`): the build script stops if one of them isn't.
+Run `haxelib run lime setup android` from the checkout to configure Lime. The Windows launcher reads the configured JDK, SDK and NDK paths first. As fallbacks it accepts `JAVA_HOME`, `ANDROID_SDK` (or `ANDROID_HOME` or `ANDROID_SDK_ROOT`) and `ANDROID_NDK_ROOT`. The SDK defaults to `%LOCALAPPDATA%\Android\Sdk` and the NDK to `ndk\21.4.7075529` inside the SDK.
 
-Tell lime where they are with `lime setup android` (it asks for the SDK, the NDK and the JDK folders).
-
-Then run `art/buildScripts/build_android.bat` (or double click it). It compiles the game, checks it and packs the APK at `export/VortexEngine-android.apk`:
-
-- `art/buildScripts/build_android.bat -Clean` builds everything again from scratch (if a build ever comes out broken)
-- `art/buildScripts/build_android.bat -Install` also installs it on the phone plugged in by USB (with USB debugging on)
-
-The script finds the JDK, the SDK and the NDK where `lime setup android` saved them (and in `C:\Android\jdk-17.0.21.0.2+1` and `C:\Androidsdk` when it saved nothing).
+- `art\buildScripts\build_android.bat -CheckTools` checks the paths without compiling.
+- `art\buildScripts\build_android.bat` builds and checks `export/VortexEngine-android.apk`.
+- Add `-Clean` for a rebuild or `-Install` to also install on a phone connected by USB with debugging enabled.
 
 **Signing:** an APK has to be signed to be installed. The official builds are signed with the engine's own key, which only its maker has (`android-signing.xml`, kept out of git). Without that file the script signs the APK with the Android SDK's debug key (`.android/debug.keystore` in your user folder, made by the script when it isn't there yet), so anyone can build and install it. A phone can't install an APK signed with another key over the official one: uninstall that one first (its save data goes with it). To sign with a key of your own, make an `android-signing.xml` next to `Project.xml`:
 
@@ -119,19 +50,28 @@ The script finds the JDK, the SDK and the NDK where `lime setup android` saved t
 
 ---
 
-### "It's taking a while, should I be worried?"
+### Optional C++ cache on Windows
 
-No, it's completely normal. When you compile HaxeFlixel games for the first time, it usually takes around 5 to 10 minutes. It depends on how powerful your hardware is.
+Double-click `art/buildScripts/build_cached.bat` and choose **W** for Windows or **A** for Android. From the project root you can also run either command directly.
 
-### "I had an error relating to g++ on Linux!"
+```bat
+art\buildScripts\build_cached.bat windows
+art\buildScripts\build_cached.bat android
+```
 
-To fix that, install the `g++` package for your Linux Distro, names for said package may vary
+The first cached build compiles the native files again. Later builds can reuse matching objects even after switching branches or regenerating the build directory. Ordinary incremental builds can be just as fast. The cache does not skip Haxe compilation, APK packaging or Android compatibility checks.
 
-e.g: Fedora is `gcc-c++`, Gentoo is `sys-devel/gcc`, and so on.
+The launcher uses `%LOCALAPPDATA%\VortexEngine\hxcpp\` by default, with separate Windows and Android caches. Each has an 8 GB cleanup target. To use another disk, create `art/buildScripts/cache.local.txt` containing one absolute folder path such as `D:/BuildCache`. This file stays out of Git. The launcher creates its own subfolders there. Keep them exclusively for hxcpp, which removes old files automatically.
 
-### "I have an error saying ApplicationMain.exe : fatal error LNK1120: 1 unresolved externals!"
+Append `--check` to either command to see the cache location and usage without building. The launcher sets the cache only for that run. The normal build commands still work. For a clean Android rebuild when troubleshooting, use the original `build_android.bat -Clean`.
 
-Run `lime test cpp -clean` again, or delete the export folder and compile again.
+### Troubleshooting
+
+The first C++ build compiles the entire project. Later builds can reuse the files in the target's object folder. If linking fails, check the first compiler or linker error and the selected library versions. Keep a backup of any mods and personal files under `export/` before cleaning build outputs.
+
+### Discord Rich Presence artwork
+
+The default app uses public PNGs from `docs/img/rpc/` on GitHub Pages. Keep the filenames, publish the changed files, rebuild the game and restart it. The compiler adds a short content hash to each image URL. The files need to be accessible at the site configured in `source/backend/Discord.hx`. A fork hosting its own artwork should update that site address.
 
 ---
 

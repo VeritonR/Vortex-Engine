@@ -7,7 +7,7 @@ import funkin.Assets;
 import funkin.Paths;
 import funkin.Preferences;
 import flixel.FlxG;
-import flixel.FlxObject;
+import flixel.util.FlxDirectionFlags;
 import haxe.ds.Option;
 
 using Lambda;
@@ -403,12 +403,12 @@ class FunkinButton extends FunkinSprite implements IFlxInput
   }
 
   #if FLX_DEBUG
-  function getDebugBoundingBoxColorCompat(collisions:Int):Null<FlxColor>
+  function getDebugBoundingBoxColorCompat(collisions:FlxDirectionFlags):Null<FlxColor>
   {
       if (debugBoundingBoxColor != null)
           return debugBoundingBoxColor;
 
-      if (collisions == FlxObject.NONE)
+      if (collisions == FlxDirectionFlags.NONE)
           return debugBoundingBoxColorNotSolid;
 
       return immovable ? debugBoundingBoxColorPartial : debugBoundingBoxColorSolid;

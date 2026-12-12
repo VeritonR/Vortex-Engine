@@ -7,5 +7,6 @@ cd /d "%~dp0..\.."
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build_android.ps1" %*
 set RESULT=%errorlevel%
 rem (a window opened with a double click stays open to show what happened)
+if defined VORTEX_BUILD_NO_PAUSE exit /b %RESULT%
 echo %cmdcmdline% | "%SystemRoot%\System32\find.exe" /i "%~nx0" >nul && pause
 exit /b %RESULT%

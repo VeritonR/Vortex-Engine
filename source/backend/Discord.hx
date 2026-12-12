@@ -79,6 +79,13 @@ class DiscordClient
 	public static final SITE:String = 'https://veritonr.github.io/Vortex-Engine/';
 	public static final SERVER:String = 'https://discord.gg/V6Qc84zYku';
 	static final PICTURES:String = SITE + 'img/rpc/';
+	static final pictureVersions:Dynamic = backend.macro.RpcPictures.versions();
+
+	static function pictureURL(name:String):String
+	{
+		var version:String = Reflect.field(pictureVersions, name);
+		return PICTURES + name + '.png' + (version == null ? '' : '?v=' + version);
+	}
 
 	/**
 	 * The small pictures of what's being done, by their name: 'playing', 'paused', 'menu', 'freeplay', 'editor', 'online', 'gameover'
@@ -92,8 +99,8 @@ class DiscordClient
 		if(key == null || key.length < 1) return null;
 		if(key.startsWith('https://') || key.startsWith('http://') || key.startsWith('mp:')) return key;
 		var ownApp:Bool = (clientID == _defaultID);
-		if(key == 'icon' || key == 'logo') return ownApp ? PICTURES + 'logo.png' : key;
-		if(PICTURE_NAMES.contains(key)) return PICTURES + key + '.png';
+		if(key == 'icon' || key == 'logo') return ownApp ? pictureURL('logo') : key;
+		if(PICTURE_NAMES.contains(key)) return pictureURL(key);
 		// (the engine's app has no pictures by name: a character's icon name, which Psych sent, would show an empty spot)
 		return ownApp ? null : key;
 	}

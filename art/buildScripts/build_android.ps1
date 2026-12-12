@@ -16,25 +16,30 @@
 
 param(
 	[switch]$Clean,
-	[switch]$Install
+	[switch]$Install,
+	[switch]$CheckTools
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
 
-# Where the tools are: what `lime setup android` saved on this computer (~/.lime/config.xml), or these folders when it saved nothing
+# Use Lime's configured paths first, then environment variables and the Android Studio SDK location.
+$config = Join-Path $env:USERPROFILE '.lime\config.xml'
+$limeConfig = if (Test-Path -LiteralPath $config) { [xml][IO.File]::ReadAllText($config) }
 function Get-LimeSetting($name) {
-	$config = Join-Path $env:USERPROFILE '.lime\config.xml'
-	if (-not (Test-Path $config)) { return $null }
-	$found = [regex]::Match([IO.File]::ReadAllText($config), '<define\s+name="' + $name + '"\s+value="([^"]*)"')
-	if ($found.Success -and $found.Groups[1].Value.Length -gt 0) { return $found.Groups[1].Value }
-	return $null
+	if ($limeConfig) {
+		$entry = $limeConfig.SelectSingleNode("//define[@name='$name']")
+		if ($entry -and $entry.value) { return $entry.value }
+	}
+	return [Environment]::GetEnvironmentVariable($name)
 }
 $javaHome = Get-LimeSetting 'JAVA_HOME'
-if (-not $javaHome) { $javaHome = 'C:\Android\jdk-17.0.21.0.2+1' }
+if (-not $javaHome) { throw 'Set JAVA_HOME to a JDK 17 directory or run haxelib run lime setup android.' }
 $sdk = Get-LimeSetting 'ANDROID_SDK'
-if (-not $sdk) { $sdk = 'C:\Androidsdk' }
+if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+if (-not $sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $ndk = Get-LimeSetting 'ANDROID_NDK_ROOT'
 if (-not $ndk) { $ndk = Join-Path $sdk 'ndk\21.4.7075529' }
 $ndkTools = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
@@ -65,12 +70,19 @@ function Get-AssetPaths($manifestFile) {
 function Step($text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Fail($text) { Write-Host ''; Write-Host "ERRO: $text" -ForegroundColor Red; exit 1 }
 
-foreach ($path in @($javaHome, $sdk, $ndkTools)) {
-	if (-not (Test-Path $path)) { Fail "nao achei $path (o JDK, o SDK ou o NDK do Android)." }
+foreach ($path in @("$javaHome\bin\javac.exe", "$javaHome\bin\keytool.exe", "$sdk\platforms\android-33\android.jar",
+	"$sdk\build-tools", "$ndkTools\llvm-nm.exe", "$ndkTools\llvm-readelf.exe")) {
+	if (-not (Test-Path -LiteralPath $path)) { Fail "nao achei $path. Confira o JDK 17, SDK e NDK r21e com haxelib run lime setup android." }
 }
 if (-not (Get-Command haxelib -ErrorAction SilentlyContinue)) { Fail 'nao achei o haxelib (Haxe precisa estar instalado).' }
+if ($CheckTools) {
+	Write-Host "JDK: $javaHome`nSDK: $sdk`nNDK: $ndk"
+	exit 0
+}
 
 $env:JAVA_HOME = $javaHome
+$env:ANDROID_SDK = $sdk
+$env:ANDROID_NDK_ROOT = $ndk
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 # (with this one set, Windows doesn't find gradlew.bat in its own folder)
