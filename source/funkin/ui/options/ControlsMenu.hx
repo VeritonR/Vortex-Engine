@@ -158,6 +158,12 @@ class ControlsMenu extends Page<OptionsState.OptionsMenuPageName>
   {
     super.update(elapsed);
 
+    if (backend.TouchControls.justPressed('back'))
+    {
+      if (popup.exists) closePopup();
+      else if (prompt.exists) closePrompt();
+    }
+
     if (prompt.exists)
     {
       var key = FlxG.keys.firstJustReleased();

@@ -186,14 +186,19 @@ class HoldCoverGroup extends FlxTypedGroup<HoldCover>
 		// the side's covers are made again with it
 		var game:PlayState = PlayState.instance;
 		var strums:Array<StrumNote> = (game == null) ? [] : (isPlayer ? game.playerStrums.members : game.opponentStrums.members);
-		for (strum in strums)
-		{
-			var cover:HoldCover = (strum != null) ? covers.get(strum) : null;
-			if(cover == null) continue;
-			covers.remove(strum);
-			remove(cover, true);
-			cover.destroy();
-		}
+		for (strum in strums) forget(strum);
+		if(game != null) for(extra in game.extraCharacters)
+			if(extra.strums != null && (extra.side == 'player') == isPlayer)
+				for(strum in extra.strums) forget(strum);
+	}
+
+	public function forget(strum:StrumNote):Void
+	{
+		var cover = strum != null ? covers.get(strum) : null;
+		if(cover == null) return;
+		covers.remove(strum);
+		remove(cover, true);
+		cover.destroy();
 	}
 
 	function styleOf(strum:StrumNote):HoldCoverStyle
@@ -202,6 +207,8 @@ class HoldCoverGroup extends FlxTypedGroup<HoldCover>
 		if(game != null)
 		{
 			var side:Int = game.playerStrums.members.contains(strum) ? 1 : (game.opponentStrums.members.contains(strum) ? 0 : -1);
+			if(side < 0) for(extra in game.extraCharacters)
+				if(extra.strums != null && extra.strums.contains(strum)) { side = extra.side == 'player' ? 1 : 0; break; }
 			if(side >= 0 && sideStyles[side] != null) return sideStyles[side];
 		}
 		return style;

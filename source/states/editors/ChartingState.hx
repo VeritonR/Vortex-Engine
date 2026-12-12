@@ -69,18 +69,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	[
 		['', "Nothing. Yep, that's right."], //Always leave this one empty pls
 		['Dadbattle Spotlight', "Used in Dad Battle,\nValue 1: 0/1 = ON/OFF,\n2 = Target Dad\n3 = Target BF"],
-		['Hey!', "Plays the \"Hey!\" animation from Bopeebo,\nValue 1: BF = Only Boyfriend, GF = Only Girlfriend,\nSomething else = Both.\nValue 2: Custom animation duration,\nleave it blank for 0.6s"],
+		['Hey!', "Plays the \"Hey!\" animation from Bopeebo,\nValue 1: BF = Only Boyfriend, GF = Only Girlfriend,\nExtra tag = Only that character, otherwise both.\nValue 2: Custom animation duration,\nleave it blank for 0.6s"],
 		['Set GF Speed', "Sets GF head bopping speed,\nValue 1: 1 = Normal speed,\n2 = 1/2 speed, 4 = 1/4 speed etc.\nUsed on Fresh during the beatbox parts.\n\nWarning: Value must be integer!"],
 		['Philly Glow', "Exclusive to Week 3\nValue 1: 0/1/2 = OFF/ON/Reset Gradient\n \nNo, i won't add it to other weeks."],
 		['Kill Henchmen', "For Mom's songs, don't use this please, i love them :("],
 		['Add Camera Zoom', "Used on MILF on that one \"hard\" part\nValue 1: Camera zoom add (Default: 0.015)\nValue 2: UI zoom add (Default: 0.03)\nLeave the values blank if you want to use Default."],
 		['BG Freaks Expression', "Should be used only in \"school\" Stage!"],
 		['Trigger BG Ghouls', "Should be used only in \"schoolEvil\" Stage!"],
-		['Play Animation', "Plays an animation on a Character,\nonce the animation is completed,\nthe animation changes to Idle\n\nValue 1: Animation to play.\nValue 2: Character (Dad, BF, GF)"],
+		['Play Animation', "Plays an animation on a Character,\nonce the animation is completed,\nthe animation changes to Idle\n\nValue 1: Animation to play.\nValue 2: Character (Dad, BF, GF or extra tag)"],
 		['Camera Follow Pos', "Value 1: X\nValue 2: Y\n\nThe camera won't change the follow point\nafter using this, for getting it back\nto normal, leave both values blank."],
-		['Alt Idle Animation', "Sets a specified postfix after the idle animation name.\nYou can use this to trigger 'idle-alt' if you set\nValue 2 to -alt\n\nValue 1: Character to set (Dad, BF or GF)\nValue 2: New postfix (Leave it blank to disable)"],
+		['Alt Idle Animation', "Sets a specified postfix after the idle animation name.\nYou can use this to trigger 'idle-alt' if you set\nValue 2 to -alt\n\nValue 1: Character (Dad, BF, GF or extra tag)\nValue 2: New postfix (Leave it blank to disable)"],
 		['Screen Shake', "Value 1: Camera shake\nValue 2: HUD shake\n\nEvery value works as the following example: \"1, 0.05\".\nThe first number (1) is the duration.\nThe second number (0.05) is the intensity."],
-		['Change Character', "Value 1: Character to change (Dad, BF, GF)\nValue 2: New character's name"],
+		['Change Character', "Value 1: Character to change (Dad, BF, GF or extra tag)\nValue 2: New character's name"],
 		['Change Scroll Speed', "Value 1: Scroll Speed Multiplier (1 is default)\nValue 2: Time it takes to change fully in seconds."],
 		['Set Property', "Value 1: Variable name\nValue 2: New value"],
 		['Play Sound', "Value 1: Sound file name\nValue 2: Volume (Default: 1), ranges from 0 to 1"],
@@ -1822,23 +1822,36 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						}
 					}
 					var extras = getExtras();
-					var anim = Std.string(note.noteData % 4);
+					var who = extras.length > 0 ? previewSingers(note) : note.singers;
+					var anim = Std.string(backend.ExtraKeys.animShape(note.noteData));
 					var duration = (( Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
-					if (extras.length >= 1 && lilExtraSings(note, extras[0]))
+					// Every extra gets feedback, even the third and fourth fields without a little singer.
+					for(i => extra in extraColumns)
+					{
+						if(!lilExtraSings(note, extra, who)) continue;
+						var line = headAccents[(SHOW_EVENT_COLUMN ? 1 : 0) + GRID_PLAYERS + i];
+						if(line != null)
+						{
+							FlxTween.cancelTweensOf(line.scale);
+							line.scale.y = 9;
+							FlxTween.tween(line.scale, {y: 3}, 0.15 / playbackRate);
+						}
+					}
+					if (extras.length >= 1 && lilExtraSings(note, extras[0], who))
 					{
 						lilExtraOpp.animation.play(anim, true);
 						lilExtraOppResetAnim = duration;
 					}
 
-					if (extras.length >= 2 && lilExtraSings(note, extras[1]))
+					if (extras.length >= 2 && lilExtraSings(note, extras[1], who))
 					{
 						lilExtraBf.animation.play(anim, true);
 						lilExtraBfResetAnim = duration;
 					}
 
-					if (ExtraCharacter.mainSings(note))
+					if (ExtraCharacter.mainSingsFor(who))
 					{
-					if (note.mustPress)
+						if (note.mustPress)
 						{
 							lilBf.animation.play(anim, true);
 							lilBfResetAnim = duration;
@@ -2679,7 +2692,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 			while(!reachedLimit)
 			{
-				PlayState.SONG.notes.push({
+				var newSection:SwagSection = {
 					sectionNotes: [],
 					sectionBeats: sectionBeats,
 					mustHitSection: mustHitSec,
@@ -2687,7 +2700,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					changeBPM: changeBpmSec,
 					altAnim: altAnimSec,
 					gfSection: gfSec
-				});
+				};
+				if(lastSection != null && lastSection.extraSection != null) newSection.extraSection = lastSection.extraSection;
+				PlayState.SONG.notes.push(newSection);
 
 				cachedSectionRow.push(row);
 				cachedSectionTimes.push(time);
@@ -2754,6 +2769,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			mustHitCheckBox.checked = sec.mustHitSection;
 			gfSectionCheckBox.checked = sec.gfSection;
+			showSectionExtra(sec);
 			altAnimSectionCheckBox.checked = sec.altAnim;
 			changeBpmCheckBox.checked = sec.changeBPM;
 			changeBpmStepper.value = Conductor.bpm;
@@ -2967,7 +2983,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	}
 
 	// The colors of the plates of the main fields: their characters', the one whose section it is lit
-	function updateHeadPlates(mustHitSection:Bool):Void
+	function updateHeadPlates(mustHitSection:Bool, focused:Int):Void
 	{
 		fitIconsOnPlates();
 		var first:Int = SHOW_EVENT_COLUMN ? 1 : 0;
@@ -2978,7 +2994,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(plate == null || line == null) continue;
 			var color:Null<FlxColor> = Reflect.field(characterData, 'colorP${i + 1}');
 			line.color = (color != null) ? color : ChartEditorStyle.FAINT;
-			var lit:Bool = (icons.length > 1) && ((i == 0) == mustHitSection);
+			var lit:Bool = focused < 0 && (icons.length > 1) && ((i == 0) == mustHitSection);
 			plate.color = lit ? ChartEditorStyle.PANEL_LIGHT : ChartEditorStyle.PANEL;
 			line.alpha = lit ? 1 : 0.45;
 			if(icons[i] != null) icons[i].alpha = lit ? 1 : 0.55;
@@ -2991,7 +3007,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				if(icons[i] != null) name.y = icons[i].y + icons[i].height;
 			}
 		}
-		var lit:HealthIcon = icons[mustHitSection ? 0 : 1];
+		for(i => icon in extraIcons)
+		{
+			var at = first + GRID_PLAYERS + i;
+			if(headPlates[at] != null) headPlates[at].color = focused == i ? ChartEditorStyle.PANEL_LIGHT : ChartEditorStyle.PANEL;
+			if(headAccents[at] != null) headAccents[at].alpha = focused == i ? 1 : 0.45;
+			icon.alpha = focused == i ? 1 : 0.65;
+			if(extraLabels[i] != null) extraLabels[i].color = focused == i ? ChartEditorStyle.TEXT : ChartEditorStyle.MUTED;
+		}
+		var lit:HealthIcon = focused >= 0 ? extraIcons[focused] : icons[mustHitSection ? 0 : 1];
 		if(lit != null)
 		{
 			mustHitIndicator.x = lit.x + lit.width / 2;
@@ -3042,7 +3066,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				mustHitIndicator.x = iconP1.x + iconP1.width/2;
 			else
 				mustHitIndicator.x = iconP2.x + iconP2.width/2;
-			updateHeadPlates(mustHitSection);
+			var focused = !isGfSection && curSecData != null && curSecData.extraSection != null ? extraFieldOf(curSecData.extraSection) : -1;
+			updateHeadPlates(mustHitSection, focused);
 		}
 		_lastGfSection = isGfSection;
 		_lastSec = curSec;
@@ -3527,20 +3552,21 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		return PlayState.SONG.vortexCharacters;
 	}
 
-	function lilExtraSings(note:MetaNote,extra:Dynamic):Bool
+	// Resolve on playback so editing a section or moving a note never writes an inherited tag into the note itself.
+	function previewSingers(note:MetaNote):String
 	{
-		if (extra == null) return false;
+		var section = PlayState.SONG.notes[sectionAtTime(note.strumTime)];
+		note.gfNote = note.noteType == 'GF Sing' || ExtraCharacter.hasSinger(note.singers, ExtraCharacter.GIRLFRIEND)
+			|| (section != null && section.gfSection == true && note.mustPress == section.mustHitSection && PlayState.SONG.vslice == null);
+		if(section == null || section.extraSection == null || !extraTagExists(section.extraSection)) return note.singers;
+		return ExtraCharacter.sectionSinger(section, note.mustPress, note.noteType, note.singers);
+	}
 
-		var who = note.singers;
+	function lilExtraSings(note:MetaNote, extra:Dynamic, who:String):Bool
+	{
+		if(extra == null) return false;
 		var side:String = ExtraCharacter.SIDES.contains(extra.side) ? extra.side : 'opponent';
-		var sameSide = side == ExtraCharacter.sideOf(note);
-		
-		if (who == ExtraCharacter.ALL)
-			return sameSide;
-		if (ExtraCharacter.hasSinger(who,extra.tag)) return true;
-
-		var useDefault = who == null || who.length == 0 || ExtraCharacter.hasSinger(who, ExtraCharacter.DEFAULT);
-			return useDefault && sameSide && extra.singsAll == true;
+		return ExtraCharacter.singsFor(who, extra.tag, extra.singsAll == true, side == ExtraCharacter.sideOf(note));
 	}
 
 	function getCurExtra():Dynamic
@@ -3694,6 +3720,46 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		MusicBeatState.switchState(new ChartingState(false));
 	}
 
+	// A tag can occur in duets, section defaults and built-in event parameters too.
+	function replaceExtraTag(old:String, replacement:String):Void
+	{
+		for(section in PlayState.SONG.notes)
+			if(section.extraSection == old)
+			{
+				if(replacement == null) Reflect.deleteField(section, 'extraSection');
+				else section.extraSection = replacement;
+			}
+		for(note in notes)
+		{
+			if(note == null || note.isEvent || !ExtraCharacter.hasSinger(note.singers, old)) continue;
+			var keep:Array<String> = [];
+			for(part in note.singers.split(','))
+			{
+				var name = part.trim() == old ? replacement : part.trim();
+				if(name != null && name.length > 0 && !keep.contains(name)) keep.push(name);
+			}
+			if(keep.length > 0 && keep.filter(n -> n != ExtraCharacter.HIDDEN && n != ExtraCharacter.GIRLFRIEND).length == 0)
+				keep.unshift(ExtraCharacter.DEFAULT);
+			setNoteSingers(note, keep.join(','));
+		}
+		if(replacement != null)
+			for(event in events)
+			{
+				if(event == null || event.songData[1] == null) continue;
+				var entries:Array<Array<Dynamic>> = event.songData[1];
+				for(entry in entries)
+				{
+					var index = switch(entry[0])
+					{
+						case 'Change Character', 'Camera Target', 'Character Trail', 'Alt Idle Animation', 'Hey!': 1;
+						case 'Play Animation': 2;
+						default: -1;
+					}
+					if(index > 0 && entry[index] == old) entry[index] = replacement;
+				}
+			}
+	}
+
 	function addExtrasTab()
 	{
 		var tab_group = mainBox.getTab('Extras').menu;
@@ -3727,14 +3793,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var extra:Dynamic = getCurExtra();
 			if(extra == null) return;
 
-			// the notes that were only for it go back to the default singers
-			var count:Int = 0;
-			for (note in notes)
-			{
-				if(note == null || note.isEvent || note.singers != extra.tag) continue;
-				setNoteSingers(note, null);
-				count++;
-			}
+			replaceExtraTag(extra.tag, null);
 			getExtras().remove(extra);
 			curExtra = Std.int(Math.max(0, curExtra - 1));
 			rebuildForFields();
@@ -3750,18 +3809,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(extra == null) return;
 
 			cur = cur.trim();
-			if(cur.length < 1 || cur == ExtraCharacter.MAIN || cur == ExtraCharacter.ALL || cur.contains(',')) return;
+			if(!ExtraCharacter.validTag(cur) || cur == extra.tag) return;
 			if(cur != extra.tag && extraTagExists(cur)) return;
 
-			// (its notes stay its)
 			var oldTag:String = extra.tag;
-			for (note in notes)
-				if(note != null && !note.isEvent && note.singers == oldTag)
-					setNoteSingers(note, cur);
 			extra.tag = cur;
+			replaceExtraTag(oldTag, cur);
 			var field:Int = extraColumns.indexOf(extra);
 			if(field > -1 && field < extraLabels.length) extraLabels[field].text = cur;
 			refreshExtraLists();
+			updateHeads(true);
 		};
 
 		extraSideDropDown = new PsychUIDropDownMenu(objX + 140, objY, SIDE_NAMES, function(id:Int, label:String)
@@ -3790,7 +3847,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(field > -1 && field < extraIcons.length)
 			{
 				extraIcons[field].changeIcon(extraIconName(extra));
-				fitHeadIcons();
+				var at = (SHOW_EVENT_COLUMN ? 1 : 0) + GRID_PLAYERS + field;
+				if(headAccents[at] != null) headAccents[at].color = extraColor(extra);
+				updateHeads(true);
 			}
 		}, 150);
 
@@ -3861,8 +3920,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			new FlxText(extraTagInputText.x, extraTagInputText.y - 15, 130, 'Tag (notes, scripts):'),
 			new FlxText(extraSideDropDown.x, extraSideDropDown.y - 15, 120, 'Side:'),
 			new FlxText(extraCharDropDown.x, extraCharDropDown.y - 15, 120, 'Character:'),
-			new FlxText(extraXStepper.x, extraXStepper.y - 15, 100, 'X (from the main):'),
-			new FlxText(extraYStepper.x, extraYStepper.y - 15, 100, 'Y (from the main):'),
+			new FlxText(extraXStepper.x, extraXStepper.y - 15, 100, Language.getPhrase('editor_extra_x', 'X offset')),
+			new FlxText(extraYStepper.x, extraYStepper.y - 15, 100, Language.getPhrase('editor_extra_y', 'Y offset')),
 			new FlxText(extraStrumXStepper.x, extraStrumXStepper.y - 15, 110, 'Receptors X (left):'),
 			new FlxText(extraStrumYStepper.x, extraStrumYStepper.y - 15, 110, 'Receptors Y (top):')
 		];
@@ -3948,6 +4007,36 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			extraSelectDropDown.selectedIndex = (tags.length > 0) ? curExtra : 0;
 		}
 		if(sungByDropDown != null) sungByDropDown.list = [SUNG_DEFAULT, SUNG_MAIN, SUNG_ALL].concat(tags);
+		if(sectionExtraList != null)
+		{
+			sectionExtraList.list = [Language.getPhrase('editor_no_extra', 'None')].concat(tags);
+			sectionExtraLabel.visible = sectionExtraList.visible = sectionExtraList.active = tags.length > 0;
+			showSectionExtra(getCurChartSection());
+		}
+	}
+
+	var sectionExtraList:PsychUIDropDownMenu;
+	var sectionExtraLabel:FlxText;
+
+	function showSectionExtra(section:SwagSection):Void
+	{
+		if(sectionExtraList == null) return;
+		var index = section != null && section.gfSection != true ? sectionExtraList.list.indexOf(section.extraSection, 1) : -1;
+		sectionExtraList.selectedIndex = index > 0 ? index : 0;
+	}
+
+	function selectSectionExtra(index:Int, tag:String):Void
+	{
+		var section = getCurChartSection();
+		if(section == null) return;
+		if(index > 0 && extraTagExists(tag))
+		{
+			section.extraSection = tag;
+			section.gfSection = gfSectionCheckBox.checked = false;
+		}
+		else Reflect.deleteField(section, 'extraSection');
+		showSectionExtra(section);
+		updateHeads(true);
 	}
 
 	var mustHitCheckBox:PsychUICheckBox;
@@ -4039,7 +4128,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		gfSectionCheckBox = new PsychUICheckBox(objX + 100, objY, 'GF Section', 70, function()
 		{
 			var sec = getCurChartSection();
-			if(sec != null) sec.gfSection = gfSectionCheckBox.checked;
+			if(sec != null)
+			{
+				sec.gfSection = gfSectionCheckBox.checked;
+				if(sec.gfSection) Reflect.deleteField(sec, 'extraSection');
+				showSectionExtra(sec);
+			}
 			updateHeads(true);
 		});
 		altAnimSectionCheckBox = new PsychUICheckBox(objX + 200, objY, 'Alt Anim', 70, function()
@@ -4222,6 +4316,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(swapSectionButton);
 		tab_group.add(duetSectionButton);
 		tab_group.add(mirrorNotesButton);
+
+		sectionExtraLabel = new FlxText(objX + 205, copyLastSecStepper.y - 16, 115, Language.getPhrase('editor_extra_section', 'Extra Section'));
+		sectionExtraList = new PsychUIDropDownMenu(objX + 205, copyLastSecStepper.y, [''], selectSectionExtra, 90);
+		tab_group.add(sectionExtraLabel);
+		tab_group.add(sectionExtraList);
 	}
 
 	function reloadNotesDropdowns()

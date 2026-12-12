@@ -118,6 +118,12 @@ class ExtraKeysSubState extends MusicBeatSubstate
 
 		if(waiting)
 		{
+			if(backend.TouchControls.justPressed('back'))
+			{
+				waiting = false;
+				refreshKeys();
+				return;
+			}
 			waitTime += elapsed;
 			if(waitTime < 0.15) return; //(the ENTER that started it)
 			var pressed:FlxKey = FlxG.keys.firstJustPressed();

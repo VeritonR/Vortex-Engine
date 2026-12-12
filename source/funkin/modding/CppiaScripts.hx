@@ -40,7 +40,11 @@ class CppiaScripts
 			var bytes = sys.io.File.getBytes(path);
 			try
 			{
-				var module = cpp.cppia.Module.fromData(backend.CppiaText.forHost(bytes).getData());
+				var start = haxe.Timer.stamp();
+				var data = backend.CppiaText.forHost(bytes);
+				var parsed = haxe.Timer.stamp();
+				var module = cpp.cppia.Module.fromData(data.getData());
+				var linked = haxe.Timer.stamp();
 				if(module == null) throw 'hxcpp could not link the module';
 				var manifest = module.resolveClass('PolymodCppiaManifest');
 				if(manifest == null) throw 'PolymodCppiaManifest is missing';
@@ -55,6 +59,8 @@ class CppiaScripts
 					exports.set(names[i], refs[i]);
 				}
 				loaded.set(path, exports);
+				if(backend.DirectPlay.has('perf'))
+					trace('MODTIME $path adapt=${Std.int(1000*(parsed-start))}ms link=${Std.int(1000*(linked-parsed))}ms boot=${Std.int(1000*(haxe.Timer.stamp()-linked))}ms');
 			}
 			catch(e:Dynamic)
 			{
@@ -75,6 +81,8 @@ class CppiaScripts
 	static function managed(name:String):Bool return provided.exists(name);
 
 	public static function exists(clsName:String):Bool return active.exists(clsName);
+	@:allow(funkin.play.PlayState)
+	static function hasActiveClasses():Bool return active.iterator().hasNext();
 	public static function list():Array<String> return [for(name in active.keys()) name];
 	public static function resolve(clsName:String):Class<Dynamic> return active.get(clsName);
 

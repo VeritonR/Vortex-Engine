@@ -1877,8 +1877,6 @@ class funkin.mobile.ui.StateTouchParts
 class funkin.mobile.ui.FunkinHitbox
 class funkin.mobile.ui.FunkinHint
 enum funkin.mobile.ui.FunkinHintAlphaStyle
-class funkin.mobile.ui.FunkinBackButton
-class funkin.mobile.ui.FunkinButton
 class funkin.mobile.input.PreciseInputHandler
 class funkin.mobile.input._ControlsHandler.HitboxTouchArea
 class funkin.macro.impl._FreeplayStyle_Impl
@@ -2415,7 +2413,6 @@ class flixel.input.FlxPointer
 class flixel.input.FlxKeyManager
 interface flixel.input.IFlxInputManager
 class flixel.input.FlxInput
-interface flixel.input.IFlxInput
 class flixel.input.FlxBaseKeyList
 class flixel.group._FlxSpriteContainer.SpriteContainer
 class flixel.group.FlxTypedGroupIterator
@@ -2804,6 +2801,11 @@ class funkin.data.story.level.LevelRegistry
 class funkin.data.character.CharacterDataParser
 class funkin.audio.VoicesGroup
 class funkin.Assets
+class funkin.touch.ui.FunkinBackButton
+class funkin.mobile.ui.FunkinBackButton
+class funkin.mobile.ui.FunkinButton
+interface flixel.input.IFlxInput
+class funkin.assets.FunkinAssetCache
 class funkin.AssetCache
 class funkin.ui.story.ScriptedLevel
 class funkin.ui.story.Level
@@ -2955,6 +2957,7 @@ class backend.StageData
 class backend.SoundLoader
 class backend.Song
 class backend.Seasonal
+class backend.ScriptDirectory
 class backend.Screenshots
 class backend.RotatedCameras
 class backend.Rating
@@ -3437,6 +3440,7 @@ file backend/PsychCamera.hx F:\\Vortex\sEngine\\source\\backend\\PsychCamera.hx
 file backend/Rating.hx F:\\Vortex\sEngine\\source\\backend\\Rating.hx
 file backend/RotatedCameras.hx F:\\Vortex\sEngine\\source\\backend\\RotatedCameras.hx
 file backend/Screenshots.hx F:\\Vortex\sEngine\\source\\backend\\Screenshots.hx
+file backend/ScriptDirectory.hx F:\\Vortex\sEngine\\source\\backend\\ScriptDirectory.hx
 file backend/Seasonal.hx F:\\Vortex\sEngine\\source\\backend\\Seasonal.hx
 file backend/Song.hx F:\\Vortex\sEngine\\source\\backend\\Song.hx
 file backend/SoundLoader.hx F:\\Vortex\sEngine\\source\\backend\\SoundLoader.hx
@@ -3847,6 +3851,7 @@ file funkin/api/newgrounds/Medals.hx F:\\Vortex\sEngine\\source\\funkin\\api\\ne
 file funkin/api/newgrounds/NewgroundsClient.hx F:\\Vortex\sEngine\\source\\funkin\\api\\newgrounds\\NewgroundsClient.hx
 file funkin/assets/AssetType.hx F:\\Vortex\sEngine\\source\\funkin\\assets\\AssetType.hx
 file funkin/assets/Assets.hx F:\\Vortex\sEngine\\source\\funkin\\assets\\Assets.hx
+file funkin/assets/FunkinAssetCache.hx F:\\Vortex\sEngine\\source\\funkin\\assets\\FunkinAssetCache.hx
 file funkin/assets/Paths.hx F:\\Vortex\sEngine\\source\\funkin\\assets\\Paths.hx
 file funkin/audio/FlxStreamSound.hx F:\\Vortex\sEngine\\source\\funkin\\audio\\FlxStreamSound.hx
 file funkin/audio/FunkinSound.hx F:\\Vortex\sEngine\\source\\funkin\\audio\\FunkinSound.hx
@@ -4048,6 +4053,7 @@ file funkin/play/stage/StageProp.hx F:\\Vortex\sEngine\\source\\funkin\\play\\st
 file funkin/save/Save.hx F:\\Vortex\sEngine\\source\\funkin\\save\\Save.hx
 file funkin/save/SaveProperty.hx F:\\Vortex\sEngine\\source\\funkin\\save\\SaveProperty.hx
 file funkin/touch/input/ControlsHandler.hx F:\\Vortex\sEngine\\source\\funkin\\touch\\input\\ControlsHandler.hx
+file funkin/touch/ui/FunkinBackButton.hx F:\\Vortex\sEngine\\source\\funkin\\touch\\ui\\FunkinBackButton.hx
 file funkin/tweens/FunkinTween.hx F:\\Vortex\sEngine\\source\\funkin\\tweens\\FunkinTween.hx
 file funkin/ui/AtlasMenuItem.hx F:\\Vortex\sEngine\\source\\funkin\\ui\\AtlasMenuItem.hx
 file funkin/ui/AtlasMenuList.hx F:\\Vortex\sEngine\\source\\funkin\\ui\\AtlasMenuList.hx

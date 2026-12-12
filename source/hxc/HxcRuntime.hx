@@ -440,18 +440,22 @@ class HxcRuntime
 	public static function findFiles(folder:String, ?skip:Array<String>, ?found:Array<String>, ?compiled:Array<String>):Array<String>
 	{
 		if(found == null) found = [];
-		if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) return found;
-
-		for (file in FileSystem.readDirectory(folder))
+		var prefix = haxe.io.Path.addTrailingSlash(folder);
+		for (file in backend.ScriptDirectory.entries(prefix))
 		{
-			var path:String = haxe.io.Path.addTrailingSlash(folder) + file;
+			if(file.endsWith('/'))
+			{
+				var sub = file.substr(0, file.length - 1);
+				if(skip == null || !skip.contains(sub)) findFiles(prefix + sub, null, found, compiled);
+				continue;
+			}
+			var path:String = prefix + file;
 			var lower:String = file.toLowerCase();
-			if((lower.endsWith('.hxc') || lower.endsWith('.hx')) && !FileSystem.isDirectory(path))
+			if(lower.endsWith('.hxc') || lower.endsWith('.hx'))
 			{
 				if(lower.endsWith('.hxc') || isClassScript(path) || isImportFile(path)) found.push(path);
 			}
-			else if(compiled != null && lower.endsWith('.cppia') && !FileSystem.isDirectory(path)) compiled.push(path);
-			else if((skip == null || !skip.contains(file)) && FileSystem.isDirectory(path)) findFiles(path, null, found, compiled);
+			else if(compiled != null && lower.endsWith('.cppia')) compiled.push(path);
 		}
 		return found;
 	}

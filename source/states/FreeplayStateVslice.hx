@@ -650,6 +650,8 @@ class FreeplayStateVslice extends MusicBeatState
 			weekSongs.push(own ? [for (song in week.songs) Paths.formatToSongPath(Std.string(song[0])).replace('-', '')] : []);
 		}
 
+		// Only pair entries already available to this player, never a same-named song from a mod.
+		var baseSongs:Map<String, FreeplaySong> = [];
 		var ranked:Array<{song:FreeplaySong, rank:Int, index:Int}> = [];
 		var rest:Array<FreeplaySong> = [];
 		for (index => song in songs)
@@ -663,6 +665,13 @@ class FreeplayStateVslice extends MusicBeatState
 			{
 				// ("Dad Battle" is the song "dadbattle")
 				var key:String = Paths.formatToSongPath(song.name).replace('-', '');
+				var other = baseSongs.get(key);
+				if(other == null) baseSongs.set(key, song);
+				else if(other.folder != song.folder)
+				{
+					other.baseMix = song;
+					song.baseMix = other;
+				}
 				for (week => list in weekSongs)
 				{
 					var at:Int = list.indexOf(key);
@@ -1335,7 +1344,7 @@ class FreeplayStateVslice extends MusicBeatState
 		for (i => dot in difficultyDots.members)
 		{
 			var type:DotType = (dot.difficultyId == 'erect' || dot.difficultyId == 'nightmare') ? ERECT : NORMAL;
-			if(song != null && !song.hasDifficulty(dot.difficultyId)) type = INACTIVE;
+			if(song != null && sourceForDifficulty(song, dot.difficultyId) == null) type = INACTIVE;
 
 			var state:DotState = (i == index) ? SELECTED : ((i == prevIndex) ? DESELECTING : DESELECTED);
 
@@ -1426,6 +1435,17 @@ class FreeplayStateVslice extends MusicBeatState
 			queuePreview();
 	}
 
+	// Normal and Erect use separate weeks and chart loaders. Navigate between them without
+	// adding duplicate capsules or changing which chart, score, preview and favorite are used.
+	function sourceForDifficulty(song:FreeplaySong, id:String):FreeplaySong
+	{
+		if(song.hasDifficulty(id)) return song;
+		var other = song.baseMix;
+		if(other == null || !other.hasDifficulty(id)) return null;
+		if(currentFilter == 'fav' && !other.isFavorite()) return null;
+		return other;
+	}
+
 	function changeDiff(change:Int):Void
 	{
 		if(change == 0 || allDifficulties.length < 2 || difficultyBusy) return;
@@ -1471,7 +1491,9 @@ class FreeplayStateVslice extends MusicBeatState
 		rememberedDifficulty = currentDifficulty;
 		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
 
-		if(song != null && !song.hasDifficulty(currentDifficulty))
+		var source = song != null ? sourceForDifficulty(song, currentDifficulty) : null;
+		if(source != null) rememberedSong = source.favoriteKey;
+		else if(song != null)
 		{
 			var closest:FreeplaySong = null;
 			var closestDistance:Int = 0;
@@ -1486,11 +1508,8 @@ class FreeplayStateVslice extends MusicBeatState
 			rememberedSong = (closest != null) ? closest.favoriteKey : null;
 		}
 
-		//generateSongList(currentFilter, true, false);
-		//refreshDots(newIndex, prevIndex);
-
 		updateCapsuleDifficulties();
-        refreshDots(newIndex, prevIndex);
+		refreshDots(newIndex, prevIndex);
 	}
 
 	function onLetterChanged(filter:String):Void

@@ -22,7 +22,6 @@
 			<a href="index.html">Home</a>
 			<a href="lua.html" class="active">Lua API</a>
 			<a href="modding.html">Modding</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -635,6 +634,8 @@ end</code></pre>
 			<p>Characters singing besides the opponent, the player and the girlfriend. They're set up in the chart editor (see the <a href="modding.html#extra-characters">modding guide</a>) or added during the song.
 			Scripts get each one by its tag, like a Lua sprite: <code>setProperty('pico2.alpha', 0.5)</code>, <code>playAnim('pico2', 'singUP', true)</code>.
 			A "Change Character" event with the tag as its first value changes that extra character.</p>
+			<p>Use a tag with <code>characterDance</code>, <code>cameraSetTarget</code>, <code>addCharacterToList</code>, <code>getCharacterX</code>, <code>getCharacterY</code>, <code>setCharacterX</code> or <code>setCharacterY</code>. X and Y refer to the extra sprite's world coordinates. Moving one extra also moves the characters cached for that tag.</p>
+			<p><code>extraSection</code> holds the section's tag or <code>nil</code> when unset. <code>onMoveCamera</code> receives the tag when a section focuses on that extra. The <code>Hey!</code> and <code>Alt Idle Animation</code> events also accept a tag in value 1.</p>
 			<article class="fn" id="addExtraCharacter">
 				<h3><span class="name">addExtraCharacter</span><span class="args">(tag:String, character:String, ?side:String = 'opponent', ?x:Float = 0, ?y:Float = 0, ?singsAll:Bool = false, ?behind:Bool = false)</span><span class="ret">:Bool</span><a class="anchor" href="#addExtraCharacter">#</a></h3>
 				<p>Adds an extra character during the song, the same as one of the chart's: it dances, sings the notes of its side that are marked for it (or all of them with <code>singsAll</code>), holds long notes and misses.</p>
@@ -642,7 +643,7 @@ end</code></pre>
 					<li><code>tag</code> <span class="type">String</span> its name for notes and scripts</li>
 					<li><code>character</code> <span class="type">String</span> the character file</li>
 					<li><code>side</code> <span class="type">String</span> <code>"opponent"</code>, <code>"player"</code> or <code>"gf"</code> <span class="default">('opponent')</span></li>
-					<li><code>x</code>, <code>y</code> <span class="type">Float</span> where it stands, from the spot of the main character of that side <span class="default">(0)</span></li>
+					<li><code>x</code>, <code>y</code> <span class="type">Float</span> offset from the stage position for this tag, falling back to the main character of its side <span class="default">(0)</span></li>
 					<li><code>singsAll</code> <span class="type">Bool</span> sings every note of its side (a duet) <span class="default">(false)</span></li>
 					<li><code>behind</code> <span class="type">Bool</span> stands behind the main character <span class="default">(false)</span></li>
 				</ul>
@@ -1062,7 +1063,6 @@ game.getExtraCharacter('pico2').char;</code></pre>
 		<div class="footer-links">
 			<a href="index.html">Home</a>
 			<a href="modding.html">Modding</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>

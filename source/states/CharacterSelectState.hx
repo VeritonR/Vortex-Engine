@@ -774,6 +774,15 @@ class CharacterSelectState extends MusicBeatState
 		// Characters used as preview keep dancing
 		var char:Character = Std.downcast(curPreview, Character);
 		if(char != null && char.isAnimationFinished()) char.dance();
+
+		#if desktop
+		if (allowInput && !leaving && !pressedSelect && controls.justPressed('debug_1'))
+		{
+			leaving = true;
+			FlxG.mouse.visible = false;
+			MusicBeatState.switchState(new states.editors.CharSelectEditorState());
+		}
+		#end
 	}
 
 	function moveCursor(direction:Int)

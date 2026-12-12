@@ -7,11 +7,32 @@ import haxe.macro.Expr;
 /**
  * V-Slice builds flixel with fields of its own on every sprite (its `funkin.util.macro.FlxMacro`): where a sprite is inside of a
  * `FunkinGroup` (`localX`, `localY`, `localAngle`, `localScale`, `localAlpha`, `localVisible`). The group places its sprites with
- * them, and scripts set them. Added the same way here (Project.xml). (Its `zIndex` on everything is the engine's own, see
- * `hxc.HxcRuntime`.)
+ * them, and scripts set them. Added the same way here.
  */
 class FlxSpriteMacro
 {
+	// Compiled SDK shaders call the native methods directly, outside HXC's memberExtras.
+	public static macro function buildRuntimeShader():Array<Field>
+	{
+		var fields = Context.getBuildFields();
+		var aliases = macro class Aliases {
+			@:keep public function getBitmapData(name:String):openfl.display.BitmapData return getSampler2D(name);
+			@:keep public function setBitmapData(name:String, image:openfl.display.BitmapData):Void setSampler2D(name, image);
+		};
+		for(alias in aliases.fields)
+			if(!Lambda.exists(fields, field -> field.name == alias.name)) fields.push(alias);
+		return fields;
+	}
+
+	public static macro function buildBasic():Array<Field>
+	{
+		var fields = Context.getBuildFields();
+		// Both script formats must see the same layer. Null preserves the original
+		// order of Psych objects that have never been assigned a layer.
+		fields.push({name:'zIndex', access:[APublic], kind:FVar(macro :Null<Int>), pos:Context.currentPos()});
+		return fields;
+	}
+
 	public static macro function build():Array<Field>
 	{
 		var pos:Position = Context.currentPos();

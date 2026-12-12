@@ -125,6 +125,21 @@ class PolymodMerge
 		return key;
 	}
 
+	// Only patches to this exact chart or metadata count. A shared player list is not a song dependency.
+	public static function patchOwners(path:String):Array<String>
+	{
+		var files = getIndex().get(getKey(path).toLowerCase());
+		if(files == null) return [];
+		var root = Paths.mods();
+		var owners:Array<String> = [];
+		for(file in files)
+		{
+			var folder = file.path.substr(root.length).split('/')[0];
+			if(!owners.contains(folder)) owners.push(folder);
+		}
+		return owners;
+	}
+
 	/**
 	 * If any mod has something to add to a file ("data/players/bf.json").
 	 */

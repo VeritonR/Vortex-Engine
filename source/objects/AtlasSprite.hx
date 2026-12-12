@@ -115,11 +115,6 @@ class AtlasSprite extends FlxAnimate
 	}
 
 	/**
-	 * Layer, for whoever sorts it among other things.
-	 */
-	public var zIndex:Int = 0;
-
-	/**
 	 * Plays the atlas' animations. V-Slice scripts know it as the sprite's `anim` and `animation`.
 	 */
 	public var player(default, null):AtlasPlayer;
@@ -145,6 +140,7 @@ class AtlasSprite extends FlxAnimate
 	public function new(x:Float = 0, y:Float = 0, ?key:String)
 	{
 		super(x, y);
+		zIndex = 0;
 		antialiasing = ClientPrefs.data.antialiasing;
 		player = new AtlasPlayer(this);
 		if(key != null && key.length > 0) loadTextureAtlas(key);

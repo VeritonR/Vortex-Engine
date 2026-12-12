@@ -129,7 +129,8 @@ class OptionsMenu extends Page<OptionsMenuPageName>
     add(items = new TextMenuList());
 
     createItem('PREFERENCES', function() codex.switchPage(Preferences));
-    createItem('CONTROLS', function() codex.switchPage(Controls));
+    // Keep the page registered for scripts that add bindings, even when the keyboard shortcut is hidden.
+    if (!backend.TouchControls.mobileMenus()) createItem('CONTROLS', function() codex.switchPage(Controls));
     // (V-Slice's, which opens the engine's screen to measure the offsets: mods put their own items before it, by its name. Without it they
     // went after "EXIT")
     createItem('LAG ADJUSTMENT', function() MusicBeatState.switchState(new options.NoteOffsetState()));

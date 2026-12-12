@@ -77,7 +77,10 @@ class FreeplaySong
 	}
 
 	public var songDifficulties(get, never):Array<String>;
-	function get_songDifficulties():Array<String> return difficultyIds.copy();
+	function get_songDifficulties():Array<String>
+		return baseMix == null ? difficultyIds.copy() : VSliceConvert.sortDifficulties(difficultyIds.concat(baseMix.difficultyIds));
+
+	@:allow(states.FreeplayStateVslice) var baseMix:FreeplaySong;
 
 	public var data(get, never):Dynamic;
 	function get_data():Dynamic

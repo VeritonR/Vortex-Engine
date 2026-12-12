@@ -8,7 +8,17 @@
  
  #ifndef __has_builtin
  #define __has_builtin(x) 0
-@@ -1789,7 +1790,8 @@
+@@ -1772,6 +1773,9 @@
+    Expressions args;
+    CppiaExpr *thisExpr;
+    ScriptNamedFunction function;
++   // Preserve the SDK path in String contexts, and the graphic for
++   // Flixel APIs that accept a dynamically typed image.
++   decltype(function.execute) stringExecute = 0;
+    ExprType returnType;
+    bool   isStatic;
+    bool   isSuper;
+@@ -1789,7 +1793,8 @@
     CppiaExpr *link(CppiaModule &inModule)
     {
        if (strlen(function.signature) != args.size()+1)
@@ -18,7 +28,59 @@
        for(int i=0;i<args.size()+1;i++)
        {
           switch(function.signature[i])
-@@ -1993,7 +1995,7 @@
+@@ -1829,7 +1834,7 @@
+    const char *getName() { return "CallHaxe"; }
+ 
+    template<typename T>
+-   void run(CppiaCtx *ctx,T &outValue)
++   void run(CppiaCtx *ctx,T &outValue, bool wantString=false)
+    {
+       unsigned char *pointer = ctx->pointer;
+       ctx->pushObject(isStatic ? 0: thisExpr ? thisExpr->runObject(ctx) : ctx->getThis(false));
+@@ -1851,6 +1856,12 @@
+       }
+ 
+       AutoStack a(ctx,pointer);
++      if (wantString && stringExecute)
++      {
++         stringExecute(ctx);
++         SetVal(outValue,ctx->getString());
++         return;
++      }
+       if (isSuper)
+          function.superExecute(ctx);
+       else
+@@ -1892,7 +1903,7 @@
+    String runString(CppiaCtx *ctx)
+    {
+       String val;
+-      run(ctx,val);
++      run(ctx,val,true);
+       return val;
+    }
+    hx::Object *runObject(CppiaCtx *ctx)
+@@ -1962,13 +1973,19 @@
+       compiler->add( sJitCtxFrame, sJitFrame.as(jtPointer), JitVal(framePos) );
+ 
+       void *func = (void *) ( isSuper ? function.superExecute : function.execute);
++      bool usePath = destType==etString && stringExecute;
++      if (usePath) func = (void *)stringExecute;
+       compiler->callNative( (void *)tryCallHaxe, JitVal(func), sJitCtx );
+ 
+-      genFunctionResult(compiler, inDest, destType, returnType, isBoolInt());
++      genFunctionResult(compiler, inDest, destType, usePath ? etString : returnType, isBoolInt());
+    }
+ 
+    #endif
+ };
++
++// V-Slice SDK calls omit a trailing optional argument in these host APIs.
++// Adapt at link time for both CPPIA and CPPIB, before evaluating any expressions.
++static void adaptOptionalArgument(String owner, String field, const char *signature, Expressions &args);
+ 
+ struct CallStatic : public CppiaExpr
+ {
+@@ -1993,7 +2010,7 @@
        CppiaExpr *replace = 0;
        if (type->cppiaClass)
        {
@@ -27,7 +89,24 @@
           if (!func)
           {
              CPPIALOG("Could not find static function %s in %s\n", field.out_str(), type->name.out_str());
-@@ -2040,7 +2042,7 @@
+@@ -2010,7 +2027,15 @@
+          if (func.signature)
+          {
+             //CPPIALOG(" found function %s\n", func.signature );
+-            replace = new CallHaxe( this, func, 0, args, true );
++            adaptOptionalArgument(type->name, field, func.signature, args);
++            CallHaxe *call = new CallHaxe( this, func, 0, args, true );
++            if (type->name==HX_CSTRING("funkin.Paths") && field==HX_CSTRING("image"))
++            {
++               ScriptNamedFunction path = type->haxeBase->findStaticFunction(HX_CSTRING("imagePath"));
++               if (path.signature && path.signature[0]==sigString && !strcmp(path.signature+1,func.signature+1))
++                  call->stringExecute = path.execute;
++            }
++            replace = call;
+          }
+          else
+          {
+@@ -2040,7 +2065,7 @@
  
        CPPIALOG("Unknown static call to %s::%s (%d)\n", type->name.out_str(), field.out_str(), type->cppiaClass!=0);
        inModule.where(this);
@@ -36,7 +115,7 @@
        return this;
     }
  };
-@@ -2238,7 +2240,7 @@
+@@ -2238,7 +2263,7 @@
           thisExpr = thisExpr->link(inModule);
        LinkExpressions(args,inModule);
  
@@ -45,7 +124,368 @@
        // These types may have natively been returned as ints or non-objects
        checkInterfaceReturnType = isInterfaceCall && (returnType==etFloat || type->isDynamic);
  
-@@ -3003,7 +3005,7 @@
+@@ -2444,103 +2469,116 @@
+ 
+ 
+ #ifdef CPPIA_JIT
++template<bool property>
+ static int SLJIT_CALL getFieldInt( hx::Object *instance, String *name )
+ {
+    TRY_NATIVE
+-   return instance->__Field(*name, HX_PROP_DYNAMIC);
++   return instance->__Field(*name, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+    return 0;
+ }
+ 
++template<bool property>
+ static hx::Object * SLJIT_CALL getFieldObject( hx::Object *instance, String *name )
+ {
+    TRY_NATIVE
+-   Dynamic ret =  instance->__Field(*name, HX_PROP_DYNAMIC);
++   Dynamic ret =  instance->__Field(*name, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return ret.mPtr;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL getFieldFloat( hx::Object *instance, String *name, double *outValue )
+ {
+    TRY_NATIVE
+-   *outValue = instance->__Field(*name, HX_PROP_DYNAMIC);
++   *outValue = instance->__Field(*name, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL getFieldString( hx::Object *instance, String *name, String *outValue )
+ {
+    TRY_NATIVE
+-   *outValue = instance->__Field(*name, HX_PROP_DYNAMIC);
++   *outValue = instance->__Field(*name, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static int SLJIT_CALL setFieldInt( hx::Object *instance, String *name, int inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, inValue, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, inValue, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return inValue;
+    CATCH_NATIVE
+    return 0;
+ }
++template<bool property>
+ static void SLJIT_CALL setFieldIntV( hx::Object *instance, String *name, int inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, inValue, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, inValue, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static hx::Object * SLJIT_CALL setFieldObject( hx::Object *instance, String *name, hx::Object *inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, Dynamic(inValue), HX_PROP_DYNAMIC );
++   instance->__SetField(*name, Dynamic(inValue), property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC );
+    return inValue;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL setFieldObjectV( hx::Object *instance, String *name, hx::Object *inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, Dynamic(inValue), HX_PROP_DYNAMIC );
++   instance->__SetField(*name, Dynamic(inValue), property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC );
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL setFieldFloat( hx::Object *instance, String *name, const double *inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, *inValue, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, *inValue, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL setFieldString( hx::Object *instance, String *name, const String *inValue )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, *inValue, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, *inValue, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ 
+ }
++template<bool property>
+ static void SLJIT_CALL setFieldVariantV( hx::Object *instance, String *name, cpp::Variant *value )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, *value, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, *value, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static cpp::Variant * SLJIT_CALL setFieldVariant( hx::Object *instance, String *name, cpp::Variant *value )
+ {
+    TRY_NATIVE
+-   instance->__SetField(*name, *value, HX_PROP_DYNAMIC);
++   instance->__SetField(*name, *value, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return value;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
+ 
++template<bool property>
+ static void SLJIT_CALL getFieldVariant( hx::Object *instance, String *name, cpp::Variant *outValue )
+ {
+    TRY_NATIVE
+-   *outValue = instance->__Field(*name, HX_PROP_DYNAMIC);
++   *outValue = instance->__Field(*name, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
+@@ -2624,59 +2662,65 @@
+ }
+ 
+ 
++template<bool property>
+ static void SLJIT_CALL incByNameV( hx::Object *inObj, String *inName )
+ {
+    TRY_NATIVE
+-   inObj->__SetField( *inName, inObj->__Field(*inName, HX_PROP_DYNAMIC) + 1, HX_PROP_DYNAMIC);
++   inObj->__SetField( *inName, inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC) + 1, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
++template<bool property>
+ static void SLJIT_CALL decByNameV( hx::Object *inObj, String *inName )
+ {
+    TRY_NATIVE
+-   inObj->__SetField( *inName, inObj->__Field(*inName, HX_PROP_DYNAMIC) - 1, HX_PROP_DYNAMIC);
++   inObj->__SetField( *inName, inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC) - 1, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    CATCH_NATIVE
+ }
+ 
+ 
++template<bool property>
+ static cpp::Variant * SLJIT_CALL preIncByName( hx::Object *inObj, String *inName, cpp::Variant *ioBuf )
+ {
+    TRY_NATIVE
+-   *ioBuf =  inObj->__Field(*inName, HX_PROP_DYNAMIC) + 1;
+-   inObj->__SetField( *inName, *ioBuf, HX_PROP_DYNAMIC);
++   *ioBuf =  inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC) + 1;
++   inObj->__SetField( *inName, *ioBuf, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return ioBuf;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
+ 
++template<bool property>
+ static cpp::Variant * SLJIT_CALL postIncByName( hx::Object *inObj, String *inName, cpp::Variant *ioBuf )
+ {
+    TRY_NATIVE
+-   *ioBuf =  inObj->__Field(*inName, HX_PROP_DYNAMIC);
+-   inObj->__SetField( *inName, *ioBuf + 1, HX_PROP_DYNAMIC);
++   *ioBuf =  inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
++   inObj->__SetField( *inName, *ioBuf + 1, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return ioBuf;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
+ 
++template<bool property>
+ static cpp::Variant * SLJIT_CALL postDecByName( hx::Object *inObj, String *inName, cpp::Variant *ioBuf )
+ {
+    TRY_NATIVE
+-   *ioBuf =  inObj->__Field(*inName, HX_PROP_DYNAMIC);
+-   inObj->__SetField( *inName, *ioBuf - 1, HX_PROP_DYNAMIC);
++   *ioBuf =  inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
++   inObj->__SetField( *inName, *ioBuf - 1, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return ioBuf;
+    CATCH_NATIVE
+    return 0;
+ }
+ 
+ 
++template<bool property>
+ static cpp::Variant * SLJIT_CALL preDecByName( hx::Object *inObj, String *inName, cpp::Variant *ioBuf )
+ {
+    TRY_NATIVE
+-   *ioBuf =  inObj->__Field(*inName, HX_PROP_DYNAMIC) - 1;
+-   inObj->__SetField( *inName, *ioBuf, HX_PROP_DYNAMIC);
++   *ioBuf =  inObj->__Field(*inName, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC) - 1;
++   inObj->__SetField( *inName, *ioBuf, property ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+    return ioBuf;
+    CATCH_NATIVE
+    return 0;
+@@ -2691,6 +2735,7 @@
+ 
+ struct FieldByName : public CppiaDynamicExpr
+ {
++   bool hostProperty;
+    CppiaExpr   *object;
+    String      name;
+    CppiaExpr   *value;
+@@ -2700,9 +2745,10 @@
+ 
+    
+    FieldByName(CppiaExpr *inSrc, CppiaExpr *inObject, hx::Class inStaticClass,
+-               String inName, AssignOp inAssign, CrementOp inCrement, CppiaExpr *inValue)
++               String inName, AssignOp inAssign, CrementOp inCrement, CppiaExpr *inValue, bool inProperty)
+       : CppiaDynamicExpr(inSrc)
+    {
++      hostProperty = inProperty;
+       object = inObject;
+       staticClass = inStaticClass;
+       name = inName;
+@@ -2729,14 +2775,14 @@
+       CPPIA_CHECK(obj);
+ 
+       if (crement==coNone && assign==aoNone)
+-         return Dynamic(obj->__Field(name,HX_PROP_DYNAMIC)).mPtr;
++         return Dynamic(obj->__Field(name,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC)).mPtr;
+ 
+       if (crement!=coNone)
+       {
+-         Dynamic val0 = obj->__Field(name,HX_PROP_DYNAMIC);
++         Dynamic val0 = obj->__Field(name,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+          BCR_CHECK;
+          Dynamic val1 = val0 + (crement<=coPostInc ? 1 : -1);
+-         obj->__SetField(name, val1,HX_PROP_DYNAMIC);
++         obj->__SetField(name, val1,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+          BCR_CHECK;
+          return crement & coPostInc ? val0.mPtr : val1.mPtr;
+       }
+@@ -2744,10 +2790,10 @@
+       {
+          hx::Object *val = value->runObject(ctx);
+          BCR_CHECK;
+-         return Dynamic(obj->__SetField(name,val,HX_PROP_DYNAMIC)).mPtr;
+-      }
+-
+-      Dynamic val0 = obj->__Field(name,HX_PROP_DYNAMIC);
++         return Dynamic(obj->__SetField(name,val,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC)).mPtr;
++      }
++
++      Dynamic val0 = obj->__Field(name,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+       BCR_CHECK;
+       Dynamic val1;
+ 
+@@ -2767,7 +2813,7 @@
+          default: ;
+       }
+       BCR_CHECK;
+-      obj->__SetField(name,val1,HX_PROP_DYNAMIC);
++      obj->__SetField(name,val1,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC);
+       return val1.mPtr;
+    }
+ 
+@@ -2815,9 +2861,9 @@
+          if (!ret)
+          {
+             if (crement==coPostInc || crement==coPreInc)
+-               compiler->callNative((void *)incByNameV, objSrc, (void *)&name );
++               compiler->callNative((void *)(hostProperty ? incByNameV<true> : incByNameV<false>), objSrc, (void *)&name );
+             else
+-               compiler->callNative((void *)decByNameV, objSrc, (void *)&name );
++               compiler->callNative((void *)(hostProperty ? decByNameV<true> : decByNameV<false>), objSrc, (void *)&name );
+             compiler->checkException();
+          }
+          else
+@@ -2826,10 +2872,10 @@
+             void *func = 0;
+             switch(crement)
+             {
+-               case coPostInc: func = (void *)postIncByName; break;
+-               case coPreInc: func = (void *)preIncByName; break;
+-               case coPostDec: func = (void *)postDecByName; break;
+-               case coPreDec: func = (void *)preDecByName; break;
++               case coPostInc: func = (void *)(hostProperty ? postIncByName<true> : postIncByName<false>); break;
++               case coPreInc: func = (void *)(hostProperty ? preIncByName<true> : preIncByName<false>); break;
++               case coPostDec: func = (void *)(hostProperty ? postDecByName<true> : postDecByName<false>); break;
++               case coPreDec: func = (void *)(hostProperty ? preDecByName<true> : preDecByName<false>); break;
+                default:
+                   CPPIALOG("Error in crement?\n");
+                   CppiaTrap();
+@@ -2848,14 +2894,14 @@
+          {
+             case etObject:
+                value->genCode(compiler,sJitArg2.as(jtPointer), etObject);
+-               compiler->callNative( ret ? (void *)setFieldObject : (void *)setFieldObjectV, objSrc, (void *)&name, sJitArg2.as(jtPointer) );
++               compiler->callNative( ret ? (void *)(hostProperty ? setFieldObject<true> : setFieldObject<false>) : (void *)(hostProperty ? setFieldObjectV<true> : setFieldObjectV<false>), objSrc, (void *)&name, sJitArg2.as(jtPointer) );
+                compiler->checkException();
+                if (ret)
+                   compiler->convertReturnReg(etObject, inDest, destType );
+                break;
+             case etInt:
+                value->genCode(compiler,sJitArg2.as(jtInt), etInt);
+-               compiler->callNative( ret ? (void *)setFieldInt : (void *)setFieldIntV, objSrc, (void *)&name, sJitArg2.as(jtInt) );
++               compiler->callNative( ret ? (void *)(hostProperty ? setFieldInt<true> : setFieldInt<false>) : (void *)(hostProperty ? setFieldIntV<true> : setFieldIntV<false>), objSrc, (void *)&name, sJitArg2.as(jtInt) );
+                compiler->checkException();
+                if (ret)
+                   compiler->convertReturnReg(etInt, inDest, destType );
+@@ -2864,7 +2910,7 @@
+                {
+                JitTemp temp(compiler, jtString);
+                value->genCode(compiler,temp, etString);
+-               compiler->callNative( (void *)setFieldString, objSrc, (void *)&name, temp );
++               compiler->callNative( (void *)(hostProperty ? setFieldString<true> : setFieldString<false>), objSrc, (void *)&name, temp );
+                compiler->checkException();
+                if (ret)
+                   compiler->convert(temp, etString, inDest, destType );
+@@ -2874,7 +2920,7 @@
+                {
+                JitTemp temp(compiler, jtFloat);
+                value->genCode(compiler,temp, etFloat);
+-               compiler->callNative( (void *)setFieldFloat, objSrc, (void *)&name, temp );
++               compiler->callNative( (void *)(hostProperty ? setFieldFloat<true> : setFieldFloat<false>), objSrc, (void *)&name, temp );
+                compiler->checkException();
+                if (ret)
+                   compiler->convert(temp, etFloat, inDest, destType );
+@@ -2888,7 +2934,7 @@
+       else
+       {
+          JitTemp gotVal(compiler, etString, sizeof(cpp::Variant));
+-         compiler->callNative( (void *)getFieldVariant, objSrc, (void *)&name, gotVal );
++         compiler->callNative( (void *)(hostProperty ? getFieldVariant<true> : getFieldVariant<false>), objSrc, (void *)&name, gotVal );
+ 
+          if (assign==aoAdd)
+          {
+@@ -2951,11 +2997,11 @@
+ 
+          if (ret)
+          {
+-            compiler->callNative( (void *)setFieldVariant, objSrc, (void *)&name, gotVal );
++            compiler->callNative( (void *)(hostProperty ? setFieldVariant<true> : setFieldVariant<false>), objSrc, (void *)&name, gotVal );
+             compiler->genVariantValueTemp0(0, inDest, destType);
+          }
+          else
+-            compiler->callNative( (void *)setFieldVariantV, objSrc, (void *)&name, gotVal );
++            compiler->callNative( (void *)(hostProperty ? setFieldVariantV<true> : setFieldVariantV<false>), objSrc, (void *)&name, gotVal );
+       }
+    }
+    #endif
+@@ -2964,6 +3010,7 @@
+ 
+ struct GetFieldByName : public CppiaDynamicExpr
+ {
++   bool        hostProperty = false;
+    int         nameId;
+    int         classId;
+    int         vtableSlot;
+@@ -3003,7 +3050,7 @@
        TypeData *type = inModule.types[classId];
        if (!isStatic && type->cppiaClass)
        {
@@ -54,7 +494,7 @@
           isInterface = type->cppiaClass->isInterface;
           name = inModule.strings[nameId];
        }
-@@ -3011,7 +3013,7 @@
+@@ -3011,7 +3058,7 @@
        {
           if (type->cppiaClass)
           {
@@ -63,7 +503,7 @@
              if (var)
              {
                 CppiaExpr *replace = var->createAccess(this);
-@@ -3022,7 +3024,7 @@
+@@ -3022,7 +3069,7 @@
                 return replace;
              }
  
@@ -72,7 +512,76 @@
              if (func)
              {
                 CppiaExprWithValue *replace = new CppiaExprWithValue(this);
-@@ -3379,18 +3381,18 @@
+@@ -3043,6 +3090,7 @@
+             throw "Bad link";
+          }
+          name = inModule.strings[nameId];
++         hostProperty = !type->cppiaClass && type->name.substr(0,7)==HX_CSTRING("funkin.");
+          const StaticInfo *info = staticClass->GetStaticStorage(name);
+          if (info && info->type!=hx::fsUnknown)
+          {
+@@ -3083,7 +3131,7 @@
+          return createMemberClosure(instance, func);
+       }
+ 
+-      return Dynamic(instance->__Field(name,HX_PROP_DYNAMIC)).mPtr;
++      return Dynamic(instance->__Field(name,hostProperty ? HX_PROP_ALWAYS : HX_PROP_DYNAMIC)).mPtr;
+    }
+ 
+    #ifdef CPPIA_JIT
+@@ -3109,30 +3157,30 @@
+       switch(destType)
+       {
+          case etInt:
+-            compiler->callNative( (void *)getFieldInt, sJitTemp0.as(jtPointer), (void *)&name);
++            compiler->callNative( (void *)(hostProperty ? getFieldInt<true> : getFieldInt<false>), sJitTemp0.as(jtPointer), (void *)&name);
+             compiler->checkException();
+             compiler->move(inDest.as(jtInt), sJitReturnReg.as(jtInt));
+             break;
+          case etFloat:
+             if (isMemoryVal(inDest))
+             {
+-               compiler->callNative( (void *)getFieldFloat, sJitTemp0.as(jtPointer),  (void *)&name, inDest.as(jtFloat) );
++               compiler->callNative( (void *)(hostProperty ? getFieldFloat<true> : getFieldFloat<false>), sJitTemp0.as(jtPointer),  (void *)&name, inDest.as(jtFloat) );
+                compiler->checkException();
+             }
+             else
+             {
+                JitTemp floatResult(compiler, jtFloat);
+-               compiler->callNative( (void *)getFieldFloat, sJitTemp0.as(jtPointer), &name, floatResult );
++               compiler->callNative( (void *)(hostProperty ? getFieldFloat<true> : getFieldFloat<false>), sJitTemp0.as(jtPointer), &name, floatResult );
+                compiler->checkException();
+                compiler->move(inDest.as(jtFloat), floatResult);
+             }
+             break;
+          case etString:
+-            compiler->callNative( (void *)getFieldString, sJitTemp0.as(jtPointer),  (void *)&name, inDest.as(jtString) );
++            compiler->callNative( (void *)(hostProperty ? getFieldString<true> : getFieldString<false>), sJitTemp0.as(jtPointer),  (void *)&name, inDest.as(jtString) );
+             compiler->checkException();
+             break;
+          case etObject:
+-            compiler->callNative( (void *)getFieldObject, sJitTemp0.as(jtPointer), (void *)&name);
++            compiler->callNative( (void *)(hostProperty ? getFieldObject<true> : getFieldObject<false>), sJitTemp0.as(jtPointer), (void *)&name);
+             compiler->checkException();
+             compiler->move(inDest.as(jtPointer), sJitReturnReg.as(jtPointer));
+             break;
+@@ -3144,13 +3192,13 @@
+    CppiaExpr   *makeSetter(AssignOp inOp,CppiaExpr *inValue)
+    {
+       // delete this - remove markable?
+-      return new FieldByName(this, object, staticClass, name, inOp, coNone, inValue);
++      return new FieldByName(this, object, staticClass, name, inOp, coNone, inValue, hostProperty);
+    }
+ 
+    CppiaExpr   *makeCrement(CrementOp inOp)
+    {
+       // delete this - remove markable?
+-      return new FieldByName(this, object, staticClass, name, aoNone, inOp, 0);
++      return new FieldByName(this, object, staticClass, name, aoNone, inOp, 0, hostProperty);
+    }
+ 
+ };
+@@ -3379,18 +3427,18 @@
           if (callSuperField)
           {
              // Bind now ...
@@ -94,7 +603,29 @@
                 int scriptPos = type->cppiaClass->getScriptVTableOffset();
                 replace = new CallMemberVTable( this, thisExpr, vtableSlot, scriptPos, funcProto, type->cppiaClass->isInterface, args );
              }
-@@ -4688,7 +4690,7 @@
+@@ -3423,6 +3471,7 @@
+                CPPIALOG("Warning - calling super host '%s' from cppia can lead to infinte recursion\n", field.utf8_str());
+ 
+             //CPPIALOG(" found function %s\n", func.signature );
++            adaptOptionalArgument(type->name, field, func.signature, args);
+             replace = new CallHaxe( this, func, thisExpr, args, false, callSuperField && func.superExecute);
+          }
+       }
+@@ -4677,7 +4726,12 @@
+ 
+       if (type->haxeClass.mPtr)
+       {
+-         const StorageInfo *store = type->haxeClass.mPtr->GetMemberStorage(field);
++         // Strumline lists can be a view over several groups, with a different
++         // native layout from FlxTypedSpriteGroup and FlxTypedGroup.
++         const bool groupView = type->name.substr(0,13)==HX_CSTRING("flixel.group.") &&
++            (field==HX_CSTRING("group") || field==HX_CSTRING("members") || field==HX_CSTRING("length"));
++         if (groupView) forceNamedAccess = true;
++         const StorageInfo *store = groupView ? 0 : type->haxeClass.mPtr->GetMemberStorage(field);
+          if (store)
+          {
+             offset = store->offset;
+@@ -4688,7 +4742,7 @@
  
        if (!offset && type->cppiaClass)
        {
@@ -103,7 +634,50 @@
           if (var)
           {
              offset = var->offset;
-@@ -8185,13 +8187,28 @@
+@@ -4770,6 +4824,9 @@
+          return replace;
+       }
+ 
++      // A supported name lookup can occur thousands of times at link time.
++      // Keep verbose class dumps for debug hosts, not for normal menu loads.
++      #ifdef HXCPP_DEBUG
+       // It is ok for interfaces to look up members by name - and variables that turn
+       //  out to actaully be Dynamic (eg template types)
+       if (!type->isInterface && !type->isDynamic && !forceNamedAccess)
+@@ -4781,7 +4838,13 @@
+            CPPIALOG(" - is Native class\n");
+       }
+ 
+-      CppiaExpr *result = new GetFieldByName(this, fieldId, object, false);
++      #endif
++      // The SDK can store fields that the host computes from the current game.
++      // Only use getters for unresolved typed facade fields, never for dynamic reflection.
++      GetFieldByName *fallback = new GetFieldByName(this, fieldId, object, false);
++      fallback->hostProperty = type->haxeClass.mPtr && !type->cppiaClass &&
++         (type->name.substr(0,7)==HX_CSTRING("funkin.") || type->name.substr(0,13)==HX_CSTRING("flixel.group."));
++      CppiaExpr *result = fallback;
+       result = result->link(inModule);
+       delete this;
+       return result;
+@@ -4948,6 +5011,17 @@
+ 
+ };
+ 
++
++static void adaptOptionalArgument(String owner, String field, const char *signature, Expressions &args)
++{
++   if (strlen(signature) != args.size()+2 || signature[args.size()+1] != sigObject)
++      return;
++   bool sound = owner == HX_CSTRING("funkin.audio.FunkinSound");
++   if ((sound && field == HX_CSTRING("load") && args.size() == 8) ||
++       ((sound || owner == HX_CSTRING("flixel.sound.FlxSound")) && field == HX_CSTRING("play") && args.size() == 2) ||
++       (owner == HX_CSTRING("funkin.ui.transition.Transition") && field == HX_CSTRING("openPlayState") && args.size() == 3))
++      args.push_back(new NullVal());
++}
+ 
+ struct PosInfo : public CppiaExprWithValue
+ {
+@@ -8185,13 +8259,28 @@
       cppiaSuperType->link(inModule);
     }
  
@@ -133,7 +707,7 @@
           haxeClass.mPtr = 0;
        }
        DBGLOG("Link %s, haxe=%s\n", name.out_str(), haxeClass.mPtr ? haxeClass.mPtr->mName.out_str() : "?" );
-@@ -8248,6 +8265,11 @@
+@@ -8248,6 +8337,11 @@
  
           DBGLOG("array type %d\n",arrayType);
        }
@@ -513,7 +1087,33 @@
           if (members->Find(name)<0)
              members->push(name);
        }
-@@ -1868,6 +1917,21 @@
+@@ -1704,8 +1753,12 @@
+       DBGLOG("LINK %p ########################### %s -> %p\n", this, mName.out_str(), mSuper );
+       //mStatics = Array_obj<String>::__new(0,0);
+ 
++   }
++
++   void publish()
++   {
+       bool overwrite = false;
+-      hx::Class old = hx::Class_obj::Resolve(inName);
++      hx::Class old = hx::Class_obj::Resolve(mName);
+       // Overwrite cppia classes
+       if (old.mPtr && dynamic_cast<CppiaClass *>( old.mPtr ) )
+          overwrite = true;
+@@ -1856,6 +1909,11 @@
+    ((CppiaClass *)inClass)->linkClass(cppia,inName);
+ }
+ 
++
++void publishCppiaClass(hx::Class cls)
++{
++   static_cast<CppiaClass *>(cls.mPtr)->publish();
++}
+ 
+ int getScriptId(hx::Class inClass)
+ {
+@@ -1868,6 +1926,21 @@
     return cls->info->cppia.scriptId;
  }
  
@@ -567,6 +1167,17 @@
        #else
        int result = interfaceSlots.size()+2;
        #endif
+@@ -503,6 +508,10 @@
+    if (error.raw_ptr())
+       hx::Throw(error);
+ 
++   // A failed link must never expose half-built classes to Type.resolveClass.
++   extern void publishCppiaClass(hx::Class);
++   for (int i=0; i<cppia.classes.size(); i++)
++      publishCppiaClass(cppia.classes[i]->mClass);
+    cppia.registerDebugger();
+ 
+    return loadedModule;
 --- a/CppiaVars.cpp
 +++ b/CppiaVars.cpp
 @@ -61,6 +61,7 @@

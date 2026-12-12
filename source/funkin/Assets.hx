@@ -286,7 +286,7 @@ class Assets
 	 * What's already loaded, by the path it came from (OpenFL's cache on V-Slice): scripts put another sound or image in the place of
 	 * one ("Assets.cache.setSound(Paths.music('freakyMenu/freakyMenu'), ...)" to change the menu's music).
 	 */
-	public static var cache(default, null):AssetCache = new AssetCache();
+	public static var cache(default, null):AssetCache = new funkin.assets.FunkinAssetCache();
 }
 
 /**
@@ -297,6 +297,51 @@ class AssetCache
 	public var enabled:Bool = true;
 
 	public function new() {}
+
+	// Stage only entries added through this API. Paths owns the other files and
+	// handles atlas lifetimes when the game changes state.
+	var images:Map<String, Bool> = [];
+	var sounds:Map<String, Bool> = [];
+	var oldImages:Map<String, flixel.graphics.FlxGraphic> = [];
+	var oldSounds:Map<String, Sound> = [];
+
+	function stageEntries():Void
+	{
+		oldImages.clear();
+		oldSounds.clear();
+		for(file in images.keys())
+		{
+			var graphic = FlxG.bitmap.get(file);
+			if(graphic != null) oldImages.set(file, graphic);
+		}
+		for(file in sounds.keys())
+		{
+			var sound = backend.Paths.currentTrackedSounds.get(file);
+			if(sound != null) oldSounds.set(file, sound);
+		}
+		images.clear();
+		sounds.clear();
+	}
+
+	function purgeEntries():Void
+	{
+		for(file => graphic in oldImages)
+		{
+			if(FlxG.bitmap.get(file) != graphic) continue;
+			if(graphic.useCount > 0 || graphic.persist || backend.Paths.currentTrackedAssets.exists(file)
+				|| backend.Paths.dumpExclusions.contains(file)) images.set(file, true);
+			else FlxG.bitmap.remove(graphic);
+		}
+		for(file => sound in oldSounds)
+		{
+			if(backend.Paths.currentTrackedSounds.get(file) != sound) continue;
+			if(backend.Paths.localTrackedAssets.contains(file) || backend.Paths.dumpExclusions.contains(file))
+				sounds.set(file, true);
+			else backend.Paths.currentTrackedSounds.remove(file); // Don't dispose a playing channel's buffer.
+		}
+		oldImages.clear();
+		oldSounds.clear();
+	}
 
 	// The file something is kept for: a path (V-Slice's, or the file's), or something `Paths` loaded
 	static function key(id:Dynamic):String
@@ -315,12 +360,14 @@ class AssetCache
 	public function getSound(id:Dynamic):Sound
 	{
 		var file:String = key(id);
+		if(file != null && oldSounds.remove(file)) sounds.set(file, true);
 		return (file != null) ? backend.Paths.currentTrackedSounds.get(file) : null;
 	}
 
 	public function setSound(id:Dynamic, sound:Sound):Void
 	{
 		var file:String = key(id);
+		if(file != null && sound != null) { oldSounds.remove(file); sounds.set(file, true); }
 		if(file == null || sound == null) return;
 		backend.Paths.currentTrackedSounds.set(file, sound);
 	}
@@ -328,6 +375,7 @@ class AssetCache
 	public function removeSound(?id:Dynamic):Bool
 	{
 		var file:String = key(id);
+		if(file != null) { oldSounds.remove(file); sounds.remove(file); }
 		return file != null && backend.Paths.currentTrackedSounds.remove(file);
 	}
 
@@ -340,6 +388,7 @@ class AssetCache
 	public function getBitmapData(id:Dynamic):BitmapData
 	{
 		var file:String = key(id);
+		if(file != null && oldImages.remove(file)) images.set(file, true);
 		var graphic:flixel.graphics.FlxGraphic = (file != null) ? FlxG.bitmap.get(file) : null;
 		return (graphic != null) ? graphic.bitmap : null;
 	}
@@ -347,6 +396,7 @@ class AssetCache
 	public function setBitmapData(id:Dynamic, bitmap:BitmapData):Void
 	{
 		var file:String = key(id);
+		if(file != null && bitmap != null) { oldImages.remove(file); images.set(file, true); }
 		if(file == null || bitmap == null) return;
 		var old:flixel.graphics.FlxGraphic = FlxG.bitmap.get(file);
 		if(old != null) FlxG.bitmap.remove(old);
@@ -356,6 +406,7 @@ class AssetCache
 	public function removeBitmapData(?id:Dynamic):Bool
 	{
 		var file:String = key(id);
+		if(file != null) { oldImages.remove(file); images.remove(file); }
 		var graphic:flixel.graphics.FlxGraphic = (file != null) ? FlxG.bitmap.get(file) : null;
 		if(graphic == null) return false;
 		FlxG.bitmap.remove(graphic);

@@ -25,7 +25,6 @@
 			<a href="index.html" class="active">Home</a>
 			<a href="lua.html">Lua API</a>
 			<a href="modding.html">Modding</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -80,11 +79,11 @@
 				<div class="card"><h3>Online multiplayer</h3><p>Play a song against a friend by IP. The port opens by itself, there's a chat, and a missing mod can be sent to the other player.</p></div>
 				<div class="card"><h3>V-Slice menus for everyone</h3><p>Freeplay with the DJ, Character Select, the Results screen and the sticker transition, for Psych songs too.</p></div>
 				<div class="card"><h3>Extra keys</h3><p>Songs with 1 to 9 arrows per side, for mods like Shaggy's 6 and 9 key songs, with their own keys.</p></div>
-				<div class="card"><h3>Extra characters</h3><p>More singers in a song (a duet, a third character...), set up in the chart editor with no script.</p></div>
+				<div class="card"><h3>Extra characters</h3><p>Choose extra singers for individual notes or whole sections. Set their positions and camera offsets in the stage editor. <a href="modding.html#extra-characters">See the guide</a>.</p></div>
 				<div class="card"><h3>3D</h3><p>Full 3D scenes with glTF models, skeletal animations, lights and shadows, the song's characters standing in them, and sprites, notes and cameras turned in 3D.</p></div>
 				<div class="card"><h3>Tutorials</h3><p>A Tutorial button on the menus and editors: Boyfriend zooms into each part of the screen and explains it.</p></div>
 				<div class="card"><h3>Better editors</h3><p>Box selection in the chart editor, mouse tools and undo in the others, and a Character Select / Results editor. Testing a chart shows the time, BPM, section, beat, step and next event on the side (F1 hides it).</p></div>
-				<div class="card"><h3>Android</h3><p>The whole engine on phones, with mods, Lua, HScript, V-Slice scripts and videos, and touch controls for songs and menus. In Mobile Options, turn off Menu Touch Pad to hide the arrows and A/B. Swipe to move and lift your finger to pick a setting.</p></div>
+				<div class="card"><h3>Android</h3><p>The whole engine on phones, with mods, Lua, HScript, V-Slice scripts and videos. Phone menus hide keyboard bindings. Use the arrows or swipe to move through menus, including custom pause screens that use note directions. In Mobile Options, turn off Menu Touch Pad to hide the arrows and A/B.</p></div>
 				<div class="card"><h3>Codename Engine charts</h3><p>Codename charts play like Psych ones (strumlines, events, BPM changes), and the chart editor converts them.</p></div>
 				<div class="card"><h3>Widescreen, subtitles, screenshots</h3><p>Songs and menus fill wide screens, V-Slice subtitles, <kbd>F3</kbd> screenshots with a Gallery, and a crash screen instead of closing.</p></div>
 				<div class="card"><h3>More scripting</h3><p>New Lua functions, callbacks and properties, state scripts for the menus, and a check for mods made for other engines.</p></div>
@@ -108,7 +107,8 @@
 						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
 						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory. Images in <code>.dds</code> files (DXT1, DXT3, DXT5) open too.</li>
 						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.</li>
-						<li>V-Slice 0.9 support has started (from the public playtest): mods made for 0.9 are found in its new folders, and their scripts can use what 0.9 added to the script language and its new classes, custom events included, with 0.9's data, its new song events (notes that slow down, stop and catch up with <code>ScrollVelocity</code>), the new Character Select format, its cutscenes before and after a song (with <strong>Skip Cutscene</strong> and <strong>Restart Cutscene</strong> on the pause menu), note styles with animated receptors and 0.9's Freeplay DJs. Mods can load compiled <code>.cppia</code> classes when their game and library APIs match this build. A compiled mod can also extend classes exported by another active compiled mod. A failed module is listed in the script error log.</li>
+						<li>V-Slice 0.9 support has started (from the public playtest): mods made for 0.9 are found in its new folders, and their scripts can use what 0.9 added to the script language and its new classes, custom events included, with 0.9's data, its new song events (notes that slow down, stop and catch up with <code>ScrollVelocity</code>), the new Character Select format, its cutscenes before and after a song (with <strong>Skip Cutscene</strong> and <strong>Restart Cutscene</strong> on the pause menu), note styles with animated receptors and 0.9's Freeplay DJs. Mods can load compiled <code>.cppia</code> classes when their game and library APIs match this build. A compiled mod can also extend classes exported by another active compiled mod. Compiled menus can use older sound calls and share sprite layers with HXC scripts. If a module fails to link, the game logs the problem and keeps its unfinished classes out of the game.</li>
+						<li>Faster startup with large mod folders. Compiled scripts can now load the color maps used for character lighting.</li>
 					</ul>
 				</div>
 				<figure class="shot"><img src="img/vortex/freeplay.jpg" alt="The V-Slice Freeplay menu in Vortex Engine" width="960" height="540" loading="lazy"><figcaption>The V-Slice Freeplay, for Psych mods too.</figcaption></figure>
@@ -130,10 +130,11 @@
 					<span class="eyebrow">V-Slice menus, for every mod</span>
 					<h2>The new Funkin' menus, as options</h2>
 					<ul class="feature-list">
-						<li><strong>Freeplay style:</strong> the classic Psych Freeplay or the V-Slice one, with the DJ, capsules, the "NEW" badge, favorites and sorting.</li>
+						<li><strong>Freeplay style:</strong> the classic Psych Freeplay or the V-Slice one, with the DJ, capsules, the "NEW" badge, favorites and sorting. On base songs with Erect mixes, the dots show both sets of difficulties. Switch between Hard and Erect to stay on the same song.</li>
 						<li><strong>Character Select:</strong> switch characters (<kbd>TAB</kbd> in Freeplay) like in the official game.</li>
 						<li><strong>Results screen:</strong> the ratings tally and the rank animations (Perfect, Excellent, Great, Good, Loss) after each song.</li>
 						<li><strong>Sticker transition</strong> between Freeplay and the songs.</li>
+						<li>Turn on <strong>Limit V-Slice Modules</strong> in Options → V-Slice if several mods draw their HUDs on the same V-Slice song. It applies the next time you open a song. The song's mod, declared dependencies, add-ons targeting that mod and patches to the current chart or metadata keep their modules. Mods that only share a library stay separate. This also affects global mechanics and custom pause screens. Leave it off for add-ons that rely on undeclared global modules.</li>
 						<li><strong>V-Slice Scripts on Psych Songs</strong> lets you turn off global mod effects such as custom HUDs on Psych songs. Find it in Options → V-Slice. It is on by default.</li>
 						<li><strong>Psych Scripts on V-Slice Songs</strong> controls the reverse direction independently. Both switches start on. Larger setting rows and up/down arrows help you browse long tabs.</li>
 					</ul>
@@ -157,7 +158,7 @@
 						<li><strong>Host or join by IP</strong> (port <code>8888</code>), IPv4 or IPv6 (<a href="#direct">see below</a>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
 						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
 						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
-						<li><strong>Nickname:</strong> <kbd>TAB</kbd> on the connection screen.</li>
+						<li><strong>Nickname:</strong> press <kbd>TAB</kbd> or tap your nickname on the connection screen. On phones, use Clear to replace it, then Save or Cancel. The address field also has touch buttons.</li>
 						<li><strong>The room:</strong> once both are connected, the screen goes dark, the stage lights turn on and the Character Select stage comes in. Each player has a minute to pick a song from the list in the middle; one of the songs picked is drawn (if nobody picked one, any song on any difficulty). Each one marks the side they want (<kbd>SHIFT</kbd>, drawn if both want the same one), the host picks how it's won (<kbd>C</kbd>), and the match starts as soon as both are ready (<kbd>SPACE</kbd>).</li>
 						<li><strong>Skins:</strong> <kbd>TAB</kbd> in the room (or <strong>Skin</strong> before connecting) opens a grid with every character of the game and of the mods turned on, Psych or V-Slice, with a search. The skin is remembered for the next matches. When the match starts, its images and <code>.json</code> files are sent to the other player (never scripts), so both see it. "Default" plays with the song's own character.</li>
 						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results (its key can be changed in Controls).</li>
@@ -239,7 +240,7 @@
 						<li><strong>Check for Updates:</strong> the main menu tells you when a new version of the engine is out.</li>
 						<li><strong>Menu Music:</strong> the mods' (as always), off, the game's own, or the one of any mod you have, on every menu.</li>
 						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
-						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning. Note Colors, Controls, Extra Keys, Language and Mobile Options have the same dark look as the rest of the options.</li>
+						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning. On phones, Options hides Controls, Extra Keys and Disable Reset Button. If a mod opens the key bindings directly, tap Back to leave.</li>
 						<li><strong>Crash screen:</strong> an error doesn't close the game: it shows what happened and where, with a way back to the menus, and saves a report in <code>crash/</code>.</li>
 					</ul>
 				</div>
@@ -465,7 +466,6 @@ end</code></pre>
 		<div class="footer-links">
 			<a href="lua.html">Lua API</a>
 			<a href="modding.html">Modding</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>

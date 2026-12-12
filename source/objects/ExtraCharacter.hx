@@ -69,6 +69,38 @@ class ExtraCharacter
 	public var behind:Bool;
 	public var offsetX:Float;
 	public var offsetY:Float;
+	public var place:backend.StageData.ExtraPosition;
+	public var lastHitTime:Float = -9999;
+	public var lastDirection:Int = -1;
+
+	// A stage defines the anchor, a chart adjusts it, and a script can move the whole cast of this tag.
+	public function moveBy(dx:Float, dy:Float):Void
+	{
+		offsetX += dx;
+		offsetY += dy;
+		for(c in characters) { c.x += dx; c.y += dy; }
+	}
+
+	public static function cameraPoint(c:Character, position:backend.StageData.ExtraPosition):flixel.math.FlxPoint
+	{
+		var point = c.getCameraCenter();
+		point.x += c.cameraPosition[0] + backend.StageData.cameraOffset(position, 0);
+		point.y += c.cameraPosition[1] - 100 + backend.StageData.cameraOffset(position, 1);
+		return point;
+	}
+
+	public static function validTag(tag:String):Bool
+		return tag != null && tag.trim().length > 0 && !tag.contains(',') && ![MAIN, ALL, DEFAULT, GIRLFRIEND, HIDDEN,
+			'bf', 'boyfriend', 'dad', 'girlfriend', 'opponent', 'player', '0', '1', '2'].contains(tag.toLowerCase());
+
+	// A section is a default. Keep note-specific choices, including GF Sing and multi-singer notes.
+	public static function sectionSinger(section:backend.Song.SwagSection, player:Bool, noteType:String, explicit:String):String
+	{
+		if(section == null || section.extraSection == null || section.gfSection == true || player != (section.mustHitSection == true)
+			|| noteType == 'GF Sing' || (explicit != null && explicit.trim().length > 0)) return explicit;
+		return section.extraSection;
+	}
+
 	public var ownStrum:Bool;
 	public var strumX:Null<Float>;
 	public var strumY:Null<Float>;
@@ -93,7 +125,7 @@ class ExtraCharacter
 		strumX = (data.strumX != null && !Math.isNaN(data.strumX)) ? data.strumX : null;
 		strumY = (data.strumY != null && !Math.isNaN(data.strumY)) ? data.strumY : null;
 		strumVisible = (data.strumVisible != false);
-}
+	}
 
 	/**
 	 * The extra characters of a chart that can be used: with a character and a tag no other one has.
@@ -123,22 +155,22 @@ class ExtraCharacter
 
 	/** If this one sings that note. */
 	public function sings(note:Note):Bool
-	{
-		if(note == null || char == null) return false;
+		return note != null && char != null && singsFor(note.singers, tag, singsAll, side == sideOf(note));
 
+	public static function singsFor(who:String, tag:String, singsAll:Bool, sameSide:Bool):Bool
+	{
 		// (named on it, it sings it whatever side it stands on: a girlfriend's extra singing notes of the opponent's lanes)
-		var who:String = note.singers;
 		if(who != null && who.length > 0 && who != ALL)
 		{
 			for (name in who.split(','))
 			{
 				name = name.trim();
 				if(name == tag) return true;
-				if(name == DEFAULT && singsAll && side == sideOf(note)) return true;
+				if(name == DEFAULT && singsAll && sameSide) return true;
 			}
 			return false;
 		}
-		if(side != sideOf(note)) return false;
+		if(!sameSide) return false;
 		return (who == ALL) || singsAll;
 	}
 
@@ -159,7 +191,11 @@ class ExtraCharacter
 	/** If the main character of its side sings that note (the ones marked only for extra characters it doesn't). */
 	public static function mainSings(note:Note):Bool
 	{
-		var who:String = (note != null) ? note.singers : null;
+		return mainSingsFor(note != null ? note.singers : null);
+	}
+
+	public static function mainSingsFor(who:String):Bool
+	{
 		if(who == null || who.length < 1 || who == ALL) return true;
 		for (name in who.split(','))
 		{

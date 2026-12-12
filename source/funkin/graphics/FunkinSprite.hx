@@ -38,16 +38,12 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	#end
 
 	/**
-	 * Layer on the stage: `Stage.add()` puts the sprite behind the characters that have a bigger one.
-	 */
-	public var zIndex:Int = 0;
-
-	/**
 	 * @param simpleGraphic 	An image for the sprite, like the regular ones take: what `Paths.image()` gives.
 	 */
 	public function new(?x:Float = 0, ?y:Float = 0, ?simpleGraphic:Dynamic)
 	{
 		super(x, y);
+		zIndex = 0;
 		antialiasing = ClientPrefs.data.antialiasing;
 
 		if(Std.isOfType(simpleGraphic, FlxGraphic) || Std.isOfType(simpleGraphic, openfl.display.BitmapData)) loadGraphic(simpleGraphic);

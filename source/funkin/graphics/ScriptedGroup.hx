@@ -19,14 +19,10 @@ class ScriptedGroup extends FlxTypedGroup<FlxBasic> #if HSCRIPT_ALLOWED implemen
 	public var __hxc:HxcInstance = null;
 	#end
 
-	/**
-	 * Layer on the stage, like V-Slice's groups have.
-	 */
-	public var zIndex:Int = 0;
-
 	public function new(maxSize:Int = 0)
 	{
 		super(maxSize);
+		zIndex = 0;
 	}
 
 	// Runs the script's version of a function, returns false if there's no script, it doesn't have one, or it's what's asking for the group's own

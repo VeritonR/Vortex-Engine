@@ -36,6 +36,8 @@ class ScriptTypesMacro
 	public static function init():Void
 	{
 		// (and V-Slice's fields on every sprite, see hxc.FlxSpriteMacro)
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildBasic())', 'flixel.FlxBasic');
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildRuntimeShader())', 'flixel.addons.display.FlxRuntimeShader');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.build())', 'flixel.FlxSprite');
 		// (and what flixel 5 had that Psych mods' scripts use, which flixel 6 took out)
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCamera())', 'flixel.FlxCamera');

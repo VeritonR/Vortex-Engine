@@ -5,6 +5,13 @@ import haxe.Json;
 import backend.Song;
 import psychlua.ModchartSprite;
 
+typedef ExtraPosition = {
+	var tag:String;
+	var x:Null<Float>;
+	var y:Null<Float>;
+	@:optional var camera:Array<Float>;
+}
+
 typedef StageFile = {
 	var directory:String;
 	var defaultZoom:Float;
@@ -15,6 +22,7 @@ typedef StageFile = {
 	var girlfriend:Array<Dynamic>;
 	var opponent:Array<Dynamic>;
 	var hide_girlfriend:Bool;
+	@:optional var extraPositions:Array<ExtraPosition>;
 
 	var camera_boyfriend:Array<Float>;
 	var camera_opponent:Array<Float>;
@@ -38,6 +46,21 @@ enum abstract LoadFilters(Int) from Int from UInt to Int to UInt
 }
 
 class StageData {
+	public static function extraPosition(stage:StageFile, tag:String):ExtraPosition
+	{
+		if(stage != null && Std.isOfType(stage.extraPositions, Array))
+			for(place in stage.extraPositions)
+				if(place != null && place.tag == tag) return place;
+		return null;
+	}
+
+	public static function cameraOffset(place:ExtraPosition, axis:Int):Float
+	{
+		if(place == null || !Std.isOfType(place.camera, Array) || place.camera.length <= axis) return 0;
+		var value:Null<Float> = place.camera[axis];
+		return value != null && Math.isFinite(value) ? value : 0;
+	}
+
 	public static function dummy():StageFile
 	{
 		return {

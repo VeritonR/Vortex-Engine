@@ -333,9 +333,53 @@ class PlayState
 	public var iconP2(get, never):HealthIcon;
 	function get_iconP2():HealthIcon return game.iconP2;
 
-	public var healthBar(get, never):Dynamic;
+	// A compiled mod can remove and destroy the FlxBar it replaces. The Psych
+	// group must survive for its background, icon positions and health bounds.
+	var initialBar:flixel.ui.FlxBar;
+	var barInitialized = false;
+	function createCompiledBar():Void
+	{
+		barInitialized = true;
+		var source = game.healthBar;
+		source.separateBg();
+		initialBar = new flixel.ui.FlxBar(source.leftBar.x, source.leftBar.y, RIGHT_TO_LEFT,
+			source.barWidth, source.barHeight, null, "", 0, 2);
+		initialBar.createFilledBar(source.leftBar.color, source.rightBar.color);
+		initialBar.scrollFactor.set();
+		initialBar.cameras = [game.camHUD];
+		initialBar.alpha = source.alpha;
+		initialBar.visible = source.visible;
+		initialBar.value = get_health();
+		source.leftBar.visible = source.rightBar.visible = false;
+		game.uiGroup.insert(game.uiGroup.members.indexOf(source) + 1, initialBar);
+		activeBar = initialBar;
+	}
+
+	public function syncHealthBar(value:Float):Void
+	{
+		if(activeBar == null) return;
+		var bar = Std.downcast(activeBar, flixel.ui.FlxBar);
+		if(bar != null && bar.exists) bar.value = value;
+	}
+
+	var activeBar:Dynamic;
+	public var healthBar(get, set):Dynamic;
+	function set_healthBar(value:Dynamic):Dynamic
+	{
+		barInitialized = true;
+		return activeBar = value;
+	}
 	function get_healthBar():Dynamic
 	{
+		if(barInitialized) return activeBar;
+		#if (cpp && scriptable && MODS_ALLOWED)
+		// Leave an untouched HUD alone even with global compiled modules installed.
+		if(game.healthBar != null && funkin.modding.CppiaScripts.hasActiveClasses())
+		{
+			createCompiledBar();
+			return activeBar;
+		}
+		#end
 		if(game.healthBar != null) game.healthBar.separateBg(); //(two sprites on V-Slice, see `objects.Bar.separateBg()`)
 		return game.healthBar;
 	}
@@ -841,6 +885,12 @@ class PlayState
 	public function remove(object:Dynamic, splice:Bool = false):Dynamic
 	{
 		object = shownObject(object);
+		if(initialBar != null && object == initialBar)
+		{
+			game.uiGroup.remove(initialBar, splice);
+			initialBar = null;
+			return object;
+		}
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		return game.remove(object, splice);
 	}

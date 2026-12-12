@@ -25,7 +25,7 @@ class OptionsMenu extends MusicBeatSubstate
 {
 	public static final OPTIONS:Array<String> = [
 		'Note Colors',
-		'Controls',
+		#if !mobile 'Controls', #end
 		'Adjust Delay and Combo',
 		'Graphics',
 		'Visuals',
@@ -38,6 +38,7 @@ class OptionsMenu extends MusicBeatSubstate
 	// The tabs, in their order, and what the "More" one lists (each opens a menu of its own)
 	static final TABS:Array<String> = ['Gameplay', 'Graphics', 'Visuals', 'V-Slice', 'Vortex Engine', 'Mods', 'More'];
 	static final MORE:Array<String> = ['Note Colors', 'Controls', 'Extra Keys', 'Adjust Delay and Combo', 'Mobile Options' #if TRANSLATIONS_ALLOWED , 'Language' #end];
+	static final MOBILE_MORE = MORE.filter(name -> name != 'Controls' && name != 'Extra Keys');
 	// (the settings V-Slice mods add are on V-Slice's own options menu, opened from here: Psych mods have theirs on the mods menu)
 	static final MOD_LINKS:Array<String> = ['Open Mod Configs'];
 
@@ -46,7 +47,7 @@ class OptionsMenu extends MusicBeatSubstate
 	{
 		return switch(tab)
 		{
-			case 'More': MORE;
+			case 'More': backend.TouchControls.mobileMenus() ? MOBILE_MORE : MORE;
 			case 'Mods': MOD_LINKS;
 			default: null;
 		}
@@ -221,7 +222,9 @@ class OptionsMenu extends MusicBeatSubstate
 		descText.setFormat(Paths.font('vcr.ttf'), 18, Style.TEXT, LEFT);
 		content.add(descText);
 
-		hintText = new FlxText(PANEL_X, PANEL_Y + PANEL_H + 6, PANEL_W, Language.getPhrase('options_tabs_hint',
+		hintText = new FlxText(PANEL_X, PANEL_Y + PANEL_H + 6, PANEL_W, backend.TouchControls.mobileMenus()
+			? Language.getPhrase('options_touch_hint', 'Tap a tab or setting to select it. Tap again to open or toggle. Swipe left or right to change a value.')
+			: Language.getPhrase('options_tabs_hint',
 			'Q/E or TAB: tab | UP/DOWN: setting | LEFT/RIGHT: change | ENTER: on/off, open | R: default'), 16);
 		hintText.setFormat(Paths.font('vcr.ttf'), 16, Style.MUTED, CENTER, OUTLINE, Style.INK);
 		content.add(hintText);
@@ -544,7 +547,9 @@ class OptionsMenu extends MusicBeatSubstate
 
 		descText.text = switch(listName())
 		{
-			case 'More': Language.getPhrase('options_more_desc', 'Press ENTER to open.');
+			case 'More': backend.TouchControls.mobileMenus()
+				? Language.getPhrase('options_more_touch_desc', 'Tap the selected item to open it.')
+				: Language.getPhrase('options_more_desc', 'Press ENTER to open.');
 			case 'Mods': Language.getPhrase('options_mod_configs_desc', 'The settings V-Slice mods add, on V-Slice\'s own options menu.\nPsych mods have theirs on the mods menu.');
 			default: tabOptions[curRow].description;
 		}

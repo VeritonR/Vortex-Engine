@@ -11,6 +11,10 @@ version's with the old one. Every change is marked with `VORTEX ENGINE` on the f
 
 The CPPIA host can link a compiled class to a parent exported by an active module. Member names, return types and interface slots are resolved using the module that owns them. The Haxe build macro applies the patch to a copy of the official sources under the target's object directory. The cross-module changes come from [the live-class change used by V-Slice](https://github.com/FunkinCrew/hxcpp/commit/f9b231384757).
 
+The host publishes classes after linking succeeds. Older SDK calls to sound loading, playback and play-state transitions receive their missing trailing defaults. Compiled field reads and writes can resolve getters and setters on the V-Slice facade. Group views use named access for `group`, `members` and `length` because their native layout can differ from Flixel's.
+
+When a compiled call to `funkin.Paths.image` needs a string, the interpreter and JIT use `imagePath` to return the file path. Calls that expect a graphic still use the original loader. Normal builds skip the full class dumps for named field lookups. Link errors still go to the script log.
+
 ## hxvlc-2.3.5
 
 `hxvlc/openfl/Video.hx`, the video player. One change: **the audio goes to OpenAL in pieces of a single size.** LibVLC hands the

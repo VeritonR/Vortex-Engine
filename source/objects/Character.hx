@@ -106,6 +106,7 @@ class Character extends FlxSprite
 	public function new(x:Float, y:Float, ?character:String = 'bf', ?isPlayer:Bool = false)
 	{
 		super(x, y);
+		zIndex = 0;
 
 		animation = new PsychAnimationController(this);
 
@@ -611,11 +612,6 @@ class Character extends FlxSprite
 		heyTimer = 0;
 		dance();
 	}
-
-	/**
-	 * Layer on V-Slice stages, only kept for the scripts that read it.
-	 */
-	public var zIndex:Int = 0;
 
 	// False while an animation that asked not to be interrupted is playing, which is Psych's `specialAnim`
 	public var canPlayOtherAnims(get, set):Bool;

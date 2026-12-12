@@ -1,6 +1,8 @@
 package states;
 
 import backend.NetworkManager;
+import backend.TouchControls;
+import backend.TouchControls.TouchMenus;
 import backend.Upnp;
 import backend.OnlineChat;
 import backend.OnlineSkin;
@@ -44,6 +46,11 @@ class MultiplayerMenuState extends MusicBeatState
     var typingNickname:Bool = false;
     var typedNickname:String = "";
     var promptText:FlxText;
+    var inputButtons:FlxTypedGroup<FlxSprite>;
+    var inputTargets:Map<String, FlxSprite> = [];
+    var submitLabel:FlxText;
+    var inputAction:String = "";
+    var touchPrompt:Bool = false;
 
     // Test runs (see DirectPlay): the host picks this song as soon as the other player is there
     public static var testSong:String = null;
@@ -144,6 +151,9 @@ class MultiplayerMenuState extends MusicBeatState
         promptText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
         promptText.visible = false;
         add(promptText);
+        inputButtons = new FlxTypedGroup<FlxSprite>();
+        inputButtons.visible = false;
+        add(inputButtons);
 
         changeConnSelection(0);
         super.create();
@@ -172,16 +182,64 @@ class MultiplayerMenuState extends MusicBeatState
 
     // What the phone's keyboard typed, letter by letter like the keys of a computer's
     function onScreenKeyboard(text:String) {
-        for (i in 0...text.length) typeChar(text.charCodeAt(i));
+        if (typingNickname && (text == "\n" || text == "\r" || text == "\r\n")) inputAction = "submit";
+        else for (i in 0...text.length) typeChar(text.charCodeAt(i));
     }
 
     // The nickname's text, as it says how to change it (a tap on a phone, TAB on a computer: there's no TAB on a phone's keyboard)
     static function nicknameLabel(nickname:String):String {
-        #if mobile
-        return t('nick_touch', "Nick: {1}\n(Tap to change)", [nickname]);
-        #else
+        if (TouchControls.mobileMenus()) return t('nick_touch', "Nick: {1}\n(Tap to change)", [nickname]);
         return t('nick', "Nick: {1}\n[TAB] To Change", [nickname]);
-        #end
+    }
+
+    // Above the software keyboard and reachable even with the menu pad hidden.
+    function addInputButton(action:String, center:Float, label:String, color:FlxColor):FlxText {
+        var bg = new FlxSprite(center - 104, 234).makeGraphic(208, 64, color);
+        inputTargets.set(action, bg);
+        inputButtons.add(bg);
+        var text = new FlxText(bg.x, bg.y, bg.width, label, 26);
+        text.setFormat(Paths.font("vcr.ttf"), 26, FlxColor.WHITE, CENTER);
+        text.y += (bg.height - text.height) / 2;
+        inputButtons.add(text);
+        return text;
+    }
+
+    function startInput(nick:Bool) {
+        typingNickname = nick;
+        typingIP = !nick;
+        if (nick) typedNickname = NetworkManager.myNickname;
+        else typedIP = "";
+        OnlineChat.blocked = true;
+        connectionMenu.visible = false;
+        promptText.visible = true;
+        touchPrompt = TouchControls.mobileMenus() || TouchControls.menusTouched();
+        if (touchPrompt) {
+            if (submitLabel == null) {
+                addInputButton("cancel", FlxG.width / 2 - 228, t('input_cancel', "Cancel"), 0xFF71354D);
+                addInputButton("clear", FlxG.width / 2, t('input_clear', "Clear"), 0xFF30354A);
+                submitLabel = addInputButton("submit", FlxG.width / 2 + 228, t('input_save', "Save"), 0xFF126756);
+            }
+            submitLabel.text = nick ? t('input_save', "Save") : t('input_connect', "Connect");
+            inputButtons.visible = true;
+            promptText.size = 24;
+            promptText.y = 132;
+        }
+    }
+
+    // Consume taps in the editor so the generic menu tap cannot submit a name or start a connection.
+    @:keep public function onTouchTap(x:Float, y:Float):Bool {
+        if (typingNickname || typingIP) {
+            if (inputButtons.visible) {
+                for (action => button in inputTargets)
+                    if (TouchMenus.under(button, x, y)) inputAction = action;
+            }
+            return true;
+        }
+        if (nicknameText.visible && TouchMenus.under(nicknameText, x, y)) {
+            inputAction = "nick";
+            return true;
+        }
+        return false;
     }
 
     // Only the typed text is taken here. The control keys (ENTER, ESC) are in update().
@@ -253,11 +311,20 @@ class MultiplayerMenuState extends MusicBeatState
             lime.app.Application.current.window.textInputEnabled = keyboardWanted;
         #end
 
-        var nicknameTapped:Bool = FlxG.mouse.justPressed && nicknameText.visible && FlxG.mouse.overlaps(nicknameText);
+        var action = inputAction;
+        inputAction = "";
+        var nicknameTapped = action == "nick" || (TouchControls.menuClick(this) && nicknameText.visible && FlxG.mouse.overlaps(nicknameText));
         if ((FlxG.keys.justPressed.TAB || nicknameTapped) && !typingIP && !typingNickname) {
-            typingNickname = true;
-            typedNickname = NetworkManager.myNickname;
+            startInput(true);
             FlxG.sound.play(Paths.sound('scrollMenu'));
+        }
+
+        // Don't use the configurable keyboard bindings here. Space and Backspace edit text.
+        var cancel = action == "cancel" || TouchControls.justPressed("back") || FlxG.keys.justPressed.ESCAPE;
+        var submit = action == "submit" || TouchControls.justPressed("accept") || FlxG.keys.justPressed.ENTER;
+        if (action == "clear") {
+            if (typingNickname) typedNickname = "";
+            if (typingIP) typedIP = "";
         }
 
         // =======================================================
@@ -266,7 +333,8 @@ class MultiplayerMenuState extends MusicBeatState
         if (typingNickname)
         {
             var cursor = (Math.floor(FlxG.game.ticks / 500) % 2 == 0) ? "_" : "";
-            promptText.text = t('type_nick', "Type your nickname:\n\n{1}\n\n(Press ENTER to save or ESC to cancel)", [typedNickname + cursor]);
+            promptText.text = touchPrompt ? t('input_nick', "Nickname\n{1}", [typedNickname + cursor])
+                : t('type_nick', "Type your nickname:\n\n{1}\n\n(Press ENTER to save or ESC to cancel)", [typedNickname + cursor]);
             promptText.visible = true;
             connectionMenu.visible = false;
 
@@ -274,12 +342,12 @@ class MultiplayerMenuState extends MusicBeatState
                 typedNickname = typedNickname.substring(0, typedNickname.length - 1);
                 FlxG.sound.play(Paths.sound('scrollMenu'));
             }
-            else if (FlxG.keys.justPressed.ESCAPE) {
+            else if (cancel) {
                 typingNickname = false;
                 restoreScreen();
                 FlxG.sound.play(Paths.sound('cancelMenu'));
             }
-            else if (FlxG.keys.justPressed.ENTER) {
+            else if (submit) {
                 typingNickname = false;
                 restoreScreen();
 
@@ -295,7 +363,8 @@ class MultiplayerMenuState extends MusicBeatState
         else if (typingIP)
         {
             var cursor = (Math.floor(FlxG.game.ticks / 500) % 2 == 0) ? "_" : "";
-            promptText.text = t('type_address', "Type the HOST's IP (their public IP, IPv6, Radmin/Hamachi)\nor tunnel address (Pinggy, bore: name:port):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
+            promptText.text = touchPrompt ? t('input_address', "Host or tunnel address\n{1}", [typedIP + cursor])
+                : t('type_address', "Type the HOST's IP (their public IP, IPv6, Radmin/Hamachi)\nor tunnel address (Pinggy, bore: name:port):\n\n{1}\n\n(Press ENTER to connect or ESC to back)", [typedIP + cursor])
                 + '\n' + t('paste_ip', "(CTRL+V to paste)");
             promptText.visible = true;
 
@@ -317,12 +386,12 @@ class MultiplayerMenuState extends MusicBeatState
                 typedIP = typedIP.substring(0, typedIP.length - 1);
                 FlxG.sound.play(Paths.sound('scrollMenu'));
             }
-            else if (FlxG.keys.justPressed.ESCAPE) {
+            else if (cancel) {
                 typingIP = false;
                 restoreScreen();
                 FlxG.sound.play(Paths.sound('cancelMenu'));
             }
-            else if (FlxG.keys.justPressed.ENTER && typedIP.length > 0) {
+            else if (submit && typedIP.length > 0) {
                 typingIP = false;
                 restoreScreen();
                 FlxG.sound.play(Paths.sound('confirmMenu'));
@@ -361,10 +430,7 @@ class MultiplayerMenuState extends MusicBeatState
                 case 0:
                     NetworkManager.hostServer();
                 case 1:
-                    typingIP = true;
-                    typedIP = "";
-                    promptText.visible = true;
-                    connectionMenu.visible = false;
+                    startInput(false);
                 default:
                     // the skin, picked before going in (the room has it picked already)
                     openSubState(new SkinPickerSubState(OnlineSkin.saved(), function(choice) {
@@ -421,6 +487,11 @@ class MultiplayerMenuState extends MusicBeatState
 
     // What was on the screen before typing
     function restoreScreen() {
+        OnlineChat.blocked = false;
+        #if mobile
+        lime.app.Application.current.window.textInputEnabled = false;
+        #end
+        inputButtons.visible = false;
         promptText.visible = false;
         connectionMenu.visible = true;
     }

@@ -62,10 +62,11 @@ class CppiaText
 		if(!fields.keys().hasNext()) return bytes;
 		var types = indexes(['flixel.FlxCamera', 'openfl.display.BitmapData']);
 		var calls = [];
+		// Haxe writes numeric IDs and counts separated by spaces (e.g. CALLSTATIC 11  33 2).
 		if(types.exists('flixel.FlxCamera') && fields.exists('drawTriangles'))
-			calls.push('CALLMEMBER ' + types['flixel.FlxCamera'] + ' +' + fields['drawTriangles'] + ' (12)');
+			calls.push('CALLMEMBER[ ]+' + types['flixel.FlxCamera'] + '[ ]+' + fields['drawTriangles'] + '[ ]+12');
 		if(types.exists('openfl.display.BitmapData') && fields.exists('fromTexture'))
-			calls.push('CALLSTATIC ' + types['openfl.display.BitmapData'] + ' +' + fields['fromTexture'] + ' (2)');
+			calls.push('CALLSTATIC[ ]+' + types['openfl.display.BitmapData'] + '[ ]+' + fields['fromTexture'] + '[ ]+2');
 		if(calls.length == 0) return bytes;
 
 		// Resource data is binary even in text modules. Leave that entire section untouched.

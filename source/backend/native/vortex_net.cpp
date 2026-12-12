@@ -19,6 +19,18 @@ typedef int SOCKET;
 
 namespace vortex_net
 {
+#ifdef HX_WINDOWS
+	// Avoid hxcpp 4.3.2's Array::fromData for the 16 bytes of an IPv6 literal.
+	static bool parse6(String text, Array<unsigned char> bytes)
+	{
+		if (!bytes.mPtr || bytes->length != 16) return false;
+		in6_addr address;
+		if (InetPtonA(AF_INET6, text.utf8_str(), &address) != 1) return false;
+		memcpy(bytes->GetBase(), &address, sizeof(address));
+		return true;
+	}
+#endif
+
 	// The same as hxcpp's (src/hx/libs/std/Socket.cpp; its SSL.cpp keeps a copy too): what a sys.net.Socket's "__s" points to
 	struct Wrapper : public hx::Object
 	{

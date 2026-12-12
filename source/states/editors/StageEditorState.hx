@@ -3,6 +3,7 @@ package states.editors;
 import backend.StageData;
 import backend.PsychCamera;
 import objects.Character;
+import objects.ExtraCharacter;
 import psychlua.LuaUtils;
 
 import flixel.FlxObject;
@@ -260,6 +261,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		focusRadioGroup = new PsychUIRadioGroup(targetTxt.x, FlxG.height - 24, ['dad', 'boyfriend', 'gf'], 10, 0, true);
 		focusRadioGroup.onClick = function() {
+			extraFocus = false;
 			//trace('Changed focus to $target');
 			var point = focusOnTarget(focusRadioGroup.labels[focusRadioGroup.checked]);
 			camFollow.setPosition(point.x, point.y);
@@ -593,7 +595,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function editorUI()
 	{
-		UI_box = new PsychUIBox(FlxG.width - 225, 10, 200, 400, ['Meta', 'Data', 'Object']);
+		UI_box = new PsychUIBox(FlxG.width - 225, 10, 200, 400, ['Meta', 'Data', 'Object', 'Extras']);
 		UI_box.cameras = [camHUD];
 		UI_box.scrollFactor.set();
 		add(UI_box);
@@ -608,7 +610,147 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		addDataTab();
 		addObjectTab();
 		addMetaTab();
+		addExtraTab();
 		addStageTab();
+	}
+
+	// Only stage anchors are saved. A preview is never added to the stage's object list.
+	var extraList:PsychUIDropDownMenu;
+	var extraTag:PsychUIInputText;
+	var extraPreviewList:PsychUIDropDownMenu;
+	var extraPreview:Character;
+	var extraPlace:ExtraPosition;
+	var extraSteps:Array<PsychUINumericStepper> = [];
+	var extraFocus:Bool = false;
+
+	function addExtraTab():Void
+	{
+		var tab = UI_box.getTab('Extras').menu;
+		tab.add(new FlxText(10, 9, 180, Language.getPhrase('stage_extra_tags', 'Stage tags')));
+		extraList = new PsychUIDropDownMenu(10, 25, [''], (i, tag) -> selectExtraPlace(tag), 150);
+		tab.add(new FlxText(10, 58, 180, Language.getPhrase('stage_extra_new', 'New chart tag')));
+		extraTag = new PsychUIInputText(10, 74, 168);
+		tab.add(extraTag);
+		tab.add(new PsychUIButton(10, 102, Language.getPhrase('stage_extra_add', 'Add'), addExtraPlace));
+		tab.add(new PsychUIButton(100, 102, Language.getPhrase('stage_extra_remove', 'Remove'), removeExtraPlace));
+		tab.add(new FlxText(10, 136, 180, Language.getPhrase('stage_extra_xy', 'Position X / Y')));
+		tab.add(new FlxText(10, 184, 180, Language.getPhrase('stage_extra_cam', 'Camera X / Y')));
+		for(i in 0...4)
+		{
+			var step = new PsychUINumericStepper(10 + (i % 2) * 90, 152 + Std.int(i / 2) * 48, 10, 0, -100000, 100000, 2, 52);
+			step.onValueChange = editExtraPlace;
+			extraSteps.push(step);
+			tab.add(step);
+		}
+		tab.add(new FlxText(10, 232, 180, Language.getPhrase('stage_extra_preview', 'Preview character')));
+		extraPreviewList = new PsychUIDropDownMenu(10, 248, oppDropdown.list.copy(), function(i, id) {
+			if(extraPlace != null) previewExtra(id);
+		}, 150);
+		tab.add(new PsychUIButton(10, 278, Language.getPhrase('stage_extra_focus', 'Focus camera'), focusExtra, 170));
+		tab.add(new FlxText(10, 308, 178, Language.getPhrase('stage_extra_hint', 'Use the tag from the chart. The song adds its X/Y offsets to this position. Preview only.')));
+		tab.add(extraPreviewList);
+		tab.add(extraList);
+		reloadExtraPlaces();
+	}
+
+	function reloadExtraPlaces(?tag:String):Void
+	{
+		var tags:Array<String> = [];
+		if(stageJson.vslice == null && Std.isOfType(stageJson.extraPositions, Array))
+			for(place in stageJson.extraPositions)
+				if(place != null && place.tag != null) tags.push(place.tag);
+		extraList.list = tags.length > 0 ? tags : [''];
+		extraTag.text = '';
+		selectExtraPlace(tag != null ? tag : tags[0]);
+	}
+
+	function selectExtraPlace(tag:String):Void
+	{
+		extraFocus = false;
+		extraPlace = tag == null ? null : StageData.extraPosition(stageJson, tag);
+		extraList.selectedLabel = extraPlace != null ? tag : '';
+		var values:Array<Null<Float>> = extraPlace == null ? [0, 0, 0, 0] :
+			[extraPlace.x, extraPlace.y, StageData.cameraOffset(extraPlace, 0), StageData.cameraOffset(extraPlace, 1)];
+		for(i => step in extraSteps)
+		{
+			step.active = extraPlace != null;
+			step.value = values[i] != null && Math.isFinite(values[i]) ? values[i] : 0;
+		}
+		extraPreviewList.active = extraPlace != null;
+		extraPreview = FlxDestroyUtil.destroy(extraPreview);
+		if(extraPlace == null) { extraPreviewList.selectedLabel = ''; return; }
+		var id = dad.curCharacter;
+		for(entry in ExtraCharacter.listOf(PlayState.SONG))
+			if(entry.tag == tag && Character.characterExists(entry.character)) id = entry.character;
+		// Loading a stage should not also load another character unless this tab is opened.
+		if(!extraPreviewList.list.contains(id)) extraPreviewList.list = extraPreviewList.list.concat([id]);
+		extraPreviewList.selectedLabel = id;
+	}
+
+	function previewExtra(id:String):Void
+	{
+		if(id == null || id.length == 0 || extraPlace == null) return;
+		extraPreview = FlxDestroyUtil.destroy(extraPreview);
+		var player = false;
+		for(entry in ExtraCharacter.listOf(PlayState.SONG))
+			if(entry.tag == extraPlace.tag) player = entry.side == 'player';
+		extraPreview = new Character(0, 0, id, player);
+		positionExtraPreview();
+	}
+
+	function positionExtraPreview():Void
+	{
+		if(extraPreview == null || extraPlace == null) return;
+		extraPreview.setPosition(extraSteps[0].value + extraPreview.positionArray[0], extraSteps[1].value + extraPreview.positionArray[1]);
+		if(extraFocus) focusExtra();
+	}
+
+	function focusExtra():Void
+	{
+		if(extraPreview == null) return;
+		extraFocus = true;
+		focusRadioGroup.checked = -1;
+		var point = ExtraCharacter.cameraPoint(extraPreview, extraPlace);
+		camFollow.setPosition(point.x, point.y);
+		point.put();
+		FlxG.camera.target = camFollow;
+	}
+
+	function addExtraPlace():Void
+	{
+		var tag = extraTag.text.trim();
+		if(stageJson.vslice != null) { showOutput(Language.getPhrase('stage_extra_psych', 'Only available on Psych stages.'), true); return; }
+		if(!ExtraCharacter.validTag(tag) || StageData.extraPosition(stageJson, tag) != null)
+		{
+			showOutput(Language.getPhrase('stage_extra_invalid', 'Enter a unique, valid chart tag.'), true);
+			return;
+		}
+		if(!Std.isOfType(stageJson.extraPositions, Array)) stageJson.extraPositions = [];
+		var base = stageJson.opponent;
+		for(entry in ExtraCharacter.listOf(PlayState.SONG))
+			if(entry.tag == tag) base = entry.side == 'player' ? stageJson.boyfriend : (entry.side == 'gf' ? stageJson.girlfriend : stageJson.opponent);
+		stageJson.extraPositions.push({tag:tag, x:base[0], y:base[1], camera:[0, 0]});
+		unsavedProgress = true;
+		reloadExtraPlaces(tag);
+	}
+
+	function removeExtraPlace():Void
+	{
+		if(extraPlace == null) return;
+		stageJson.extraPositions.remove(extraPlace);
+		if(stageJson.extraPositions.length == 0) Reflect.deleteField(stageJson, 'extraPositions');
+		unsavedProgress = true;
+		reloadExtraPlaces();
+	}
+
+	function editExtraPlace():Void
+	{
+		if(extraPlace == null) return;
+		extraPlace.x = extraSteps[0].value;
+		extraPlace.y = extraSteps[1].value;
+		extraPlace.camera = [extraSteps[2].value, extraSteps[3].value];
+		unsavedProgress = true;
+		positionExtraPreview();
 	}
 
 	var directoryDropDown:PsychUIDropDownMenu;
@@ -681,7 +823,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_opponent != null && stageJson.camera_opponent.length > 1)
 		{
 			cx = stageJson.camera_opponent[0];
-			cy = stageJson.camera_opponent[0];
+			cy = stageJson.camera_opponent[1];
 		}
 		camDadStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
 		camDadStepperY = new PsychUINumericStepper(objX + 80, objY, 50, cy, -10000, 10000, 0);
@@ -698,7 +840,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_girlfriend != null && stageJson.camera_girlfriend.length > 1)
 		{
 			cx = stageJson.camera_girlfriend[0];
-			cy = stageJson.camera_girlfriend[0];
+			cy = stageJson.camera_girlfriend[1];
 		}
 		tab_group.add(new FlxText(objX, objY - 18, 100, 'Girlfriend:'));
 		camGfStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
@@ -716,7 +858,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_boyfriend != null && stageJson.camera_boyfriend.length > 1)
 		{
 			cx = stageJson.camera_boyfriend[0];
-			cy = stageJson.camera_boyfriend[0];
+			cy = stageJson.camera_boyfriend[1];
 		}
 		tab_group.add(new FlxText(objX, objY - 18, 100, 'Boyfriend:'));
 		camBfStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
@@ -1179,6 +1321,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	
 	function updateStageDataUI()
 	{
+		reloadExtraPlaces();
 		//input texts
 		uiInputText.text = (stageJson.stageUI != null ? stageJson.stageUI : '');
 		//checkboxes
@@ -1355,6 +1498,11 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(createPopup.visible && (FlxG.mouse.justPressedRight || (FlxG.mouse.justPressed && !FlxG.mouse.overlaps(createPopup, camHUD))))
 			createPopup.visible = createPopup.active = false;
 
+		if(UI_box.selectedName == 'Extras' && extraPlace != null)
+		{
+			if(extraPreview == null) previewExtra(extraPreviewList.selectedLabel);
+			if(extraPreview != null) extraPreview.update(elapsed);
+		}
 		for (basic in stageSprites)
 			basic.update(curFilters, elapsed);
 
@@ -1668,6 +1816,8 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				if(basic.visible)
 					basic.draw(curFilters);
 	
+			if(UI_box.selectedName == 'Extras' && extraPreview != null) extraPreview.draw();
+
 			if(showSelectionQuad && spriteListRadioGroup.checkedRadio != null)
 			{
 				var spr = stageSprites[spriteListRadioGroup.labels.length - spriteListRadioGroup.checked - 1];
@@ -2011,6 +2161,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	override function destroy()
 	{
 		destroySubStates = true;
+		extraPreview = FlxDestroyUtil.destroy(extraPreview);
 		animationEditor.destroy();
 		super.destroy();
 	}

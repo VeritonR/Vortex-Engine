@@ -38,6 +38,9 @@ class InterfaceSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		addOption(new Option('Limit V-Slice Modules',
+			"Keep unrelated HUDs and mechanics out of V-Slice songs. Declared dependencies and chart add-ons still run.\nTurn this off if an add-on stops working. Applies to the next song.",
+			'limitVSliceModules', BOOL));
 		addOption(new Option('V-Slice Scripts on Psych Songs',
 			"Allow V-Slice mods to run scripts on Psych songs, including custom HUDs.\nThis takes effect the next time you open a song.",
 			'vSliceScriptsOnPsychSongs', BOOL));

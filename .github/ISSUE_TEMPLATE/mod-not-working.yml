@@ -2,11 +2,6 @@ name: A mod doesn't work
 description: A V-Slice, Psych Engine or Codename mod doesn't load, crashes, or plays differently than on its own engine.
 labels: [mod compatibility]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Before reporting, check the [list of tested mods](https://veritonr.github.io/Vortex-Engine/mods.html): the problem may already be known.
-
   - type: input
     id: mod
     attributes:

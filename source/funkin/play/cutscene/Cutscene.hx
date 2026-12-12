@@ -22,11 +22,6 @@ class Cutscene extends funkin.group.FunkinGroup<FlxSprite>
 
 	public var cutsceneId:String;
 
-	/**
-	 * Its layer on the song (a queue puts the ones it plays over everything, 1000).
-	 */
-	public var zIndex:Int = 0;
-
 	public var playing:Bool = false;
 
 	/**
@@ -102,6 +97,7 @@ class Cutscene extends funkin.group.FunkinGroup<FlxSprite>
 	public function new(cutsceneId:String)
 	{
 		super();
+		zIndex = 0;
 		playing = false;
 		this.cutsceneId = cutsceneId;
 	}

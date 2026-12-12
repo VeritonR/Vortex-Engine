@@ -200,7 +200,7 @@ class NetworkManager {
             var attempt:Socket = new Socket();
             connecting = attempt;
             try {
-                attempt.connect(new Host(ip), port); //(a name, like a tunnel's, is looked up here too)
+                attempt.connect(OnlineListener.resolveHost(ip), port); //(a name, like a tunnel's, is looked up here too)
                 if (mySession != session) { connecting = null; closeQuietly(attempt); return; } // cancelado enquanto conectava
 
                 // ---> ANTI-LAG: DESLIGA O ALGORITMO DE NAGLE (TCP_NODELAY) <---

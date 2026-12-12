@@ -22,7 +22,6 @@
 			<a href="index.html">Home</a>
 			<a href="lua.html">Lua API</a>
 			<a href="modding.html" class="active">Modding</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -108,7 +107,7 @@
 						<tr><td>Tag</td><td>The name notes and scripts know it by (<code>"pico2"</code>).</td></tr>
 						<tr><td>Side</td><td>Opponent, Player or Girlfriend: whose notes it can sing, and whose spot it stands next to.</td></tr>
 						<tr><td>Character</td><td>The character file.</td></tr>
-						<tr><td>X / Y</td><td>Where it stands, from the spot of the main character of its side.</td></tr>
+						<tr><td>X / Y</td><td>Offsets from the stage position for this tag, or from the main character on its side if no position is set.</td></tr>
 						<tr><td>Sings every note / Behind</td><td>A duet with the main character / stands behind it.</td></tr>
 						<tr><td>Receptors of its own</td><td>Its notes come down receptors of its own (a strumline of its own, like Codename Engine's) instead of its side's: <strong>Receptors X</strong> (the left of the first one), <strong>Receptors Y</strong> (the top) and <strong>Seen</strong>. On the player's side, the player hits them with the same keys.</td></tr>
 					</tbody>
@@ -116,6 +115,16 @@
 			</div>
 			<p>Each extra character gets a field of its own on the grid (up to 4): a note put on it is a note of its side that only it sings. The Note tab's <strong>Sung by</strong> also picks who sings each note:
 			the main character, an extra one, or everyone on that side. They dance, sing, hold long notes and miss like the main ones, also online and with Play as Opponent.</p>
+			<h3>Give a singer a section</h3>
+			<p>In <strong>Section → Extra Section</strong>, choose a tag. With <strong>Must Hit Sec.</strong> checked, it sings the player's unassigned notes. With it unchecked, it sings the opponent's. The camera follows the extra character. The player still presses the same keys.</p>
+			<p>Choosing <strong>GF Section</strong> clears the extra selection and choosing an extra clears GF Section. A specific <strong>Sung by</strong> choice or <strong>GF Sing</strong> note takes priority. Select <strong>None</strong> to restore normal sections. The section stores <code>"extraSection": "pico2"</code>.</p>
+			<h3>Place a singer on a Psych stage</h3>
+			<p>In <strong>Stage Editor → Extras</strong>, type the same tag used in the chart and click <strong>Add</strong>. Set the position and camera offsets, pick a preview character and click <strong>Focus camera</strong>. The stage saves the tag and coordinates. The chart supplies the character.</p>
+<pre><code class="language-json">"extraPositions": [
+    {"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20]}
+]</code></pre>
+			<p>Set the chart's X and Y to zero to use the stage position as shown. An X offset of 50 places the character at 400 before its character file offsets. If you rename a tag, update the separate stage file and any scripts that use it.</p>
+			<h3>Chart example</h3>
 			<p>In the chart (Psych format), a <code>vortexCharacters</code> list, and the 5th value of a note says who sings it:</p>
 <pre><code class="language-json">"vortexCharacters": [
     {"tag": "pico2", "character": "pico", "side": "opponent", "x": -250, "y": 0,
@@ -294,7 +303,6 @@ haxe art/buildScripts/export_clean_build.hxml --zip    (also makes export/clean.
 		<div class="footer-links">
 			<a href="index.html">Home</a>
 			<a href="lua.html">Lua API</a>
-			<a href="mods.html">Tested Mods</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>

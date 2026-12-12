@@ -254,14 +254,21 @@ On the chart editor, the "Extras" tab adds characters besides the opponent, the 
     Tag        the name notes and scripts know it by ("pico2")
     Side       Opponent, Player or Girlfriend: whose notes it can sing, and whose spot it stands next to
     Character  the character file
-    X / Y      where it stands, from the spot of the main character of its side
+    X / Y      offset from its stage position, falling back to the main character of its side
     Sings every note of its side (duet) / Behind the main character
     Receptors of its own   its notes come down receptors of its own instead of its side's (a strumline of its own, like
                            Codename Engine's): "Receptors X" is the left of the first one, "Receptors Y" the top (50 is
                            where the sides' are; with Downscroll it's mirrored), "Seen" hides them. On the player's side
                            the player hits its notes with the same keys, which press its receptors too.
                            Off (the default): its notes come down its side's receptors.
-Each extra character gets a field of 4 columns of its own on the grid, after the opponent's (up to 4 of them; the columns
+Stage Editor > Extras stores anchors by tag in a Psych stage. The preview is separate from the chart character.
+    "extraPositions": [{"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20]}]
+The chart offsets are added to the stage position. Set both to zero to use the position as shown.
+Chart Editor > Section > Extra Section stores "extraSection": "pico2" in that section. Must Hit Sec. picks the player's
+notes when checked, the opponent's otherwise. The extra sings the default notes of that side and gets the camera.
+GF Section and Extra Section clear each other. GF Sing and explicit Sung by choices override the default on a note.
+Renaming a tag updates the chart's sections, notes and built-in character events. Update separate stage files and scripts by hand.
+Each extra character gets a field of columns of its own on the grid, after the opponent's (up to 4 of them; the columns
 get narrower to fit): a note put on it is a note of its side (the player's or the opponent's lanes - a girlfriend's extra
 uses the opponent's) that only it sings. Dragging notes from one field to another changes who sings them. The same note on
 two fields at the same time is one note in the game, sung by both.
@@ -286,6 +293,10 @@ Two more names change the note itself (with the others, separated by commas):
     "hidden"   nobody sees the note and its receptor doesn't light up: a character singing in the background
                ("default,hidden": the opponent sings notes that aren't shown; "pico2,hidden": an extra character does)
 
+Lua extraSection holds the current section tag (nil when unset). onMoveCamera receives the focused tag.
+The tag works with characterDance, cameraSetTarget, addCharacterToList, getCharacterX/Y and setCharacterX/Y.
+X and Y are the extra sprite's world coordinates. Moving it also moves the characters cached for this tag.
+Hey! and Alt Idle Animation accept a tag in value 1.
 Scripts get each one by its tag, like a Lua sprite:
     setProperty('pico2.alpha', 0.5)
     playAnim('pico2', 'singUP', true)

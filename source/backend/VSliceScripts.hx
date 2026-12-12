@@ -130,6 +130,7 @@ class VSliceScripts
 		funkin.ui.options.OptionsState.OptionsMenu, funkin.ui.Codex, funkin.ui.options.items.CheckboxPreferenceItem,
 		funkin.ui.options.items.NumberPreferenceItem, funkin.ui.options.items.EnumPreferenceItem,
 		funkin.ui.story.Level, funkin.ui.story.Level.ScriptedLevel,
+		funkin.assets.FunkinAssetCache, funkin.touch.ui.FunkinBackButton,
 		funkin.Assets, funkin.audio.VoicesGroup, funkin.data.character.CharacterDataParser, funkin.data.story.level.LevelRegistry,
 		funkin.modding.ModStore, funkin.modding.PolymodHandler, funkin.play.character.NeneBaseCharacter,
 		funkin.play.components.PopUpStuff, funkin.play.cutscene.CutsceneType,
@@ -342,7 +343,9 @@ class VSliceScripts
 
 	static function loadCompiled(owners:Array<String>):Void
 	{
+		var began = haxe.Timer.stamp();
 		var paths = [for(owner in owners) if(modFiles(owner).compiled.length > 0) owner];
+		if(DirectPlay.has('perf')) trace('MODTIME discovery ${Std.int((haxe.Timer.stamp() - began) * 1000)}ms');
 		if(paths.length == 0) return;
 		var byId:Map<String, String> = [];
 		var dependencies:Map<String, Array<String>> = [];
@@ -369,7 +372,12 @@ class VSliceScripts
 				try funkin.modding.CppiaScripts.load(path)
 				catch(e:Dynamic) warn('Could not load compiled script "$path": $e', true);
 		}
-		for(owner in paths) loadOwner(owner);
+		for(owner in paths)
+		{
+			var start = haxe.Timer.stamp();
+			loadOwner(owner);
+			if(DirectPlay.has('perf')) trace('MODTIME compiled $owner ${Std.int((haxe.Timer.stamp() - start) * 1000)}ms');
+		}
 	}
 	#end
 
@@ -1391,6 +1399,8 @@ class VSliceScripts
 		var vsliceSong:Bool = PolymodCompat.isPolymod(mod);
 		if(game == null || (!vsliceSong && !ClientPrefs.data.vSliceScriptsOnPsychSongs)) return;
 		var owners = PolymodCompat.songScriptMods(mod);
+		var related = vsliceSong && ClientPrefs.data.limitVSliceModules ? PolymodCompat.relatedSongMods(mod, states.PlayState.SONG) : null;
+		if(related != null) owners.isolated = owners.isolated.filter(owner -> related.exists(owner));
 		var everySong = owners.shared.concat(owners.isolated);
 		if(!vsliceSong && everySong.length == 0) return;
 		modulesOnly = !vsliceSong;
@@ -1513,6 +1523,8 @@ class VSliceScripts
 		var credits:Array<Dynamic> = CreditsDataHandler.snapshot();
 		for (cls in HxcRuntime.listSubclasses(Module))
 		{
+			// Keep shared chart events, note kinds and song scripts available without starting unrelated global modules.
+			if(related != null && !related.exists(getScriptMod(cls))) continue;
 			var module = sessionModule(cls);
 			if(module == null) continue;
 			registerModule(module);
@@ -3826,6 +3838,7 @@ class VSliceScripts
 		if(mods.length < 1) return;
 
 		var stateName:String = Type.getClassName(Type.getClass(state));
+		var start = haxe.Timer.stamp();
 		setupRuntime();
 		HxcRuntime.clear();
 		resetLog(MENU_LOG_PATH);
@@ -3833,6 +3846,8 @@ class VSliceScripts
 
 		StepLog.add('Loading the scripts of ' + mods.join(', ') + ' for a menu: $stateName');
 		loadCompiled(mods);
+		if(DirectPlay.has('perf')) trace('MODTIME $stateName startup ${Std.int((haxe.Timer.stamp() - start) * 1000)}ms');
+		var scriptStart = haxe.Timer.stamp();
 
 		var oldMod:String = Mods.currentModDirectory;
 		for (mod in mods)
@@ -3876,16 +3891,21 @@ class VSliceScripts
 			var collectEnd:Float = haxe.Timer.stamp();
 			
 			var modFinish:Float = haxe.Timer.stamp();
-
+			if(DirectPlay.has('perf') && modFinish - modStart > 0.01)
+				trace('MODTIME $mod scripts=${Std.int(1000*(scriptsReady-modStart))}ms lookup=${Std.int(1000*(searchEnd-snapshotEnd))}ms create=${Std.int(1000*(collectStart-searchEnd))}ms total=${Std.int(1000*(modFinish-modStart))}ms');
 		}
 		Mods.currentModDirectory = oldMod;
 		modules.sort(moduleOrder);
+		var createStart = haxe.Timer.stamp();
 		createNewModules();
+		var playerStart = haxe.Timer.stamp();
 
 		if(everyMod) applyScriptedPlayers();
+		var dispatchStart = haxe.Timer.stamp();
 
 		if(asState) dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_BEGIN, state, true));
 		else dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, state, true));
+		if(DirectPlay.has('perf')) trace('MODTIME $stateName scripts=${Std.int(1000*(createStart-scriptStart))}ms onCreate=${Std.int(1000*(playerStart-createStart))}ms players=${Std.int(1000*(dispatchStart-playerStart))}ms dispatch=${Std.int(1000*(haxe.Timer.stamp()-dispatchStart))}ms');
 		#end
 	}
 

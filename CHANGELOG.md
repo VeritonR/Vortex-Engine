@@ -2,6 +2,14 @@
 
 ## v1.8
 
+- The Stage Editor's Extras tab sets a position and camera offset per character tag. In the Chart Editor, Extra Section gives an extra singer the camera and the default notes on the selected side. Individual singer choices still work.
+- Renaming an extra updates duets, sections and built-in character events. Extra characters also support Hey!, Alt Idle Animation, Lua character controls and their own Ghost Notes. Removing an extra clears its receptors and hold covers.
+
+- V-Slice Freeplay shows the regular and Erect difficulties of each base song together. Switching between them keeps the same song selected and loads the correct chart.
+- The online lobby has touch buttons to clear, save or cancel a nickname and to enter a server address. They work with the menu pad hidden.
+- Options → V-Slice → Limit V-Slice Modules keeps unrelated global HUDs, pause screens and mechanics out of V-Slice songs. It keeps declared dependencies, add-ons targeting the song's mod and patches to the current chart or metadata. It is off by default.
+- Custom pause menus can find audio in another enabled mod's V-Slice 0.9 folders, fixing a crash when the menu tried to play its music.
+- On phones, Options hides Controls, Extra Keys and Disable Reset Button, including the Controls link in mod settings. Touch arrows and swipes now move through custom pause menus that read note directions. The touch Back button also works when a mod opens the key bindings directly.
 - Touching a setting or language waits for the finger to lift. Swiping across the menu pad no longer presses its buttons mid-gesture. Mobile Options can hide the menu arrows and A/B while keeping gestures, Back and screen shortcuts.
 - V-Slice 0.9 scripts can use the renamed touch buttons and hitbox controls, limit a touch hint to its note column, manage their own staged asset caches, and read the device performance tier.
 
@@ -23,6 +31,10 @@
 ### V-Slice mods
 
 - Compatible compiled Polymod scripts (`.cppia`) can export classes to a mod's `.hxc` files. The script log names the file when a compiled module cannot link to this build. If a pause or game-over handler cancels the normal screen and then throws before opening its replacement, the engine can open the normal screen.
+- Fixed crashes when a compiled menu failed to link, read a group of hold effects or requested a retry. Compiled scripts can use earlier sound and transition calls with omitted optional arguments, read and write game properties, replace the health bar, share sprite layers with HXC scripts and access the asset cache and player preferences.
+- Fixed a Windows crash when joining a game by IPv6 address with compiled script support enabled.
+- Reduced startup stalls by finding scripts during directory enumeration and keeping repeated class dumps out of normal builds.
+- Fixed character lighting in compiled scripts that look up color maps by image path and pass them to runtime shaders.
 - A compiled mod can extend a class exported by another active compiled mod and call inherited methods. The host also accepts the default V-Slice 0.9 drawing arguments used by text-format modules on the official graphics libraries.
 
 - First part of V-Slice 0.9 support (made from the public playtest): mods made for 0.9 are found in 0.9's new folders. A song's chart, metadata and audio in `gameplay/songs/<id>/`, characters (with their images and health icon) in `gameplay/characters/<id>/`, stages, note styles, playable characters and dialogue in `gameplay/`, levels, albums, Freeplay styles and sticker packs in `ui/`, and images asked for without the `images/` folder. Files of the base game a 0.9 mod asks for by their new place are found where the engine has them. Mods made the old way work as before.

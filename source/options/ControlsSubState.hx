@@ -280,6 +280,13 @@ class ControlsSubState extends MusicBeatSubstate
 			return;
 		}
 
+		// A mod can open this screen directly even when the engine hides its link.
+		if(backend.TouchControls.justPressed('back'))
+		{
+			if(binding) closeBinding();
+			else close();
+			return;
+		}
 		if(!binding)
 		{
 			if(FlxG.keys.justPressed.ESCAPE || FlxG.gamepads.anyJustPressed(B))

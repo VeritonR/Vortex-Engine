@@ -22,7 +22,6 @@ This page has the technical details and the notices. **Everything the engine doe
 | [Features](https://veritonr.github.io/Vortex-Engine/) | V-Slice mods, menus, online, gameplay options, 3D, Android, extra keys, editors |
 | [Lua API](https://veritonr.github.io/Vortex-Engine/lua.html) | The functions, callbacks and properties only Vortex has |
 | [Modding guide](https://veritonr.github.io/Vortex-Engine/modding.html) | Extra characters, chart events, tutorials, Codename Engine charts, icons... |
-| [Tested mods](https://veritonr.github.io/Vortex-Engine/mods.html) | How V-Slice mods run on the engine |
 | [Changelog](CHANGELOG.md) | What changed in the latest versions |
 
 ---

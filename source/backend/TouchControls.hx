@@ -51,6 +51,28 @@ class TouchControls
 		if(logTouches) Sys.println('TOUCH ' + text);
 	}
 
+	// Computer Interface changes song layout and mod behavior. Phone menus still need to work without a keyboard.
+	public static inline function mobileMenus():Bool
+		return #if mobile true #else phoneInterface() #end;
+
+	// Psych scripts read keyJustPressed("up") as NOTE_UP, even in their own pause menus.
+	// Translate only touch queries, so menu presses never enter the song's note input or its release queue.
+	public static function controlAction(action:String):String
+	{
+		var menu = psychlua.CustomSubstate.instance;
+		if(menu == null) return action;
+		var game = states.PlayState.instance;
+		if(game == null || FlxG.state != game || !game.paused || game.subState != menu || menu.subState != null) return action;
+		return switch(action)
+		{
+			case 'note_up': 'ui_up';
+			case 'note_down': 'ui_down';
+			case 'note_left': 'ui_left';
+			case 'note_right': 'ui_right';
+			default: action;
+		}
+	}
+
 	public static inline function pressed(action:String):Bool return held.exists(action);
 	public static inline function justPressed(action:String):Bool return held.exists(action) && !before.exists(action);
 	public static inline function justReleased(action:String):Bool return before.exists(action) && !held.exists(action);

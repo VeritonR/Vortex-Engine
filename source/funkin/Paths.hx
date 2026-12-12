@@ -73,6 +73,13 @@ class Paths
 		return fromItsMod('images/$name.png', () -> backend.Paths.image(name, libraryOf(key, library, 'images/$name.png', IMAGE)));
 	}
 
+	// SDK code which needs the path (e.g. Assets.exists) must not stringify a FlxGraphic.
+	@:keep public static function imagePath(key:String, ?library:String):String
+	{
+		var file = 'images/' + stripLibrary(key) + '.png';
+		return fromItsMod(file, () -> backend.Paths.getPath(file, IMAGE, libraryOf(key, library, file, IMAGE)));
+	}
+
 	public static function getSparrowAtlas(key:String, ?library:String, modId:String = ''):FlxAtlasFrames
 	{
 		var name:String = stripLibrary(key);
@@ -277,7 +284,9 @@ class Paths
 		if(!sys.FileSystem.exists(usual) && !openfl.utils.Assets.exists(usual))
 		{
 			for (mod in backend.Mods.parseList().enabled)
-				if(sys.FileSystem.exists(backend.Paths.mods('$mod/$file')) || backend.PolymodCompat.findInLibraries(mod, file) != null)
+				// A compiled substate can load its music after the originating module's callback returned.
+				// Include the 0.9 layout in the same fallback lookup as the song's own files.
+				if(backend.PolymodCompat.findFile(mod, file) != null)
 				{
 					owner = mod;
 					break;

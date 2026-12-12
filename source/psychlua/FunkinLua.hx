@@ -170,6 +170,7 @@ class FunkinLua {
 			set('mustHitSection', curSection != null ? (curSection.mustHitSection == true) : false);
 			set('altAnim', curSection != null ? (curSection.altAnim == true) : false);
 			set('gfSection', curSection != null ? (curSection.gfSection == true) : false);
+			set('extraSection', curSection != null ? curSection.extraSection : null);
 
 			set('healthGainMult', game.healthGain);
 			set('healthLossMult', game.healthLoss);
@@ -737,6 +738,7 @@ class FunkinLua {
 
 		// precaching
 		Lua_helper.add_callback(lua, "addCharacterToList", function(name:String, type:String) {
+			if(game.precacheExtraCharacter(type, name)) return;
 			var charType:Int = 0;
 			switch(type.toLowerCase()) {
 				case 'dad': charType = 1;
@@ -803,6 +805,8 @@ class FunkinLua {
 		});
 
 		Lua_helper.add_callback(lua, "getCharacterX", function(type:String) {
+			var extra = game.getExtraCharacter(type);
+			if(extra != null) return extra.char.x;
 			switch(type.toLowerCase()) {
 				case 'dad' | 'opponent':
 					return game.dadGroup.x;
@@ -813,6 +817,8 @@ class FunkinLua {
 			}
 		});
 		Lua_helper.add_callback(lua, "setCharacterX", function(type:String, value:Float) {
+			var extra = game.getExtraCharacter(type);
+			if(extra != null) { extra.moveBy(value - extra.char.x, 0); return; }
 			switch(type.toLowerCase()) {
 				case 'dad' | 'opponent':
 					game.dadGroup.x = value;
@@ -823,6 +829,8 @@ class FunkinLua {
 			}
 		});
 		Lua_helper.add_callback(lua, "getCharacterY", function(type:String) {
+			var extra = game.getExtraCharacter(type);
+			if(extra != null) return extra.char.y;
 			switch(type.toLowerCase()) {
 				case 'dad' | 'opponent':
 					return game.dadGroup.y;
@@ -833,6 +841,8 @@ class FunkinLua {
 			}
 		});
 		Lua_helper.add_callback(lua, "setCharacterY", function(type:String, value:Float) {
+			var extra = game.getExtraCharacter(type);
+			if(extra != null) { extra.moveBy(0, value - extra.char.y); return; }
 			switch(type.toLowerCase()) {
 				case 'dad' | 'opponent':
 					game.dadGroup.y = value;
@@ -843,6 +853,8 @@ class FunkinLua {
 			}
 		});
 		Lua_helper.add_callback(lua, "cameraSetTarget", function(target:String) {
+			var extra = game.getExtraCharacter(target);
+			if(extra != null) { game.moveCameraToExtra(extra); return; }
 			switch(target.trim().toLowerCase())
 			{
 				case 'gf', 'girlfriend':
@@ -960,6 +972,8 @@ class FunkinLua {
 			return 0;
 		});
 		Lua_helper.add_callback(lua, "characterDance", function(character:String) {
+			var extra = game.getExtraCharacter(character);
+			if(extra != null) { extra.char.dance(); return; }
 			switch(character.toLowerCase()) {
 				case 'dad': game.dad.dance();
 				case 'gf' | 'girlfriend': if(game.gf != null) game.gf.dance();

@@ -1283,6 +1283,10 @@ class Strumline
 @:keep
 class NoteList
 {
+	// FlxTypedSpriteGroup exposes its member list through group.members too.
+	public var group(get, never):NoteList;
+	function get_group():NoteList return this;
+
 	public var members:Array<Dynamic>;
 	public var length(get, never):Int;
 	function get_length():Int return members.length;

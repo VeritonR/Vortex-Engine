@@ -20,14 +20,10 @@ class ScriptedSpriteGroup extends FlxTypedSpriteGroup<FlxSprite> #if HSCRIPT_ALL
 	public var __hxc:HxcInstance = null;
 	#end
 
-	/**
-	 * Layer on the stage, like V-Slice's sprites have.
-	 */
-	public var zIndex:Int = 0;
-
 	public function new(x:Float = 0, y:Float = 0, maxSize:Int = 0)
 	{
 		super(x, y, maxSize);
+		zIndex = 0;
 	}
 
 	// Runs the script's version of a function, returns false if there's no script, it doesn't have one, or it's what's asking for the group's own

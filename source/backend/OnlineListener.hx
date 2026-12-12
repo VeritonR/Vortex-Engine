@@ -19,6 +19,25 @@ class OnlineListener
 	// (how many can be knocking while one is being checked: whatever knocks first may be a bot, see NetworkManager.hostServer())
 	static inline var BACKLOG:Int = 8;
 
+	public static function resolveHost(address:String):Host
+	{
+		#if (cpp && windows && scriptable)
+		// A numeric IPv6 address needs no IPv4 lookup. The scriptable Windows
+		// build can fault in hxcpp's IPv6 copy before Socket.connect runs.
+		if(address.indexOf(':') >= 0)
+		{
+			var bytes = haxe.io.Bytes.alloc(16).getData();
+			var parsed:Bool = untyped __cpp__('vortex_net::parse6({0}, {1})', address, bytes);
+			if(!parsed) throw 'Invalid IPv6 address';
+			var host = new Host("0.0.0.0");
+			@:privateAccess host.host = address;
+			@:privateAccess host.ipv6 = bytes;
+			return host;
+		}
+		#end
+		return new Host(address);
+	}
+
 	var v4:Socket;
 	var v6:Socket = null;
 

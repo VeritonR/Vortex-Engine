@@ -78,6 +78,7 @@ class PolymodCompat
 	// Always replaced as a whole, so the loading threads can read it at any time
 	static var mods:Map<String, Array<String>> = null;
 	static var modIds:Map<String, String> = [];
+	static var modNeeds:Map<String, Array<String>> = [];
 	static var dataCache:Map<String, PolymodData> = [];
 
 	/**
@@ -87,6 +88,7 @@ class PolymodCompat
 	{
 		var found:Map<String, Array<String>> = [];
 		var ids:Map<String, String> = [];
+		var needs:Map<String, Array<String>> = [];
 
 		// the base game's own
 		var basePath:String = BASE_FOLDER + '/';
@@ -102,7 +104,9 @@ class PolymodCompat
 				if(!FileSystem.exists(path + META_FILE)) continue;
 
 				// (a copy of the base game's content that was left on the mods folder would show every one of its songs twice)
-				var id = readMetaId(path + META_FILE);
+				var dependencies:Array<String> = [];
+				var id = readMetaId(path + META_FILE, dependencies);
+				if(dependencies.length > 0) needs.set(folder, dependencies);
 				if(hasBase && id == BASE_ID) continue;
 				if(id != null) ids.set(folder, id);
 
@@ -111,13 +115,14 @@ class PolymodCompat
 		}
 		mods = found;
 		modIds = ids;
+		modNeeds = needs;
 		PolymodMerge.clearCache();
 		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
 	}
 
 	// The id a mod gives itself on its "_polymod_meta.json". It's read as it is, not with parseFile(): that one also looks for what
 	// other mods add to the file (PolymodMerge), which needs the list of mods refresh() is still making and would start it all over, forever
-	static function readMetaId(path:String):String
+	static function readMetaId(path:String, dependencies:Array<String>):String
 	{
 		try
 		{
@@ -133,7 +138,14 @@ class PolymodCompat
 			{
 				meta = tjson.TJSON.parse(raw);
 			}
-			return (meta != null && meta.id != null) ? Std.string(meta.id) : null;
+			if(meta == null) return null;
+			for(field in ['dependencies', 'optionalDependencies'])
+			{
+				var entries:Dynamic = Reflect.field(meta, field);
+				if(entries != null && Type.typeof(entries) == TObject)
+					for(id in Reflect.fields(entries)) if(!dependencies.contains(id)) dependencies.push(id);
+			}
+			return (meta.id != null) ? Std.string(meta.id) : null;
 		}
 		catch(e:Dynamic) {}
 		return null;
@@ -256,6 +268,43 @@ class PolymodCompat
 		if(found == null) found = Paths.inNewLayout(mod, key);
 		if(Paths.recordedFiles != null && found != null) Paths.recordedFiles.push(found);
 		return found;
+	}
+
+	/**
+	 * The song's mod, enabled add-ons targeting it, and the dependencies of those mods.
+	 * Follow dependencies down only: sharing a library doesn't make two song packs related.
+	 */
+	public static function relatedSongMods(current:String, song:SwagSong):Map<String, Bool>
+	{
+		if(mods == null) refresh();
+		var byId:Map<String, String> = [];
+		var related:Map<String, Bool> = [];
+		var pending = [current];
+		var target = current == BASE_MOD ? BASE_ID : modIds.get(current);
+		if(target == null) target = current;
+		for(folder in Mods.parseList().enabled)
+		{
+			if(!isPolymod(folder)) continue;
+			var id = modIds.get(folder);
+			if(id == null) id = folder;
+			if(!byId.exists(id)) byId.set(id, folder);
+			var needs = modNeeds.get(folder);
+			if(needs != null && needs.contains(target)) pending.push(folder);
+		}
+		var source = findChartSource(song);
+		if(source != null)
+			for(path in [source.variation.chartPath, source.variation.metadataPath])
+				for(owner in PolymodMerge.patchOwners(path)) pending.push(owner);
+		while(pending.length > 0)
+		{
+			var owner = pending.pop();
+			if(related.exists(owner)) continue;
+			related.set(owner, true);
+			var needs = modNeeds.get(owner);
+			if(needs != null) for(id in needs) if(byId.exists(id)) pending.push(byId.get(id));
+		}
+		related.set(BASE_MOD, true);
+		return related;
 	}
 
 	public static function utilityMods():Array<String>

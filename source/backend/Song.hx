@@ -45,6 +45,7 @@ typedef SwagSection =
 	var mustHitSection:Bool;
 	@:optional var altAnim:Bool;
 	@:optional var gfSection:Bool;
+	@:optional var extraSection:String; // Tag that sings the focused side and takes the camera.
 	@:optional var bpm:Float;
 	@:optional var changeBPM:Bool;
 	@:optional var continuesSection:Bool; //(the rest of the last section's beats, of V-Slice songs, see `VSliceConvert.convertChart()`)

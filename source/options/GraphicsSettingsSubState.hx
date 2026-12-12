@@ -198,16 +198,8 @@ Applies to the images loaded from then on.",
 
 	function onChangeFramerate()
 	{
-		if(ClientPrefs.data.framerate > FlxG.drawFramerate)
-		{
-			FlxG.updateFramerate = ClientPrefs.data.framerate;
-			FlxG.drawFramerate = ClientPrefs.data.framerate;
-		}
-		else
-		{
-			FlxG.drawFramerate = ClientPrefs.data.framerate;
-			FlxG.updateFramerate = ClientPrefs.data.framerate;
-		}
+		ClientPrefs.data.unlockedFramerate = false;
+		ClientPrefs.applyFramerate();
 	}
 
 	override function changeSelection(change:Int = 0)

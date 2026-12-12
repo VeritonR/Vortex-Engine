@@ -11,6 +11,10 @@ import states.TitleState;
 	public var playerSkin:String = '';
 	public var ghostNotes:Bool = false;
 	public var laneUnderlay:Bool = false;
+	public var laneUnderlayAlpha:Float = 0.5;
+	public var shouldHideMouse:Bool = true;
+	public var unlockedFramerate:Bool = false;
+	public var vsyncMode:Int = 0;
 	public var sustainWiggle:Bool = false;
 	public var iconBop:Bool = false;
 	public var scoreCamera:String = 'HUD';
@@ -36,6 +40,7 @@ import states.TitleState;
 	public var splashAlpha:Float = 0.6;
 	public var holdCovers:Bool = true;
 	public var resultsScreen:Bool = true; //V-Slice's results screen after a song or a week
+	public var limitVSliceModules:Bool = false;
 	public var vSliceScriptsOnPsychSongs:Bool = true;
 	public var psychScriptsOnVSliceSongs:Bool = true;
 	public var stickerTransition:Bool = true; //V-Slice's stickers when going from a song back to the menus
@@ -292,6 +297,23 @@ class ClientPrefs {
 		Main.fpsVar.detailed = (data.fpsCounter == 'Detailed');
 	}
 
+	// Official Flixel requires a non-zero update rate. Use the highest supported
+	// rate for the SDK's unlocked mode without losing the previous cap.
+	public static function applyFramerate():Void
+	{
+		var fps = data.unlockedFramerate ? 320 : data.framerate;
+		if(fps > FlxG.drawFramerate)
+		{
+			FlxG.updateFramerate = fps;
+			FlxG.drawFramerate = fps;
+		}
+		else
+		{
+			FlxG.drawFramerate = fps;
+			FlxG.updateFramerate = fps;
+		}
+	}
+
 	public static function loadPrefs() {
 		watchShaders();
 		watchFullscreen();
@@ -316,16 +338,8 @@ class ClientPrefs {
 		}
 		#end
 
-		if(data.framerate > FlxG.drawFramerate)
-		{
-			FlxG.updateFramerate = data.framerate;
-			FlxG.drawFramerate = data.framerate;
-		}
-		else
-		{
-			FlxG.drawFramerate = data.framerate;
-			FlxG.updateFramerate = data.framerate;
-		}
+		applyFramerate();
+		if(data.vsyncMode != 0) data.vsyncMode = funkin.Preferences.applyVSync(data.vsyncMode);
 
 		if(FlxG.save.data.gameplaySettings != null)
 		{

@@ -682,6 +682,7 @@ public var cameraSpeed:Float = 1;
 		sustainWiggle = ClientPrefs.data.sustainWiggle;
 		ghostNotes = ClientPrefs.data.ghostNotes;
 		showLaneUnderlay = ClientPrefs.data.laneUnderlay;
+		laneUnderlayAlpha = ClientPrefs.data.laneUnderlayAlpha;
 		// (the touch layout, V-Slice's on phones: Downscroll for the song, see backend.TouchControls.touchLayout())
 		if(backend.TouchControls.touchLayout()) backend.TouchControls.forceDownScroll();
 		otherDownScroll = ClientPrefs.data.downScroll;
@@ -824,6 +825,7 @@ public var cameraSpeed:Float = 1;
 
 		backend.StepLog.add('Song: reading the stage "$curStage"');
 		var stageData:StageFile = StageData.getStageFile(curStage);
+		extraStage = stageData;
 		defaultCamZoom = stageCamZoom = stageData.defaultZoom;
 
 		stageUI = "normal";
@@ -2553,9 +2555,11 @@ public var cameraSpeed:Float = 1;
 		}
 		var randomColumns:Map<Int, Int> = randomChart ? makeRandomColumns(sectionsData) : null;
 		var daBpm:Float = Conductor.bpm;
-	
+
 		for (section in sectionsData)
 		{
+			var sectionHasExtra = section.extraSection != null && sectionExtra(section) != null;
+			if(sectionHasExtra) hasExtraSections = true;
 			if (section.changeBPM != null && section.changeBPM && section.bpm != null && daBpm != section.bpm)
 				daBpm = section.bpm;
 
@@ -2573,6 +2577,9 @@ public var cameraSpeed:Float = 1;
 
 				var gottaHitNote:Bool = (songNotes[1] < totalColumns);
 				var noteSingers:String = (songNotes.length > 4 && Std.isOfType(songNotes[4], String)) ? songNotes[4] : null;
+
+				if(sectionHasExtra)
+					noteSingers = ExtraCharacter.sectionSinger(section, gottaHitNote, noteType, noteSingers);
 
 				var laneBit = 1 << (noteColumn + (gottaHitNote ? totalColumns : 0));
 				if (i != 0 && mayOverlap(spawnTime, laneBit)) {
@@ -3163,6 +3170,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			var shownHealth:Float = playAsOpponent ? (healthBar.bounds.min + healthBar.bounds.max) - visualHealth : visualHealth; //(the opponent's part of the bar is the one that grows)
 			var newPercent:Null<Float> = FlxMath.remapToRange(FlxMath.bound(shownHealth, healthBar.bounds.min, healthBar.bounds.max), healthBar.bounds.min, healthBar.bounds.max, 0, 100);
 			healthBar.percent = (newPercent != null ? newPercent : 0);
+			if(funkin.play.PlayState.instance != null) funkin.play.PlayState.instance.syncHealthBar(shownHealth);
 			
 			if (iconsAnimations && iconP1 != null && iconP2 != null)
 			{
@@ -4207,6 +4215,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(eventName == 'Change Character' && (value2 == null || value2.trim().length < 1)) vsliceEvent = true;
 		if(!vsliceEvent) triggerVortexEvent(eventName, value1, value2);
 		switch(vsliceEvent ? '' : eventName) {
+			case 'Hey!' if(getExtraCharacter(value1) != null):
+				var extra = getExtraCharacter(value1);
+				extraHey(extra, flValue2 != null && flValue2 > 0 ? flValue2 : 0.6);
+
 			case 'Hey!':
 				var value:Int = 2;
 				switch(value1.toLowerCase().trim()) {
@@ -4291,8 +4303,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				}
 
 			case 'Alt Idle Animation':
-				var char:Character = dad;
-				switch(value1.toLowerCase().trim()) {
+				var extra = getExtraCharacter(value1);
+				var char:Character = extra != null ? extra.char : dad;
+				if(extra == null) switch(value1.toLowerCase().trim()) {
 					case 'gf' | 'girlfriend':
 						char = gf;
 					case 'boyfriend' | 'bf':
@@ -4695,9 +4708,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					default:
 						var extra:ExtraCharacter = getExtraCharacter(value1);
 						if(extra == null || extra.char == null) return true;
-						var center = extra.char.getMidpoint();
-						camFollow.setPosition(center.x + extra.char.cameraPosition[0], center.y + extra.char.cameraPosition[1] - 100);
-						center.put();
+						moveCameraToExtra(extra);
 				}
 				isCameraOnForcedPos = true;
 				camFollow.x += eventNumber(parts2, 2, 0);
@@ -5366,6 +5377,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(sec < 0) sec = 0;
 
 		if(SONG.notes[sec] == null) return;
+
+		var extra = sectionExtra(SONG.notes[sec]);
+		if(extra != null)
+		{
+			moveCameraToExtra(extra);
+			callOnScripts('onMoveCamera', [extra.tag]);
+			return;
+		}
 
 		if (gf != null && SONG.notes[sec].gfSection)
 		{
@@ -6899,7 +6918,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// (a note whose hit a V-Slice script called off comes back every frame until it's gone: what it costs is taken once)
 		var calledOff:Bool = note.extraData.exists('vsliceCancelled');
         // (only notes that are sung count: the ghost is the pose of the last one, so it has to be the same character's)
-        if (!note.isSustainNote && !note.noAnimation && !note.hitCausesMiss && !calledOff)
+        if (!note.isSustainNote && !note.noAnimation && !note.hitCausesMiss && !calledOff && ExtraCharacter.mainSings(note))
         {
             var singer:Character = (note.gfNote || note.noteType == 'GF Sing') ? gf : otherCharacter;
             var timeDiff = Math.abs(note.strumTime - lastOpponentHitTime);
@@ -6949,8 +6968,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
         var botChar:Character = note.mustPress ? boyfriend : dad;
 
-        if(note.noteType == 'Hey!' && botChar.hasAnimation('hey'))
+        if(note.noteType == 'Hey!' && ExtraCharacter.mainSings(note) && botChar.hasAnimation('hey'))
         {
+            if(!note.noAnimation) singExtraCharacters(note, singAnimations[backend.ExtraKeys.animShape(note.noteData)] + note.animSuffix);
             botChar.playAnim('hey', true);
             botChar.specialAnim = true;
             botChar.heyTimer = 0.6;
@@ -7013,7 +7033,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		if(note.wasGoodHit) return;
 
-        if (!note.isSustainNote && !note.noAnimation && !note.hitCausesMiss)
+        if (!note.isSustainNote && !note.noAnimation && !note.hitCausesMiss && ExtraCharacter.mainSings(note))
         {
             var singer:Character = (note.gfNote || note.noteType == 'GF Sing') ? gf : playableCharacter;
             var timeDiff = Math.abs(note.strumTime - lastPlayerHitTime);
@@ -7389,6 +7409,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	 * The song's extra characters, made from its chart. Scripts also get each one by its tag (`getProperty('pico2.x')`).
 	 */
 	public var extraCharacters:Array<ExtraCharacter> = [];
+	var extraStage:StageFile;
+	var hasExtraSections:Bool = false;
+
+	function sectionExtra(section:SwagSection):ExtraCharacter
+	{
+		if(section == null || section.gfSection == true || SONG.vslice != null) return null;
+		return getExtraCharacter(section.extraSection);
+	}
+
+	public function moveCameraToExtra(extra:ExtraCharacter):Void
+	{
+		var center = ExtraCharacter.cameraPoint(extra.char, extra.place);
+		camFollow.setPosition(center.x, center.y);
+		center.put();
+	}
 
 	function createExtraCharacters():Void
 	{
@@ -7420,6 +7455,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		var char:Character = new Character(0, 0, name, extra.side == 'player');
 		startCharacterPos(char);
+		extra.place = StageData.extraPosition(extraStage, extra.tag);
+		if(extra.place != null)
+		{
+			// FlxSpriteGroup adds its own position on insertion.
+			if(extra.place.x != null && Math.isFinite(extra.place.x)) char.x += extra.place.x - group.x;
+			if(extra.place.y != null && Math.isFinite(extra.place.y)) char.y += extra.place.y - group.y;
+		}
 		char.x += extra.offsetX;
 		char.y += extra.offsetY;
 		if(extra.behind) group.insert(0, char);
@@ -7569,7 +7611,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		if(tag == null || character == null) return false;
 		tag = tag.trim();
-		if(tag.length < 1 || tag == ExtraCharacter.MAIN || tag == ExtraCharacter.ALL || getExtraCharacter(tag) != null || variables.exists(tag)) return false;
+		if(!ExtraCharacter.validTag(tag) || getExtraCharacter(tag) != null || variables.exists(tag)) return false;
 		if(!Character.characterExists(character)) return false;
 
 		var extra:ExtraCharacter = new ExtraCharacter({tag: tag, character: character, side: side, x: x, y: y, singsAll: singsAll, behind: behind});
@@ -7592,6 +7634,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(extra == null) return false;
 
 		extraCharacters.remove(extra);
+		if(extra.strums != null)
+		{
+			// Notes already in flight and their holds fall back to the side's receptors.
+			for(list in [unspawnNotes, notes != null ? notes.members : null])
+				if(list != null) for(note in list)
+					if(note != null && note.strumOwner == extra) note.strumOwner = null;
+			for(strum in extra.strums)
+			{
+				FlxTween.cancelTweensOf(strum);
+				if(grpHoldCovers != null) grpHoldCovers.forget(strum);
+				strumLineNotes.remove(strum, true);
+				strum.destroy();
+			}
+			extra.strums = null;
+		}
 		if(variables.get(extra.tag) == extra.char) variables.remove(extra.tag);
 		for (char in extra.characters)
 		{
@@ -7623,6 +7680,19 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(noteType == null) noteType = '';
 		if(Math.isNaN(sustainLength) || sustainLength < 0) sustainLength = 0;
 
+		if(hasExtraSections && (singers == null || singers.length == 0))
+		{
+			var bpm = SONG.bpm;
+			var end:Float = 0;
+			for(section in SONG.notes)
+			{
+				if(section.changeBPM && section.bpm != null && section.bpm > 0) bpm = section.bpm;
+				end += Math.round((section.sectionBeats > 0 ? section.sectionBeats : 4) * 4) * 15000 / bpm;
+				if(strumTime >= end) continue;
+				if(sectionExtra(section) != null) singers = ExtraCharacter.sectionSinger(section, mustPress, noteType, singers);
+				break;
+			}
+		}
 		var made:Array<Note> = [];
 		var swagNote:Note = new Note(strumTime, column, null);
 		swagNote.mustPress = mustPress;
@@ -7680,12 +7750,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var next:Character = extra.characters.get(name);
 		next.alpha = extra.char.alpha;
 		extra.char.alpha = 0.00001;
+		extra.lastHitTime = -9999;
 		extra.char = next;
 		variables.set(extra.tag, next);
 		return true;
 	}
 
-	function precacheExtraCharacter(tag:String, name:String):Bool
+	public function precacheExtraCharacter(tag:String, name:String):Bool
 	{
 		var extra:ExtraCharacter = getExtraCharacter(tag);
 		if(extra == null) return false;
@@ -7706,11 +7777,30 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return SONG == null || SONG.vslice == null;
 
 	// The extra characters that sing a note sing it, the way the main ones do (long notes keep the pose going)
+	function extraHey(extra:ExtraCharacter, duration:Float):Bool
+	{
+		var c = extra.char;
+		var anim = extra.side == 'gf' && c.hasAnimation('cheer') ? 'cheer' : 'hey';
+		if(!c.hasAnimation(anim)) anim = 'cheer';
+		if(!c.hasAnimation(anim)) return false;
+		c.playAnim(anim, true);
+		c.specialAnim = true;
+		c.heyTimer = duration;
+		return true;
+	}
+
 	function singExtraCharacters(note:Note, anim:String):Void
 	{
 		for (extra in extraCharacters)
 		{
 			if(!extra.sings(note)) continue;
+			if(ghostNotes && !note.isSustainNote && !note.hitCausesMiss)
+			{
+				if(Math.abs(note.strumTime - extra.lastHitTime) <= 35) spawnGhost(extra.char, extra.lastDirection);
+				extra.lastHitTime = note.strumTime;
+				extra.lastDirection = note.noteData;
+			}
+			if(note.noteType == 'Hey!' && !note.isSustainNote && extraHey(extra, 0.6)) continue;
 
 			var char:Character = extra.char;
 			var animToPlay:String = anim;
@@ -7723,7 +7813,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				if(char.specialAnim || !holdSingsAgain()) canPlay = false;
 			}
 
-			if(canPlay) char.playAnim(animToPlay, true);
+			if(canPlay && !char.singByScript(backend.ExtraKeys.animShape(note.noteData), false, note.animSuffix)) char.playAnim(animToPlay, true);
 			char.holdTimer = 0;
 		}
 	}
@@ -7740,7 +7830,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(note != null ? !extra.sings(note) : (extra.side != side || !extra.singsAll)) continue;
 
 			var postfix:String = (note != null) ? note.animSuffix : '';
-			char.playAnim(singAnimations[Std.int(Math.abs(Math.min(singAnimations.length - 1, backend.ExtraKeys.animShape(direction))))] + 'miss' + postfix, true);
+			var dir = Std.int(Math.abs(Math.min(singAnimations.length - 1, backend.ExtraKeys.animShape(direction))));
+			if(!char.singByScript(dir, true, postfix)) char.playAnim(singAnimations[dir] + 'miss' + postfix, true);
 		}
 	}
 
@@ -7786,6 +7877,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			setOnScripts('mustHitSection', SONG.notes[curSection].mustHitSection);
 			setOnScripts('altAnim', SONG.notes[curSection].altAnim);
 			setOnScripts('gfSection', SONG.notes[curSection].gfSection);
+			setOnScripts('extraSection', SONG.notes[curSection].extraSection);
 		}
 		super.sectionHit();
 
@@ -8733,6 +8825,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
             if (singer == boyfriend) groupIndex = members.indexOf(boyfriendGroup);
             else if (singer == dad) groupIndex = members.indexOf(dadGroup);
             else if (singer == gf) groupIndex = members.indexOf(gfGroup);
+            else for (group in [boyfriendGroup, dadGroup, gfGroup])
+                if (group != null && group.members.contains(singer)) { groupIndex = members.indexOf(group); break; }
         }
         
         if (groupIndex != -1) insert(groupIndex, ghost);
