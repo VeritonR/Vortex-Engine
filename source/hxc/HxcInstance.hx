@@ -447,6 +447,8 @@ class HxcInstance
 				fields.set(name, value);
 	}
 
+	public function hasScriptMember(name:String):Bool return fields.exists(name) || properties.exists(name) || hasMethod(name);
+
 	public function hasMember(name:String):Bool
 	{
 		return fields.exists(name) || findMethod(name) != null || hasBaseField(name) || hasMixinField(name);

@@ -648,9 +648,13 @@ class OptionsMenu extends MusicBeatSubstate
 		// tabs: Q/E, TAB (SHIFT+TAB back), or a click on them
 		if(FlxG.keys.justPressed.E || (FlxG.keys.justPressed.TAB && !FlxG.keys.pressed.SHIFT)) showTab(curTab + 1);
 		else if(FlxG.keys.justPressed.Q || (FlxG.keys.justPressed.TAB && FlxG.keys.pressed.SHIFT)) showTab(curTab - 1);
-		if(FlxG.mouse.justPressed)
+		var menuClick = backend.TouchControls.menuClick(this);
+		var touchTap = backend.TouchControls.TouchMenus.tapTarget == this;
+		var clickX = touchTap ? backend.TouchControls.TouchMenus.tapX : FlxG.mouse.screenX;
+		var clickY = touchTap ? backend.TouchControls.TouchMenus.tapY : FlxG.mouse.screenY;
+		if(menuClick)
 			for (i => back in tabBacks)
-				if(FlxG.mouse.overlaps(back) && i != curTab) showTab(i);
+				if(clickX >= back.x && clickX < back.x + back.width && clickY >= back.y && clickY < back.y + back.height && i != curTab) showTab(i);
 
 		if(controls.UI_UP_P) changeRow(-1);
 		if(controls.UI_DOWN_P) changeRow(1);
@@ -658,12 +662,12 @@ class OptionsMenu extends MusicBeatSubstate
 
 		// a click on a line selects it (and does what ENTER does, on a setting that's on/off or a menu)
 		var clicked:Bool = false;
-		if(FlxG.mouse.justPressed && FlxG.mouse.screenX >= PANEL_X && FlxG.mouse.screenX < PANEL_X + PANEL_W)
+		if(menuClick && clickX >= PANEL_X && clickX < PANEL_X + PANEL_W)
 		{
 			for (i => text in rows)
 			{
 				var top:Float = text.y - 6;
-				if(!text.visible || FlxG.mouse.screenY < top || FlxG.mouse.screenY >= top + ROW_H) continue;
+				if(!text.visible || clickY < top || clickY >= top + ROW_H) continue;
 				clicked = (i == curRow);
 				if(i != curRow) changeRow(i - curRow);
 				break;

@@ -69,11 +69,21 @@ class NoteStyle
 	/**
 	 * The hold notes' picture. Without `raw` it's the whole path of the file, like V-Slice's ("images/" and ".png" included).
 	 */
-	public function getHoldNoteAssetPath(raw:Bool = false):String
+	public function legacyHoldNoteAssetPath(raw:Bool = false):String
 	{
 		var path:String = rawAssetPath('holdNote');
-		if(path == null) return (fallback != null) ? fallback.getHoldNoteAssetPath(raw) : null;
+		if(path == null) return (fallback != null) ? fallback.legacyHoldNoteAssetPath(raw) : null;
 		return raw ? path : 'images/' + withoutLibrary(path) + '.png';
+	}
+
+	public function getHoldNoteAssetPath():funkin.assets.Paths.AssetPath
+	{
+		var raw = rawAssetPath('holdNote');
+		if(raw == null || StringTools.trim(raw) == '') return fallback == null ? null : fallback.getHoldNoteAssetPath();
+		var separator = raw.indexOf(':');
+		var library = separator < 0 ? null : raw.substr(0, separator);
+		var id = haxe.io.Path.withoutExtension(withoutLibrary(raw));
+		return funkin.assets.Paths.file(id, 'png', false, library).orNull();
 	}
 
 	public function getStrumlineAssetPath(raw:Bool = false):String

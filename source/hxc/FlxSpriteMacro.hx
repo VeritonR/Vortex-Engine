@@ -34,7 +34,8 @@ class FlxSpriteMacro
 
 	/**
 	 * Flixel 5's `camera.setFilters([...])`, which flixel 6 took out (it only gave the list to `filters`). Psych mods' scripts call
-	 * it on their cameras all the time (`game.camGame.setFilters([new ShaderFilter(shader)])`).
+	 * it on their cameras all the time (`game.camGame.setFilters([new ShaderFilter(shader)])`). Also flixel 5's `_filters`, the list
+	 * itself, which flixel 6 renamed `filters`: some scripts set it straight (`game.camGame._filters = [...]`).
 	 */
 	public static macro function buildCamera():Array<Field>
 	{
@@ -47,6 +48,10 @@ class FlxSpriteMacro
 			{
 				this.filters = filters;
 			}
+
+			@:noCompletion public var _filters(get, set):Array<openfl.filters.BitmapFilter>;
+			@:noCompletion function get__filters():Array<openfl.filters.BitmapFilter> return this.filters;
+			@:noCompletion function set__filters(value:Array<openfl.filters.BitmapFilter>):Array<openfl.filters.BitmapFilter> return this.filters = value;
 		};
 		return fields.concat(extra.fields);
 	}

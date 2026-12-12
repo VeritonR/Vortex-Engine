@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="lilExtraBuddie.png">
+<SubTexture name="down0000" x="0" y="880" width="282" height="391" frameX="-165" frameY="-230" frameWidth="640" frameHeight="640" />
+<SubTexture name="down0001" x="1086" y="424" width="286" height="395" frameX="-158" frameY="-226" frameWidth="640" frameHeight="640" />
+<SubTexture name="idle0000" x="247" y="447" width="296" height="430" frameX="-110" frameY="-207" frameWidth="640" frameHeight="640" />
+<SubTexture name="idle0001" x="788" y="0" width="298" height="433" frameX="-106" frameY="-208" frameWidth="640" frameHeight="640" />
+<SubTexture name="left0000" x="532" y="0" width="256" height="436" frameX="-124" frameY="-208" frameWidth="640" frameHeight="640" />
+<SubTexture name="left0001" x="0" y="447" width="247" height="433" frameX="-141" frameY="-206" frameWidth="640" frameHeight="640" />
+<SubTexture name="right0000" x="1086" y="0" width="291" height="424" frameX="-175" frameY="-218" frameWidth="640" frameHeight="640" />
+<SubTexture name="right0001" x="543" y="447" width="266" height="428" frameX="-186" frameY="-211" frameWidth="640" frameHeight="640" />
+<SubTexture name="up0000" x="0" y="0" width="265" height="447" frameX="-152" frameY="-196" frameWidth="640" frameHeight="640" />
+<SubTexture name="up0001" x="265" y="0" width="267" height="438" frameX="-154" frameY="-201" frameWidth="640" frameHeight="640" />
+</TextureAtlas>

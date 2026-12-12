@@ -77,6 +77,7 @@ class PolymodCompat
 	// Mod folder -> library folders found inside of it.
 	// Always replaced as a whole, so the loading threads can read it at any time
 	static var mods:Map<String, Array<String>> = null;
+	static var modIds:Map<String, String> = [];
 	static var dataCache:Map<String, PolymodData> = [];
 
 	/**
@@ -85,6 +86,7 @@ class PolymodCompat
 	public static function refresh():Void
 	{
 		var found:Map<String, Array<String>> = [];
+		var ids:Map<String, String> = [];
 
 		// the base game's own
 		var basePath:String = BASE_FOLDER + '/';
@@ -100,12 +102,15 @@ class PolymodCompat
 				if(!FileSystem.exists(path + META_FILE)) continue;
 
 				// (a copy of the base game's content that was left on the mods folder would show every one of its songs twice)
-				if(hasBase && readMetaId(path + META_FILE) == BASE_ID) continue;
+				var id = readMetaId(path + META_FILE);
+				if(hasBase && id == BASE_ID) continue;
+				if(id != null) ids.set(folder, id);
 
 				found.set(folder, [for (library in libraryFolders) if(FileSystem.exists(path + library) && FileSystem.isDirectory(path + library)) library]);
 			}
 		}
 		mods = found;
+		modIds = ids;
 		PolymodMerge.clearCache();
 		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
 	}
@@ -131,6 +136,15 @@ class PolymodCompat
 			return (meta != null && meta.id != null) ? Std.string(meta.id) : null;
 		}
 		catch(e:Dynamic) {}
+		return null;
+	}
+
+	public static function folderForModId(id:String):String
+	{
+		if(mods == null) refresh();
+		if(id == BASE_ID && mods.exists(BASE_MOD)) return BASE_MOD;
+		for(folder in Mods.parseList().enabled)
+			if(modIds.get(folder) == id) return folder;
 		return null;
 	}
 

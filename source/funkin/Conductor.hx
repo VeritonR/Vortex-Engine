@@ -15,6 +15,8 @@ private typedef TempoPoint = { var change:SongTimeChange; var measure:Float; var
 class Conductor
 {
 	public static var instance:Conductor = new Conductor();
+	// The compiled 0.9 scripts call the accessor by name.
+	public static function get_instance():Conductor return instance;
 
 	/**
 	 * Dispatched with the steps, beats and measures of the song being played.

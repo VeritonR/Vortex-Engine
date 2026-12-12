@@ -483,53 +483,28 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		return value;
 	}
 
-	var filteredSprite:FlxSprite = null;
-	var filteredImage:openfl.display.BitmapData = null;
+	public var filtered:Bool = false;
+	public var filterOffsets:Array<Float> = [0, 0];
+	var filteredSprite:FlxSprite;
+	var filterRenderer:funkin.graphics.framebuffer.FunkinFilterRenderer;
 
 	function clearFiltered():Void
 	{
 		filteredSprite = flixel.util.FlxDestroyUtil.destroy(filteredSprite);
-		if(filteredImage != null) filteredImage.dispose();
-		filteredImage = null;
+		if(filterRenderer != null) filterRenderer.destroy();
+		filterRenderer = null;
+		filtered = false;
 	}
 
-	// Draws the sprite filtered, false if it can't be (then it's drawn the usual way)
 	function drawFiltered():Void
 	{
-		if(frame == null || frame.frame == null) return;
-
-		// how far each side the filters spread
-		var left:Int = 0, right:Int = 0, top:Int = 0, bottom:Int = 0;
-		for (filter in filters)
-		{
-			if(filter == null) continue;
-			@:privateAccess
-			{
-				left = Std.int(Math.max(left, filter.__leftExtension));
-				right = Std.int(Math.max(right, filter.__rightExtension));
-				top = Std.int(Math.max(top, filter.__topExtension));
-				bottom = Std.int(Math.max(bottom, filter.__bottomExtension));
-			}
-		}
-
-		dirty = true;
-		updateFramePixels();
-		if(framePixels == null) return;
-
-		var width:Int = framePixels.width + left + right;
-		var height:Int = framePixels.height + top + bottom;
-		if(filteredImage == null || filteredImage.width != width || filteredImage.height != height)
-		{
-			clearFiltered();
-			filteredImage = new openfl.display.BitmapData(width, height, true, 0);
-			filteredSprite = new FlxSprite();
-			filteredSprite.loadGraphic(FlxGraphic.fromBitmapData(filteredImage, false, null, false));
-		}
-		else filteredImage.fillRect(filteredImage.rect, 0);
-
-		filteredImage.copyPixels(framePixels, framePixels.rect, new openfl.geom.Point(left, top));
-		for (filter in filters)
-			if(filter != null) filteredImage.applyFilter(filteredImage, filteredImage.rect, new openfl.geom.Point(), filter);
+		if(filterRenderer == null) filterRenderer = new funkin.graphics.framebuffer.FunkinFilterRenderer(this);
+		filterRenderer.applyFilters();
+		if(!filtered) return;
+		if(filteredSprite == null) filteredSprite = new FlxSprite();
+		if(filteredSprite.graphic != filterRenderer.graphic) filteredSprite.loadGraphic(filterRenderer.graphic);
+		var left = -filterOffsets[0];
+		var top = -filterOffsets[1];
 
 		// (the frame's flips are on its picture already)
 		var sprite:FlxSprite = filteredSprite;

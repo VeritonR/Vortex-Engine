@@ -60,24 +60,27 @@ class FunkinOptionsButton extends FunkinButton
   {
     super(x, y);
 
-    frames = Paths.getSparrowAtlas('mainmenu/optionsButton');
-    animation.addByIndices('idle', 'options', [0], '', 24, false);
-    animation.addByIndices('hold', 'options', [3], '', 24, false);
-    animation.addByIndices('confirm', 'options', [
-      4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      14,
-      15,
-      16
-    ], '', 24, false);
+    var key = 'ui/main-menu/items/options-button';
+    var custom = funkin.assets.Paths.xml(key, false).exists();
+    if (!custom)
+    {
+      key = 'mainmenu/optionsButton';
+      custom = funkin.assets.Paths.xml(key, false).exists();
+    }
+    if (custom)
+    {
+      frames = Paths.getSparrowAtlas(key);
+      animation.addByIndices('idle', 'options', [0], '', 24, false);
+      animation.addByIndices('hold', 'options', [3], '', 24, false);
+      animation.addByIndices('confirm', 'options', [for (i in 4...17) i], '', 24, false);
+    }
+    else
+    {
+      frames = Paths.getSparrowAtlas('mainmenu/menu_options');
+      animation.addByIndices('idle', 'options idle', [0], '', 24, false);
+      animation.addByIndices('hold', 'options selected', [0], '', 24, false);
+      animation.addByPrefix('confirm', 'options selected', 24, false);
+    }
     animation.play('idle');
 
     scale.set(0.7, 0.7);
@@ -90,7 +93,7 @@ class FunkinOptionsButton extends FunkinButton
     onDown.add(playHoldAnim);
     onOut.add(playOutAnim);
 
-    onConfirmEnd.add(confirmCallback);
+    if (confirmCallback != null) onConfirmEnd.add(confirmCallback);
   }
 
   function playHoldAnim():Void

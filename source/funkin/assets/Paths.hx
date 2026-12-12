@@ -69,7 +69,7 @@ class Paths
 		var path:AssetPath = file(key, ext, validate);
 		var rel:String = path.found;
 		// (the engine's `Paths.font()` knows V-Slice's fonts and the mod's, by their name in "fonts/")
-		if(rel != null && StringTools.startsWith(rel, 'fonts/')) return funkin.Paths.font(rel.substr('fonts/'.length));
+		if(rel != null && StringTools.startsWith(rel, 'fonts/')) return funkin.Paths.fontFile(rel.substr('fonts/'.length));
 		return path.path;
 	}
 

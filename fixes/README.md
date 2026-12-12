@@ -7,6 +7,10 @@ came from, and `Project.xml` adds it to the build right after the library, so th
 **When a library is updated, its folder here has to go** (and its line in `Project.xml`): the file would otherwise replace the new
 version's with the old one. Every change is marked with `VORTEX ENGINE` on the file.
 
+## hxcpp-4.3.2
+
+The CPPIA host can link a compiled class to a parent exported by an active module. Member names, return types and interface slots are resolved using the module that owns them. The Haxe build macro applies the patch to a copy of the official sources under the target's object directory. The cross-module changes come from [the live-class change used by V-Slice](https://github.com/FunkinCrew/hxcpp/commit/f9b231384757).
+
 ## hxvlc-2.3.5
 
 `hxvlc/openfl/Video.hx`, the video player. One change: **the audio goes to OpenAL in pieces of a single size.** LibVLC hands the

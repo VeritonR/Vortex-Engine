@@ -249,6 +249,11 @@ class TouchControls
 	 */
 	public static function menusTouched():Bool return touchSeen || mouseIsTouch;
 
+	// Mouse-driven lists wait until TouchMenus recognizes a tap. A physical mouse still clicks on press.
+	public static function menuClick(target:flixel.FlxState):Bool
+		return TouchMenus.tapTarget == target || (FlxG.mouse.justPressed && !mouseIsTouch && (points.length == 0 || fromMouse));
+
+
 	/**
 	 * Starts reading touches for the menus, once the game is made.
 	 */
@@ -1069,6 +1074,10 @@ class TouchMenus implements TouchArea
 	static final LIST_GROUPS:Array<String> = ['grpMenuShit', 'grpSongs', 'grpWeekText', 'grpOptions', 'grpControls', 'grpTexts', 'menuItems'];
 	static final LIST_MOVES:Array<String> = ['changeSelection', 'changeItem', 'changeWeek'];
 
+	public static var tapTarget(default, null):flixel.FlxState;
+	public static var tapX(default, null):Float;
+	public static var tapY(default, null):Float;
+	var gestureScreen:flixel.FlxState;
 	var tracking:Bool = false;
 	var moved:Bool = false;
 	var startX:Float = 0;
@@ -1114,6 +1123,12 @@ class TouchMenus implements TouchArea
 	// Where the pad's buttons are, in the window's pixels
 	function placePad(show:Bool):Void
 	{
+		if(!show)
+		{
+			for (button in pad) button.visible = false;
+			return;
+		}
+
 		var game = FlxG.game;
 		if(game == null || game.parent == null) return;
 
@@ -1326,13 +1341,21 @@ class TouchMenus implements TouchArea
 
 	public function touch(points:Array<FlxPoint>, held:Map<String, Bool>):Void
 	{
+		tapTarget = null;
 		var target:flixel.FlxState = screen();
 		// (the touch buttons' editor is used with the finger as the mouse, and the pad would be over the buttons being moved)
 		if(Std.isOfType(target, options.TouchButtonsEditorSubState)) target = null;
 		var active:Bool = target != null && TouchControls.menusTouched() && (!TouchControls.fromMouse || TouchControls.mouseIsTouch);
 		var shown:Bool = target != null && TouchControls.menusTouched() && !Std.isOfType(target, states.TitleState);
 		showBack(shown);
+		var showPad = shown && ClientPrefs.data.menuTouchPad;
 
+		if(tracking && gestureScreen != target)
+		{
+			gestureScreen = null;
+			tracking = false;
+			startedOnPad = points.length > 0;
+		}
 		// the pad: every finger on one of its buttons holds its key
 		for (i in 0...padPressed.length) padPressed[i] = false;
 		var screenKeys:Array<Array<String>> = (target != null) ? SCREEN_KEYS.get(Type.getClassName(Type.getClass(target))) : null;
@@ -1341,14 +1364,20 @@ class TouchMenus implements TouchArea
 		var free:Array<FlxPoint> = [];
 		for (point in points)
 		{
+			// A gesture that started outside the pad keeps scrolling even when it crosses A/B.
+			if(tracking)
+			{
+				free.push(point);
+				continue;
+			}
 			var key:String = (screenKeys != null) ? screenKeyAt(screenKeys, point.x, point.y) : null;
 			if(key != null)
 			{
 				if(!keysNow.contains(key)) keysNow.push(key);
 				continue;
 			}
-			var button:Int = (active && shown) ? padAt(point.x, point.y) : -1;
-			if(button < 0 && active && shown && nearPad(point.x, point.y)) button = -2; //(next to the pad: neither a button nor the screen)
+			var button:Int = (active && showPad) ? padAt(point.x, point.y) : -1;
+			if(button < 0 && active && showPad && nearPad(point.x, point.y)) button = -2; //(next to the pad: neither a button nor the screen)
 			if(TouchControls.logTouches && !tracking && !startedOnPad)
 				TouchControls.logTouch('menu: pad button ' + button + ' | pad drawn at (window) '
 					+ [for (i => b in pad) i + ':' + Math.round(b.x + b.width / 2) + ',' + Math.round(b.y + b.height / 2) + (b.visible ? '' : ' hidden')].join('  '));
@@ -1362,10 +1391,11 @@ class TouchMenus implements TouchArea
 			held.set(PAD_ACTIONS[button], true);
 		}
 		pressKeys(keysNow);
-		placePad(shown);
+		placePad(showPad);
 		placeScreenKeys(screenKeys, keysNow);
 		if(!active)
 		{
+			gestureScreen = null;
 			tracking = false;
 			return;
 		}
@@ -1386,11 +1416,13 @@ class TouchMenus implements TouchArea
 			if(!tracking)
 			{
 				tracking = true;
+				gestureScreen = target;
 				moved = false;
 				startX = stepX = lastX = point.x;
 				startY = stepY = lastY = point.y;
 				startTime = haxe.Timer.stamp();
 			}
+			if(points.length > 1) moved = true;
 			lastX = point.x;
 			lastY = point.y;
 			if(Math.abs(point.x - startX) > TAP_MOVE || Math.abs(point.y - startY) > TAP_MOVE) moved = true;
@@ -1415,6 +1447,7 @@ class TouchMenus implements TouchArea
 
 		if(!tracking) return;
 		tracking = false;
+		gestureScreen = null;
 		if(moved || haxe.Timer.stamp() - startTime > 0.5) return;
 
 		// a touch, where the finger was: a screen can take it itself first (`onTouchTap(x, y):Bool`, the Freeplay menu's DJ and songs)
@@ -1422,7 +1455,13 @@ class TouchMenus implements TouchArea
 		TouchControls.logTouch('menu: tap at game ' + Math.round(lastX) + ',' + Math.round(lastY) + ' on ' + Type.getClassName(Type.getClass(target)));
 		if(onBack(lastX, lastY)) held.set('back', true);
 		else if(Reflect.isFunction(ownTap) && Reflect.callMethod(target, ownTap, [lastX, lastY]) == true) {}
-		else if(!MOUSE_SCREENS.contains(Type.getClassName(Type.getClass(target))) && !pickFromList(target, lastX, lastY, held))
+		else if(MOUSE_SCREENS.contains(Type.getClassName(Type.getClass(target))))
+		{
+			tapX = lastX;
+			tapY = lastY;
+			tapTarget = target;
+		}
+		else if(!pickFromList(target, lastX, lastY, held))
 			held.set('accept', true);
 	}
 

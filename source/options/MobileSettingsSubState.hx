@@ -25,6 +25,10 @@ Buttons: a button per arrow on each side (press ENTER or touch it to move them).
 		};
 		addOption(option);
 
+		addOption(new Option('Menu Touch Pad',
+			'Show the direction buttons and A/B in menus. You can also tap items and swipe to move.',
+			'menuTouchPad', BOOL));
+
 		var option:Option = new Option('Touch Controls Opacity',
 			'How visible the touch controls are.',
 			'touchOpacity',

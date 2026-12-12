@@ -36,7 +36,7 @@ import funkin.mobile.ui.options.objects.HitboxShowcase;
 import funkin.mobile.ui.FunkinHitbox;
 import funkin.util.TouchUtil;
 import funkin.util.MathUtil;
-import funkin.ui.MusicBeatSubState;
+import backend.MusicBeatSubstate as MusicBeatSubState;
 import funkin.ui.AtlasText;
 import funkin.ui.FullScreenScaleMode;
 import funkin.graphics.shaders.HSVShader;

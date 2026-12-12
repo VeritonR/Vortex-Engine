@@ -125,6 +125,7 @@ class VSliceScripts
 		funkin.play.notes.Strumline, funkin.play.notes.notekind.NoteKindManager, funkin.play.notes.notekind.ScriptedNoteKind,
 		funkin.play.song.ScriptedSong, funkin.play.stage.Stage.ScriptedStage,
 		funkin.save.Save, funkin.util.Constants,
+		funkin.ui.MusicBeatState, funkin.ui.MusicBeatSubState,
 		funkin.ui.options.OptionsState, funkin.ui.options.PreferencesMenu, funkin.ui.options.ControlsMenu, funkin.ui.options.InputItem,
 		funkin.ui.options.OptionsState.OptionsMenu, funkin.ui.Codex, funkin.ui.options.items.CheckboxPreferenceItem,
 		funkin.ui.options.items.NumberPreferenceItem, funkin.ui.options.items.EnumPreferenceItem,
@@ -311,24 +312,66 @@ class VSliceScripts
 	static function loadModScripts(mod:String):Int
 	{
 		#if MODS_ALLOWED
-		var count:Int = HxcRuntime.loadFolder(Paths.mods('$mod/scripts'));
-
-		// (looking for them goes through every file of the mod: done once)
-		var loose:Array<String> = looseScripts.get(mod);
-		if(loose == null)
-		{
-			loose = HxcRuntime.findFiles(Paths.mods(mod), ['scripts']);
-			looseScripts.set(mod, loose);
-		}
-		for (path in loose) count += HxcRuntime.loadFile(path);
+		var count = 0;
+		var files = modFiles(mod);
+		for(path in files.source) if(HxcRuntime.isImportFile(path)) HxcRuntime.loadFile(path);
+		for(path in files.source) if(!HxcRuntime.isImportFile(path)) count += HxcRuntime.loadFile(path);
 		return count;
 		#else
 		return 0;
 		#end
 	}
 
-	// The .hxc files of each mod that aren't in its "scripts" folder, see loadModScripts()
-	static var looseScripts:Map<String, Array<String>> = [];
+	static var scriptFiles:Map<String, {source:Array<String>, compiled:Array<String>}> = [];
+
+	#if MODS_ALLOWED
+	static function modFiles(mod:String)
+	{
+		var files = scriptFiles.get(mod);
+		if(files == null)
+		{
+			var compiled = [];
+			var source = HxcRuntime.findFiles(Paths.mods('$mod/scripts'), null, null, compiled);
+			HxcRuntime.findFiles(Paths.mods(mod), ['scripts'], source, compiled);
+			compiled.sort(Reflect.compare);
+			files = {source: source, compiled: compiled};
+			scriptFiles.set(mod, files);
+		}
+		return files;
+	}
+
+	static function loadCompiled(owners:Array<String>):Void
+	{
+		var paths = [for(owner in owners) if(modFiles(owner).compiled.length > 0) owner];
+		if(paths.length == 0) return;
+		var byId:Map<String, String> = [];
+		var dependencies:Map<String, Array<String>> = [];
+		for(owner in paths)
+		{
+			try
+			{
+				var raw = File.getContent(Paths.mods(owner + '/' + PolymodCompat.META_FILE));
+				if(raw.charCodeAt(0) == 0xfeff) raw = raw.substr(1);
+				var meta:Dynamic = tjson.TJSON.parse(raw);
+				if(meta.id != null) byId.set(meta.id, owner);
+				if(meta.dependencies != null) dependencies.set(owner, Reflect.fields(meta.dependencies));
+			}
+			catch(e:Dynamic) warn('Could not read compiled script dependencies of "$owner": $e', true);
+		}
+		var visited:Map<String, Bool> = [];
+		function loadOwner(owner:String):Void
+		{
+			if(visited.exists(owner)) return;
+			visited.set(owner, true);
+			var needs = dependencies.get(owner);
+			if(needs != null) for(id in needs) if(byId.exists(id)) loadOwner(byId[id]);
+			for(path in modFiles(owner).compiled)
+				try funkin.modding.CppiaScripts.load(path)
+				catch(e:Dynamic) warn('Could not load compiled script "$path": $e', true);
+		}
+		for(owner in paths) loadOwner(owner);
+	}
+	#end
 
 	// ------------------------------------------------------------------------------------------
 	// Loading
@@ -433,11 +476,28 @@ class VSliceScripts
 			'funkin.modding.compat.StickerSubState' => funkin.ui.transition.stickers.StickerSubState,
 			'funkin.modding.compat.HTML5Video' => funkin.graphics.video.FunkinVideoSprite,
 			'funkin.play.character.CharacterData.CharacterDataParser' => funkin.data.character.CharacterDataParser,
+			'funkin.touch.input.PreciseInputHandler' => funkin.mobile.input.PreciseInputHandler,
+			'funkin.touch.ui.FunkinButton' => funkin.mobile.ui.FunkinButton,
+			'funkin.touch.ui.FunkinHitbox.FunkinHint' => funkin.mobile.ui.FunkinHitbox.FunkinHint,
+			'funkin.touch.ui.FunkinHitbox.FunkinHintAlphaStyle' => funkin.mobile.ui.FunkinHitbox.FunkinHintAlphaStyle,
+			'funkin.touch.ui.options.ControlsSchemeMenu' => funkin.mobile.ui.options.ControlsSchemeMenu,
+			'funkin.touch.ui.options.objects.SchemeMenuButton' => funkin.mobile.ui.options.objects.SchemeMenuButton,
+			'funkin.touch.ui.options.objects.HitboxShowcase' => funkin.mobile.ui.options.objects.HitboxShowcase,
+			'funkin.touch.ui.FunkinOptionsButton' => funkin.mobile.ui.mainmenu.FunkinOptionsButton,
+			'funkin.util.mobile.DeviceTierUtil' => funkin.util.mobile.DeviceTierUtil,
+			'funkin.util.assets.StagedCache' => funkin.util.assets.StagedCache,
 			'funkin.touch.input.ControlsHandler' => funkin.mobile.input.ControlsHandler,
 			'funkin.touch.ui.FunkinBackButton' => funkin.mobile.ui.FunkinBackButton,
 			'funkin.touch.ui.FunkinHitbox' => funkin.mobile.ui.FunkinHitbox,
 			'funkin.graphics.framebuffer.FixedBitmapData' => openfl.display.BitmapData
 		]:Map<String, Dynamic>)) HxcRuntime.customImports.set(name, cls);
+		// Enum abstracts are erased by Haxe. Scripts need the values when comparing a button or selecting a layout.
+		HxcRuntime.customImports.set('funkin.util.mobile.DeviceTierUtil.DeviceTier', {LOW: 0, MID: 1, HIGH: 2});
+		HxcRuntime.customImports.set('funkin.touch.ui.FunkinButton.FunkinButtonStatus', {NORMAL: 0, PRESSED: 1});
+		HxcRuntime.customImports.set('funkin.touch.ui.FunkinHitbox.FunkinHitboxControlSchemes', {
+			Arrows: 'Arrows', FourLanes: 'Four Lanes', DoubleThumbTriangle: 'Double Thumb Triangle',
+			DoubleThumbSquare: 'Double Thumb Square', DoubleThumbDPad: 'Double Thumb DPad'
+		});
 		// (the song capsules of V-Slice's Freeplay: here they're the engine's own, made the same way)
 		HxcRuntime.customImports.set('funkin.ui.freeplay.SongMenuItem', objects.freeplay.FreeplayCapsule);
 		HxcRuntime.customImports.set('funkin.ui.freeplay.CapsuleNumber', objects.freeplay.FreeplayCapsule.CapsuleNumber);
@@ -973,6 +1033,10 @@ class VSliceScripts
 			return target;
 		}));
 		HxcRuntime.memberReplacements.set('stamp', stampAtlas);
+		// Older interpreted mods request the raw string with an optional flag.
+		HxcRuntime.memberReplacements.set('getHoldNoteAssetPath', ['funkin.play.notes.notestyle.NoteStyle' =>
+			Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+				return cast(args[0], funkin.play.notes.notestyle.NoteStyle).legacyHoldNoteAssetPath(args[1] == true))]);
 
 		// A texture atlas sprite's `animation.play()` plays only what it has as an animation, like V-Slice's (see AtlasPlayer.playByScript())
 		var atlasPlay:Map<String, Dynamic> = [];
@@ -1350,6 +1414,7 @@ class VSliceScripts
 		// loaded for the mod's songs too (the V-Slice content that comes with the engine), and the mod's own take the place of the ones
 		// that have the same name. A mod with no scripts at all still has V-Slice's own song events to be run by this.
 		songMod = modulesOnly ? null : mod;
+		loadCompiled(everySong.concat(modulesOnly || everySong.contains(mod) ? [] : [mod]));
 		for (owner in owners.isolated)
 		{
 			var cached = globalModulesByMod.get(owner);
@@ -2206,7 +2271,41 @@ class VSliceScripts
 				break;
 			}
 		modules.push(module);
+		var children = addedModules.get(module);
+		if(children != null) for(child in children) if(!modules.contains(child)) registerModule(child);
 	}
+
+	static var addedModules:haxe.ds.ObjectMap<HxcInstance, Array<HxcInstance>> = new haxe.ds.ObjectMap();
+
+	public static function addModule(base:Module):Void
+	{
+		if(base == null) return;
+		var script = HxcRuntime.getInstance(base);
+		if(script == null)
+		{
+			var name = Type.getClassName(Type.getClass(base));
+			var owner = funkin.modding.CppiaScripts.origin(name);
+			if(owner == null && eventTarget != null) owner = eventTarget.cls.module.path;
+			var module = new hxc.HxcRuntime.HxcModule(owner);
+			var parts = name.split('.');
+			var shortName = parts.pop();
+			module.pack = parts.length == 0 ? null : parts.join('.');
+			var cls = new hxc.HxcRuntime.HxcClass({name:shortName, params:{}, meta:[], isPrivate:false,
+				extend:null, implement:[], fields:[], isExtern:false}, module);
+			script = HxcRuntime.instantiate(cls, [], base);
+		}
+		if(script == null) return;
+		if(eventTarget != null && eventTarget != script)
+		{
+			var children = addedModules.get(eventTarget);
+			if(children == null) addedModules.set(eventTarget, children = []);
+			if(!children.contains(script)) children.push(script);
+			moduleMods.set(script, moduleMods.get(eventTarget));
+		}
+		registerModule(script);
+	}
+
+	public static function sortModules():Void modules.sort(moduleOrder);
 
 	static function sessionModule(cls:HxcClass):HxcInstance
 	{
@@ -2238,7 +2337,8 @@ class VSliceScripts
 	public static function clearModuleCache():Void
 	{
 		globalModulesByMod.clear();
-		looseScripts.clear();
+		scriptFiles.clear();
+		addedModules = new haxe.ds.ObjectMap();
 		var previous = sessionModules;
 		sessionModules = [];
 		pendingModuleCreate = new haxe.ds.ObjectMap();
@@ -2303,6 +2403,7 @@ class VSliceScripts
 
 	static function clear():Void
 	{
+		funkin.modding.CppiaScripts.reset();
 		kindStyles = [];
 		funkin.data.story.level.LevelRegistry.instance.clearCache();
 		songScripts = [];
@@ -2566,11 +2667,11 @@ class VSliceScripts
 		var began:Float = FrameProfile.enabled ? haxe.Timer.stamp() : 0;
 		var previousTarget:HxcInstance = eventTarget;
 		eventTarget = target;
-		target.call('onScriptEvent', [event]);
+		callEventHandler(target, 'onScriptEvent', event);
 		if(event.shouldPropagate)
 		{
 			var callback:String = ScriptEventType.callbacks.get(event.type);
-			if(callback != null) target.call(callback, [event]);
+			if(callback != null) callEventHandler(target, callback, event);
 		}
 		eventTarget = previousTarget;
 		if(FrameProfile.enabled) FrameProfile.since('      ' + target.cls.name + ': ' + event.type, began); //(--perf: which script costs)
@@ -2579,6 +2680,35 @@ class VSliceScripts
 		if(owner != null) Mods.currentModDirectory = oldMod;
 		if(helper != null) Paths.scriptModDirectory = oldHelper;
 		#end
+	}
+
+	static function callEventHandler(target:HxcInstance, name:String, event:ScriptEvent):Void
+	{
+		if(game == null || (event.type != ScriptEventType.PAUSE && event.type != ScriptEventType.GAME_OVER))
+		{
+			target.call(name, [event]);
+			return;
+		}
+		var playing = game;
+		var canceled = event.eventCanceled;
+		var propagate = event.shouldPropagate;
+		var dead = playing.isDead;
+		var update = playing.persistentUpdate;
+		var draw = playing.persistentDraw;
+		var sub = playing.subState;
+		var requested = @:privateAccess playing._requestedSubState;
+		var before = HxcRuntime.errorCount;
+		target.call(name, [event]);
+		if(HxcRuntime.errorCount != before)
+		{
+			// Preserve other handlers' decisions and any screen already requested by this one.
+			if(game != playing || playing.subState != sub || @:privateAccess playing._requestedSubState != requested) return;
+			@:privateAccess event.eventCanceled = canceled;
+			@:privateAccess event.shouldPropagate = propagate;
+			playing.isDead = dead;
+			playing.persistentUpdate = update;
+			playing.persistentDraw = draw;
+		}
 	}
 
 	#if flxanimate
@@ -3702,6 +3832,7 @@ class VSliceScripts
 		logHeader = 'Mods: ' + mods.join(', ') + '\n' + 'Menu: $stateName\n' + 'Date: ' + Date.now().toString() + '\n';
 
 		StepLog.add('Loading the scripts of ' + mods.join(', ') + ' for a menu: $stateName');
+		loadCompiled(mods);
 
 		var oldMod:String = Mods.currentModDirectory;
 		for (mod in mods)

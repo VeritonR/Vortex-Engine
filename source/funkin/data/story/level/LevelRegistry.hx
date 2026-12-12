@@ -13,6 +13,7 @@ class LevelRegistry
 	public static final LEVEL_DATA_VERSION_RULE:String = '>=1.0.0 <1.1.0';
 
 	public static var instance:LevelRegistry = new LevelRegistry();
+	public static function get_instance():LevelRegistry return instance;
 
 	public function new() {}
 

@@ -15,6 +15,12 @@ class ModuleHandler
 		return backend.VSliceScripts.getModule(moduleId);
 	}
 
+	public static function addToModuleCache(module:Module):Void
+		backend.VSliceScripts.addModule(module);
+
+	public static function reorderModuleCache():Void
+		backend.VSliceScripts.sortModules();
+
 	public static function activateModule(moduleId:String):Void
 	{
 		var module:Module = getModule(moduleId);

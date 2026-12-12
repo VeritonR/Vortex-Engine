@@ -44,7 +44,7 @@ class FunkinMemory
 	{
 		if(style == null) return;
 
-		for (path in [style.getNoteAssetPath(), style.getHoldNoteAssetPath(), style.getStrumlineAssetPath(), style.getSplashAssetPath()])
+		for (path in [style.getNoteAssetPath(), style.legacyHoldNoteAssetPath(), style.getStrumlineAssetPath(), style.getSplashAssetPath()])
 			if(path != null) cacheTexture(path);
 		for (direction in 0...4)
 			cacheTexture(style.getHoldCoverDirectionAssetPath(direction));

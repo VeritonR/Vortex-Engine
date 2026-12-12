@@ -73,9 +73,34 @@ class Paths
 		return fromItsMod('images/$name.png', () -> backend.Paths.image(name, libraryOf(key, library, 'images/$name.png', IMAGE)));
 	}
 
-	public static function getSparrowAtlas(key:String, ?library:String):FlxAtlasFrames
+	public static function getSparrowAtlas(key:String, ?library:String, modId:String = ''):FlxAtlasFrames
 	{
 		var name:String = stripLibrary(key);
+		#if MODS_ALLOWED
+		if(modId != null && modId.length > 0)
+		{
+			var folder = backend.PolymodCompat.folderForModId(modId);
+			var image:String = null;
+			var xml:String = null;
+			if(folder != null)
+			{
+				var paths = ['images/$name', name];
+				if(library != null && library.length > 0) paths.unshift('$library/images/$name');
+				for(path in paths)
+				{
+					xml = backend.PolymodCompat.findFile(folder, path + '.xml');
+					if(xml == null) continue;
+					image = backend.PolymodCompat.findFile(folder, path + '.png');
+					if(image == null) image = backend.PolymodCompat.findFile(folder, path + '.astc');
+					if(image != null) break;
+				}
+			}
+			if(image == null || xml == null) throw 'Could not load Sparrow atlas "$key" from mod "$modId"';
+			var bitmap = Assets.getBitmapData(image);
+			if(bitmap == null) throw 'Could not decode atlas image "$image"';
+			return backend.Paths.emptyZeroFrames(FlxAtlasFrames.fromSparrow(bitmap, sys.io.File.getContent(xml)));
+		}
+		#end
 		return fromItsMod('images/$name.png', () -> backend.Paths.getSparrowAtlas(name));
 	}
 
@@ -179,7 +204,14 @@ class Paths
 
 	// A mod's own font, then V-Slice's (the engine's "vcr.ttf" is another font, its HUD's, and scripts lay their texts out by
 	// V-Slice's: spaces to line words up), then the engine's
-	public static function font(key:String):String
+	public static function font(key:String, ext:String = 'ttf', validate:Bool = true):String
+	{
+		if(key.indexOf('/') >= 0) return funkin.assets.Paths.font(key, ext, validate);
+		return fontFile(haxe.io.Path.extension(key) == '' && ext != null && ext != '' ? key + '.' + ext : key);
+	}
+
+	@:allow(funkin.assets.Paths)
+	static function fontFile(key:String):String
 	{
 		var found:String = backend.Paths.font(key);
 		#if sys

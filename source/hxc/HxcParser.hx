@@ -24,6 +24,7 @@ class HxcParser extends Parser
 	 */
 	public static final DEFINES:Array<String> = ['sys', 'cpp', 'desktop', #if windows 'windows', #end #if mac 'mac', #end #if linux 'linux', #end
 		#if hxvlc 'hxvlc', #end
+		#if (cpp && scriptable) 'FEATURE_CPPIA', 'POLYMOD_CPPIA', #end
 		'FEATURE_FUNKVIS', 'FEATURE_LOG_TRACE', 'FEATURE_NAUGHTYNESS', 'FEATURE_OPEN_URL', 'FEATURE_PARTIAL_SOUNDS', 'FEATURE_POLYMOD_MODS',
 		'FEATURE_VIDEO_PLAYBACK', 'FEATURE_VIDEO_SUBTITLES', 'FEATURE_DISCORD_RPC', 'FEATURE_LOST_FOCUS_VOLUME', 'FEATURE_DEBUG_MENU',
 		'FEATURE_CHART_EDITOR', 'FEATURE_STAGE_EDITOR', 'FEATURE_ANIMATION_EDITOR', 'FEATURE_LAG_ADJUSTMENT', 'FEATURE_SCREENSHOTS',

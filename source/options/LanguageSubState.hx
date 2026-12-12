@@ -139,11 +139,15 @@ class LanguageSubState extends MusicBeatSubstate
 
 		// (a click on a line picks it, and a click on the one picked uses it)
 		var clicked:Bool = false;
-		if(FlxG.mouse.justPressed && FlxG.mouse.screenX >= PANEL_X && FlxG.mouse.screenX < PANEL_X + PANEL_W)
+		var menuClick = backend.TouchControls.menuClick(this);
+		var touchTap = backend.TouchControls.TouchMenus.tapTarget == this;
+		var clickX = touchTap ? backend.TouchControls.TouchMenus.tapX : FlxG.mouse.screenX;
+		var clickY = touchTap ? backend.TouchControls.TouchMenus.tapY : FlxG.mouse.screenY;
+		if(menuClick && clickX >= PANEL_X && clickX < PANEL_X + PANEL_W)
 			for (i => text in rows)
 			{
 				var top:Float = text.y - 10;
-				if(!text.visible || FlxG.mouse.screenY < top || FlxG.mouse.screenY >= top + ROW_H) continue;
+				if(!text.visible || clickY < top || clickY >= top + ROW_H) continue;
 				if(i == curSelected) clicked = true;
 				else changeSelected(i - curSelected);
 				break;

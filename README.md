@@ -57,7 +57,7 @@ Vortex Engine is made and maintained by **VeritonR**, who has been modding FNF s
 |---|---|
 | **Base** | Psych Engine 1.0.4 |
 | **Platforms** | Windows, and Android 7 or newer (32 and 64-bit, libraries aligned for 16 KB memory pages). Linux and Mac have Psych Engine's setup script |
-| **V-Slice mods** | 0.8.x API (0.8.0 to 0.8.7), metadata 2.0.x to 2.2.x, Polymod folders and merges. 0.9 (playtest) folder layout, base game files by their 0.9 paths (`assets/compat/vslice-0.9-paths.txt`, made by `art/build_vslice09_paths.hxml`). `.hxc` scripts run on the engine's own interpreter (`.cppia` scripts don't run) |
+| **V-Slice mods** | 0.8.x API (0.8.0 to 0.8.7), metadata 2.0.x to 2.2.x, Polymod folders and merges. 0.9 (playtest) folder layout, base game files by their 0.9 paths (`assets/compat/vslice-0.9-paths.txt`, made by `art/build_vslice09_paths.hxml`). `.hxc` scripts run on the engine's own interpreter and can import classes exported by compatible `.cppia` modules. Compiled modules must match the native class and method signatures in the Vortex build |
 | **Psych mods** | 1.0.4, with compatibility for 0.4 to 0.7.3 scripts |
 | **Codename Engine** | Charts only (strumlines, events, BPM changes) |
 | **Scripts** | Lua (LuaJIT), HScript (hscript-iris), `.hxc`, and state scripts for the menus |
@@ -140,6 +140,7 @@ Use the [issue forms](https://github.com/VeritonR/Vortex-Engine/issues/new/choos
 * MaliciousBunny - Video for the Final Update.
 * The Funkin' Crew - Friday Night Funkin' and V-Slice.
 * Rozebud - Artist from FPS Plus Engine, the spritesheet for the chart editor's lil' buddies.
+* Lele_arj - Artist from the spritesheet for the extra lil' buddies chart editor's sprites.
 * The Android Open Source Project and Binomial (Basis Universal) - ASTC image decoder (Apache License 2.0).
 
 ***

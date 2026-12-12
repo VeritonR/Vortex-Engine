@@ -50,6 +50,7 @@ import states.TitleState;
 	public var supersampling:String = 'Off'; //the game drawn bigger than the window and shrunk to it, like DSR (see backend.Supersampling)
 	public var wideScreen:Bool = false; //on a window wider (or taller) than 16:9 the stage of a song fills it instead of black bars (see backend.GameScaleMode)
 	public var touchControls:String = #if mobile 'Arrows' #else 'Off' #end; //how songs are played by touching the screen (see backend.TouchControls)
+	public var menuTouchPad:Bool = true;
 	public var touchOpacity:Float = 1;
 	public var touchArrowSize:Float = 1; //how big the player's arrows are with the touch controls (times the size they have, see backend.TouchControls.layoutStrums())
 	public var touchButtonsLeft:Array<Float> = [0, 0]; //'Buttons': how far the left column of buttons was moved, in the game's pixels (see options.TouchButtonsEditorSubState)

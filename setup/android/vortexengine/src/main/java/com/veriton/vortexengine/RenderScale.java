@@ -172,7 +172,7 @@ public class RenderScale
 		}
 	}
 
-	private static Activity activity()
+	static Activity activity()
 	{
 		Object value = field("mSingleton");
 		return (value instanceof Activity) ? (Activity) value : null;

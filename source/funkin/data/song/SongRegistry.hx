@@ -15,6 +15,7 @@ import thx.semver.Version;
 class SongRegistry
 {
 	public static var instance:SongRegistry = new SongRegistry();
+	public static function get_instance():SongRegistry return instance;
 
 	// (the versions of V-Slice's song files it reads)
 	public static final SONG_METADATA_VERSION:String = '2.2.9';

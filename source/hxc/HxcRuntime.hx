@@ -437,7 +437,7 @@ class HxcRuntime
 	 *
 	 * @param skip 	Folders right inside this one to leave out.
 	 */
-	public static function findFiles(folder:String, ?skip:Array<String>, ?found:Array<String>):Array<String>
+	public static function findFiles(folder:String, ?skip:Array<String>, ?found:Array<String>, ?compiled:Array<String>):Array<String>
 	{
 		if(found == null) found = [];
 		if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) return found;
@@ -450,7 +450,8 @@ class HxcRuntime
 			{
 				if(lower.endsWith('.hxc') || isClassScript(path) || isImportFile(path)) found.push(path);
 			}
-			else if((skip == null || !skip.contains(file)) && FileSystem.isDirectory(path)) findFiles(path, null, found);
+			else if(compiled != null && lower.endsWith('.cppia') && !FileSystem.isDirectory(path)) compiled.push(path);
+			else if((skip == null || !skip.contains(file)) && FileSystem.isDirectory(path)) findFiles(path, null, found, compiled);
 		}
 		return found;
 	}
@@ -786,6 +787,7 @@ class HxcRuntime
 	 */
 	public static function resolveImport(path:String):Dynamic
 	{
+		if(funkin.modding.CppiaScripts.managed(path)) return funkin.modding.CppiaScripts.resolve(path);
 		if(importCache.exists(path)) return importCache.get(path);
 
 		var result:Dynamic = null;
@@ -931,6 +933,8 @@ class HxcRuntime
 	{
 		if(object == null) return;
 
+		if(funkin.modding.CppiaScripts.exists(Type.getClassName(Type.getClass(object))) && Reflect.hasField(object, '_asc'))
+			Reflect.setField(object, '_asc', instance);
 		if(Std.isOfType(object, IHxcScripted)) cast(object, IHxcScripted).__hxc = instance;
 		else
 		{
@@ -1116,12 +1120,14 @@ class HxcRuntime
 	 * says nothing about the mod.
 	 */
 	public static var quietErrors:Bool = false;
+	public static var errorCount(default, null):Int = 0;
 
 	/**
 	 * Reports an error of a script, each different one only once: something broken on an update would be reported every frame.
 	 */
 	public static function reportError(className:String, funcName:String, error:Dynamic):Void
 	{
+		errorCount++;
 		var message:String = '$className.$funcName(): ' + describeError(error);
 		// (an error is reported once, but it happens every time: on phones each one is slow, see backend.FrameProfile)
 		backend.FrameProfile.count('script error: ' + message.substr(0, 140));

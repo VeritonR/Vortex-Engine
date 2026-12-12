@@ -34,7 +34,7 @@ import funkin.graphics.video.FunkinVideoSprite;
 #if FEATURE_TOUCH_CONTROLS
 import funkin.util.TouchUtil;
 #end
-import funkin.ui.MusicBeatState;
+import backend.MusicBeatState;
 import funkin.ui.FullScreenScaleMode;
 import flixel.FlxG;
 import flixel.math.FlxMath;

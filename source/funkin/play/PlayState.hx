@@ -487,16 +487,18 @@ class PlayState
 	public var isChartingMode(get, never):Bool;
 	function get_isChartingMode():Bool return states.PlayState.chartingMode;
 
-	public var isPlayerDying(get, never):Bool;
-	function get_isPlayerDying():Bool return game.isDead;
+	public var isPlayerDying(get, set):Bool;
+	public function get_isPlayerDying():Bool return get_isGameOverState();
+	public function set_isPlayerDying(value:Bool):Bool return set_isGameOverState(value);
 
 	// If something is open over the song (the pause menu, a mod's own, the game over...): what scripts check to stop what they do
 	// on every frame, like on V-Slice
 	public var isGamePaused(get, never):Bool;
 	function get_isGamePaused():Bool return game.subState != null;
 
-	public var isGameOverState(get, never):Bool;
-	function get_isGameOverState():Bool return Std.isOfType(game.subState, substates.GameOverSubstate);
+	public var isGameOverState(get, set):Bool;
+	public function get_isGameOverState():Bool return game.isDead || Std.isOfType(game.subState, substates.GameOverSubstate);
+	public function set_isGameOverState(value:Bool):Bool return game.isDead = value;
 
 	// scripts set it to keep the game from being paused while they show something at the end
 	public var isSongEnd(get, set):Bool;

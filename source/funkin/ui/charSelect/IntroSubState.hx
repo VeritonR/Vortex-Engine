@@ -31,7 +31,7 @@ import funkin.graphics.video.FlxVideo;
 #if hxvlc
 import funkin.graphics.video.FunkinVideoSprite;
 #end
-import funkin.ui.MusicBeatSubState;
+import backend.MusicBeatSubstate as MusicBeatSubState;
 import funkin.save.Save;
 
 /**

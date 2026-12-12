@@ -231,6 +231,7 @@
 	<haxedef name="message.reporting" value="pretty" />
 
 	<!--Macro fixes-->
+	<haxedef name="scriptable" if="cpp MODS_ALLOWED" />
 	<haxeflag name="--macro" value="allowPackage('flash')" />
 	<haxeflag name="--macro" value="include('my.pack')" />
 
@@ -246,6 +247,7 @@
 		<haxeflag name="--macro" value="include('openfl', true, ['openfl._internal.*'])" />
 		<haxeflag name="--macro" value="include('lime', true, ['lime.tools.*', 'lime._internal.*'])" />
 		<haxeflag name="--macro" value="include('funkin', true)" />
+		<haxeflag name="--macro" value="include('polymod.hscript', true)" if="cpp"/>
 	</section>
 
 	<!-- _________________________________ Custom _______________________________ -->

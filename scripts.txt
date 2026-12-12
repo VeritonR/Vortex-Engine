@@ -4,6 +4,9 @@
 This guide covers Vortex additions to Psych Engine 1.0.4 scripting.
 
 V-Slice (.hxc) module and registry APIs:
+  funkin.modding.CppiaScripts.list(), exists(name), resolve(name), listExtending(baseName)
+  CppiaScripts.create(name, args), call(name, method, args), getField(name, field), setField(name, field, value)
+  These use the fully qualified class names exported by loaded PolymodCppiaManifest classes.
   ModuleHandler.clearModuleCache() disposes of module instances. Normal state changes keep the same module.
   SongRegistry.instance.fetchEntry(songId, {variation: "pico"}) selects that variation's script when available.
   SongRegistry.instance.fetchEntryMetadataVersion(songId, variation) reads the version of the metadata on disk.
@@ -231,6 +234,12 @@ Mouse cursor: an image at images/cursor.png (the game's or a mod's: the mod bein
     Scripts can still change it at any time with FlxG.mouse.load(...): it's set again on the next screen.
 Camera angle: turning a camera (setProperty('camGame.angle', 10) / camHUD) no longer leaves empty corners - scripts
     like "zCameraFix" aren't needed anymore.
+V-Slice 0.9 (.hxc) touch and memory APIs:
+    funkin.touch.ui.FunkinButton                 // onDown, onOut and onUp signals
+    funkin.touch.ui.FunkinHitbox.FunkinHint      // follow(sprite), optional columnWidth in game pixels
+    funkin.util.mobile.DeviceTierUtil.tier       // DeviceTier.LOW, MID or HIGH
+    funkin.util.assets.StagedCache               // a mod-owned cache: preparePurgeCache(), get(key), purgeCache()
+
 Play as Opponent and V-Slice scripts: what V-Slice scripts know as "playerStrumline" is the side being played and
     "opponentStrumline" the one the computer plays, so a mod that hides or fades "the opponent's notes" doesn't hide the
     ones the player has to hit. If a song hides the whole HUD while the player has notes coming, it shows up until they're played.

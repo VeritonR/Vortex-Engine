@@ -29,7 +29,8 @@ class NoteStyleRegistry
 	var baseCache:Map<String, NoteStyle> = [];
 	var cachedMod:String = null;
 
-	public function fetchEntry(id:String):NoteStyle
+	// The 0.9 registry passes an empty NoteStyleEntryParams object (or null).
+	public function fetchEntry(id:String, ?params:{}):NoteStyle
 	{
 		if(id == null || id.length < 1) return null;
 

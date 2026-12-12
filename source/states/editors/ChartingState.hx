@@ -256,6 +256,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var waveformTarget:WaveformTarget = INST;
 
 	var lilBf:FlxSprite;
+	var lilExtraBf:FlxSprite;
     var lilOpp:FlxSprite;
     var lilExtraOpp:FlxSprite;
 
@@ -379,6 +380,23 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilBf.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilBf.updateHitbox();
         add(lilBf);
+		
+		lilExtraBf = new FlxSprite(0, 0);
+        lilExtraBf.antialiasing = false;
+        lilExtraBf.frames = Paths.getSparrowAtlas('ChartEditor/lilExtraBuddie');
+        lilExtraBf.animation.addByPrefix('idle', 'idle', 12);
+        lilExtraBf.animation.play('idle');
+        
+        lilExtraBf.animation.addByPrefix('0', 'left', 12);
+        lilExtraBf.animation.addByPrefix('1', 'down', 12);
+        lilExtraBf.animation.addByPrefix('2', 'up', 12);
+        lilExtraBf.animation.addByPrefix('3', 'right', 12);
+        lilExtraBf.scrollFactor.set(0, 0);
+        lilExtraBf.scale.set(0.33, 0.33);
+        lilExtraBf.x = 275;
+        lilExtraBf.y = FlxG.height - 266 - PLAYBAR_SPACE;
+        lilExtraBf.updateHitbox();
+        add(lilExtraBf);
 
         lilOpp = new FlxSprite(0, 0);
         lilOpp.antialiasing = false;
@@ -622,7 +640,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			openNewChart();
 		}
-		lilExtraOpp.visible = getExtras().length > 0;
+		lilExtraOpp.visible = getExtras().length >= 1;
+		lilExtraBf.visible = getExtras().length >= 2;
 
 		updateJsonData();
 		
@@ -925,6 +944,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var lilBfResetAnim:Float = 0;
     var lilOppResetAnim:Float = 0;
     var lilExtraOppResetAnim:Float = 0;
+    var lilExtraBfResetAnim:Float = 0;
 
 	var lastBeatHit:Int = 0;
 	override function update(elapsed:Float)
@@ -1218,6 +1238,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			updateScrollY();
 		}
 
+		if(lilExtraBfResetAnim > 0) {
+            lilExtraBfResetAnim -= elapsed;
+            if(lilExtraBfResetAnim <= 0) {
+                lilExtraBf.animation.play('idle');
+                lilExtraBfResetAnim = 0;
+            }
+        }
+		
 		if(lilExtraOppResetAnim > 0) {
             lilExtraOppResetAnim -= elapsed;
             if(lilExtraOppResetAnim <= 0) {
@@ -1793,23 +1821,34 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							strumNote.resetAnim = Math.max(Conductor.stepCrochet * 1.25, note.sustainLength) / 1000 / playbackRate;
 						}
 					}
-					if (!note.noAnimation) {
-                        if (note.singers != null && note.singers != ExtraCharacter.MAIN)
+					var extras = getExtras();
+					var anim = Std.string(note.noteData % 4);
+					var duration = (( Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
+					if (extras.length >= 1 && lilExtraSings(note, extras[0]))
+					{
+						lilExtraOpp.animation.play(anim, true);
+						lilExtraOppResetAnim = duration;
+					}
+
+					if (extras.length >= 2 && lilExtraSings(note, extras[1]))
+					{
+						lilExtraBf.animation.play(anim, true);
+						lilExtraBfResetAnim = duration;
+					}
+
+					if (ExtraCharacter.mainSings(note))
+					{
+					if (note.mustPress)
 						{
-							lilExtraOpp.animation.play("" + (note.noteData % 4), true);
-							lilExtraOppResetAnim = ((Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
+							lilBf.animation.play(anim, true);
+							lilBfResetAnim = duration;
 						}
-						else if (note.mustPress)
-                        {
-                            lilBf.animation.play("" + (note.noteData % 4), true);
-                            lilBfResetAnim = ((Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
-                        }
-                        else
-                        {
-                            lilOpp.animation.play("" + (note.noteData % 4), true);
-                            lilOppResetAnim = ((Conductor.stepCrochet * 3) + note.sustainLength) / 1000 / playbackRate;
-                        }
-                    }
+						else
+						{
+							lilOpp.animation.play(anim, true);
+							lilOppResetAnim = duration;
+						}	
+					}
 
 				}
 			}
@@ -3488,6 +3527,22 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		return PlayState.SONG.vortexCharacters;
 	}
 
+	function lilExtraSings(note:MetaNote,extra:Dynamic):Bool
+	{
+		if (extra == null) return false;
+
+		var who = note.singers;
+		var side:String = ExtraCharacter.SIDES.contains(extra.side) ? extra.side : 'opponent';
+		var sameSide = side == ExtraCharacter.sideOf(note);
+		
+		if (who == ExtraCharacter.ALL)
+			return sameSide;
+		if (ExtraCharacter.hasSinger(who,extra.tag)) return true;
+
+		var useDefault = who == null || who.length == 0 || ExtraCharacter.hasSinger(who, ExtraCharacter.DEFAULT);
+			return useDefault && sameSide && extra.singsAll == true;
+	}
+
 	function getCurExtra():Dynamic
 	{
 		var list:Array<Dynamic> = getExtras();
@@ -4340,9 +4395,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			loadMusic();
 		});
 		var reloadAudioButton:PsychUIButton = new PsychUIButton(objX + 120, objY, 'Reload Audio', function() loadMusic(true), 80);
+		var reloadChartButton = new PsychUIButton(objX + 205, objY, 'Reload Chart', onReloadChart, 80);
+
 
 		#if mac
-		var reloadJsonButton:PsychUIButton = new PsychUIButton(objX + 205, objY, 'Reload JSON', function()
+		var reloadJsonButton:PsychUIButton = new PsychUIButton(objX + 205, objY + 22, 'Reload JSON', function()
 		{
 			var cur = Paths.formatToSongPath(songNameInputText.text);
 			var curdiff = Highscore.formatSong(cur, PlayState.storyDifficulty);
@@ -4399,6 +4456,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(songNameInputText);
 		tab_group.add(allowVocalsCheckBox);
 		tab_group.add(reloadAudioButton);
+		tab_group.add(reloadChartButton);
 		#if mac
 		tab_group.add(reloadJsonButton);
 		#end
@@ -4485,6 +4543,67 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(playerDropDown);
 	}
 	var keyCountStepper:PsychUINumericStepper;
+
+	function onReloadChart():Void
+	{
+		var func:Void->Void = function()
+			{
+				// the ones from a V-Slice song are read from its files again
+				#if MODS_ALLOWED
+				if(PolymodCompat.isVSliceChart(PlayState.SONG))
+				{
+					var reloadedChart:SwagSong = null;
+					try
+					{
+						reloadedChart = PolymodCompat.reloadChart(PlayState.SONG);
+					}
+					catch(e:Exception)
+					{
+						trace(e.stack);
+					}
+
+					if(reloadedChart == null)
+					{
+						showOutput('Error: The V-Slice song this chart came from could not be read again!', true);
+						return;
+					}
+
+					loadChart(reloadedChart);
+					reloadNotesDropdowns();
+					prepareReload();
+					showOutput('Chart reloaded successfully from the V-Slice files!');
+					return;
+				}
+				#end
+
+				if(Song.chartPath == null)
+				{
+					showOutput('You must save/load a Chart first to Reload it!', true);
+					return;
+				}
+	
+				if(FileSystem.exists(Song.chartPath))
+				{
+					try
+					{
+						var reloadedChart:SwagSong = Song.parseJSON(File.getContent(Song.chartPath), null, 'psych_v1', Song.chartPath);
+						loadChart(reloadedChart);
+						reloadNotesDropdowns();
+						prepareReload();
+						showOutput('Chart reloaded successfully!');
+					}
+					catch(e:Exception)
+					{
+						showOutput('Error: ${e.message}', true);
+						trace(e.stack);
+					}
+				}
+				else showOutput('You must save/load a Chart first to Reload it!', true);
+			}
+
+			if(!ignoreProgressCheckBox.checked) openSubState(new Prompt('Warning: Any unsaved progress will be lost', func));
+			else func();
+	}
 
 	function addFileTab()
 	{
@@ -4824,66 +4943,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		btnY++;
 		btnY += 20;
-		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Reload Chart', function()
-		{
-			var func:Void->Void = function()
-			{
-				// the ones from a V-Slice song are read from its files again
-				#if MODS_ALLOWED
-				if(PolymodCompat.isVSliceChart(PlayState.SONG))
-				{
-					var reloadedChart:SwagSong = null;
-					try
-					{
-						reloadedChart = PolymodCompat.reloadChart(PlayState.SONG);
-					}
-					catch(e:Exception)
-					{
-						trace(e.stack);
-					}
-
-					if(reloadedChart == null)
-					{
-						showOutput('Error: The V-Slice song this chart came from could not be read again!', true);
-						return;
-					}
-
-					loadChart(reloadedChart);
-					reloadNotesDropdowns();
-					prepareReload();
-					showOutput('Chart reloaded successfully from the V-Slice files!');
-					return;
-				}
-				#end
-
-				if(Song.chartPath == null)
-				{
-					showOutput('You must save/load a Chart first to Reload it!', true);
-					return;
-				}
-	
-				if(FileSystem.exists(Song.chartPath))
-				{
-					try
-					{
-						var reloadedChart:SwagSong = Song.parseJSON(File.getContent(Song.chartPath), null, 'psych_v1', Song.chartPath);
-						loadChart(reloadedChart);
-						reloadNotesDropdowns();
-						prepareReload();
-						showOutput('Chart reloaded successfully!');
-					}
-					catch(e:Exception)
-					{
-						showOutput('Error: ${e.message}', true);
-						trace(e.stack);
-					}
-				}
-				else showOutput('You must save/load a Chart first to Reload it!', true);
-			}
-
-			if(!ignoreProgressCheckBox.checked) openSubState(new Prompt('Warning: Any unsaved progress will be lost', func));
-			else func();
-		}, btnWid);
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Reload Chart', onReloadChart, btnWid);
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
 		

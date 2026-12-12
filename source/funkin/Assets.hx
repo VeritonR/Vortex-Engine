@@ -113,17 +113,37 @@ class Assets
 		#end
 	}
 
-	public static function getBitmapData(path:Dynamic, useCache:Bool = true):BitmapData
+	public static function getBitmapData(path:Dynamic, useCache:Bool = true, allowCompressedTextures:Bool = true, allowHardwareTextures:Bool = true):BitmapData
 	{
 		if(Std.isOfType(path, BitmapData)) return path;
-		if(Std.isOfType(path, flixel.graphics.FlxGraphic)) return cast(path, flixel.graphics.FlxGraphic).bitmap;
+		if(Std.isOfType(path, flixel.graphics.FlxGraphic))
+		{
+			var graphic:flixel.graphics.FlxGraphic = cast path;
+			return allowHardwareTextures ? graphic.bitmap : backend.Paths.readablePixels(graphic);
+		}
 
 		var found:String = resolve(path);
-		if(found == null) return null;
-
 		#if sys
-		return backend.AstcDecoder.bitmapFromAnyFile(found); //(".astc" images too, see backend.AstcDecoder)
+		if(allowCompressedTextures && (found == null || StringTools.endsWith(found.toLowerCase(), '.png')))
+		{
+			var requested = found != null ? found : getPath(path);
+			if(requested != null && StringTools.endsWith(requested.toLowerCase(), '.png'))
+			{
+				var compressed = resolve(haxe.io.Path.withExtension(requested, 'astc'));
+				if(compressed != null && FileSystem.exists(compressed)) found = compressed;
+			}
+		}
+		if(found == null || !FileSystem.exists(found)) return null;
+		if(useCache && cache.enabled)
+		{
+			var cached = cache.getBitmapData(found);
+			if(cached != null && (allowHardwareTextures || cached.readable)) return cached;
+		}
+		var bitmap = backend.AstcDecoder.bitmapFromAnyFile(found, allowCompressedTextures && allowHardwareTextures);
+		if(bitmap != null && useCache && cache.enabled && !cache.hasBitmapData(found)) cache.setBitmapData(found, bitmap);
+		return bitmap;
 		#else
+		if(found == null) return null;
 		return openfl.utils.Assets.getBitmapData(found, useCache);
 		#end
 	}

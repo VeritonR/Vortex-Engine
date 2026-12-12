@@ -28,7 +28,7 @@ using funkin.util.AnsiUtil;
 import flixel.FlxSprite;
 import funkin.play.PlayState.PlayStateParams;
 import funkin.graphics.FunkinSprite;
-import funkin.ui.MusicBeatState;
+import backend.MusicBeatState;
 import flixel.addons.transition.FlxTransitionableState;
 import funkin.ui.mainmenu.MainMenuState;
 #if mobile
