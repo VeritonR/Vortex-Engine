@@ -1268,7 +1268,7 @@ public var cameraSpeed:Float = 1;
 		cachePopUpScore();
 		for (i in 1...4) Paths.image('credit_bg$i'); // used by startSongCredits(), avoids a stutter when the song starts
 		loadedPart('scoreAssets');
-		GameOverSubstate.preload(this); //(dying shows the game over at once)
+		GameOverSubstate.preload(this); // Only schedule optional image decoding here.
 
 		if(eventNotes.length < 1) checkEventNote();
 		loadedPart('gameOver');
@@ -2580,7 +2580,7 @@ public var cameraSpeed:Float = 1;
 		var randomColumns:Map<Int, Int> = randomChart ? makeRandomColumns(sectionsData) : null;
 		var daBpm:Float = Conductor.bpm;
 
-		for (section in sectionsData)
+		for (sectionIndex => section in sectionsData)
 		{
 			var sectionHasExtra = section.extraSection != null && sectionExtra(section) != null;
 			if(sectionHasExtra) hasExtraSections = true;
@@ -2592,8 +2592,14 @@ public var cameraSpeed:Float = 1;
 				final songNotes: Array<Dynamic> = section.sectionNotes[i];
 				var spawnTime: Float = songNotes[0];
 				var noteColumn: Int = Std.int(songNotes[1] % totalColumns);
-				if (randomColumns != null && randomColumns.exists(sectionsData.indexOf(section) * 100000 + i))
-					noteColumn = randomColumns.get(sectionsData.indexOf(section) * 100000 + i);
+				if(randomColumns != null)
+				{
+					var randomColumn:Null<Int> =
+						randomColumns.get(sectionIndex * 100000 + i);
+
+					if(randomColumn != null)
+						noteColumn = randomColumn;
+				}
 				var holdLength: Float = songNotes[2];
 				var noteType: String = !Std.isOfType(songNotes[3], String) ? Note.defaultNoteTypes[songNotes[3]] : songNotes[3];
 				if (Math.isNaN(holdLength))
@@ -7258,7 +7264,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		FlxG.signals.preUpdate.remove(restoreGuardedHud);
 		FlxG.signals.preUpdate.remove(followMainVoices);
 		extraVocals = [];
-		GameOverSubstate.dropPreloaded(); //(the dead character made ahead, if nobody died)
+		GameOverSubstate.dropPreloaded();
 
 		if (psychlua.CustomSubstate.instance != null)
 		{
@@ -8017,53 +8023,65 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 	#end
 
-	public function callOnScripts(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
-		var returnVal:Dynamic = LuaUtils.Function_Continue;
-		if(args == null) args = [];
-		if(exclusions == null) exclusions = [];
-		if(excludeValues == null) excludeValues = [LuaUtils.Function_Continue];
+	// An explicit list replaces Lua's default, even when it is empty.
+	static inline function excludedLuaValue(value:Dynamic, excluded:Array<Dynamic>):Bool
+		return excluded == null ? value == LuaUtils.Function_Continue : excluded.contains(value);
 
-		var result:Dynamic = callOnLuas(funcToCall, args, ignoreStops, exclusions, excludeValues);
-		if(result == null || excludeValues.contains(result)) result = callOnHScript(funcToCall, args, ignoreStops, exclusions, excludeValues);
+	public function callOnScripts(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
+		var result:Dynamic = LuaUtils.Function_Continue;
+		#if LUA_ALLOWED
+		if(luaArray.length > 0) result = callOnLuas(funcToCall, args, ignoreStops, exclusions, excludeValues);
+		#end
+		#if HSCRIPT_ALLOWED
+		// A V-Slice module can receive the event even when both Psych lists are empty.
+		if((hscriptArray.length > 0 || backend.VSliceScripts.active) && (result == null || excludedLuaValue(result, excludeValues)))
+			return callOnHScript(funcToCall, args, ignoreStops, exclusions, excludeValues);
+		#end
 		return result;
 	}
 
 	public function callOnLuas(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
 		var returnVal:Dynamic = LuaUtils.Function_Continue;
-		#if LUA_ALLOWED
-		if(args == null) args = [];
-		if(exclusions == null) exclusions = [];
-		if(excludeValues == null) excludeValues = [LuaUtils.Function_Continue];
 
-		var arr:Array<FunkinLua> = [];
-		for (script in luaArray)
+		#if LUA_ALLOWED
+		if(luaArray.length == 0)
+			return returnVal;
+
+		var arr:Array<FunkinLua> = null;
+
+		for(script in luaArray)
 		{
 			if(script.closed)
 			{
+				if(arr == null) arr = [];
 				arr.push(script);
 				continue;
 			}
 
-			if(exclusions.contains(script.scriptName))
+			if(exclusions != null && exclusions.contains(script.scriptName))
 				continue;
 
+			if(args == null) args = [];
 			var myValue:Dynamic = script.call(funcToCall, args);
-			if((myValue == LuaUtils.Function_StopLua || myValue == LuaUtils.Function_StopAll) && !excludeValues.contains(myValue) && !ignoreStops)
+			if(myValue != null && !excludedLuaValue(myValue, excludeValues))
 			{
 				returnVal = myValue;
-				break;
+				if(!ignoreStops && (myValue == LuaUtils.Function_StopLua || myValue == LuaUtils.Function_StopAll))
+					break;
 			}
 
-			if(myValue != null && !excludeValues.contains(myValue))
-				returnVal = myValue;
-
-			if(script.closed) arr.push(script);
+			if(script.closed)
+			{
+				if(arr == null) arr = [];
+				arr.push(script);
+			}
 		}
 
-		if(arr.length > 0)
-			for (script in arr)
+		if(arr != null)
+			for(script in arr)
 				luaArray.remove(script);
 		#end
+
 		return returnVal;
 	}
 
@@ -8078,33 +8096,24 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			vsliceStopped = true;
 		}
 
-		if(exclusions == null) exclusions = new Array();
-		if(excludeValues == null) excludeValues = new Array();
-		excludeValues.push(LuaUtils.Function_Continue);
-
-		var len:Int = hscriptArray.length;
-		if (len < 1)
-			return returnVal;
-
 		for(script in hscriptArray)
 		{
 			@:privateAccess
-			if(script == null || !script.exists(funcToCall) || exclusions.contains(script.origin))
+			if(script == null || !script.exists(funcToCall) || (exclusions != null && exclusions.contains(script.origin)))
 				continue;
 
+			if(args == null) args = [];
 			var callValue = script.call(funcToCall, args);
 			if(callValue != null)
 			{
 				var myValue:Dynamic = callValue.returnValue;
 
-				if((myValue == LuaUtils.Function_StopHScript || myValue == LuaUtils.Function_StopAll) && !excludeValues.contains(myValue) && !ignoreStops)
-				{
-					returnVal = myValue;
+				// HScript always ignores Continue. Never append to the caller's array.
+				if(myValue == null || myValue == LuaUtils.Function_Continue || (excludeValues != null && excludeValues.contains(myValue)))
+					continue;
+				returnVal = myValue;
+				if(!ignoreStops && (myValue == LuaUtils.Function_StopHScript || myValue == LuaUtils.Function_StopAll))
 					break;
-				}
-
-				if(myValue != null && !excludeValues.contains(myValue))
-					returnVal = myValue;
 			}
 		}
 		#end
@@ -8113,16 +8122,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	public function setOnScripts(variable:String, arg:Dynamic, exclusions:Array<String> = null) {
-		if(exclusions == null) exclusions = [];
 		setOnLuas(variable, arg, exclusions);
 		setOnHScript(variable, arg, exclusions);
 	}
 
 	public function setOnLuas(variable:String, arg:Dynamic, exclusions:Array<String> = null) {
 		#if LUA_ALLOWED
-		if(exclusions == null) exclusions = [];
 		for (script in luaArray) {
-			if(exclusions.contains(script.scriptName))
+			if(exclusions != null && exclusions.contains(script.scriptName))
 				continue;
 
 			script.set(variable, arg);
@@ -8132,9 +8139,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	public function setOnHScript(variable:String, arg:Dynamic, exclusions:Array<String> = null) {
 		#if HSCRIPT_ALLOWED
-		if(exclusions == null) exclusions = [];
 		for (script in hscriptArray) {
-			if(exclusions.contains(script.origin))
+			if(exclusions != null && exclusions.contains(script.origin))
 				continue;
 
 			script.set(variable, arg);

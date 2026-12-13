@@ -43,58 +43,39 @@ class GameOverSubstate extends MusicBeatSubstate
 		super();
 	}
 
-	// The character that dies, made ahead of time by preload() (null when the song's own one is used)
-	static var preloadedCharacter:Character = null;
-	static var preloadedName:String = null;
+	#if (cpp && sys)
+	static var pending:DeathImages;
+	#end
 
-	/**
-	 * Gets the game over ready while the song loads, so dying shows it at once: the dead character is made, its images go to the
-	 * graphics card, and its sounds and music are decoded. Called after the scripts' `onCreatePost()`, which is where they change them.
-	 * What a script changes later is still loaded when the player dies, like before.
-	 */
+	// After onCreatePost, when scripts have chosen the character. No sprites,
+	// script callbacks, audio decoding or GPU uploads until the player loses.
 	public static function preload(game:PlayState):Void
 	{
 		dropPreloaded();
-		if(game == null) return;
-
-		for (sound in [deathSoundName])
-			try { if(Paths.fileExists('sounds/$sound.ogg', SOUND)) Paths.sound(sound); } catch(e:Dynamic) {}
-		for (music in [loopSoundName, endSoundName])
-			try { if(Paths.fileExists('music/$music.ogg', MUSIC)) Paths.music(music); } catch(e:Dynamic) {}
-
-		// the same choice new() and create() make: the song's own character dies when it can
+		#if (cpp && sys)
+		if(game == null || game.practiceMode || game.playAsOpponent) return;
 		var player:Character = game.boyfriend;
-		if(game.playAsOpponent || player == null) return;
-		if(player.curCharacter == characterName) return;
+		if(player == null || player.curCharacter == characterName) return;
 		if(player.isVSlice && characterName == 'bf-dead' && player.hasAnimation('firstDeath')) return;
-		if(!Character.characterExists(characterName)) return;
 
-		try
-		{
-			preloadedCharacter = new Character(0, 0, characterName, true);
-			preloadedName = characterName;
-		}
-		catch(e:Dynamic)
-		{
-			preloadedCharacter = null;
-			preloadedName = null;
-		}
-
+		var images = LoadingState.characterImages(characterName);
 		if(characterName == 'pico-dead')
 		{
-			Paths.image('Pico_Death_Retry');
-			if(game.gf != null && game.gf.curCharacter == 'nene') Paths.image('NeneKnifeToss');
+			images.push('Pico_Death_Retry');
+			if(game.gf != null && game.gf.curCharacter == 'nene') images.push('NeneKnifeToss');
 		}
+		if(images.length > 0)
+			try pending = new DeathImages(characterName, images)
+			catch(e:Dynamic) trace('Game over images will load on demand: $e');
+		#end
 	}
 
-	/**
-	 * Lets go of the character preload() made, if it wasn't used.
-	 */
 	public static function dropPreloaded():Void
 	{
-		if(preloadedCharacter != null) preloadedCharacter.destroy();
-		preloadedCharacter = null;
-		preloadedName = null;
+		#if (cpp && sys)
+		if(pending != null) pending.take();
+		pending = null;
+		#end
 	}
 
 	public static function resetVariables() {
@@ -157,6 +138,19 @@ class GameOverSubstate extends MusicBeatSubstate
 		// With Play as Opponent the one who lost is the opponent (see startOpponentDeath())
 		var game:PlayState = PlayState.instance;
 		opponentDeath = (game != null && game.playAsOpponent && game.dad != null);
+		#if (cpp && sys)
+		if(pending != null)
+		{
+			var job = pending;
+			pending = null;
+			var ready = job.take();
+			if(!opponentDeath && boyfriend == null && job.name == characterName)
+				for(item in ready)
+					if(!Paths.currentTrackedAssets.exists(item.key) && Paths.getPath(item.key, IMAGE) == item.file)
+						try @:privateAccess LoadingState.finishImage(item)
+						catch(e:Dynamic) trace('Loading ${item.key} normally: $e');
+		}
+		#end
 		if(opponentDeath)
 		{
 			var place:FlxPoint = game.dad.getScreenPosition();
@@ -169,15 +163,7 @@ class GameOverSubstate extends MusicBeatSubstate
 		else if(boyfriend == null)
 		{
 			var place:FlxPoint = PlayState.instance.boyfriend.getScreenPosition();
-			if(preloadedCharacter != null && preloadedName == characterName && preloadedCharacter.exists)
-			{
-				// (made while the song loaded, see preload())
-				boyfriend = preloadedCharacter;
-				boyfriend.setPosition(place.x, place.y);
-				preloadedCharacter = null;
-				preloadedName = null;
-			}
-			else boyfriend = new Character(place.x, place.y, characterName, true);
+			boyfriend = new Character(place.x, place.y, characterName, true);
 			place.put();
 			boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
 			boyfriend.y += boyfriend.positionArray[1] - PlayState.instance.boyfriend.positionArray[1];
@@ -216,7 +202,7 @@ class GameOverSubstate extends MusicBeatSubstate
 		
 		PlayState.instance.setOnScripts('inGameOver', true);
 		PlayState.instance.callOnScripts('onGameOverStart', []);
-		FlxG.sound.music.loadEmbedded(Paths.music(loopSoundName), true);
+		FlxG.sound.music.loadEmbedded(Paths.streamMusic(loopSoundName), true);
 
 		if(characterName == 'pico-dead' && !opponentDeath)
 		{
@@ -571,3 +557,66 @@ class GameOverSubstate extends MusicBeatSubstate
 		super.destroy();
 	}
 }
+
+#if (cpp && sys)
+// A worker owns just file names and raw pixels. The main thread takes the
+// finished sheets once, without waiting for a read or decode in progress.
+private class DeathImages
+{
+	public final name:String;
+	final lock = new sys.thread.Mutex();
+	var ready:Array<states.LoadingState.ReadFile> = [];
+
+	public function new(name:String, images:Array<String>)
+	{
+		this.name = name;
+		var files:Array<states.LoadingState.ReadFile> = [];
+		for(image in images)
+		{
+			var key = Language.getFileTranslation('images/$image') + '.png';
+			if(Paths.currentTrackedAssets.exists(key)) continue;
+			var path = Paths.getPath(key, IMAGE);
+			if(path != null && path.toLowerCase().endsWith('.png') && FileSystem.exists(path))
+				files.push({key:key, file:path, bytes:null, isSound:false});
+		}
+		var half = ClientPrefs.data.textureQuality == 'Half';
+		if(files.length > 0) sys.thread.Thread.create(() -> decode(files, half));
+	}
+
+	function decode(files:Array<states.LoadingState.ReadFile>, half:Bool):Void
+	{
+		// Bound the decoded sheets kept until death. Large mod atlases and
+		// unsupported formats still use the regular loader on demand.
+		var remaining = #if mobile 32 #else 128 #end * 1024 * 1024;
+		for(item in files)
+		{
+			lock.acquire();
+			var cancelled = ready == null;
+			lock.release();
+			if(cancelled) return;
+			try
+			{
+				if(FileSystem.stat(item.file).size > remaining) continue;
+				var bytes = File.getBytes(item.file);
+				if(@:privateAccess LoadingState.imageBytes(bytes, false, false) > remaining) continue;
+				item.png = backend.PngDecoder.decode(bytes, half);
+				if(item.png == null) continue;
+				remaining -= item.png.pixels.length;
+			}
+			catch(e:Dynamic) continue;
+			lock.acquire();
+			if(ready != null) ready.push(item);
+			lock.release();
+		}
+	}
+
+	public function take():Array<states.LoadingState.ReadFile>
+	{
+		lock.acquire();
+		var result = ready;
+		ready = null;
+		lock.release();
+		return result;
+	}
+}
+#end

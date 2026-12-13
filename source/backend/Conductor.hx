@@ -35,55 +35,71 @@ class Conductor
 	}
 
 	public static function getCrotchetAtTime(time:Float){
-		var lastChange = getBPMFromSeconds(time);
-		return lastChange.stepCrochet*4;
+		var change = changeAtTime(time);
+		return (change == null ? stepCrochet : change.stepCrochet) * 4;
 	}
 
-	public static function getBPMFromSeconds(time:Float){
-		var lastChange:BPMChangeEvent = {
-			stepTime: 0,
-			songTime: 0,
-			bpm: bpm,
-			stepCrochet: stepCrochet
-		}
-		for (i in 0...Conductor.bpmChangeMap.length)
+	// Public queries still give scripts their own mutable default event. Internal
+	// timing calculations read the current values directly before the first change.
+	static inline function defaultEvent():BPMChangeEvent
+		return {stepTime: 0, songTime: 0, bpm: bpm, stepCrochet: stepCrochet};
+
+	public static function getBPMFromSeconds(time:Float):BPMChangeEvent
+		return changeAtTime(time) ?? defaultEvent();
+
+	public static function getBPMFromStep(step:Float):BPMChangeEvent
+		return changeAtStep(step) ?? defaultEvent();
+
+	@:allow(backend.MusicBeatState)
+	@:allow(backend.MusicBeatSubstate)
+	@:allow(funkin.Conductor)
+	static function changeAtTime(time:Float):Null<BPMChangeEvent>
+	{
+		var i:Int = bpmChangeMap.length;
+
+		while(i > 0)
 		{
-			if (time >= Conductor.bpmChangeMap[i].songTime)
-				lastChange = Conductor.bpmChangeMap[i];
+			var change:BPMChangeEvent = bpmChangeMap[--i];
+
+			if(time >= change.songTime)
+				return change;
 		}
 
-		return lastChange;
+		return null;
 	}
 
-	public static function getBPMFromStep(step:Float){
-		var lastChange:BPMChangeEvent = {
-			stepTime: 0,
-			songTime: 0,
-			bpm: bpm,
-			stepCrochet: stepCrochet
-		}
-		for (i in 0...Conductor.bpmChangeMap.length)
+	@:allow(funkin.Conductor)
+	static function changeAtStep(step:Float):Null<BPMChangeEvent>
+	{
+		var i:Int = bpmChangeMap.length;
+
+		while(i > 0)
 		{
-			if (Conductor.bpmChangeMap[i].stepTime<=step)
-				lastChange = Conductor.bpmChangeMap[i];
+			var change:BPMChangeEvent = bpmChangeMap[--i];
+
+			if(change.stepTime <= step)
+				return change;
 		}
 
-		return lastChange;
+		return null;
 	}
 
 	public static function beatToSeconds(beat:Float): Float{
 		var step = beat * 4;
-		var lastChange = getBPMFromStep(step);
+		var lastChange = changeAtStep(step);
+		if(lastChange == null) return (step / (bpm / 60) / 4) * 1000;
 		return lastChange.songTime + ((step - lastChange.stepTime) / (lastChange.bpm / 60)/4) * 1000; // TODO: make less shit and take BPM into account PROPERLY
 	}
 
 	public static function getStep(time:Float){
-		var lastChange = getBPMFromSeconds(time);
+		var lastChange = changeAtTime(time);
+		if(lastChange == null) return time / stepCrochet;
 		return lastChange.stepTime + (time - lastChange.songTime) / lastChange.stepCrochet;
 	}
 
 	public static function getStepRounded(time:Float){
-		var lastChange = getBPMFromSeconds(time);
+		var lastChange = changeAtTime(time);
+		if(lastChange == null) return Math.floor(time) / stepCrochet;
 		return lastChange.stepTime + Math.floor(time - lastChange.songTime) / lastChange.stepCrochet;
 	}
 

@@ -304,7 +304,9 @@ class Conductor
 	// When a step of the song is, with its tempo changes (like V-Slice, which goes through its time changes)
 	static function songTimeOfStep(step:Float):Float
 	{
-		var change = backend.Conductor.getBPMFromStep(step);
+		var change = backend.Conductor.changeAtStep(step);
+		if(change == null)
+			return step * (backend.Conductor.stepCrochet > 0 ? backend.Conductor.stepCrochet : 15000 / backend.Conductor.bpm);
 		var stepLength:Float = (change.stepCrochet != null && change.stepCrochet > 0) ? change.stepCrochet : 15000 / change.bpm;
 		return change.songTime + (step - change.stepTime) * stepLength;
 	}
@@ -350,7 +352,8 @@ class Conductor
 		if(ms < 0) ms = 0;
 		if(usePsychTime)
 		{
-			var change = backend.Conductor.getBPMFromSeconds(ms);
+			var change = backend.Conductor.changeAtTime(ms);
+			if(change == null) return new SongTimeChange(0, backend.Conductor.bpm, 4, 4, 0);
 			return new funkin.data.song.SongData.SongTimeChange(change.songTime, change.bpm, 4, 4, change.stepTime / 4);
 		}
 		var point = tempoAt(ms);
@@ -363,7 +366,8 @@ class Conductor
 	public function getTypeLengthAtMs(ms:Float, type:String = 'beat'):Float
 	{
 		var point = tempoAt(ms);
-		var beat:Float = point != null ? point.beatMs : 60000 / (isSong ? backend.Conductor.getBPMFromSeconds(ms).bpm : ownBpmAt(ms));
+		var change = point == null && isSong ? backend.Conductor.changeAtTime(ms) : null;
+		var beat:Float = point != null ? point.beatMs : 60000 / (isSong ? (change == null ? backend.Conductor.bpm : change.bpm) : ownBpmAt(ms));
 		return switch(type)
 		{
 			case 'step': beat / 4;

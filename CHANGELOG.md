@@ -16,6 +16,8 @@
 
 ### Performance
 
+- Game Over prepares eligible character images in the background during countdown. The character and audio load on defeat, with streaming for compatible OGG loops.
+- Song loading avoids repeated section searches. Notes reuse receptor direction calculations, and script callbacks and beat timing create fewer temporary objects during play.
 - Song loading skips decoding the full pause track. The pause menu streams compatible OGG music when opened, including when switching to Options.
 - The built-in V-Slice asset pack indexes its library folders so missing sprites and sounds no longer trigger a search through every week.
 - Mobile song preloading downsamples large even-sized RGBA8 PNGs a pair of rows at a time with Half texture quality. Sprites and atlas frames retain their original coordinates.

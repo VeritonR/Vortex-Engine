@@ -47,6 +47,29 @@ class StrumNote extends FlxSprite
 	 */
 	public var lookScale(default, null):Float = 0;
 	public var direction:Float = 90;
+
+	@:allow(objects.Note)
+	var cachedDirection:Float = Math.NaN;
+
+	@:allow(objects.Note)
+	var directionCos:Float = 0;
+
+	@:allow(objects.Note)
+	var directionSin:Float = 1;
+
+	@:allow(objects.Note)
+	inline function updateDirectionTrig(value:Float):Void
+	{
+		if(cachedDirection != value)
+		{
+			cachedDirection = value;
+
+			var radians:Float = value * Math.PI / 180;
+
+			directionCos = Math.cos(radians);
+			directionSin = Math.sin(radians);
+		}
+	}
 	public var downScroll:Bool = false;
 	/**
 	 * "Random Scroll Invert" (Gameplay Changers): which way the notes come, from 1 (from below) to -1 (from above), going through

@@ -129,11 +129,13 @@ class MusicBeatSubstate extends FlxSubState
 
 	private function updateCurStep():Void
 	{
-		var lastChange = Conductor.getBPMFromSeconds(Conductor.songPosition);
-
-		var shit = ((Conductor.songPosition - ClientPrefs.data.noteOffset) - lastChange.songTime) / lastChange.stepCrochet;
-		curDecStep = lastChange.stepTime + shit;
-		curStep = lastChange.stepTime + Math.floor(shit);
+		// Choose the tempo at the song time, then apply the input offset.
+		var change = Conductor.changeAtTime(Conductor.songPosition);
+		var time = Conductor.songPosition - ClientPrefs.data.noteOffset;
+		var firstStep = change == null ? 0 : change.stepTime;
+		var steps = change == null ? time / Conductor.stepCrochet : (time - change.songTime) / change.stepCrochet;
+		curDecStep = firstStep + steps;
+		curStep = firstStep + Math.floor(steps);
 	}
 
 	public function stepHit():Void

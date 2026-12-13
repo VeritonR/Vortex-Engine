@@ -729,7 +729,10 @@ class Note extends FlxSprite
 		}
 		else if (!myStrum.downScroll) distance *= -1;
 
-		var angleDir = strumDirection * Math.PI / 180;
+		myStrum.updateDirectionTrig(strumDirection);
+
+		var dirCos:Float = myStrum.directionCos;
+		var dirSin:Float = myStrum.directionSin;
 		if (copyAngle)
 			angle = strumDirection - 90 + strumAngle + offsetAngle;
 		if (copy3D)
@@ -757,9 +760,9 @@ class Note extends FlxSprite
 			#end
 			{
 				if(styleCenter != null)
-					x = baseX + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + Math.cos(angleDir) * distance;
+					x = baseX + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + dirCos * distance;
 				else
-					x = strumX + offsetX + Math.cos(angleDir) * distance;
+					x = strumX + offsetX + dirCos * distance;
 				followedX = x;
 			}
 		}
@@ -767,10 +770,10 @@ class Note extends FlxSprite
 		if(copyY && !myStrum.notesPlacedByScript)
 		{
 			if(styleCenter != null && !isSustainNote && !Math.isNaN(styleCenter.y))
-				y = baseY + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + Math.sin(angleDir) * distance;
+				y = baseY + myStrum.height / 2 + (styleCenter.y - anchorY) * styleScale - height / 2 + offsetY + dirSin * distance;
 			else
 			{
-				y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
+				y = strumY + offsetY + correctionOffset + dirSin * distance;
 				if(myStrum.downScroll && isSustainNote)
 				{
 					if(PlayState.isPixelStage)

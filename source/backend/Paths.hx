@@ -458,9 +458,12 @@ class Paths
 		return (picked != null) ? picked : returnSound('music/$key', modsAllowed);
 	}
 
-	// A pause can start anywhere in the track. Give each playback its own seekable
-	// stream, never a shared cursor in the cache used by scripts and song audio.
 	public static function pauseMusic(key:String):Sound
+		return streamMusic(key);
+
+	// Pause and game over each need their own seekable stream. Do not put a
+	// shared cursor in the cache used by scripts and song audio.
+	public static function streamMusic(key:String):Sound
 	{
 		#if (sys && lime_vorbis)
 		var picked = MenuMusic.get(key);
