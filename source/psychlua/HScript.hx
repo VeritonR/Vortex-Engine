@@ -630,6 +630,19 @@ class CustomFlxColor {
 
 class CustomInterp extends hxc.FlowInterp
 {
+	override public function getOrImportClass(name:String):Dynamic
+	{
+		var value = super.getOrImportClass(name);
+		// Flixel abstracts such as FlxAxes have no runtime class. The engine
+		// already generates their script equivalents for the HXC interpreter.
+		if(value == null && name.startsWith('flixel.'))
+		{
+			var type = @:privateAccess hxc.HxcRuntime.builtType(name);
+			if(type != hxc.TypeOnly) value = type;
+		}
+		return value;
+	}
+
 	public var parentInstance(default, set):Dynamic = [];
 	private var _instanceFields:Array<String>;
 	function set_parentInstance(inst:Dynamic):Dynamic
@@ -692,8 +705,14 @@ class CustomInterp extends hxc.FlowInterp
 	}
 
 	override function get(o:Dynamic, f:String):Dynamic {
+		if(o == MusicBeatState && (f == 'skipNextTransIn' || f == 'skipNextTransOut')) o = FlxTransitionableState;
 		if(backend.TouchControls.watchingKeys && o != null && Std.isOfType(o, flixel.input.FlxBaseKeyList)) backend.TouchControls.askedKey(f);
 		return super.get(o, f);
+	}
+
+	override function set(o:Dynamic, f:String, v:Dynamic):Dynamic {
+		if(o == MusicBeatState && (f == 'skipNextTransIn' || f == 'skipNextTransOut')) o = FlxTransitionableState;
+		return super.set(o, f, v);
 	}
 
 	override function fcall(o:Dynamic, funcToRun:String, args:Array<Dynamic>):Dynamic {

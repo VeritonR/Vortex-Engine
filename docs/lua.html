@@ -1031,7 +1031,7 @@ game.playableStrums; game.otherStrums;       // the receptors of each
 game.makeStrumsEarly();  // in onCreatePost: the receptors now, to move them before the song
 game.extraCharacters;    // a list: .tag, .side, .char
 game.getExtraCharacter('pico2').char;</code></pre>
-			<p>Menus and the loading screen have scripts of their own: see <a href="modding.html#state-scripts">state scripts</a>.</p>
+			<p>Menu HScript files can also open standalone screens with <code>MusicBeatState.switchStateByName('ExtrasState')</code>. See <a href="modding.html#state-scripts">state scripts</a> for menu and loading screen callbacks.</p>
 		</section>
 
 		<!-- ======================================================== other engines -->

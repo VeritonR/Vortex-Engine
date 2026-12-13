@@ -2618,6 +2618,8 @@ class VSliceScripts
 			var base:Module = cast module.base;
 			if(base.active && wantsState(base)) callEvent(module, event);
 		}
+		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN || event.type == ScriptEventType.STATE_CHANGE_END)
+			StepLog.finishBatch();
 	}
 
 	// Modules can ask to only be told about what happens on one state, by its class
@@ -2663,7 +2665,8 @@ class VSliceScripts
 	{
 		if(target == null) return;
 
-		if(stepEvents.contains(event.type)) StepLog.add(target.cls.name + ': ' + event.type);
+		if(stepEvents.contains(event.type)) StepLog.add(target.cls.name + ': ' + event.type,
+			event.type == ScriptEventType.STATE_CHANGE_BEGIN || event.type == ScriptEventType.STATE_CHANGE_END);
 
 		// on the menus each module finds the files of its own mod. On a song, the scripts of a mod that isn't the song's (one made for
 		// every song) find their mod's files after the song's mod's

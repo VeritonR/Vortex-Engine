@@ -69,6 +69,13 @@ class Node3D
 	public function add(child:Node3D):Node3D
 	{
 		if(child == null || child == this) return child;
+		// Reject an ancestor before detaching anything. Scene traversal assumes a tree.
+		var ancestor = parent;
+		while (ancestor != null)
+		{
+			if (ancestor == child) return child;
+			ancestor = ancestor.parent;
+		}
 		if(child.parent != null) child.parent.remove(child);
 		child.parent = this;
 		children.push(child);

@@ -41,7 +41,6 @@ class FreeplayLetterSort extends FlxSpriteGroup
 
 		for (i in 0...5)
 		{
-			var letterStart:Float = haxe.Timer.stamp();
 			var letter:FreeplayLetter = new FreeplayLetter(i * 80, -10, i, curSelection);
 			add(letter);
 			letters.push(letter);
@@ -91,31 +90,16 @@ class FreeplayLetterSort extends FlxSpriteGroup
 		var positions:Array<Float> = [-10, -22, 2, 0];
 		var direction:Float = (change > 0) ? 1 : -1;
 
-		for (separator in grpSeperators.members)
+		// The five letters and their dividers all move on the same three frames.
+		function setFrame(frame:Int):Void
 		{
-			separator.offset.x = positions[0] * direction;
-			for (frame in 1...4)
-				startTimer(frame / 24, function() separator.offset.x = positions[frame] * direction);
+			var offsetX = positions[frame] * direction;
+			for(separator in grpSeperators.members) separator.offset.x = offsetX;
+			for(letter in letters) letter.offset.x = offsetX;
+			if(frame == 1 || frame == 2) letters[0].visible = frame == 2;
 		}
-
-		for (index => letter in letters)
-		{
-			letter.offset.x = positions[0] * direction;
-
-			startTimer(1 / 24, function()
-			{
-				letter.offset.x = positions[1] * direction;
-				if(index == 0) letter.visible = false;
-			});
-
-			startTimer(2 / 24, function()
-			{
-				letter.offset.x = positions[2] * direction;
-				if(index == 0) letter.visible = true;
-			});
-
-			startTimer(3 / 24, function() letter.offset.x = (index == 2) ? 0 : positions[3] * direction);
-		}
+		setFrame(0);
+		for(frame in 1...4) startTimer(frame / 24, () -> setFrame(frame));
 
 		var total:Int = FreeplayLetter.regexLetters.length;
 		curSelection = FlxMath.wrap(curSelection + change, 0, total - 1);

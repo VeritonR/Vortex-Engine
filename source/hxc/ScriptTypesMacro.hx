@@ -39,6 +39,7 @@ class ScriptTypesMacro
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildBasic())', 'flixel.FlxBasic');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildRuntimeShader())', 'flixel.addons.display.FlxRuntimeShader');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.build())', 'flixel.FlxSprite');
+		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildAnimationController())', 'flixel.animation.FlxAnimationController');
 		// (and what flixel 5 had that Psych mods' scripts use, which flixel 6 took out)
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCamera())', 'flixel.FlxCamera');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildTween())', 'flixel.tweens.FlxTween');

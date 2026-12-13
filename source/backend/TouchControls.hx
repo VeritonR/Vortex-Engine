@@ -33,6 +33,8 @@ class TouchControls
 	static var held:Map<String, Bool> = new Map();
 	static var before:Map<String, Bool> = new Map();
 	static var areas:Array<TouchArea> = [];
+	static var frameAreas:Array<TouchArea> = [];
+	static var releasedIds:Array<Int> = [];
 	static var listening:Bool = false;
 
 	/**
@@ -485,10 +487,12 @@ class TouchControls
 	@:access(flixel.input.FlxPointer)
 	static function readTouches():Void
 	{
+		var recycled = before;
 		before = held;
-		held = new Map();
+		held = recycled;
+		held.clear();
 		for (point in points) point.put();
-		points = [];
+		points.resize(0);
 		if(touchMoments.keys().hasNext()) touchMoments.clear(); //(the presses of the frame before were judged then)
 		newestTouch = null;
 
@@ -516,8 +520,10 @@ class TouchControls
 			}
 			if(touch.pressed) seenTouches.set(touch.touchPointID, true);
 		}
-		for (id in [for (id in seenTouches.keys()) id])
-			if(FlxG.touches.getByID(id) == null) seenTouches.remove(id);
+		for (id in seenTouches.keys())
+			if(FlxG.touches.getByID(id) == null) releasedIds.push(id);
+		for (id in releasedIds) seenTouches.remove(id);
+		releasedIds.resize(0);
 		if(points.length > 0) touchSeen = true;
 		#end
 		#if FLX_MOUSE
@@ -529,7 +535,10 @@ class TouchControls
 		}
 		#end
 
-		for (area in areas.copy()) area.touch(points, held);
+		// A touch can remove an area while we're walking the list.
+		for (area in areas) frameAreas.push(area);
+		for (area in frameAreas) area.touch(points, held);
+		frameAreas.resize(0);
 
 		if(newestTouch != null)
 			for (action in held.keys())
@@ -545,6 +554,7 @@ class TouchControls
 class TouchNotes implements TouchArea
 {
 	static inline final BUTTON_SIZE:Int = 130;
+	var buttonRadius:Float = 0;
 	static inline final PAUSE_SIZE:Int = 72;
 
 	var game:states.PlayState;
@@ -738,6 +748,8 @@ class TouchNotes implements TouchArea
 			else if(mode == 'Buttons')
 			{
 				buttonPlace(i, count, width, height, scale, place);
+				// All lanes share one logical size. Only the artwork shrinks on press.
+				buttonRadius = place.width * 0.5;
 				var pressedScale:Float = lanePressed[i] ? 0.92 : 1;
 				lane.width = lane.height = place.width * pressedScale;
 				lane.x = place.x + place.width * (1 - pressedScale) / 2;
@@ -913,7 +925,7 @@ class TouchNotes implements TouchArea
 	{
 		for (i => button in lanes)
 		{
-			var radius:Float = Math.max(button.width, button.height) / 2;
+			var radius:Float = buttonRadius;
 			var dx:Float = x - (button.x + button.width / 2);
 			var dy:Float = y - (button.y + button.height / 2);
 			if(dx * dx + dy * dy <= radius * radius * 1.3) return i; //(a bit past the circle still counts)

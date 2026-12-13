@@ -1090,7 +1090,7 @@ class FreeplayStateVslice extends MusicBeatState
 		add(txtCompletion);
 		profileTopBar("Completion text");
 
-		letterSort = new FreeplayLetterSort(400, 75);
+		letterSort = Paths.withAtlasFiles('freeplay/sortedLetters', () -> new FreeplayLetterSort(400, 75));
 		letterSort.visible = false;
 		letterSort.changeSelectionCallback = onLetterChanged;
 		add(letterSort);
@@ -1593,8 +1593,6 @@ class FreeplayStateVslice extends MusicBeatState
 		if(song == null) file = backend.MenuMusic.fileOf('freeplayRandom', SoundLoader.getFile('music/freeplayRandom'));
 		else file = FreeplayData.withMod(song.folder, () -> SoundLoader.getFile(getSongInstKey(song), 'songs'));
 
-		var previewLoadStart:Float = haxe.Timer.stamp();
-
 		loadingPreviewId = SoundLoader.load(file, function(sound:openfl.media.Sound)
 		{
 			if(key != loadingPreview) return;
@@ -1969,7 +1967,6 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			if(difficulty < 0) throw 'The song doesn\'t have the difficulty "$currentDifficulty"';
 
-			var chartLoadStart:Float = haxe.Timer.stamp();
 			#if MODS_ALLOWED backend.PolymodCompat.playlistVariation = null; #end //(picked on the menu)
 			Song.loadFromJson(Highscore.formatSong(songLowercase, difficulty), songLowercase);
 			if(PlayState.SONG == null) throw 'Missing file: $songLowercase/' + Highscore.formatSong(songLowercase, difficulty) + '.json';

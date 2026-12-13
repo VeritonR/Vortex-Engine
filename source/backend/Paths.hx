@@ -458,6 +458,23 @@ class Paths
 		return (picked != null) ? picked : returnSound('music/$key', modsAllowed);
 	}
 
+	// A pause can start anywhere in the track. Give each playback its own seekable
+	// stream, never a shared cursor in the cache used by scripts and song audio.
+	public static function pauseMusic(key:String):Sound
+	{
+		#if (sys && lime_vorbis)
+		var picked = MenuMusic.get(key);
+		if(picked != null) return picked;
+		var file = SoundLoader.getFile('music/$key');
+		if(!currentTrackedSounds.exists(file) && file.toLowerCase().endsWith('.ogg') && SoundLoader.streamable(file))
+		{
+			var stream = SoundLoader.openStream(file);
+			if(stream != null) return stream;
+		}
+		#end
+		return music(key);
+	}
+
 	/**
 	 * Where the instrumental of a song is inside of the "songs" folder, without its extension: what `returnSound()` is given to load it.
 	 */
@@ -1110,6 +1127,27 @@ class Paths
 	// pauses 40 ms longer for the whole song. Boyfriend's and Girlfriend's, the ones made again in the middle of songs, are small)
 	static inline final ATLAS_FILE_LIMIT:Int = 512 * 1024;
 
+	static inline function atlasFileKey(folder:String):String
+		return folder + '|' + #if MODS_ALLOWED Mods.currentModDirectory + #end '|' + flxanimate.PsychFlxAnimate.atlasBlendModes;
+
+	// Short-lived sharing for several instances created together, even above the persistent cache's limit.
+	public static function withAtlasFiles<T>(folder:String, create:Void->T):T
+	{
+		var key = atlasFileKey(folder);
+		if(atlasFiles.exists(key)) return create();
+		var files = readAtlasFiles(folder);
+		if(files == null) return create();
+		atlasFiles.set(key, files);
+		var result:T;
+		try result = create() catch(e:Dynamic)
+		{
+			atlasFiles.remove(key);
+			throw e;
+		}
+		atlasFiles.remove(key);
+		return result;
+	}
+
 	public static function loadAnimateAtlas(spr:FlxAnimate, folderOrImg:Dynamic, spriteJson:Dynamic = null, animationJson:Dynamic = null)
 	{
 		// (which files it's made from, when they're an atlas' folder: see `PsychFlxAnimate.atlasKey`)
@@ -1120,7 +1158,7 @@ class Paths
 		if(spriteJson == null && animationJson == null && Std.isOfType(folderOrImg, String))
 		{
 			var folder:String = folderOrImg;
-			var key:String = folder + '|' + #if MODS_ALLOWED Mods.currentModDirectory + #end '|' + flxanimate.PsychFlxAnimate.atlasBlendModes;
+			var key = atlasFileKey(folder);
 			if(animate != null) animate.atlasKey = key;
 			var files:AtlasFiles = atlasFiles.get(key);
 			if(files == null)

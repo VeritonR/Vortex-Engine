@@ -3,6 +3,19 @@
 
 namespace vortex_png
 {
+	// Average premultiplied colors, keeping the original two rows intact for PNG filters.
+	static void halfRow(const unsigned char* a, const unsigned char* b, unsigned char* dst,
+	                    int width, const unsigned char* mul)
+	{
+		for (int x = 0; x < width; x += 2, a += 8, b += 8, dst += 4)
+		{
+			for (int c = 0; c < 3; ++c)
+				dst[2-c] = (mul[(a[3]<<8) | a[c]] + mul[(a[7]<<8) | a[c+4]]
+				          + mul[(b[3]<<8) | b[c]] + mul[(b[7]<<8) | b[c+4]]) >> 2;
+			dst[3] = (a[3] + a[7] + b[3] + b[7]) >> 2;
+		}
+	}
+
 	static void rgbaRow(const unsigned char* src, unsigned char* dst, int width, const unsigned char* multiplied)
 	{
 		for (int x = 0; x < width; ++x, src += 4, dst += 4)

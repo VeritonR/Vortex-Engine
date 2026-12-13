@@ -114,20 +114,10 @@ class MusicBeatSubstate extends FlxSubState
 	{
 		if(curStep < 0) return;
 
-		var lastSection:Int = curSection;
-		curSection = 0;
-		stepsToDo = 0;
-		for (i in 0...PlayState.SONG.notes.length)
-		{
-			if (PlayState.SONG.notes[i] != null)
-			{
-				stepsToDo += Math.round(getBeatsOnSection() * 4);
-				if(stepsToDo > curStep) break;
-				
-				curSection++;
-			}
-		}
-
+		var lastSection = curSection;
+		var position = SectionTiming.atStep(curStep);
+		curSection = position.section;
+		stepsToDo = position.end;
 		if(curSection > lastSection) sectionHit();
 	}
 
@@ -162,10 +152,5 @@ class MusicBeatSubstate extends FlxSubState
 		//yep, you guessed it, nothing again, dumbass
 	}
 	
-	function getBeatsOnSection()
-	{
-		var val:Null<Float> = 4;
-		if(PlayState.SONG != null && PlayState.SONG.notes[curSection] != null) val = PlayState.SONG.notes[curSection].sectionBeats;
-		return val == null ? 4 : val;
-	}
+	function getBeatsOnSection():Float return SectionTiming.beats(curSection);
 }

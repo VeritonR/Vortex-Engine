@@ -23,6 +23,11 @@ class MobileStorage
 
 	// (written in the folder once the files of a version of the game were copied)
 	static inline final COPIED_MARK:String = '.copied';
+	#if android
+	static var pending:Array<String>;
+	static var copyEntry:Dynamic;
+	static var finishEntries:Dynamic;
+	#end
 
 	/**
 	 * Goes to the game's folder on the phone (the first thing the game does).
@@ -149,6 +154,24 @@ class MobileStorage
 	{
 		#if mobile
 		if(folder == null) return false;
+		#if android
+		// ZIP sizes and CRCs are available without inflating the APK. Use Lime for other layouts.
+		try
+		{
+			var prefix = 'com/veriton/vortexengine/';
+			copyEntry = lime.system.JNI.createStaticMethod(prefix + 'AssetFiles', 'copy', '(Ljava/lang/String;)Z');
+			finishEntries = lime.system.JNI.createStaticMethod(prefix + 'AssetFiles', 'finish', '(Z)Z');
+			var prepare:Dynamic = lime.system.JNI.createStaticMethod(prefix + 'DeviceUtil', 'prepareAssets',
+				'(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;');
+			var changed:String = prepare(folder, listToCopy().join('\n'));
+			if(changed != null)
+			{
+				pending = changed == '' ? [] : changed.split('\n');
+				return pending.length > 0;
+			}
+		}
+		catch(e:Dynamic) trace('Using the Lime asset loader: $e');
+		#end
 		try
 		{
 			// (the files gone, deleted by someone, are copied again too)
@@ -163,8 +186,7 @@ class MobileStorage
 
 	static function version():String
 	{
-		var app = lime.app.Application.current;
-		return (app != null && app.meta.get('version') != null) ? app.meta.get('version') + '|' + listToCopy().length : 'unknown';
+		return states.MainMenuState.vortexEngineVersion + '|' + listToCopy().length;
 	}
 
 	static var toCopy:Array<String> = null;
@@ -184,22 +206,27 @@ class MobileStorage
 	}
 
 	/**
-	 * Copies one of the files, if it isn't there already with the same size. Returns false if it couldn't be done.
+	 * Copy engine assets on update. Existing mod files and player settings always win.
 	 */
 	public static function copyOne(id:String):Bool
 	{
 		#if mobile
 		try
 		{
+			#if android
+			if(pending != null) return copyEntry(id);
+			#end
+			if(!StringTools.startsWith(id, 'assets/') && !StringTools.startsWith(id, 'flixel/') && FileSystem.exists(id)) return true;
 			var bytes:haxe.io.Bytes = lime.utils.Assets.getBytes(id);
 			// (an empty file comes as nothing: modsList.txt, the "put the files here" ones)
 			if(bytes == null && lime.utils.Assets.exists(id)) bytes = haxe.io.Bytes.alloc(0);
 			if(bytes == null) return false;
-			if(FileSystem.exists(id) && FileSystem.stat(id).size == bytes.length) return true;
 
 			var directory:String = haxe.io.Path.directory(id);
 			if(directory.length > 0 && !FileSystem.exists(directory)) FileSystem.createDirectory(directory);
-			File.saveBytes(id, bytes);
+			var temp = id + '.vortex-part';
+			File.saveBytes(temp, bytes);
+			FileSystem.rename(temp, id);
 			return true;
 		}
 		catch(e:Dynamic)
@@ -210,10 +237,19 @@ class MobileStorage
 		return false;
 	}
 
-	public static function markCopied():Void
+	public static function markCopied(success:Bool = true):Void
 	{
 		#if mobile
-		try File.saveContent(COPIED_MARK, version()) catch(e:Dynamic) {}
+		#if android
+		if(pending != null)
+		{
+			if(!finishEntries(success)) trace('Asset update incomplete, retrying next launch');
+			pending = null;
+		}
+		else
+		#end
+		if(success) try File.saveContent(COPIED_MARK, version()) catch(e:Dynamic) {}
+		folderNames.clear();
 		hideFromGallery();
 		#end
 	}
@@ -233,7 +269,13 @@ class MobileStorage
 	/**
 	 * The list of files `CopyState` goes through.
 	 */
-	public static function files():Array<String> return listToCopy().copy();
+	public static function files():Array<String>
+	{
+		#if android
+		if(pending != null) return pending.copy();
+		#end
+		return listToCopy().copy();
+	}
 }
 
 /**
@@ -277,7 +319,7 @@ class CopyState extends flixel.FlxState
 		// (as many as fit in a part of a frame: the bar moves, and the phone doesn't think the game froze)
 		var start:Float = haxe.Timer.stamp();
 		while(queue.length > 0 && haxe.Timer.stamp() - start < 0.03)
-			if(!MobileStorage.copyOne(queue.shift())) failed++;
+			if(!MobileStorage.copyOne(queue.pop())) failed++;
 
 		var done:Int = total - queue.length;
 		bar.scale.x = (total > 0) ? (FlxG.width - 280) * done / total : 0;
@@ -286,7 +328,7 @@ class CopyState extends flixel.FlxState
 		if(queue.length == 0)
 		{
 			if(failed > 0) trace('$failed of the files were not copied');
-			MobileStorage.markCopied();
+			MobileStorage.markCopied(failed == 0);
 			FlxG.switchState(Type.createInstance(next, []));
 		}
 		super.update(elapsed);

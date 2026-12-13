@@ -20,7 +20,37 @@ class TextureQuality
 	public static final OPTIONS:Array<String> = ['Full', 'Half'];
 
 	// images with fewer pixels than this are left as they are (1024x1024)
-	static inline final MIN_PIXELS:Int = 1024 * 1024;
+	public static inline final MIN_PIXELS:Int = 1024 * 1024;
+
+	// Only on the render thread. Atlas coordinates keep the dimensions of the original file.
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display3D.textures.TextureBase)
+	public static function uploadHalf(png:backend.PngDecoder.PngPixels):BitmapData
+	{
+		var context = FlxG.stage.context3D;
+		var limit = maxTextureSize();
+		if(context == null || (limit > 0 && (png.width > limit || png.height > limit))) return null;
+		var texture:openfl.display3D.textures.RectangleTexture = null;
+		try
+		{
+			var small = PngDecoder.toBitmapData(png);
+			texture = context.createRectangleTexture(png.width, png.height, BGRA, false);
+			texture.__uploadFromImage(small.image);
+			var bitmap = new BitmapData(0, 0, true, 0);
+			bitmap.__resize(png.width * 2, png.height * 2);
+			bitmap.__texture = texture;
+			bitmap.__textureContext = texture.__textureContext;
+			bitmap.__isValid = true;
+			bitmap.readable = false;
+			bitmap.image = null;
+			return bitmap;
+		}
+		catch(e:Dynamic)
+		{
+			if(texture != null) texture.dispose();
+			return null;
+		}
+	}
 
 	static var maxSize:Int = -1;
 

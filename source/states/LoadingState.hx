@@ -537,6 +537,11 @@ class LoadingState extends MusicBeatState
 				if(pixels != null) bitmap = backend.PngDecoder.toBitmapData(pixels);
 			}
 		}
+		else if(item.png != null && item.png.half == true)
+		{
+			bitmap = backend.TextureQuality.uploadHalf(item.png);
+			if(bitmap == null) bitmap = BitmapData.fromFile(backend.MobileStorage.forLime(item.file));
+		}
 		else if(item.png != null) bitmap = backend.PngDecoder.toBitmapData(item.png);
 		else if(item.bytes != null) bitmap = BitmapData.fromBytes(item.bytes);
 		else bitmap = OpenFlAssets.getBitmapData(item.file, false);
@@ -805,8 +810,28 @@ class LoadingState extends MusicBeatState
 		return true;
 	}
 
+	// Reuse only the list from the matching load. PlayState must still mark every image as in use.
+	static var futureImages:{song:SwagSong, mod:String, keys:Array<String>};
+	static function findFutureImages(song:SwagSong):Array<String>
+	{
+		var keys = StageData.laterStageImages(song);
+		for(character in StageData.laterCharacters(song))
+			for(key in characterImages(character)) if(!keys.contains(key)) keys.push(key);
+		return keys;
+	}
+
+	public static function takeFutureImages(song:SwagSong):Array<String>
+	{
+		var prepared = futureImages;
+		futureImages = null;
+		if(prepared != null && prepared.song == song && prepared.mod == Mods.currentModDirectory && prepared.keys != null)
+			return prepared.keys;
+		return findFutureImages(song);
+	}
+
 	public static function prepareToSong()
 	{
+		futureImages = null;
 		if(PlayState.SONG == null)
 		{
 			imagesToPrepare = [];
@@ -866,6 +891,7 @@ class LoadingState extends MusicBeatState
 		}
 
 		var song:SwagSong = PlayState.SONG;
+		var plan = futureImages = {song:song, mod:Mods.currentModDirectory, keys:null};
 		var folder:String = Paths.formatToSongPath(Song.loadedSongName);
 		backend.StepLog.add('Preparing the song: the notes\' images and the preload file');
 		new Future<Bool>(() -> {
@@ -965,9 +991,9 @@ class LoadingState extends MusicBeatState
 				prepare(imgs, snds, mscs);
 			}
 			// (and the ones it changes to while it plays, with the characters)
-			prepare(StageData.laterStageImages(song));
-			for (character in StageData.laterCharacters(song))
-				prepare(characterImages(character));
+			var keys = findFutureImages(song);
+			prepare(keys);
+			plan.keys = keys;
 
 			// V-Slice songs have other file names (Inst-erect, Voices-bf...), already found by the chart loader
 			var vsliceAudio:Dynamic = song.vslice;
@@ -1361,7 +1387,8 @@ class LoadingState extends MusicBeatState
 				else
 				{
 					item.png = astc ? backend.AstcDecoder.decode(bytes, file) :
-						dds ? backend.DdsDecoder.decode(bytes, file) : backend.PngDecoder.decode(bytes);
+						dds ? backend.DdsDecoder.decode(bytes, file) : backend.PngDecoder.decode(bytes,
+							current != null && current.limitImages && ClientPrefs.data.textureQuality == 'Half');
 					if(item.png == null)
 					{
 						if(astc || dds) throw 'could not decode $file';

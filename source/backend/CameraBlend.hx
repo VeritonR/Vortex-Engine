@@ -93,6 +93,8 @@ class CameraBlend
 		for (copy in copies) copy.destroy();
 		for (set in textures) if(set != null) set.dispose();
 		textures.resize(0);
+		idleFrames = 0;
+		keepCount = 0;
 		texturesUsed = 0;
 		layers = new haxe.ds.ObjectMap();
 		copies = new haxe.ds.ObjectMap();
@@ -106,6 +108,34 @@ class CameraBlend
 	// one can't use them again (it'd be drawing on a texture that's being read)
 	static var textures:Array<BlendTextures> = [];
 	static var texturesUsed:Int = 0;
+	static var idleFrames:Int = 0;
+
+	// A brief full-screen effect can otherwise keep several large pairs until the song ends.
+	// Trim only the tail that has stayed unused across consecutive completed frames.
+	static var keepCount:Int = 0;
+	static function beginFrame():Void
+	{
+		if(texturesUsed >= textures.length)
+		{
+			idleFrames = 0;
+			keepCount = 0;
+		}
+		else
+		{
+			if(texturesUsed > keepCount) keepCount = texturesUsed;
+			if(++idleFrames >= 180)
+			{
+				while(textures.length > keepCount)
+				{
+					var unused = textures.pop();
+					if(unused != null) unused.dispose();
+				}
+				idleFrames = 0;
+				keepCount = 0;
+			}
+		}
+		texturesUsed = 0;
+	}
 	static var countingFrames:Bool = false;
 
 	/**
@@ -121,7 +151,7 @@ class CameraBlend
 		if(!countingFrames)
 		{
 			countingFrames = true;
-			FlxG.signals.preDraw.add(function() texturesUsed = 0);
+			FlxG.signals.preDraw.add(beginFrame);
 		}
 
 		// at the size the window shows the camera at, not to lose any detail
@@ -320,11 +350,23 @@ private class BlendTextures
 		shader = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader('customBlend', CameraBlend.shaderCode());
 	}
 
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display3D.textures.TextureBase)
 	static function make(width:Int, height:Int):BitmapData
 	{
 		var context = FlxG.stage.context3D;
 		if(context == null) return null;
-		return BitmapData.fromTexture(context.createRectangleTexture(width, height, BGRA, true));
+		// BitmapData.fromTexture allocates a full CPU image and immediately discards it.
+		var texture = context.createRectangleTexture(width, height, BGRA, true);
+		if(texture == null) return null;
+		var target = new BitmapData(0, 0, true, 0);
+		target.__resize(width, height);
+		target.__isValid = true;
+		target.readable = false;
+		target.image = null;
+		target.__texture = texture;
+		target.__textureContext = texture.__textureContext;
+		return target;
 	}
 
 	@:access(openfl.display.BitmapData)

@@ -276,10 +276,10 @@ class NetworkManager {
         connecting = null;
         mutex.acquire();
         incomingMessages = [];
+        pendingLoadSong = null;
         mutex.release();
         closeUpnpPort();
         #end
-        pendingLoadSong = null;
         latency = 0;
         statusString = (reason != null) ? reason : Language.getPhrase('online_status_disconnected', "Disconnected");
         restoreSettings();
@@ -384,8 +384,8 @@ class NetworkManager {
         mutex.acquire();
         incomingMessages = [];
         timeSamples = [];
-        mutex.release();
         pendingLoadSong = null;
+        mutex.release();
         latency = 0;
         recentPings = [];
         OnlineChat.clear(); //(a new match: the last one's messages are gone)
@@ -554,7 +554,9 @@ class NetworkManager {
             case "SKIN_FILE_END":
                 OnlineSkin.closeFile();
             case "LOADSONG":
-                pendingLoadSong = msg;
+                mutex.acquire();
+                if (mySession == session) pendingLoadSong = msg;
+                mutex.release();
                 log('received ' + msg);
             case "BYE":
                 if (mySession == session) {
@@ -654,8 +656,14 @@ class NetworkManager {
      * The song the host asked for ("LOADSONG|..."), if one came and the lobby didn't take it yet. Taking it clears it.
      */
     public static function takePendingLoadSong():String {
+        #if sys
+        mutex.acquire();
+        #end
         var msg:String = pendingLoadSong;
         pendingLoadSong = null;
+        #if sys
+        mutex.release();
+        #end
         return msg;
     }
 

@@ -25,9 +25,24 @@ class StepLog
 	#if sys
 	// the loading threads write here too
 	static var lock:sys.thread.Mutex = new sys.thread.Mutex();
+	static var output:FileOutput;
+	static function closeOutput():Void
+	{
+		if(output != null) try output.close() catch(e:Dynamic) {}
+		output = null;
+	}
 	#end
 
-	public static function add(text:String):Void
+	public static function finishBatch():Void
+	{
+		#if sys
+		lock.acquire();
+		closeOutput();
+		lock.release();
+		#end
+	}
+
+	public static function add(text:String, keepOpen:Bool = false):Void
 	{
 		#if sys
 		lock.acquire();
@@ -38,17 +53,20 @@ class StepLog
 			// starts over every time the game is opened, and when it's getting too big to be of use
 			if(lines >= 3000)
 			{
+				closeOutput();
 				started = false;
 				lines = 0;
 			}
-			var output:FileOutput = started ? File.append(PATH, false) : File.write(PATH, false);
+			if(output == null) output = started ? File.append(PATH, false) : File.write(PATH, false);
 			started = true;
 			lines++;
 
 			output.writeString('[' + Date.now().toString() + '] ' + text + '\n');
-			output.close();
+			// Keep the last step readable even if the very next callback hangs.
+			if(keepOpen) output.flush();
+			else closeOutput();
 		}
-		catch(e:Dynamic) {}
+		catch(e:Dynamic) closeOutput();
 		lock.release();
 		#end
 	}

@@ -671,6 +671,18 @@ public var cameraSpeed:Float = 1;
 
 	override public function create()
 	{
+		// State creation runs outside the normal update/draw timers.
+		var loadingProfile = #if sys backend.DirectPlay.has('perf') #else false #end;
+		var beganLoading = loadingProfile ? haxe.Timer.stamp() : 0.0;
+		var lastPart = beganLoading;
+		var loadingParts = loadingProfile ? new StringBuf() : null;
+		function loadedPart(name:String):Void
+		{
+			if(!loadingProfile) return;
+			var now = haxe.Timer.stamp();
+			loadingParts.add(' $name=' + Math.round((now - lastPart) * 1000));
+			lastPart = now;
+		}
 		backend.StepLog.add('Song: being made, mod "' + Mods.currentModDirectory + '"');
 		HealthIcon.vsliceIcons.clear(); //(the song's V-Slice characters put theirs again, see HealthIcon.vsliceIcons)
 		#if DISCORD_ALLOWED DiscordClient.scriptPresence = false; #end
@@ -720,6 +732,7 @@ public var cameraSpeed:Float = 1;
 		}
 		nextReloadAll = false;
 		backend.StepLog.add('Song: what the last screen loaded was let go');
+		loadedPart('cleanup');
 		visualHealth = health;
 		startCallback = startCountdown;
 		endCallback = endSong;
@@ -797,6 +810,7 @@ public var cameraSpeed:Float = 1;
 		persistentDraw = true;
 
 		backend.StepLog.add('Song: cameras made');
+		loadedPart('setup');
 		Conductor.mapBPMChanges(SONG);
 		Conductor.bpm = SONG.bpm;
 
@@ -894,6 +908,7 @@ public var cameraSpeed:Float = 1;
 		luaDebugGroup = new FlxTypedGroup<psychlua.DebugLuaText>();
 		luaDebugGroup.cameras = [camOther];
 		add(luaDebugGroup);
+		loadedPart('stage');
 		#end
 
 		if (!stageData.hide_girlfriend && SONG.hideGirlfriend != true)
@@ -908,9 +923,11 @@ public var cameraSpeed:Float = 1;
 			gfGroup.add(gf);
 		}
 
+		loadedPart('gf');
 		dad = backend.OnlineSkin.makeCharacter('dad', SONG.player2, false); //(online: the skin of the player on this side, if they picked one)
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
+		loadedPart('opponent');
 
 		// The player picked on Character Select replaces the chart's one on songs that weren't made for it
 		var playerOverride:backend.PlayableCharacters.PlayerOverride = backend.PlayableCharacters.getOverride(SONG);
@@ -929,6 +946,7 @@ public var cameraSpeed:Float = 1;
 		boyfriendGroup.add(boyfriend);
 
 		createExtraCharacters();
+		loadedPart('player+extras');
 		
 		recordingStage = true;
 		if(stageData.objects != null && stageData.objects.length > 0)
@@ -947,6 +965,7 @@ public var cameraSpeed:Float = 1;
 			add(boyfriendGroup);
 		}
 		recordingStage = false;
+		loadedPart('props');
 		
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
 		// "SCRIPTS FOLDER" SCRIPTS
@@ -992,6 +1011,7 @@ public var cameraSpeed:Float = 1;
 		#end
 
 		uiGroup = new FlxSpriteGroup();
+		loadedPart('scripts');
 		comboGroup = new FlxSpriteGroup();
 		noteGroup = new FlxTypedGroup<FlxBasic>();
 		add(comboGroup);
@@ -1031,9 +1051,11 @@ public var cameraSpeed:Float = 1;
 			timeTxt.y += 3;
 		}
 
+		loadedPart('strumSetup');
 		generateSong();
 
 		noteGroup.add(grpNoteSplashes);
+		loadedPart('chart+audio');
 
 		camFollow = new FlxObject();
 		camFollow.setPosition(camPos.x, camPos.y);
@@ -1146,6 +1168,7 @@ public var cameraSpeed:Float = 1;
 				}
 
 		startingSong = true;
+		loadedPart('hud');
 
 		#if LUA_ALLOWED
 		for (notetype in noteTypes)
@@ -1186,13 +1209,16 @@ public var cameraSpeed:Float = 1;
 			eventNotes.sort(sortByTime);
 		}
 
+		loadedPart('psych');
 		#if HSCRIPT_ALLOWED
 		// Before the countdown, which is one of the things V-Slice scripts wait for
 		backend.VSliceScripts.create();
 		#end
+		loadedPart('vslice');
 
 		startCallback();
 		RecalculateRating(false, false);
+		loadedPart('countdown');
 
 		FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyPress);
 		FlxG.stage.addEventListener(KeyboardEvent.KEY_UP, onKeyRelease);
@@ -1213,11 +1239,7 @@ public var cameraSpeed:Float = 1;
 		if(!ClientPrefs.data.ghostTapping) for (i in 1...4) Paths.sound('missnote$i');
 		Paths.image('alphabet');
 
-		if (PauseSubState.songName != null)
-			Paths.music(PauseSubState.songName);
-		else if(Paths.formatToSongPath(ClientPrefs.data.pauseMusic) != 'none')
-			Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic));
-
+		loadedPart('commonAssets');
 		resetRPC();
 
 		recordingStage = true;
@@ -1233,22 +1255,24 @@ public var cameraSpeed:Float = 1;
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.createDone();
 		#end
+		loadedPart('scriptsPost');
 
 		super.create();
 		// the images of the stages and characters the song changes to later: loaded now (or kept, the loading screen already did), not in the middle of it
-		for (image in StageData.laterStageImages(SONG))
-			Paths.image(image);
-		for (character in StageData.laterCharacters(SONG))
-			for (image in LoadingState.characterImages(character))
-				Paths.image(image);
+		loadedPart('postCreate');
+		for (image in LoadingState.takeFutureImages(SONG)) Paths.image(image);
 		Paths.clearUnusedMemory();
 
+		loadedPart('futureImages+gc');
 		cacheCountdown();
 		cachePopUpScore();
 		for (i in 1...4) Paths.image('credit_bg$i'); // used by startSongCredits(), avoids a stutter when the song starts
+		loadedPart('scoreAssets');
 		GameOverSubstate.preload(this); //(dying shows the game over at once)
 
 		if(eventNotes.length < 1) checkEventNote();
+		loadedPart('gameOver');
+		if(loadingProfile) trace('SONG LOAD ms' + loadingParts.toString() + ' total=' + Math.round((lastPart - beganLoading) * 1000));
 
 		// ===============================================
 		// ONLINE: THE PLAYERS' NICKNAMES

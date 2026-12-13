@@ -8,6 +8,12 @@ import android.os.Build;
 
 public class DeviceUtil
 {
+	public static String prepareAssets(String folder, String ids)
+	{
+		Context context = RenderScale.activity();
+		return context == null ? null : AssetFiles.prepare(context.getPackageCodePath(), folder, ids, Build.VERSION.SDK_INT >= 26);
+	}
+
 	public static int getTotalMemory()
 	{
 		Context context = RenderScale.activity();

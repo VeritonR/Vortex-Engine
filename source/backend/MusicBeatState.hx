@@ -265,20 +265,10 @@ class MusicBeatState extends FlxState
 	{
 		if(curStep < 0) return;
 
-		var lastSection:Int = curSection;
-		curSection = 0;
-		stepsToDo = 0;
-		for (i in 0...PlayState.SONG.notes.length)
-		{
-			if (PlayState.SONG.notes[i] != null)
-			{
-				stepsToDo += Math.round(getBeatsOnSection() * 4);
-				if(stepsToDo > curStep) break;
-				
-				curSection++;
-			}
-		}
-
+		var lastSection = curSection;
+		var position = SectionTiming.atStep(curStep);
+		curSection = position.section;
+		stepsToDo = position.end;
 		if(curSection > lastSection) sectionHit();
 	}
 
@@ -322,6 +312,14 @@ class MusicBeatState extends FlxState
 		return true;
 	}
 
+	@:keep public static function switchStateByName(name:String, ?args:Array<Dynamic>):Bool
+	{
+		var next = psychlua.StateScripts.makeState(name, args);
+		if(next == null) throw 'Unknown menu "$name"';
+		switchState(next);
+		return true;
+	}
+
 	public static function switchState(nextState:FlxState = null) {
 		if(nextState == null) nextState = FlxG.state;
 		if(!startSwitch())
@@ -329,6 +327,9 @@ class MusicBeatState extends FlxState
 			backend.StepLog.add('Switching to ' + Type.getClassName(Type.getClass(nextState)) + ' was asked for while another screen was on its way: left out');
 			return;
 		}
+		#if HSCRIPT_ALLOWED
+		if(nextState != FlxG.state) nextState = psychlua.StateScripts.menuFor(nextState);
+		#end
 		// (the Freeplay the player picked in the options: mods' own pause menus and Lua's exitSong() ask for Psych's one)
 		if(nextState != null && Type.getClass(nextState) == states.FreeplayState && states.FreeplayState.vsliceInstead())
 			nextState = new states.FreeplayStateVslice();
@@ -428,12 +429,7 @@ class MusicBeatState extends FlxState
 				func(stage);
 	}
 
-	function getBeatsOnSection()
-	{
-		var val:Null<Float> = 4;
-		if(PlayState.SONG != null && PlayState.SONG.notes[curSection] != null) val = PlayState.SONG.notes[curSection].sectionBeats;
-		return val == null ? 4 : val;
-	}
+	function getBeatsOnSection():Float return SectionTiming.beats(curSection);
 }
 
 /**

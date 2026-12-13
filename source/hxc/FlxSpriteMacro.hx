@@ -11,6 +11,24 @@ import haxe.macro.Expr;
  */
 class FlxSpriteMacro
 {
+	// Flixel 6.1.2 dispatches onFinish after the legacy finishCallback. Psych scripts can
+	// destroy the sprite in that callback, which disposes onFinish and clears _sprite.
+	public static macro function buildAnimationController():Array<Field>
+	{
+		var fields = Context.getBuildFields();
+		for (field in fields) if (field.name == 'fireFinishCallback') switch (field.kind)
+		{
+			case FFun(fn):
+				fn.expr = haxe.macro.ExprTools.map(fn.expr, function(expr) return switch (expr)
+				{
+					case macro onFinish.dispatch($name): macro if (_sprite != null) onFinish.dispatch($name);
+					default: expr;
+				});
+			default:
+		}
+		return fields;
+	}
+
 	// Compiled SDK shaders call the native methods directly, outside HXC's memberExtras.
 	public static macro function buildRuntimeShader():Array<Field>
 	{

@@ -20,11 +20,11 @@ class PngDecoder
 	static final SIGNATURE:Array<Int> = [137, 80, 78, 71, 13, 10, 26, 10];
 	static inline final INFLATE_PIECE:Int = 65536;
 
-	public static function decode(file:Bytes):PngPixels
+	public static function decode(file:Bytes, half:Bool = false):PngPixels
 	{
 		try
 		{
-			return read(file);
+			return read(file, half);
 		}
 		catch(e:Dynamic)
 		{
@@ -43,7 +43,7 @@ class PngDecoder
 		return openfl.display.BitmapData.fromImage(new lime.graphics.Image(buffer), true);
 	}
 
-	static function read(file:Bytes):PngPixels
+	static function read(file:Bytes, half:Bool):PngPixels
 	{
 		if(file == null || file.length < 8) return null;
 		for (i in 0...8)
@@ -124,6 +124,11 @@ class PngDecoder
 			i += 2;
 		}
 
+		#if cpp
+		if(half && colorType == 6 && depth == 8 && (width & 1) == 0 && (height & 1) == 0
+			&& width * height >= TextureQuality.MIN_PIXELS)
+			return readHalf(compressed, width, height, stride);
+		#end
 		var size:Int = height * (stride + 1);
 		var raw:Bytes = Bytes.alloc(size);
 		// A piece at a time: zlib doesn't let hxcpp clean the memory while it works, the cleaning waits for every thread, and a big
@@ -166,10 +171,68 @@ class PngDecoder
 		return (bytes.get(pos) << 24) | (bytes.get(pos + 1) << 16) | (bytes.get(pos + 2) << 8) | bytes.get(pos + 3);
 
 	// Undoes the filter of each row, in place: each row starts with the number of its filter, the row before is already undone
-	static function unfilter(raw:Bytes, height:Int, stride:Int, distance:Int):Void
+	#if cpp
+	// Retain one previous scanline for the PNG predictor, then two lines for each output row.
+	static function readHalf(compressed:Bytes, width:Int, height:Int, stride:Int):PngPixels
+	{
+		var line = stride + 1;
+		var rows = Bytes.alloc(line * 3);
+		var pixels = Bytes.alloc(width * height);
+		var rowData = rows.getData();
+		var output = pixels.getData();
+		var mul = getMultiplied();
+		var piece = Bytes.alloc(INFLATE_PIECE);
+		var inflater = new haxe.zip.Uncompress();
+		var at = 0;
+		var read = 0;
+		var left = 0;
+		var done = false;
+		try
+		{
+			inflater.setFlushMode(SYNC);
+			for(y in 0...(height >> 1))
+			{
+				if(y > 0) rows.blit(0, rows, 2 * line, line);
+				var pos = line;
+				while(pos < rows.length)
+				{
+					if(left == 0)
+					{
+						if(done) throw 'short PNG';
+						var result = inflater.execute(compressed, read, piece, 0);
+						if(result == null || (result.write == 0 && result.read == 0)) throw 'incomplete PNG';
+						read += result.read;
+						done = result.done;
+						left = result.write;
+						at = 0;
+						continue;
+					}
+					var count = left < rows.length - pos ? left : rows.length - pos;
+					rows.blit(pos, piece, at, count);
+					pos += count;
+					left -= count;
+					at += count;
+				}
+				unfilter(rows, 3, stride, 4, 1);
+				untyped __cpp__('vortex_png::halfRow({0}, {1}, {2}, {3}, {4})',
+					cpp.Pointer.arrayElem(rowData, line + 1).raw, cpp.Pointer.arrayElem(rowData, 2 * line + 1).raw,
+					cpp.Pointer.arrayElem(output, y * (stride >> 1)).raw, width, cpp.Pointer.ofArray(mul).raw);
+			}
+		}
+		catch(e:Dynamic)
+		{
+			inflater.close();
+			return null;
+		}
+		inflater.close();
+		return {width:width >> 1, height:height >> 1, pixels:pixels, half:true};
+	}
+	#end
+
+	static function unfilter(raw:Bytes, height:Int, stride:Int, distance:Int, startRow:Int = 0):Void
 	{
 		var rd:BytesData = raw.getData();
-		for (y in 0...height)
+		for (y in startRow...height)
 		{
 			safePoint();
 			var row:Int = y * (stride + 1);
@@ -410,4 +473,4 @@ class PngDecoder
 	}
 }
 
-typedef PngPixels = {width:Int, height:Int, pixels:Bytes};
+typedef PngPixels = {width:Int, height:Int, pixels:Bytes, ?half:Bool};

@@ -1474,13 +1474,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 				var selectionBounds = selectionBox.getScreenBounds(null, camUI);
 				// (every note of the song, not only the shown ones: the box can go through many sections while the chart scrolls)
-				var candidates:Array<MetaNote> = notes.copy();
-				if(SHOW_EVENT_COLUMN) for (event in events) candidates.push(event);
-				for (note in candidates)
+				var selected = new haxe.ds.ObjectMap<MetaNote, Bool>();
+				for(note in selectedNotes) if(note != null) selected.set(note, true);
+				var count = notes.length + (SHOW_EVENT_COLUMN ? events.length : 0);
+				for (index in 0...count)
 				{
+					var note:MetaNote = index < notes.length ? notes[index] : events[index - notes.length];
 					if(note == null) continue;
 
-					if(!selectedNotes.contains(note) || holdingAlt /*&& FlxG.overlap(selectionBox, note)*/) //overlap doesnt work here
+					if(!selected.exists(note) || holdingAlt)
 					{
 						var noteBounds = note.getScreenBounds(null, camUI);
 						noteBounds.top -= scrollY;
@@ -1488,13 +1490,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 						if(selectionBounds.overlaps(noteBounds))
 						{
-							if(holdingAlt && selectedNotes.contains(note))
+							if(holdingAlt && selected.exists(note))
 							{
 								selectedNotes.remove(note);
+								selected.remove(note);
 								note.colorTransform.redMultiplier = note.colorTransform.greenMultiplier = note.colorTransform.blueMultiplier = 1;
 								if(note.animation.curAnim != null) note.animation.curAnim.curFrame = 0;
 							}
-							else selectedNotes.push(note);
+							else
+							{
+								selectedNotes.push(note);
+								selected.set(note, true);
+							}
 							onSelectNote();
 						}
 					}
@@ -2284,22 +2291,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			strumTimeStepper.value = note.strumTime;
 			if(!note.isEvent) //Normal note
 			{
-				if(!note.isEvent)
+				susLengthLastVal = susLengthStepper.value = note.sustainLength;
+				noteTypeDropDown.selectedIndex = Std.int(Math.max(0, noteTypes.indexOf(note.noteType)));
+				sungByDropDown.selectedLabel = switch(note.singers)
 				{
-					susLengthLastVal = susLengthStepper.value = note.sustainLength;
-					noteTypeDropDown.selectedIndex = Std.int(Math.max(0, noteTypes.indexOf(note.noteType)));
-					sungByDropDown.selectedLabel = switch(note.singers)
-					{
-						case null: SUNG_DEFAULT;
-						case ExtraCharacter.MAIN: SUNG_MAIN;
-						case ExtraCharacter.ALL: SUNG_ALL;
-						default: note.singers;
-					}
-				}
-				else
-				{
-					susLengthLastVal = susLengthStepper.value = 0;
-					noteTypeDropDown.selectedLabel = '';
+					case null: SUNG_DEFAULT;
+					case ExtraCharacter.MAIN: SUNG_MAIN;
+					case ExtraCharacter.ALL: SUNG_ALL;
+					default: note.singers;
 				}
 			}
 			else //Event note

@@ -238,6 +238,7 @@
 		<!-- ======================================================== state scripts -->
 		<section class="docs-section" id="state-scripts">
 			<h2>State scripts</h2>
+			<p>For a standalone menu, use <code>create()</code>, <code>update(elapsed)</code> and <code>destroy()</code>. Open another script such as <code>ExtrasState.hx</code> with <code>switchState('ExtrasState')</code> or <code>MusicBeatState.switchStateByName('ExtrasState')</code>. Use <code>onCreatePost()</code> to change the existing menu instead.</p>
 			<p>HScript files in a <code>states</code> folder of the mod, named after the screen they're for, run on that screen: change the menus and make your own loading screen.</p>
 <pre><code class="language-text">mods/My Mod/states/
 ├─ Global.hx           ← every screen

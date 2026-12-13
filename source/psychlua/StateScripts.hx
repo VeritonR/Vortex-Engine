@@ -30,6 +30,9 @@ class StateScripts
 
 	#if HSCRIPT_ALLOWED
 	public static var scripts(default, null):Array<HScript> = [];
+	static var standalone:HScript;
+	static var running:Bool = false;
+	static var failedUpdates:Map<HScript, Array<String>> = [];
 	#end
 	static var state:FlxState = null;
 	static var started:Bool = false;
@@ -48,6 +51,7 @@ class StateScripts
 		#if HSCRIPT_ALLOWED
 		if(started) return;
 		started = true;
+		Iris.proxyImports.set('states.editors.EditorPickerSubstate', states.editors.EditorPickerSubstate);
 
 		FlxG.signals.preStateSwitch.add(unload);
 		FlxG.signals.preStateCreate.add(load);
@@ -69,6 +73,9 @@ class StateScripts
 	public static function nameOf(state:FlxState):String
 	{
 		if(state == null) return '';
+		#if HSCRIPT_ALLOWED
+		if(Std.isOfType(state, ScriptMenuState)) return (cast state:ScriptMenuState).menuName;
+		#end
 		var name:String = Type.getClassName(Type.getClass(state));
 		return name.substr(name.lastIndexOf('.') + 1);
 	}
@@ -82,6 +89,10 @@ class StateScripts
 		if(newState == null || Std.isOfType(newState, states.PlayState)) return;
 
 		var name:String = nameOf(newState);
+		var replacement = Std.isOfType(newState, ScriptMenuState);
+		#if MODS_ALLOWED
+		if(replacement || name == 'TitleState') Mods.loadTopMod();
+		#end
 		var folders:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), FOLDER);
 		#if MODS_ALLOWED
 		// The menus are the top mod's (they go back to it, Mods.loadTopMod(), but in their create(), after this): the screen left
@@ -101,23 +112,30 @@ class StateScripts
 				var path:String = folder + fileName + '.hx';
 				if(!FileSystem.exists(path)) continue;
 
+				var script:HScript = null;
 				try
 				{
-					var script:HScript = new HScript(null, path);
+					// Top-level initializers can refer to sharedData, stateName and helpers.
+					script = new HScript(null, path, null, true);
 					preset(script);
+					script.execute();
 					scripts.push(script);
+					if(fileName != GLOBAL_NAME && script.exists('create') && !script.exists('onCreate') && !script.exists('onCreatePost')
+						&& (replacement || name == 'TitleState') && path == menuPath(name))
+						standalone = script;
 				}
-				catch(e:IrisError)
+				catch(e:Dynamic)
 				{
+					if(script != null) script.destroy();
 					var pos:HScriptInfos = cast {fileName: path, showLine: false};
-					Iris.error(Printer.errorToString(e, false), pos);
+					Iris.error(Std.isOfType(e, IrisError) ? Printer.errorToString(e, false) : Std.string(e), pos);
 				}
 			}
 		}
 		if(scripts.length < 1) return;
 
-		newState.subStateOpened.add(function(sub:FlxSubState) call('onOpenSubState', [nameOf(sub)]));
-		newState.subStateClosed.add(function(_) call('onCloseSubState'));
+		newState.subStateOpened.add(function(sub:FlxSubState) if(state == newState) call('onOpenSubState', [nameOf(sub)]));
+		newState.subStateClosed.add(function(_) if(state == newState) call('onCloseSubState'));
 		call('onCreate');
 		#end
 	}
@@ -125,6 +143,10 @@ class StateScripts
 	static function unload():Void
 	{
 		#if HSCRIPT_ALLOWED
+		if(running && standalone != null && standalone.exists('destroy')) invoke(standalone, 'destroy');
+		standalone = null;
+		running = false;
+		failedUpdates.clear();
 		if(scripts.length > 0)
 		{
 			call('onDestroy');
@@ -133,16 +155,102 @@ class StateScripts
 			scripts = [];
 		}
 		state = null;
+		printed = [];
+		printCamera = null;
+		pending = [];
+		creating = false;
 		#end
 	}
 
 	#if HSCRIPT_ALLOWED
+	// A complete menu belongs to the top mod. Global scripts can still decorate
+	// it, but an unrelated globally enabled mod must not take over navigation.
+	static function menuPath(name:String):String
+	{
+		if(!~/^[A-Za-z_][A-Za-z_0-9]*$/.match(name) || name == GLOBAL_NAME) return null;
+		var file = FOLDER + name + '.hx';
+		#if MODS_ALLOWED
+		var top = Mods.parseList().enabled[0];
+		if(top != null && top.length > 0)
+		{
+			var local = Paths.mods(top + '/' + file);
+			if(FileSystem.exists(local)) return local;
+		}
+		var shared = Paths.mods(file);
+		if(FileSystem.exists(shared)) return shared;
+		#end
+		return null;
+	}
+
+	static function replacementFor(name:String):FlxState
+	{
+		var path = menuPath(name);
+		if(path == null) return null;
+		try
+		{
+			// Parse declarations without running any code on the outgoing screen.
+			var parser = new crowplexus.hscript.Parser();
+			parser.allowTypes = parser.allowMetadata = parser.allowJSON = true;
+			var expr = parser.parseString(File.getContent(path), path);
+			var entries = switch(expr.e) { case EBlock(block): block; default: [expr]; };
+			var creates = false;
+			for(entry in entries) switch(entry.e)
+			{
+				case EFunction(_, _, 'onCreate' | 'onCreatePost', _): return null;
+				case EFunction(_, _, 'create', _): creates = true;
+				default:
+			}
+			if(creates) return new ScriptMenuState(name);
+		}
+		catch(e:Dynamic) trace('Could not inspect $path: $e');
+		return null;
+	}
+
+	public static function menuFor(next:FlxState):FlxState
+	{
+		if(next == null || Std.isOfType(next, ScriptMenuState)) return next;
+		var name = Type.getClassName(Type.getClass(next));
+		var menu = switch(name)
+		{
+			case 'states.FreeplayStateVslice': replacementFor('FreeplayStateVslice') ?? replacementFor('FreeplayState');
+			case 'states.MainMenuState', 'states.FreeplayState', 'states.StoryMenuState', 'states.CreditsState', 'options.OptionsState':
+				replacementFor(nameOf(next));
+			default: null;
+		}
+		return menu ?? next;
+	}
+
+	public static function startMenu():Bool
+	{
+		if(standalone == null) return false;
+		running = invoke(standalone, 'create') != null;
+		return running;
+	}
+
+	public static function updateMenu(elapsed:Float):Void
+	{
+		if(running && standalone.exists('update') && invoke(standalone, 'update', [elapsed]) == null)
+		{
+			// Bypass replacement once so a broken menu cannot trap the player.
+			FlxG.switchState(() -> new states.MainMenuState());
+		}
+	}
+
+	static function invoke(script:HScript, func:String, ?args:Array<Dynamic>):crowplexus.iris.Iris.IrisCall
+	{
+		try return script.call(func, args)
+		catch(e:Dynamic) print('ERROR: ($func) ${script.filePath}: $e', FlxColor.RED);
+		return null;
+	}
+
 	// What every state script has besides what any HScript has
 	static function preset(script:HScript):Void
 	{
 		script.set('game', state);
 		script.set('state', state);
 		script.set('stateName', nameOf(state));
+		script.set('Date', Date);
+		script.set('FlxTextBorderStyle', flixel.text.FlxText.FlxTextBorderStyle);
 		script.set('sharedData', sharedData);
 		// (haxe.Json can't be imported by scripts)
 		script.set('parseJson', function(text:String):Dynamic {
@@ -181,7 +289,14 @@ class StateScripts
 		if(cls == null) cls = Type.resolveClass('states.' + name);
 		if(cls == null) cls = Type.resolveClass('options.' + name);
 		if(cls == null) cls = Type.resolveClass('states.editors.' + name);
+		#if HSCRIPT_ALLOWED
+		if(cls == null) return replacementFor(name);
+		#else
 		if(cls == null) return null;
+		#end
+		var parent = cls;
+		while(parent != null && parent != FlxState) parent = Type.getSuperClass(parent);
+		if(parent == null) return null;
 		try
 		{
 			var made:Dynamic = Type.createInstance(cls, (args != null) ? args : []);
@@ -203,16 +318,17 @@ class StateScripts
 		for (script in scripts.copy())
 		{
 			if(script == null || !script.exists(func)) continue;
-			try
+			var failed = failedUpdates.get(script);
+			if(failed != null && failed.contains(func)) continue;
+			var called = invoke(script, func, args);
+			if(called == null && (func == 'onUpdate' || func == 'onUpdatePost'))
 			{
-				var called = script.call(func, args);
-				if(called != null && called.returnValue != null && called.returnValue != LuaUtils.Function_Continue)
-					result = called.returnValue;
+				// Avoid allocating a text and a tween every frame for the same error.
+				if(failed == null) failedUpdates.set(script, [func]);
+				else failed.push(func);
 			}
-			catch(e:Dynamic)
-			{
-				print('ERROR: ($func) ${script.filePath}: $e', FlxColor.RED);
-			}
+			else if(called != null && called.returnValue != null && called.returnValue != LuaUtils.Function_Continue)
+				result = called.returnValue;
 		}
 		#end
 		return result;
@@ -278,3 +394,37 @@ class StateScripts
 		}});
 	}
 }
+
+#if HSCRIPT_ALLOWED
+class ScriptMenuState extends MusicBeatState
+{
+	public final menuName:String;
+	public function new(name:String)
+	{
+		super();
+		menuName = name;
+	}
+
+	override function create():Void
+	{
+		// Flixel's default reset calls the class with no arguments.
+		var name = menuName;
+		@:privateAccess this._constructor = () -> new ScriptMenuState(name);
+		if(name == 'MainMenuState')
+		{
+			PlayState.isStoryMode = false;
+			Conductor.bpmChangeMap = [];
+			Conductor.bpm = states.TitleState.menuMusicBPM;
+			#if MODS_ALLOWED Mods.pushGlobalMods(); #end
+		}
+		super.create();
+		if(!StateScripts.startMenu()) FlxG.switchState(() -> new states.MainMenuState());
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		StateScripts.updateMenu(elapsed);
+		super.update(elapsed);
+	}
+}
+#end

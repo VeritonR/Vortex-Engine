@@ -77,6 +77,8 @@ class PolymodCompat
 	// Mod folder -> library folders found inside of it.
 	// Always replaced as a whole, so the loading threads can read it at any time
 	static var mods:Map<String, Array<String>> = null;
+	// Only the generated base pack is fixed. Mods may create new files while running.
+	static var baseLibraries:Map<String, Array<String>> = null;
 	static var modIds:Map<String, String> = [];
 	static var modNeeds:Map<String, Array<String>> = [];
 	static var dataCache:Map<String, PolymodData> = [];
@@ -113,6 +115,7 @@ class PolymodCompat
 				found.set(folder, [for (library in libraryFolders) if(FileSystem.exists(path + library) && FileSystem.isDirectory(path + library)) library]);
 			}
 		}
+		baseLibraries = indexBaseLibraries(found.get(BASE_MOD));
 		mods = found;
 		modIds = ids;
 		modNeeds = needs;
@@ -225,6 +228,41 @@ class PolymodCompat
 		return mod != null && mod.length > 0 && mods.exists(mod);
 	}
 
+	// A missing HUD sprite otherwise probes every week for PNG, ASTC and DDS, again
+	// for each layout. Index just the first component below the media folders and
+	// the library roots. Keep library order and verify actual files on lookup.
+	static function indexBaseLibraries(libraries:Array<String>):Map<String, Array<String>>
+	{
+		if(libraries == null) return null;
+		var index:Map<String, Array<String>> = [];
+		function remember(key:String, library:String):Void
+		{
+			key = key.toLowerCase();
+			var list = index.get(key);
+			if(list == null) index.set(key, [library]);
+			else if(list[list.length - 1] != library) list.push(library);
+		}
+		try
+		{
+			for(library in libraries)
+			{
+				var root = '$BASE_FOLDER/$library';
+				for(entry in FileSystem.readDirectory(root))
+				{
+					remember(entry, library);
+					switch(entry.toLowerCase())
+					{
+						case 'images', 'sounds', 'music':
+							for(child in FileSystem.readDirectory('$root/$entry')) remember('$entry/$child', library);
+						default:
+					}
+				}
+			}
+		}
+		catch(e:Dynamic) return null; // Use the full lookup if a directory could not be read.
+		return index;
+	}
+
 	/**
 	 * Looks for a file inside the mod's library folders, like "shared/images/characters/bf.png" for "images/characters/bf.png".
 	 * Returns null if it's not there or if the mod isn't a Polymod one.
@@ -234,6 +272,19 @@ class PolymodCompat
 		if(mods == null) refresh();
 
 		var libraries:Array<String> = (mod != null) ? mods.get(mod) : null;
+		var index = baseLibraries;
+		if(mod == BASE_MOD && index != null && key.length > 0 && !key.startsWith('/') && !key.startsWith('.')
+			&& !key.contains('\\') && !key.contains('//') && !key.contains('/.'))
+		{
+			var slash = key.indexOf('/');
+			var prefix = (slash < 0 ? key : key.substr(0, slash)).toLowerCase();
+			if(slash >= 0 && slash + 1 < key.length && (prefix == 'images' || prefix == 'sounds' || prefix == 'music'))
+			{
+				var end = key.indexOf('/', slash + 1);
+				prefix = (end < 0 ? key : key.substr(0, end)).toLowerCase();
+			}
+			libraries = index.get(prefix);
+		}
 		if(libraries == null) return null;
 
 		// The library of the stage being played comes first, like on V-Slice: more than one can have a file with the same name

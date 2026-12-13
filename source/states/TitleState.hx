@@ -122,8 +122,14 @@ class TitleState extends MusicBeatState
 			FlxTransitionableState.skipNextTransOut = true;
 			MusicBeatState.switchState(new FlashingState());
 		}
-		else
-			startIntro();
+		#if HSCRIPT_ALLOWED
+		else if(psychlua.StateScripts.startMenu())
+		{
+			customTitle = true;
+			initialized = true;
+		}
+		#end
+		else startIntro();
 		#end
 	}
 
@@ -341,8 +347,17 @@ class TitleState extends MusicBeatState
 	var newTitle:Bool = false;
 	var titleTimer:Float = 0;
 
+	var customTitle:Bool = false;
 	override function update(elapsed:Float)
 	{
+		#if HSCRIPT_ALLOWED
+		if(customTitle)
+		{
+			psychlua.StateScripts.updateMenu(elapsed);
+			super.update(elapsed);
+			return;
+		}
+		#end
 		if (FlxG.sound.music != null)
 			Conductor.songPosition = FlxG.sound.music.time;
 		// FlxG.watch.addQuick('amp', FlxG.sound.music.amplitude);
@@ -521,6 +536,7 @@ class TitleState extends MusicBeatState
 	override function beatHit()
 	{
 		super.beatHit();
+		if(customTitle) return;
 
 		if(logoBl != null)
 			logoBl.animation.play('bump', true);

@@ -146,19 +146,13 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 	public function loadAtlasParsed(img:FlxGraphicAsset, spriteMap:Dynamic, animation:Dynamic)
 	{
-		var start:Float = haxe.Timer.stamp();
 		var normalized = normalizeAtlas(animation);
-		var afterNormalize:Float = haxe.Timer.stamp();
 		anim._loadAtlas(cast normalized);
-		var afterLoad:Float = haxe.Timer.stamp();
 		frames = FlxAnimateFrames.fromSpriteMap(
 			cast normalizeSpriteMap(spriteMap), img
 		);
 
 		origin = anim.curInstance.symbol.transformationPoint;
-
-		var finish:Float = haxe.Timer.stamp();
-
 	}
 
 	/**

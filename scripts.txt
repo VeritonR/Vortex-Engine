@@ -411,6 +411,8 @@ Callbacks:
     onDestroy()                 the screen is being left
 Functions:
     switchState('MainMenuState')   goes to a screen by its name (or one the script made)
+    MusicBeatState.switchStateByName('ExtrasState')   opens a native or standalone menu by name
+    Standalone menus use create(), update(elapsed) and destroy(). See docs/STATE_SCRIPTS.md, section 12.
     resetState()
     debugPrint(text, color)        shows a line on the screen (errors of these scripts show up the same way)
     parseJson(text)                reads JSON text (haxe.Json can't be imported by scripts)

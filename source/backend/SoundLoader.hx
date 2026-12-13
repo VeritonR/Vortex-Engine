@@ -450,14 +450,24 @@ class SoundLoader
 	static function deliver():Void
 	{
 		// the streamed ones: only the ones still wanted (a menu scrolled through quickly gives up on most of them)
-		var opening:Array<{id:Int, file:String}> = streams;
-		streams = [];
-		for (job in opening)
+		if(streams.length > 0)
 		{
-			var callback:Sound->Void = callbacks.get(job.id);
-			if(callback == null) continue;
-			callbacks.remove(job.id);
-			callback(openStream(job.file));
+			var opening = streams;
+			streams = [];
+			for (job in opening)
+			{
+				var callback = callbacks.get(job.id);
+				if(callback == null)
+				{
+					// Streams never enter the worker queue, so it can't consume this ID.
+					lock.acquire();
+					cancelled.remove(job.id);
+					lock.release();
+					continue;
+				}
+				callbacks.remove(job.id);
+				callback(openStream(job.file));
+			}
 		}
 
 		while(true)
@@ -504,6 +514,7 @@ class SoundLoader
 
 	// A sound played straight from its file (only OGG files can be, the others are loaded whole). On the game's thread, like all of lime's
 	@:allow(backend.MenuMusic)
+	@:allow(backend.Paths)
 	static function openStream(file:String):Sound
 	{
 		if(!validFile(file))
@@ -516,7 +527,7 @@ class SoundLoader
 			#if lime_vorbis
 			if(file.toLowerCase().endsWith('.ogg'))
 			{
-				var buffer:lime.media.AudioBuffer = lime.media.AudioBuffer.fromVorbisFile(lime.media.vorbis.VorbisFile.fromFile(file));
+				var buffer:lime.media.AudioBuffer = lime.media.AudioBuffer.fromVorbisFile(lime.media.vorbis.VorbisFile.fromFile(MobileStorage.forLime(file)));
 				if(buffer != null) return Sound.fromAudioBuffer(buffer);
 			}
 			#end
