@@ -410,7 +410,6 @@ class openfl.net.NetConnection
 class openfl.net._IPVersion.IPVersion_Impl_
 interface openfl.net.IDynamicPropertyWriter
 interface openfl.net.IDynamicPropertyOutput
-class openfl.net.FileReferenceList
 class openfl.net.DatagramSocket
 class openfl.media.Video
 class openfl.media.SoundMixer
@@ -859,7 +858,6 @@ enum lime.system.SensorType
 class lime.system.Sensor
 class lime.system._Locale.Locale_Impl_
 class lime.system.JNISafetyTools
-interface lime.system.JNISafety
 class lime.system.JNIMethod
 class lime.system.JNIStaticField
 class lime.system.JNIMemberField
@@ -1128,6 +1126,8 @@ class lime._internal.backend.native.NativeWindow
 class lime._internal.backend.native.NativeOpenGLRenderContext
 class lime._internal.backend.native.NativeHTTPRequest
 class lime._internal.backend.native.NativeAudioSource
+class lime._internal.backend.native._NativeApplication.OrientationChangeListener
+interface lime.system.JNISafety
 class lime._internal.backend.native.OrientationEventInfo
 class lime._internal.backend.native.WindowEventInfo
 class lime._internal.backend.native.TouchEventInfo
@@ -1180,7 +1180,6 @@ class hxjsonast.JObjectField
 enum hxjsonast.JsonValue
 class hxjsonast.Json
 class hxjsonast.Error
-class hxdiscord_rpc.Types
 class hxc.abstracts.A_thx_semver_VersionRule
 class hxc.abstracts.A_thx_semver_Version
 class hxc.abstracts.A_thx_Weekday
@@ -1426,6 +1425,7 @@ class hxc.abstracts.A_flixel_input_gamepad_id_MayflashWiiRemoteID
 class hxc.abstracts.A_flixel_input_gamepad_id_MFiID
 class hxc.abstracts.A_flixel_input_gamepad_id_LogitechID
 class hxc.abstracts.A_flixel_input_gamepad_FlxGamepadInputID
+class hxc.abstracts.A_flixel_input_android_FlxAndroidKey
 class hxc.abstracts.A_flixel_input_actions_FlxInputDeviceID
 class hxc.abstracts.A_flixel_input_actions_FlxAnalogState
 class hxc.abstracts.A_flixel_input_actions_FlxAnalogAxis
@@ -1579,7 +1579,6 @@ enum haxe._Template.TemplateExpr
 class haxe.Serializer
 class haxe._Rest.Rest_Impl_
 class haxe.Resource
-class haxe.NativeStackTrace
 class haxe.MainLoop
 class haxe.MainEvent
 class haxe.Json
@@ -1591,8 +1590,6 @@ class haxe.EntryPoint
 class sys.thread._Thread.HaxeThread
 class sys.thread.EventLoop
 class haxe._DynamicAccess.DynamicAccess_Impl_
-class haxe._CallStack.CallStack_Impl_
-enum haxe.StackItem
 class grig.audio.lime.UInt8ArrayTools
 class grig.audio.FFTVisualization
 class grig.audio.FFT
@@ -1739,6 +1736,10 @@ class haxe.iterators.StringIteratorUnicode
 class tjson.TJSONParser
 class tjson.TJSON
 class haxe.format.JsonParser
+enum haxe.StackItem
+class haxe.NativeStackTrace
+class haxe._CallStack.CallStack_Impl_
+class haxe.io.Path
 class sys.FileSystem
 class funkin.ui.charSelect.CharacterUnlockState
 class funkin.ui.charSelect.CharSelectPlayer
@@ -1868,6 +1869,7 @@ interface funkin.modding.IDialogueScriptedClass
 interface funkin.modding.IStateStageProp
 interface funkin.modding.IEventHandler
 class funkin.modding.CppiaScripts
+class funkin.mobile.util._ScreenUtil.NativeScreenUtil
 class funkin.mobile.util.ScreenUtil
 class funkin.mobile.ui.options.objects.SchemeMenuButton
 class funkin.mobile.ui.options.objects.HitboxShowcase
@@ -1950,7 +1952,7 @@ class funkin.graphics.FunkinSliceSprite
 class funkin.graphics.FunkinSkewedSprite
 class funkin.graphics.FunkinCameraFrontEnd
 class funkin.graphics.FunkinBackdrop
-class funkin.external.windows.WinAPI
+class funkin.external.android.DeviceUtil
 class funkin.effects.ScriptFlicker
 class funkin.effects.IntervalShake
 class funkin.data.stage.StageData
@@ -2098,7 +2100,6 @@ class flxanimate.animate.FlxKeyFrame
 class flxanimate.animate.FlxElement
 class flxanimate.animate.FlxMetaData
 class flxanimate.animate.FlxAnim
-class flxanimate.animate.ButtonEvent
 class flxanimate.PsychFlxAnimate
 class flxanimate.FlxAnimate
 class flxanimate.AtlasMaskShader
@@ -2379,6 +2380,9 @@ enum flixel.input.gamepad.FlxGamepadAttachment
 enum flixel.input.gamepad.FlxGamepadModel
 enum flixel.input.gamepad.FlxGamepadDeadZoneMode
 class flixel.input.gamepad.FlxGamepad
+class flixel.input.android.FlxAndroidKeys
+class flixel.input.android.FlxAndroidKeyList
+class flixel.input.android._FlxAndroidKey.FlxAndroidKey_Impl_
 class flixel.input.actions._FlxSteamController.FlxSteamUpdater
 class flixel.input.actions._FlxSteamController.FlxSteamControllerMetadata
 class flixel.input.actions._FlxSteamController.DigitalActionData
@@ -2388,6 +2392,7 @@ enum flixel.input.actions.ResetPolicy
 class flixel.input.actions._FlxActionManager.ActionSetRegister
 class flixel.input.actions.FlxActionManager
 class flixel.input.actions.FlxActionInputDigitalIFlxInput
+class flixel.input.actions.FlxActionInputDigitalAndroid
 class flixel.input.actions.FlxActionInputDigitalSteam
 class flixel.input.actions.FlxActionInputDigitalMouse
 class flixel.input.actions.FlxActionInputDigitalKeyboard
@@ -2414,6 +2419,7 @@ class flixel.input.FlxKeyManager
 interface flixel.input.IFlxInputManager
 class flixel.input.FlxInput
 class flixel.input.FlxBaseKeyList
+class flixel.input.FlxAccelerometer
 class flixel.group._FlxSpriteContainer.SpriteContainer
 class flixel.group.FlxTypedGroupIterator
 class flixel.graphics.tile.FlxDrawTrianglesItem
@@ -2580,6 +2586,13 @@ class flixel.FlxGame
 enum flixel.FlxRenderMethod
 enum flixel.FlxCameraFollowStyle
 interface flixel.IFlxBasic
+class extension.androidtools.os.Environment
+class extension.androidtools.os.VERSION_CODES
+class extension.androidtools.os.VERSION
+class extension.androidtools.os.Build
+class extension.androidtools.jni.JNIUtil
+class extension.androidtools.jni.JNICache
+class extension.androidtools.content.Context
 class debug.ProcessStats
 class debug.FPSCounter
 class openfl.text.TextField
@@ -2649,7 +2662,6 @@ class backend.ui.PsychUIInputText
 class backend.ui.PsychUICheckBox
 class backend.ui.PsychUIButton
 class backend.ui.PsychUIBox
-class backend.macro.RpcPictures
 class backend.macro.OfficialBuild
 class backend.animation.PsychAnimationController
 class flixel.animation.FlxAnimationController
@@ -2978,7 +2990,6 @@ class backend.OnlineChat
 class backend.NoteTypesConfig
 class backend.NetworkManager
 class sys.thread.Mutex
-class backend.Native
 class backend.ZIndexSort
 class backend.Mods
 class backend.ModTransfer
@@ -3013,9 +3024,6 @@ class openfl.geom.Matrix
 enum lime.utils.TAError
 class lime.utils.ArrayBufferView
 class lime.math._Matrix3.Matrix3_Impl_
-class backend._Discord.DiscordCallbacks
-class backend.DiscordClient
-class backend._Discord.DiscordPresence
 class backend.DirectPlay
 class backend.Difficulty
 class backend.DdsDecoder
@@ -3041,8 +3049,6 @@ enum backend.Countdown
 class backend.AstcDecoder
 class backend.AppExit
 class backend.Achievements
-class backend.ALSoftConfig
-class haxe.io.Path
 class Xml
 class _Xml.XmlType_Impl_
 class _UnicodeString.UnicodeString_Impl_
@@ -3236,7 +3242,7 @@ class lime._internal.backend.native.NativeCFFI
 class cpp.Prime
 class lime.app.Module
 interface lime.app.IModule
-file ApplicationMain.hx F:\\Vortex\sEngine\\export\\release\\windows\\haxe\\ApplicationMain.hx
+file ApplicationMain.hx F:\\Vortex\sEngine\\export\\release\\android\\haxe\\ApplicationMain.hx
 file C:\\HaxeToolkit\\haxe\\std/DateTools.hx C:\\HaxeToolkit\\haxe\\std\\DateTools.hx
 file C:\\HaxeToolkit\\haxe\\std/EnumValue.hx C:\\HaxeToolkit\\haxe\\std\\EnumValue.hx
 file C:\\HaxeToolkit\\haxe\\std/IntIterator.hx C:\\HaxeToolkit\\haxe\\std\\IntIterator.hx
@@ -3383,8 +3389,7 @@ file C:\\HaxeToolkit\\haxe\\std/sys/thread/FixedThreadPool.hx C:\\HaxeToolkit\\h
 file C:\\HaxeToolkit\\haxe\\std/sys/thread/NoEventLoopException.hx C:\\HaxeToolkit\\haxe\\std\\sys\\thread\\NoEventLoopException.hx
 file C:\\HaxeToolkit\\haxe\\std/sys/thread/ThreadPoolException.hx C:\\HaxeToolkit\\haxe\\std\\sys\\thread\\ThreadPoolException.hx
 file Main.hx F:\\Vortex\sEngine\\source\\Main.hx
-file ManifestResources.hx F:\\Vortex\sEngine\\export\\release\\windows\\haxe\\ManifestResources.hx
-file backend/ALSoftConfig.hx F:\\Vortex\sEngine\\source\\backend\\ALSoftConfig.hx
+file ManifestResources.hx F:\\Vortex\sEngine\\export\\release\\android\\haxe\\ManifestResources.hx
 file backend/Achievements.hx F:\\Vortex\sEngine\\source\\backend\\Achievements.hx
 file backend/AppExit.hx F:\\Vortex\sEngine\\source\\backend\\AppExit.hx
 file backend/AstcDecoder.hx F:\\Vortex\sEngine\\source\\backend\\AstcDecoder.hx
@@ -3404,7 +3409,6 @@ file backend/CustomFadeTransition.hx F:\\Vortex\sEngine\\source\\backend\\Custom
 file backend/DdsDecoder.hx F:\\Vortex\sEngine\\source\\backend\\DdsDecoder.hx
 file backend/Difficulty.hx F:\\Vortex\sEngine\\source\\backend\\Difficulty.hx
 file backend/DirectPlay.hx F:\\Vortex\sEngine\\source\\backend\\DirectPlay.hx
-file backend/Discord.hx F:\\Vortex\sEngine\\source\\backend\\Discord.hx
 file backend/DynamicHitbox.hx F:\\Vortex\sEngine\\source\\backend\\DynamicHitbox.hx
 file backend/ExtraKeys.hx F:\\Vortex\sEngine\\source\\backend\\ExtraKeys.hx
 file backend/FrameProfile.hx F:\\Vortex\sEngine\\source\\backend\\FrameProfile.hx
@@ -3423,7 +3427,6 @@ file backend/ModTransfer.hx F:\\Vortex\sEngine\\source\\backend\\ModTransfer.hx
 file backend/Mods.hx F:\\Vortex\sEngine\\source\\backend\\Mods.hx
 file backend/MusicBeatState.hx F:\\Vortex\sEngine\\source\\backend\\MusicBeatState.hx
 file backend/MusicBeatSubstate.hx F:\\Vortex\sEngine\\source\\backend\\MusicBeatSubstate.hx
-file backend/Native.hx F:\\Vortex\sEngine\\source\\backend\\Native.hx
 file backend/NetworkManager.hx F:\\Vortex\sEngine\\source\\backend\\NetworkManager.hx
 file backend/NoteTypesConfig.hx F:\\Vortex\sEngine\\source\\backend\\NoteTypesConfig.hx
 file backend/OnlineChat.hx F:\\Vortex\sEngine\\source\\backend\\OnlineChat.hx
@@ -3494,6 +3497,11 @@ file cutscenes/DialogueCharacter.hx F:\\Vortex\sEngine\\source\\cutscenes\\Dialo
 file cutscenes/VSliceConversation.hx F:\\Vortex\sEngine\\source\\cutscenes\\VSliceConversation.hx
 file debug/FPSCounter.hx F:\\Vortex\sEngine\\source\\debug\\FPSCounter.hx
 file debug/ProcessStats.hx F:\\Vortex\sEngine\\source\\debug\\ProcessStats.hx
+file extension/androidtools/content/Context.hx C:\\HaxeToolkit\\haxe\\lib\\extension-androidtools\\2,2,2\\extension\\androidtools\\content\\Context.hx
+file extension/androidtools/jni/JNICache.hx C:\\HaxeToolkit\\haxe\\lib\\extension-androidtools\\2,2,2\\extension\\androidtools\\jni\\JNICache.hx
+file extension/androidtools/jni/JNIUtil.hx C:\\HaxeToolkit\\haxe\\lib\\extension-androidtools\\2,2,2\\extension\\androidtools\\jni\\JNIUtil.hx
+file extension/androidtools/os/Build.hx C:\\HaxeToolkit\\haxe\\lib\\extension-androidtools\\2,2,2\\extension\\androidtools\\os\\Build.hx
+file extension/androidtools/os/Environment.hx C:\\HaxeToolkit\\haxe\\lib\\extension-androidtools\\2,2,2\\extension\\androidtools\\os\\Environment.hx
 file flixel/FlxBasic.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\FlxBasic.hx
 file flixel/FlxCamera.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\FlxCamera.hx
 file flixel/FlxG.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\FlxG.hx
@@ -3620,6 +3628,7 @@ file flixel/group/FlxContainer.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\fli
 file flixel/group/FlxGroup.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\group\\FlxGroup.hx
 file flixel/group/FlxSpriteContainer.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\group\\FlxSpriteContainer.hx
 file flixel/group/FlxSpriteGroup.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\group\\FlxSpriteGroup.hx
+file flixel/input/FlxAccelerometer.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\FlxAccelerometer.hx
 file flixel/input/FlxBaseKeyList.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\FlxBaseKeyList.hx
 file flixel/input/FlxInput.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\FlxInput.hx
 file flixel/input/FlxKeyManager.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\FlxKeyManager.hx
@@ -3632,6 +3641,9 @@ file flixel/input/actions/FlxActionInputDigital.hx C:\\HaxeToolkit\\haxe\\lib\\f
 file flixel/input/actions/FlxActionManager.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\actions\\FlxActionManager.hx
 file flixel/input/actions/FlxActionSet.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\actions\\FlxActionSet.hx
 file flixel/input/actions/FlxSteamController.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\actions\\FlxSteamController.hx
+file flixel/input/android/FlxAndroidKey.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\android\\FlxAndroidKey.hx
+file flixel/input/android/FlxAndroidKeyList.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\android\\FlxAndroidKeyList.hx
+file flixel/input/android/FlxAndroidKeys.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\android\\FlxAndroidKeys.hx
 file flixel/input/gamepad/FlxGamepad.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\gamepad\\FlxGamepad.hx
 file flixel/input/gamepad/FlxGamepadAnalogStick.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\gamepad\\FlxGamepadAnalogStick.hx
 file flixel/input/gamepad/FlxGamepadButton.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,2\\flixel\\input\\gamepad\\FlxGamepadButton.hx
@@ -3810,7 +3822,6 @@ file flixel/util/typeLimit/NextState.hx C:\\HaxeToolkit\\haxe\\lib\\flixel\\6,1,
 file flxanimate/AtlasMaskShader.hx F:\\Vortex\sEngine\\source\\flxanimate\\AtlasMaskShader.hx
 file flxanimate/FlxAnimate.hx C:\\HaxeToolkit\\haxe\\lib\\flxanimate\\git\\flxanimate\\FlxAnimate.hx
 file flxanimate/PsychFlxAnimate.hx F:\\Vortex\sEngine\\source\\flxanimate\\PsychFlxAnimate.hx
-file flxanimate/animate/ButtonEvent.hx C:\\HaxeToolkit\\haxe\\lib\\flxanimate\\git\\flxanimate\\animate\\ButtonEvent.hx
 file flxanimate/animate/FlxAnim.hx C:\\HaxeToolkit\\haxe\\lib\\flxanimate\\git\\flxanimate\\animate\\FlxAnim.hx
 file flxanimate/animate/FlxElement.hx F:\\Vortex\sEngine\\fixes\\flxanimate-768740a\\flxanimate\\animate\\FlxElement.hx
 file flxanimate/animate/FlxKeyFrame.hx F:\\Vortex\sEngine\\fixes\\flxanimate-768740a\\flxanimate\\animate\\FlxKeyFrame.hx
@@ -3911,7 +3922,7 @@ file funkin/effects/FunkTrail.hx F:\\Vortex\sEngine\\source\\funkin\\effects\\Fu
 file funkin/effects/IntervalShake.hx F:\\Vortex\sEngine\\source\\funkin\\effects\\IntervalShake.hx
 file funkin/effects/RetroCameraFade.hx F:\\Vortex\sEngine\\source\\funkin\\effects\\RetroCameraFade.hx
 file funkin/effects/ScriptFlicker.hx F:\\Vortex\sEngine\\source\\funkin\\effects\\ScriptFlicker.hx
-file funkin/external/windows/WinAPI.hx F:\\Vortex\sEngine\\source\\funkin\\external\\windows\\WinAPI.hx
+file funkin/external/android/DeviceUtil.hx F:\\Vortex\sEngine\\source\\funkin\\external\\android\\DeviceUtil.hx
 file funkin/graphics/AtlasSpriteProxy.hx F:\\Vortex\sEngine\\source\\funkin\\graphics\\AtlasSpriteProxy.hx
 file funkin/graphics/FunkinBackdrop.hx F:\\Vortex\sEngine\\source\\funkin\\graphics\\FunkinBackdrop.hx
 file funkin/graphics/FunkinCamera.hx F:\\Vortex\sEngine\\source\\funkin\\graphics\\FunkinCamera.hx
@@ -4850,7 +4861,6 @@ file openfl/media/Video.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openf
 file openfl/net/DatagramSocket.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\DatagramSocket.hx
 file openfl/net/FileFilter.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\FileFilter.hx
 file openfl/net/FileReference.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\FileReference.hx
-file openfl/net/FileReferenceList.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\FileReferenceList.hx
 file openfl/net/IPVersion.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\IPVersion.hx
 file openfl/net/NetConnection.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\NetConnection.hx
 file openfl/net/NetStream.hx C:\\HaxeToolkit\\haxe\\lib\\openfl\\9,5,2\\src\\openfl\\net\\NetStream.hx
