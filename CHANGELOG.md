@@ -2,6 +2,10 @@
 
 ## v1.8
 
+- The mobile HUD keeps the opponent's moving notes, sustains and effects hidden when scripts change their visibility. The small receptors still animate on hits.
+
+- Fixed overlapping arrows with Middlescroll when V-Slice scripts restore the standard layout or exchange both sides. Gaps for extra lanes stay in place when scripts move a strumline.
+
 - Windows, Linux and macOS setup now share pinned project-local dependencies, including debug support. Build launchers resolve the project folder automatically. Android can check tool paths with `-CheckTools`.
 - Fixed debug builds using an old Flixel collision flag and macOS builds referencing missing native helpers.
 - Animate atlases with long-form 2D matrices retain their size and position, keeping characters visible and the camera on target.

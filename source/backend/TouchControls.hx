@@ -234,8 +234,8 @@ class TouchControls
 	 */
 	public static function fitNote(game:states.PlayState, note:objects.Note):Void
 	{
-		var played:Bool = note.mustPress != game.playAsOpponent;
-		if(!played)
+		note.touchMiniMode = note.mustPress == game.playAsOpponent;
+		if(note.touchMiniMode)
 		{
 			note.copyAlpha = false;
 			note.alpha = 0;

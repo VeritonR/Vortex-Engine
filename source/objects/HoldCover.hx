@@ -238,7 +238,7 @@ class HoldCoverGroup extends FlxTypedGroup<HoldCover>
 	 */
 	public function noteHit(note:Note, strum:StrumNote, burst:Bool):Void
 	{
-		if(!enabled || note == null || strum == null || note.hitCausesMiss) return;
+		if(!enabled || note == null || strum == null || note.hitCausesMiss || note.touchMiniMode) return;
 
 		var head:Note = note.isSustainNote ? note.parent : note;
 		if(head == null || head.tail == null || head.tail.length < 1) return;

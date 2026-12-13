@@ -2817,6 +2817,8 @@ class VSliceScripts
 				if(firstUpdate) StepLog.add('First update of the song');
 				updateMappedTime();
 				SongSequence.updateAll();
+				// Do this before mods attach their notes and hold covers to the receptors.
+				if(ClientPrefs.data.middleScroll) funkin.play.notes.Strumline.keepMiddleLanes(game);
 				// (online, what scripts take while the other player holds a long note is their "health drain" for a computer
 				// opponent, on top of what each of that player's hits already costs: given back, see PlayState.opponentNoteHit())
 				var healthBefore:Float = game.health;

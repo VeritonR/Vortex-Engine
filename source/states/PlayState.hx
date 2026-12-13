@@ -7207,7 +7207,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	public function spawnNoteSplash(x:Float = 0, y:Float = 0, ?data:Int = 0, ?note:Note, ?strum:StrumNote, ?texture:String) {
-		if (cpuControlled) return;
+		if(cpuControlled || (note != null && note.touchMiniMode)) return;
+		if(strum != null && strum.touchHome != null && otherStrums.members.contains(strum)) return;
 		var splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
 		splash.babyArrow = strum;
 		splash.spawnSplashNote(x, y, data, note, true, texture);

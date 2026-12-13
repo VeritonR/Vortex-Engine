@@ -487,6 +487,7 @@ class Strumline
 	// somewhere else (the sides swapped) has them next to each other, like on V-Slice, instead of half of them under the other side's.
 	var middleHome:Null<Float> = null;
 	var middleOffsets:Array<Float> = null;
+	var middleGathered:Bool = false;
 
 	function placeMiddlescroll(value:Float):Bool
 	{
@@ -498,22 +499,59 @@ class Strumline
 			middleOffsets = [for (strum in strums) (strum != null) ? strum.x - middleHome : 0];
 		}
 
-		var vsliceStart:Float = funkin.util.Constants.STRUMLINE_X_OFFSET;
-		if(isPlayer) vsliceStart += FlxG.width / 2;
-		if(Math.abs(value - vsliceStart) < 0.5) value = middleHome;
-
 		var played:Bool = (isPlayer != game.playAsOpponent);
+		var side:Float = played ? FlxG.width / 2 : 0;
+		var vsliceStart:Float = side + funkin.util.Constants.STRUMLINE_X_OFFSET;
+		// A script can align its first visible frame to the classic Psych layout by moving
+		// the line by (target - frameLeft). The resulting origin differs from V-Slice's
+		// by the frame padding. Translate the reset, keeping the script's fine adjustment.
+		var classicStart:Float = side + states.PlayState.STRUM_X + objects.StrumNote.COLUMN_OFFSET + backend.ExtraKeys.sideShift();
+		var fromClassic:Float = value - classicStart;
+		var fromVSlice:Float = value - vsliceStart;
+		var offset:Float = Math.abs(fromClassic) < Math.abs(fromVSlice) ? fromClassic : fromVSlice;
+		if(Math.abs(offset) < 0.5 || (Math.abs(value - x) > NOTE_SPACING && Math.abs(offset) < NOTE_SPACING / 2))
+			value = middleHome + offset;
+
 		var split:Bool = !played && Math.abs(value - middleHome) < NOTE_SPACING;
+		var gathered:Bool = !played && !split;
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;
 			var before:Float = strum.x;
-			if(split || played) strum.x = value + ((index < middleOffsets.length) ? middleOffsets[index] : index * NOTE_SPACING);
+			// Translating the group also translates any gaps the script made between receptors.
+			if(gathered == middleGathered) strum.x += value - x;
+			else if(split) strum.x = value + ((index < middleOffsets.length) ? middleOffsets[index] : index * NOTE_SPACING);
 			else strum.x = value + MIDDLE_X + index * NOTE_SPACING - strum.width / 2;
 			strum.moveHome(strum.x - before, 0);
 		}
+		middleGathered = gathered;
 		placeX = value;
 		return true;
+	}
+
+	// Some scripts swap the two sides by copying each receptor's saved position.
+	// With split lanes that would put the player's outer arrows beyond the screen.
+	// Only undo a complete exchange, retaining each lane's own motion and extra gaps.
+	public static function keepMiddleLanes(state:states.PlayState):Void
+	{
+		var player = state.playableStrums;
+		var other = state.otherStrums;
+		if(player == null || other == null || player.length == 0 || player.length != other.length) return;
+		for(i in 0...player.length)
+		{
+			var p = player.members[i];
+			var o = other.members[i];
+			if(p == null || o == null || Math.isNaN(p.homeX) || Math.isNaN(o.homeX)
+				|| Math.abs(p.homeX - o.homeX) <= NOTE_SPACING
+				|| Math.abs(p.x - o.homeX) > NOTE_SPACING / 2 + 0.01 || Math.abs(o.x - p.homeX) > NOTE_SPACING / 2 + 0.01) return;
+		}
+		for(i in 0...player.length)
+		{
+			var p = player.members[i];
+			var o = other.members[i];
+			p.x += p.homeX - o.homeX;
+			o.x += o.homeX - p.homeX;
+		}
 	}
 
 	public var y(get, set):Float;

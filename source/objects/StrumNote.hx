@@ -435,10 +435,12 @@ class StrumNote extends FlxSprite
 		playAnim((animation.curAnim != null) ? animation.curAnim.name : 'static', true);
 	}
 
+	public static inline final COLUMN_OFFSET:Float = 50;
+
 	public function playerPosition()
 	{
 		x += Note.swagWidth * noteData;
-		x += 50 + backend.ExtraKeys.sideShift(); //(more or fewer than 4 arrows: centered where 4 would be)
+		x += COLUMN_OFFSET + backend.ExtraKeys.sideShift(); //(more or fewer than 4 arrows: centered where 4 would be)
 		x += ((FlxG.width / 2) * player);
 	}
 

@@ -46,6 +46,7 @@ class CreditsState extends MusicBeatState
 		var defaultList:Array<Array<String>> = [ //Name - Icon name - Description - Link - BG Color
 			["Vortex Engine"],
 			["VeritonR",			"veritonr",			"Creator and Programmer of Vortex Engine",					"https://github.com/VeritonR",		"8844DD"],
+			["Lele_arj",			"Lele_arj",			"Extra lil buddies sprites \nOq é um peido pra quem ja ta cagado",					"https://www.youtube.com/@LeleArjgames017",		"0094FF"],
 			[""],
 			["Psych Engine Team"],
 			["Shadow Mario",		"shadowmario",		"Main Programmer and Head of Psych Engine",					"https://ko-fi.com/shadowmario",	"444444"],

@@ -45,6 +45,9 @@ class Note extends FlxSprite
 
 	override function draw()
 	{
+		// V-Slice's mini mode hides the parent group. A script can still set an
+		// individual note's visible/alpha without making it appear on the HUD.
+		if(touchMiniMode) return;
 		if(backend.Perspective3D.isTurned(angleX, angleY, z) && backend.Perspective3D.draw(this, angleX, angleY, z)) return;
 		super.draw();
 	}
@@ -552,6 +555,7 @@ class Note extends FlxSprite
 	 * How much bigger the touch layout made the note (see `backend.TouchControls.fitNote()`): a note style's look given after keeps it.
 	 */
 	public var touchScale:Float = 1;
+	public var touchMiniMode:Bool = false;
 
 	/**
 	 * Gives the note back the engine's own look after a V-Slice note style gave it another (see `funkin.play.notes.notestyle.NoteStyle.applyToNote()`),
