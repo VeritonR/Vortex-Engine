@@ -368,6 +368,7 @@ class FreeplayStateVslice extends MusicBeatState
 		FreeplayData.clearCache();
 		FreeplayCapsule.clearIconSearch();
 		FreeplayCapsule.clearIconSearch();
+		objects.HealthIcon.foundIcons = []; //(until the menu is closed)
 
 		#if HSCRIPT_ALLOWED
 		// The scripts of V-Slice mods: their modules, and what they have for the players, the card and the DJ
@@ -810,6 +811,14 @@ class FreeplayStateVslice extends MusicBeatState
 		return _capsulePosition.set(FreeplayCapsule.intendedX(relativeIndex), (relativeIndex * ((132 * FreeplayCapsule.REAL_SCALE) + 10)) + 120 - yOffset);
 	}
 
+	// The scroll sound, looked for once: finding its file again for each song the list passed was a few file checks each time
+	var scrollMenuSound:openfl.media.Sound = null;
+	function scrollSound():openfl.media.Sound
+	{
+		if(scrollMenuSound == null) scrollMenuSound = Paths.sound('scrollMenu');
+		return scrollMenuSound;
+	}
+
 	function changeSelection(change:Int = 0):Void
 	{
 		var prevSelected:Int = curSelected;
@@ -820,7 +829,7 @@ class FreeplayStateVslice extends MusicBeatState
 		if(curSelected >= total) curSelected = 0;
 
 		if(change != 0 && prepForNewRank) prepForNewRank = false;
-		if(!prepForNewRank && curSelected != prevSelected) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+		if(!prepForNewRank && curSelected != prevSelected) FlxG.sound.play(scrollSound(), 0.4);
 
 		var song:FreeplaySong = currentSong;
 		rememberedSong = (song != null) ? song.favoriteKey : null;
@@ -1453,7 +1462,7 @@ class FreeplayStateVslice extends MusicBeatState
 		var prevIndex:Int = allDifficulties.indexOf(currentDifficulty);
 		var newIndex:Int = FlxMath.wrap(prevIndex + change, 0, allDifficulties.length - 1);
 
-		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+		FlxG.sound.play(scrollSound(), 0.4);
 		(change > 0 ? diffSelRight : diffSelLeft).press();
 
 		// The current one leaves through one side and the new one comes from the other
@@ -2627,6 +2636,7 @@ class FreeplayStateVslice extends MusicBeatState
 	override function destroy():Void
 	{
 		if(instance == this) instance = null;
+		objects.HealthIcon.foundIcons = null;
 		previewTimer.cancel();
 		cancelPreviewLoad();
 		SoundLoader.cancelAll(playerLoads);

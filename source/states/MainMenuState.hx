@@ -17,7 +17,7 @@ enum MainMenuColumn {
  * Psych Engine's main menu: the list in the middle, the achievements on the bottom left, the options on the bottom right, and the X
  * on the top right that closes the game.
  */
-class MainMenuState extends MusicBeatState
+class MainMenuState extends MusicBeatState implements psychlua.StateScripts.NamedObjects
 {
 	public static var psychEngineVersion:String = '1.0.4';
 	public static var vSliceVersion:String = '0.9 Preview #4';
@@ -82,6 +82,10 @@ class MainMenuState extends MusicBeatState
 	// The list doesn't fit on the screen: it goes up and down with the selected option, the background a little with it
 	var menuScroll:Float = 0;
 	var itemsBaseY:Array<Float> = [];
+	// Where each option of the list was last put, and the ones a script moved since (`freeplay.x = 100;`): those stay where it put them
+	var placedAt:Map<FlxSprite, Array<Float>> = [];
+	var movedX:Map<FlxSprite, Bool> = [];
+	var movedY:Map<FlxSprite, Bool> = [];
 	var itemsScroll:Float = 0;
 	var bgScroll:Float = 0.25;
 	var bgBaseY:Float = 0;
@@ -273,7 +277,10 @@ class MainMenuState extends MusicBeatState
 	function makeOptionSprite(name:String, x:Float, y:Float):FlxSprite
 	{
 		var menuItem:FlxSprite = new FlxSprite(x, y);
-		menuItem.frames = Paths.getSparrowAtlas('mainmenu/menu_$name');
+		// (a mod's button can be only a picture, "menu_freeplay.png" with no .xml: see objects.ImageButtonFrames)
+		var image:String = 'mainmenu/menu_$name';
+		var plain:flixel.graphics.frames.FlxAtlasFrames = objects.ImageButtonFrames.hasAtlas(image) ? null : objects.ImageButtonFrames.make(image, name);
+		menuItem.frames = (plain != null) ? plain : Paths.getSparrowAtlas(image);
 		menuItem.animation.addByPrefix('idle', '$name idle', 24, true);
 		menuItem.animation.addByPrefix('selected', '$name selected', 24, true);
 		menuItem.animation.play('idle');
@@ -619,11 +626,40 @@ class MainMenuState extends MusicBeatState
 		{
 			var item:FlxSprite = menuItems.members[i];
 			if (item == null || i >= itemsBaseY.length) continue;
-			item.x = (screenWidth - item.width) / 2;
-			item.y = itemsBaseY[i] - menuScroll * itemsScroll;
+			var last:Array<Float> = placedAt.get(item);
+			if (last == null) placedAt.set(item, last = [Math.NaN, Math.NaN]);
+			else
+			{
+				if (item.x != last[0]) movedX.set(item, true);
+				if (item.y != last[1]) movedY.set(item, true);
+			}
+			if (!movedX.exists(item)) item.x = (screenWidth - item.width) / 2;
+			if (!movedY.exists(item)) item.y = itemsBaseY[i] - menuScroll * itemsScroll;
+			last[0] = item.x;
+			last[1] = item.y;
 		}
 		for (layer in [menuBG, menuFlash, snowBG])
 			if (layer != null) layer.y = bgBaseY - menuScroll * bgScroll;
+	}
+
+	/**
+	 * The buttons by their names, for the screen's scripts: `freeplay.x = 100;`, `story_mode.y = 20;`, `credits.visible = false;`,
+	 * and `options`, `achievements` and `close` for the ones in the corners. A button of the list moved by a script stays there.
+	 */
+	public function scriptObjects():Map<String, Dynamic>
+	{
+		var objects:Map<String, Dynamic> = [];
+		for (num => option in optionShit)
+		{
+			var item:FlxSprite = menuItems.members[num];
+			if (item == null || option == null) continue;
+			var name:String = option.startsWith(SCRIPT_OPTION) ? option.substr(SCRIPT_OPTION.length) : option;
+			if (!objects.exists(name)) objects.set(name, item);
+		}
+		if (leftItem != null && leftOption != null) objects.set(leftOption, leftItem);
+		if (rightItem != null && rightOption != null) objects.set(rightOption, rightItem);
+		if (closeItem != null) objects.set('close', closeItem);
+		return objects;
 	}
 
 	// V-Slice's mods add lines to `leftWatermarkText` (and move it up for them): it stays on the screen, with the engine's own

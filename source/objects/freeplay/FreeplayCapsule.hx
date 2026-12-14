@@ -7,9 +7,10 @@ import flixel.math.FlxRect;
 
 import objects.HealthIcon;
 
+import openfl.display.BitmapData;
 import openfl.display.BlendMode;
-import openfl.filters.BitmapFilterQuality;
-import openfl.filters.GlowFilter;
+
+import haxe.ds.Vector;
 
 import shaders.FreeplayShaders.GaussianBlurShader;
 
@@ -739,7 +740,7 @@ class CapsuleText extends FlxSpriteGroup
 	public var clipWidth(default, set):Int = 255;
 	public var tooLong:Bool = false;
 
-	var whiteText:FlxText;
+	var whiteText:CapsuleGlowText;
 	var glowColor:FlxColor = 0xFF00CCFF;
 
 	var moveTimer:FlxTimer = new FlxTimer();
@@ -753,7 +754,10 @@ class CapsuleText extends FlxSpriteGroup
 
 		blurredText = makeText(songTitle, size);
 		blurredText.shader = blurShader;
-		whiteText = makeText(songTitle, size);
+		whiteText = new CapsuleGlowText(0, 0, 0, songTitle, size);
+		whiteText.font = Paths.font('5by7.ttf');
+		whiteText.antialiasing = ClientPrefs.data.antialiasing;
+		whiteText.glowColor = glowColor;
 		text = songTitle;
 
 		blurredText.color = glowColor;
@@ -777,14 +781,8 @@ class CapsuleText extends FlxSpriteGroup
 		setGlow(glowColor);
 	}
 
-	function setGlow(color:FlxColor):Void
-	{
-		whiteText.textField.filters = [new GlowFilter(color.to24Bit(), 1, 5, 5, 210, BitmapFilterQuality.MEDIUM)];
-
-		// the filter only shows up when the text is drawn again
-		@:privateAccess
-		whiteText._regen = true;
-	}
+	inline function setGlow(color:FlxColor):Void
+		whiteText.glowColor = color;
 
 	function set_clipWidth(value:Int):Int
 	{
@@ -821,7 +819,6 @@ class CapsuleText extends FlxSpriteGroup
 		blurredText.text = value;
 		whiteText.text = value;
 		checkClipWidth();
-		setGlow(glowColor);
 
 		return text = value;
 	}
@@ -996,5 +993,141 @@ class CapsuleNumber extends FlxSprite
 			case 3: offset.x -= 1;
 		}
 		return digit = value;
+	}
+}
+
+/**
+ * The white name of a capsule, with the glow V-Slice gives it (OpenFL's `GlowFilter(color, 1, 5, 5, 210, MEDIUM)` on the text).
+ * The filter blurred a bigger copy of the text through a few others on the CPU: 2.3 ms for each name on a PC and many times that
+ * on phones, and the list makes a name for each song it passes, so dragging through it stuttered. This does the same blur (the
+ * filter's: twice a 5 pixel box, across and then down, OpenFL leaving out the strength) right on the text's pixels, then puts the
+ * glow under it: the same picture, in a small part of the time.
+ */
+class CapsuleGlowText extends FlxText
+{
+	/**
+	 * The glow's color (none when transparent). The text is drawn again when it changes.
+	 */
+	public var glowColor(default, set):FlxColor = FlxColor.TRANSPARENT;
+
+	static inline final PAD:Int = 4; //(the glow reaches 4 pixels past the text: twice 2 for each side)
+
+	// (reused: the alpha of the text with room around it, blurred back and forth between the two)
+	static var glowAlpha:Vector<Int> = null;
+	static var glowSwap:Vector<Int> = null;
+
+	function set_glowColor(value:FlxColor):FlxColor
+	{
+		if(value != glowColor) _regen = true;
+		return glowColor = value;
+	}
+
+	override function drawTextFieldTo(bitmap:BitmapData):Void
+	{
+		super.drawTextFieldTo(bitmap);
+		if(glowColor.alpha > 0) addGlow(bitmap);
+	}
+
+	function addGlow(bitmap:BitmapData):Void
+	{
+		var image = bitmap.image;
+		if(image == null || image.buffer == null || image.data == null) return; //(a picture only on the GPU)
+
+		var data = image.data;
+		var width:Int = image.width;
+		var height:Int = image.height;
+		var stride:Int = image.buffer.width * 4;
+		var start:Int = image.offsetY * stride + image.offsetX * 4;
+		var format = image.buffer.format;
+		var alphaAt:Int = (format == ARGB32) ? 0 : 3;
+		var redAt:Int = switch(format) { case BGRA32: 2; case ARGB32: 1; default: 0; }
+		var greenAt:Int = (format == ARGB32) ? 2 : 1;
+		var blueAt:Int = switch(format) { case BGRA32: 0; case ARGB32: 3; default: 2; }
+
+		var paddedWidth:Int = width + PAD * 2;
+		var paddedHeight:Int = height + PAD * 2;
+		var size:Int = paddedWidth * paddedHeight;
+		if(glowAlpha == null || glowAlpha.length < size)
+		{
+			glowAlpha = new Vector<Int>(size);
+			glowSwap = new Vector<Int>(size);
+		}
+		var alpha = glowAlpha;
+		var swap = glowSwap;
+		for (i in 0...size) alpha[i] = 0;
+		for (y in 0...height)
+		{
+			var row:Int = (y + PAD) * paddedWidth + PAD;
+			var pixel:Int = start + y * stride + alphaAt;
+			for (x in 0...width)
+			{
+				alpha[row + x] = data[pixel];
+				pixel += 4;
+			}
+		}
+
+		// (OpenFL's StackBlur with blurX/blurY 5: a radius of 2, and MEDIUM is two times)
+		for (time in 0...2)
+		{
+			boxBlur(alpha, swap, paddedWidth, paddedHeight, 1, paddedWidth);
+			boxBlur(swap, alpha, paddedHeight, paddedWidth, paddedWidth, 1);
+		}
+
+		// the glow (its color, with the blurred alpha) under the text
+		var glowRed:Int = glowColor.red;
+		var glowGreen:Int = glowColor.green;
+		var glowBlue:Int = glowColor.blue;
+		var premultiplied:Bool = image.premultiplied;
+		for (y in 0...height)
+		{
+			var row:Int = (y + PAD) * paddedWidth + PAD;
+			var pixel:Int = start + y * stride;
+			for (x in 0...width)
+			{
+				var glow:Int = alpha[row + x];
+				var textAlpha:Int = data[pixel + alphaAt];
+				if(glow > 0 && textAlpha < 255)
+				{
+					var under:Int = Std.int((glow * (255 - textAlpha) + 127) / 255);
+					var outAlpha:Int = textAlpha + under;
+					if(premultiplied)
+					{
+						data[pixel + redAt] = data[pixel + redAt] + Std.int((glowRed * under + 127) / 255);
+						data[pixel + greenAt] = data[pixel + greenAt] + Std.int((glowGreen * under + 127) / 255);
+						data[pixel + blueAt] = data[pixel + blueAt] + Std.int((glowBlue * under + 127) / 255);
+					}
+					else
+					{
+						var half:Int = outAlpha >> 1;
+						data[pixel + redAt] = Std.int((data[pixel + redAt] * textAlpha + glowRed * under + half) / outAlpha);
+						data[pixel + greenAt] = Std.int((data[pixel + greenAt] * textAlpha + glowGreen * under + half) / outAlpha);
+						data[pixel + blueAt] = Std.int((data[pixel + blueAt] * textAlpha + glowBlue * under + half) / outAlpha);
+					}
+					data[pixel + alphaAt] = outAlpha;
+				}
+				pixel += 4;
+			}
+		}
+		image.dirty = true;
+		image.version++;
+	}
+
+	/**
+	 * A 5 pixel box blur along each line (nothing past the ends), with StackBlur's own rounding: (sum * 205) >>> 10.
+	 */
+	static function boxBlur(source:Vector<Int>, target:Vector<Int>, length:Int, lines:Int, step:Int, lineStep:Int):Void
+	{
+		for (line in 0...lines)
+		{
+			var first:Int = line * lineStep;
+			var sum:Int = source[first];
+			if(length > 1) sum += source[first + step];
+			for (i in 0...length)
+			{
+				if(i + 2 < length) sum += source[first + (i + 2) * step];
+				target[first + i * step] = (sum * 205) >>> 10;
+				if(i >= 2) sum -= source[first + (i - 2) * step];
+			}
+		}
 	}
 }

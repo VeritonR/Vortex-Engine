@@ -262,6 +262,15 @@ setting_fade_out: "Notas Sumindo"
 setting_random_note_speed: "Velocidade Aleatória"
 setting_practice_mode: "Modo Prática"
 setting_botplay: "Modo Automático"
+// (the names the Freeplay's modifiers menu has now)
+setting_song_speed: "Velocidade da Música"
+setting_health_gain: "Vida Ganha"
+setting_health_loss: "Vida Perdida"
+setting_opponent_play: "Jogar como Oponente"
+setting_miss_speed_up: "Acelerar ao Errar"
+setting_instakill: "Morrer ao Errar"
+setting_scroll_invert: "Inverter Scroll"
+setting_random_speed: "Velocidade Aleatória"
 
 // Graphics Settings
 setting_low_quality: "Baixa Qualidade"
@@ -684,7 +693,7 @@ description_render_resolution: "Quantas linhas de pixels o jogo desenha, esticad
 Menor é mais rápido: 720p é a do jogo, Native a da tela (a mais lenta)."
 setting_render_resolution-native: "Nativa"
 setting_shader_resolution: "Resolução dos Shaders"
-description_shader_resolution: "O tamanho em que os shaders que cobrem a tela inteira são desenhados (os de um mod, no cenário ou no jogo).\nMetade é bem mais rápido e um pouco mais suave: eles são desenhados em cada pixel, e são o que mais pesa no celular."
+description_shader_resolution: "O tamanho em que os shaders que cobrem a tela inteira são desenhados (os de um mod, no cenário ou no jogo).\nMetade é bem mais rápido e um pouco mais suave: eles são desenhados em cada pixel, e são o que mais pesa em celulares e placas de vídeo fracas."
 setting_shader_resolution-full: "Inteira"
 setting_shader_resolution-half: "Metade"
 

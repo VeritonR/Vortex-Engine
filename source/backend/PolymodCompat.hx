@@ -647,8 +647,8 @@ class PolymodCompat
 		}
 
 		// Freeplay. On the V-Slice one each song gets the difficulties of the variations made for the player picked on Character Select,
-		// and the songs with nothing for that player aren't there. The standard one has no Character Select: every song shows up on it,
-		// with the difficulties of all of its variations (the picked character's chart is the one played when a difficulty has more than one)
+		// and the songs with nothing for that player aren't there. Everywhere else (the online room's list) every song shows up, with the
+		// difficulties of all of its variations. The standard Freeplay keeps the picked character's ones itself (FreeplayState.songIsFor())
 		var everyVariation:Bool = (ClientPrefs.data.freeplayStyle != 'V-Slice');
 		// Songs of the base game without a level here (the V-Slice content of the base game, whose weeks are the engine's, and mods that only
 		// add a variation to them, a Girlfriend mix of every song): in the order of the base game's weeks, which are V-Slice's levels, where

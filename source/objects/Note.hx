@@ -80,7 +80,10 @@ class Note extends FlxSprite
 	 * which is the same thing unless the opponent is the one being played.
 	 */
 	public var playable(get, never):Bool;
-	inline function get_playable():Bool return mustPress != opponentPlay;
+	inline function get_playable():Bool return mustPress != opponentPlay && !cpuStrumNote;
+	/** On the receptors of an extra character the computer plays (`objects.ExtraCharacter.cpuStrum`): hit like the opponent's notes. */
+	public var cpuStrumNote(get, never):Bool;
+	inline function get_cpuStrumNote():Bool return strumOwner != null && strumOwner.cpuStrum && strumOwner.strums != null;
 	public var canBeHit:Bool = false;
 	public var tooLate:Bool = false;
 

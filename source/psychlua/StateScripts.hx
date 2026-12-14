@@ -60,6 +60,7 @@ class StateScripts
 			creating = false;
 			for (line in pending) print(line.text, line.color);
 			pending = [];
+			shareObjects();
 			call('onCreatePost');
 		});
 		FlxG.signals.preUpdate.add(function() if(state == FlxG.state) call('onUpdate', [FlxG.elapsed]));
@@ -163,6 +164,20 @@ class StateScripts
 	}
 
 	#if HSCRIPT_ALLOWED
+	// The screen's things a script reaches by a simple name (the main menu's buttons: `freeplay.x = 100;`), unless the script has
+	// something by that name of its own
+	static function shareObjects():Void
+	{
+		if(scripts.length < 1 || !Std.isOfType(state, NamedObjects)) return;
+		var objects:Map<String, Dynamic> = null;
+		try objects = (cast state:NamedObjects).scriptObjects()
+		catch(e:Dynamic) trace('Could not name the screen\'s things: $e');
+		if(objects == null) return;
+		for (script in scripts)
+			for (name => object in objects)
+				if(script != null && !script.exists(name)) script.set(name, object);
+	}
+
 	// A complete menu belongs to the top mod. Global scripts can still decorate
 	// it, but an unrelated globally enabled mod must not take over navigation.
 	static function menuPath(name:String):String
@@ -428,3 +443,11 @@ class ScriptMenuState extends MusicBeatState
 	}
 }
 #end
+
+/**
+ * A screen with things the state scripts reach by a simple name (see StateScripts.shareObjects()).
+ */
+interface NamedObjects
+{
+	function scriptObjects():Map<String, Dynamic>;
+}

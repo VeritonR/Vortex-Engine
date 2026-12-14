@@ -34,6 +34,7 @@ import sys.io.File;
  * --quitonend          Closes the game when the song is over (the game left it: the results, Freeplay...), to play songs whole.
  *                      A game over (3 seconds on its screen) ends it too.
  * --touch            The mouse counts as a finger on the menus too (dragging moves through them, a click picks), like on a phone.
+ * --profileat=SECONDS  With hxcpp's profiler (vortex.py profile): it starts counting then, so only what's done from there is in it.
  * --window=WIDTHxHEIGHT  The size of the window for this run ("--window=2560x1080" is an ultrawide screen).
  * --date=YYYY-MM-DD  The day this run takes as today, for the themes of a time of the year ("--date=2026-12-25": Christmas's).
  * --pref=NAME=VALUE    One of the game's options as this run should have it ("--pref=songCredits=false", more separated by commas).
@@ -95,6 +96,7 @@ class DirectPlay
 	static var shotTimes:Array<Float> = [];
 	static var shotsTaken:Int = 0;
 	static var quitAfter:Float = -1;
+	static var profiling:Bool = false;
 	static var reachedSong:Bool = false; //(for --quitonend)
 	static var leftSongAt:Float = -1;
 	static var gameOverAt:Float = -1;
@@ -237,6 +239,15 @@ class DirectPlay
 		return null;
 		#end
 	}
+
+	#if (cpp && HXCPP_PROFILER)
+	static function startProfiler():Void
+	{
+		profiling = true;
+		cpp.vm.Profiler.start(options.get('profile'));
+		beforeQuit.push(function() cpp.vm.Profiler.stop());
+	}
+	#end
 
 	static function number(name:String, fallback:Float):Float
 	{
@@ -744,7 +755,7 @@ class DirectPlay
 			}
 			mouseActions.sort((a, b) -> Reflect.compare(a.time, b.time));
 		}
-		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('resizeat') || options.exists('crashat') || options.exists('quitonend')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
+		if(shotTimes.length > 0 || quitAfter >= 0 || keyPresses.length > 0 || mouseActions.length > 0 || options.exists('freezeatlas') || options.exists('members') || options.exists('fullscreenat') || options.exists('windowedat') || options.exists('resizeat') || options.exists('crashat') || options.exists('quitonend') || options.exists('profileat')) FlxG.stage.addEventListener(Event.ENTER_FRAME, onFrame);
 
 		// "--imagesat=SECONDS": that long after what was asked for is open, the images loaded (flixel's cache), the biggest first, with
 		// what each one takes in memory, written on the output: what a song keeps loaded
@@ -895,12 +906,9 @@ class DirectPlay
 
 		// "--profile=FILE": hxcpp's own sampling profiler (which functions the time went to), from when the song is on the screen
 		// until the game closes. Only on a build made with "-D HXCPP_PROFILER": hxcpp leaves it out of the others
+		// ("--profileat=SECONDS" starts it then instead, counted like --shots: only what happens from there, like a menu being used)
 		#if (cpp && HXCPP_PROFILER)
-		if(options.exists('profile'))
-		{
-			cpp.vm.Profiler.start(options.get('profile'));
-			beforeQuit.push(function() cpp.vm.Profiler.stop());
-		}
+		if(options.exists('profile') && !options.exists('profileat')) startProfiler();
 		#end
 
 		// every frame that took long (the game froze for it), on the game's output
@@ -1095,6 +1103,10 @@ class DirectPlay
 		}
 
 		var elapsed:Float = haxe.Timer.stamp() - songOpenedAt;
+
+		#if (cpp && HXCPP_PROFILER)
+		if(options.exists('profile') && options.exists('profileat') && !profiling && elapsed >= number('profileat', 0)) startProfiler();
+		#end
 
 		// an error in the middle of the game's update, like the ones that crash it (see backend.CrashHandler)
 		if(options.exists('crashat') && !crashed && elapsed >= number('crashat', 5))

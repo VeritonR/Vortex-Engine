@@ -207,7 +207,7 @@ class Main extends Sprite
 		backend.SoundLoader.guardDestroyedSounds();
 		backend.MobileGraphics.apply(); //(phones: the resolution the game is drawn at)
 		backend.MenuSides.install(); //(Widescreen: the menus' backgrounds on the bars around them)
-		backend.FilterResolution.listen(); //(phones: the size the shaders over a camera are drawn at)
+		backend.FilterResolution.listen(); //(Shader Resolution: the size the shaders over a camera are drawn at)
 		backend.MobileGraphics.keepVSyncOff(); //(phones: VSync stays off, as the project asks)
 		backend.RotatedCameras.install();
 		backend.WindowFocus.install();

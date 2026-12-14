@@ -105,6 +105,11 @@ class ExtraCharacter
 	public var strumX:Null<Float>;
 	public var strumY:Null<Float>;
 	public var strumVisible:Bool;
+	/**
+	 * The computer plays its own receptors, also on the side being played: the chart's "vortexControlAllStrums" is false (on by
+	 * default, the player's keys play every strumline of their side together, like Codename Engine's strumlines).
+	 */
+	public var cpuStrum:Bool = false;
 	/** Its receptors, with `ownStrum` (made with the song's, see `states.PlayState.makeExtraStrums()`). */
 	public var strums:Array<StrumNote> = null;
 

@@ -67,7 +67,7 @@ import states.TitleState;
 	public var vibrations:String = 'All'; //what the phone vibrates for when V-Slice mods ask: 'Off', 'Notes Only' or 'All' (see funkin.util.HapticUtil)
 	public var computerInterface:Bool = false; //a phone shows songs as a computer does: no touch layout, and V-Slice mods' scripts see a computer (see backend.TouchControls.touchLayout())
 	public var renderResolution:String = '720p'; //phones: the lines of pixels the game is drawn at (see backend.MobileGraphics)
-	public var shaderResolution:String = #if mobile 'Half' #else 'Full' #end; //phones: the size the shaders over a whole camera are drawn at (see backend.FilterResolution)
+	public var shaderResolution:String = #if mobile 'Half' #else 'Full' #end; //the size the shaders over a whole camera are drawn at, half by default on phones (see backend.FilterResolution)
 	public var camZooms:Bool = true;
 	public var hideHud:Bool = false;
 	public var noteOffset:Int = 0;

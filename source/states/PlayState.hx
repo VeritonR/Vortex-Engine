@@ -2654,7 +2654,9 @@ public var cameraSpeed:Float = 1;
 					// CLEAR ANY POSSIBLE GHOST NOTES
 					for (evilNote in unspawnNotes) {
 						var matches: Bool = (noteColumn == evilNote.noteData && gottaHitNote == evilNote.mustPress && evilNote.noteType == noteType);
-						if (matches && Math.abs(spawnTime - evilNote.strumTime) < flixel.math.FlxMath.EPSILON) {
+						// (one on the side's receptors and one on an extra character's own ones are two notes, each of its strumline)
+						if (matches && Math.abs(spawnTime - evilNote.strumTime) < flixel.math.FlxMath.EPSILON
+							&& ownStrumOf(evilNote.singers) == ownStrumOf(noteSingers)) {
 							// (the same note for two singers, from the fields of the chart editor: one note both of them sing)
 							if (evilNote.singers != noteSingers) noteSingers = ExtraCharacter.mergeSingers(evilNote.singers, noteSingers);
 							if (evilNote.tail.length > 0)
@@ -3668,8 +3670,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 							}
 							else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 							{
-								// Online, the other player says when it hit the note
-								if (!backend.NetworkManager.connected) {
+								// Online, the other player says when it hit the note (not the extra characters' receptors the computer plays)
+								if (!backend.NetworkManager.connected || daNote.cpuStrumNote) {
 									opponentNoteHit(daNote);
 								}
 							}
@@ -6589,12 +6591,25 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		plrInputNotes.sort(sortHitNotes);
 
 		if (plrInputNotes.length != 0) { // slightly faster than doing `> 0` lol
-			var funnyNote:Note = plrInputNotes[0]; // front note
+			// (the front note of each strumline: the side's receptors and the extra characters' own ones the keys play together. A
+			// note of another strumline at the same time is that one's to hit, not a copy to throw away)
+			var lines:Array<ExtraCharacter> = [];
+			for (index => candidate in plrInputNotes)
+			{
+				var line:ExtraCharacter = strumlineOf(candidate);
+				if(lines.indexOf(line) > -1) continue;
+				lines.push(line);
 
-			if (plrInputNotes.length > 1) {
-				var doubleNote:Note = plrInputNotes[1];
+				var funnyNote:Note = candidate; // front note
+				var doubleNote:Note = null;
+				for (next in (index + 1)...plrInputNotes.length)
+					if(strumlineOf(plrInputNotes[next]) == line)
+					{
+						doubleNote = plrInputNotes[next];
+						break;
+					}
 
-				if (doubleNote.noteData == funnyNote.noteData) {
+				if (doubleNote != null && doubleNote.noteData == funnyNote.noteData) {
 					// if the note has a 0ms distance (is on top of the current note), kill it
 					if (Math.abs(doubleNote.strumTime - funnyNote.strumTime) < 1.0)
 						invalidateNote(doubleNote);
@@ -6604,8 +6619,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						funnyNote = doubleNote;
 					}
 				}
+				goodNoteHit(funnyNote);
 			}
-			goodNoteHit(funnyNote);
 		}
 		else
 		{
@@ -7054,7 +7069,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		// (Health Drain: only for a hit that happens, not one a script called off: those notes are the one playing's to hit on some
 		// songs)
-		if (healthDrain > 0 && !calledOff)
+		if (healthDrain > 0 && !calledOff && note.mustPress == playAsOpponent)
         {
             var balancedDrain:Float = healthDrain * 0.1;
 
@@ -7128,7 +7143,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
             {
                 if (gf != null) gf.holdTimer = 0;
             }
-            else
+            else if (ExtraCharacter.mainSings(note))
             {
                 botChar.holdTimer = 0;
             }
@@ -7579,12 +7594,26 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 
 			var extra:ExtraCharacter = new ExtraCharacter(data);
+			extra.cpuStrum = extra.ownStrum && SONG.vortexControlAllStrums == false;
 			extra.char = makeExtraCharacter(extra, data.character);
 			extra.characters.set(data.character, extra.char);
 			extraCharacters.push(extra);
 			variables.set(extra.tag, extra.char);
 		}
 	}
+
+	// The extra character with its own receptors that a note's singers send it to (as applySingerNames() does), null: its side's
+	function ownStrumOf(singers:String):ExtraCharacter
+	{
+		if(singers == null) return null;
+		for (extra in extraCharacters)
+			if(extra.ownStrum && ExtraCharacter.hasSinger(singers, extra.tag)) return extra;
+		return null;
+	}
+
+	// The strumline a note comes down: an extra character's own receptors, or null for its side's
+	inline function strumlineOf(note:Note):ExtraCharacter
+		return (note.strumOwner != null && note.strumOwner.strums != null) ? note.strumOwner : null;
 
 	// A character for an extra one, on the spot of its side's main character (and what the chart moves it from there)
 	function makeExtraCharacter(extra:ExtraCharacter, name:String):Character
@@ -7653,7 +7682,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		{
 			if(extra.strums == null || column >= extra.strums.length) continue;
 			var playerSide:Bool = (extra.side == 'player');
-			if(playerSide != playAsOpponent && extra.strums[column] != null) found.push(extra.strums[column]);
+			if(playerSide != playAsOpponent && !extra.cpuStrum && extra.strums[column] != null) found.push(extra.strums[column]);
 		}
 		return found;
 	}
@@ -9009,7 +9038,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// (not one still on its way: the other player can hit a note only a bit before its time, and it only gets here later)
 		var latest:Float = Conductor.songPosition + Conductor.safeZoneOffset + 100;
 		for (note in notes.members) {
-			if (note != null && !note.playable && !note.hitByOpponent && !note.ignoreNote && note.noteData == noteData && note.isSustainNote == isSustain && note.strumTime <= latest) {
+			if (note != null && !note.playable && note.mustPress == playAsOpponent && !note.cpuStrumNote && !note.hitByOpponent && !note.ignoreNote && note.noteData == noteData && note.isSustainNote == isSustain && note.strumTime <= latest) {
 				if (noteToHit == null || note.strumTime < noteToHit.strumTime) {
 					noteToHit = note;
 				}
@@ -9053,7 +9082,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (!isPress) {
 			var latest:Float = Conductor.songPosition - Conductor.safeZoneOffset;
 			for (note in notes.members) {
-				if (note != null && note.alive && !note.playable && note.noteData == noteData && note.isSustainNote == isSustain && !note.ignoreNote && !note.hitByOpponent && note.strumTime <= latest) {
+				if (note != null && note.alive && !note.playable && note.mustPress == playAsOpponent && !note.cpuStrumNote && note.noteData == noteData && note.isSustainNote == isSustain && !note.ignoreNote && !note.hitByOpponent && note.strumTime <= latest) {
 					if (missed == null || note.strumTime < missed.strumTime) missed = note;
 				}
 			}

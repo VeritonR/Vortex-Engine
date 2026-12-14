@@ -103,33 +103,7 @@ class FreeplayState extends MusicBeatState
 			return;
 		}
 
-		for (i in 0...WeekData.weeksList.length)
-		{
-			if(weekIsLocked(WeekData.weeksList[i])) continue;
-
-			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-
-			var leSongs:Array<String> = [];
-			var leChars:Array<String> = [];
-
-			for (j in 0...leWeek.songs.length)
-			{
-				leSongs.push(leWeek.songs[j][0]);
-				leChars.push(leWeek.songs[j][1]);
-			}
-
-			WeekData.setDirectoryFromWeek(leWeek);
-			for (song in leWeek.songs)
-			{
-				var colors:Array<Int> = song[2];
-				if(colors == null || colors.length < 3)
-				{
-					colors = [146, 113, 253];
-				}
-				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
-			}
-		}
-		Mods.loadTopMod();
+		loadSongs();
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -138,34 +112,7 @@ class FreeplayState extends MusicBeatState
 
 		grpSongs = new FlxTypedGroup<Alphabet>();
 		add(grpSongs);
-
-		for (i in 0...songs.length)
-		{
-			var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
-			songText.targetY = i;
-			grpSongs.add(songText);
-
-			songText.scaleX = Math.min(1, 980 / songText.width);
-			songText.snapToPosition();
-
-			Mods.currentModDirectory = songs[i].folder;
-			var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
-			icon.sprTracker = songText;
-
-			
-			// too laggy with a lot of songs, so i had to recode the logic for it
-			songText.visible = songText.active = songText.isMenuItem = false;
-			icon.visible = icon.active = false;
-
-			// using a FlxGroup is too much fuss!
-			iconArray.push(icon);
-			add(icon);
-
-			// songText.x += 40;
-			// DONT PUT X IN THE FIRST PARAMETER OF new ALPHABET() !!
-			// songText.screenCenter(X);
-		}
-		WeekData.setDirectoryFromWeek();
+		makeSongItems();
 
 		scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
 		scoreText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
@@ -233,6 +180,127 @@ class FreeplayState extends MusicBeatState
 		changeSelection();
 		updateTexts();
 		super.create();
+	}
+
+	/**
+	 * The songs of the weeks that are for the character picked with Q and E (see `songIsFor()`).
+	 */
+	function loadSongs():Void
+	{
+		songs = [];
+		var every:Array<SongMetadata> = [];
+		var picked:PlayableCharacter = PlayableCharacters.getCurrent();
+		for (i in 0...WeekData.weeksList.length)
+		{
+			if(weekIsLocked(WeekData.weeksList[i])) continue;
+
+			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
+			WeekData.setDirectoryFromWeek(leWeek);
+			for (song in leWeek.songs)
+			{
+				var colors:Array<Int> = song[2];
+				if(colors == null || colors.length < 3)
+				{
+					colors = [146, 113, 253];
+				}
+				var meta:SongMetadata = new SongMetadata(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
+				every.push(meta);
+				if(songIsFor(meta, leWeek, picked)) songs.push(meta);
+			}
+		}
+		if(songs.length < 1) songs = every; //(a character with no songs of its own: all of them, rather than an empty menu)
+		Mods.loadTopMod();
+	}
+
+	/**
+	 * If a song is for a character, V-Slice's rule: on a V-Slice mod's song, the charts made for it ("song-chart-pico.json" for Pico),
+	 * only their difficulties. On a Psych song, the character of its chart has to be one of the character's own, or nobody's for a
+	 * character that shows those (Boyfriend): a song made for Boyfriend isn't Pico's, it would look like it had a Pico version.
+	 * The week's mod has to be the current one.
+	 */
+	function songIsFor(song:SongMetadata, week:WeekData, player:PlayableCharacter):Bool
+	{
+		#if MODS_ALLOWED
+		var vslice:backend.PolymodCompat.VSliceSong = backend.PolymodCompat.getSong(song.folder, song.songName);
+		if(vslice != null)
+		{
+			var ids:Array<String> = [];
+			for (variation in backend.PolymodCompat.getPlayableVariations(vslice))
+				for (diff in variation.difficulties)
+					if(!ids.contains(Paths.formatToSongPath(diff))) ids.push(Paths.formatToSongPath(diff));
+			song.difficulties = ids;
+			return ids.length > 0;
+		}
+		#end
+		if(player == null) return true;
+		Difficulty.loadFromWeek(week);
+		var chartPlayer:String = objects.freeplay.FreeplaySong.chartPlayerOf(objects.freeplay.FreeplaySong.psychChart(song.songName,
+			[for (diff in Difficulty.list) Paths.formatToSongPath(diff)]));
+		return PlayableCharacters.shouldShowCharacter(player, chartPlayer);
+	}
+
+	/**
+	 * The songs again, after another character was picked: the one that was selected stays selected if it's still there.
+	 */
+	function reloadSongs():Void
+	{
+		var was:SongMetadata = songs[curSelected];
+		for (item in grpSongs.members) if(item != null) item.destroy();
+		grpSongs.clear();
+		for (icon in iconArray)
+		{
+			remove(icon, true);
+			icon.destroy();
+		}
+		iconArray = [];
+		_lastVisibles = [];
+
+		loadSongs();
+		makeSongItems();
+		curSelected = 0;
+		if(was != null)
+			for (num => song in songs)
+				if(song.folder == was.folder && song.songName == was.songName)
+				{
+					curSelected = num;
+					break;
+				}
+		lerpSelected = curSelected;
+		changeSelection(0, false);
+		updateTexts();
+	}
+
+	// The names and icons of the songs
+	function makeSongItems():Void
+	{
+		var at:Int = members.indexOf(grpSongs) + 1;
+		for (i in 0...songs.length)
+		{
+			var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
+			songText.targetY = i;
+			grpSongs.add(songText);
+
+			songText.scaleX = Math.min(1, 980 / songText.width);
+			songText.snapToPosition();
+
+			Mods.currentModDirectory = songs[i].folder;
+			var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
+			icon.sprTracker = songText;
+
+			
+			// too laggy with a lot of songs, so i had to recode the logic for it
+			songText.visible = songText.active = songText.isMenuItem = false;
+			icon.visible = icon.active = false;
+
+			// using a FlxGroup is too much fuss!
+			iconArray.push(icon);
+			insert(at++, icon);
+
+			// songText.x += 40;
+			// DONT PUT X IN THE FIRST PARAMETER OF new ALPHABET() !!
+			// songText.screenCenter(X);
+		}
+		WeekData.setDirectoryFromWeek();
 	}
 
 	override function closeSubState()
@@ -605,8 +673,9 @@ class FreeplayState extends MusicBeatState
 			ClientPrefs.saveSettings();
 			if(playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 
-			// what was being listened to could be another character's version of the song
+			// what was being listened to could be another character's version of the song, and the songs are the ones for this one
 			instPlaying = -1;
+			reloadSongs();
 		}
 
 		var name:String = (picked.name != null && picked.name.length > 0) ? picked.name : picked.id;
@@ -696,6 +765,13 @@ class FreeplayState extends MusicBeatState
 		Mods.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
 		Difficulty.loadFromWeek();
+		// (a V-Slice song: only the difficulties of the charts made for the picked character)
+		var allowed:Array<String> = songs[curSelected].difficulties;
+		if(allowed != null)
+		{
+			var kept:Array<String> = [for (diff in Difficulty.list) if(allowed.contains(Paths.formatToSongPath(diff))) diff];
+			if(kept.length > 0) Difficulty.list = kept;
+		}
 		
 		var savedDiff:String = songs[curSelected].lastDifficulty;
 		var lastDiff:Int = Difficulty.list.indexOf(lastDifficultyName);
@@ -777,6 +853,8 @@ class SongMetadata
 	public var color:Int = -7179779;
 	public var folder:String = "";
 	public var lastDifficulty:String = null;
+	/** The difficulties (ids, "hard") of a V-Slice mod's song for the picked character, null on Psych songs. */
+	public var difficulties:Array<String> = null;
 
 	public function new(song:String, week:Int, songCharacter:String, color:Int)
 	{

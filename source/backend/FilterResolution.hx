@@ -4,9 +4,10 @@ import openfl.display.DisplayObject;
 import openfl.geom.Matrix;
 
 /**
- * The "Shader Resolution" option (phones): the shaders a mod puts over a whole camera or the whole game (`setFilters`, a
- * ShaderFilter) drawn at half of the screen's size, a quarter of its pixels. Those are drawn on every pixel of the camera, and
- * a mod's are made on computers: on a phone they're what slows a song down the most (8 layers of particles worked out on each
+ * The "Shader Resolution" option (Mobile Options on phones, where it's Half by default, and Graphics on computers, for old or weak
+ * graphics cards): the shaders a mod puts over a whole camera or the whole game (`setFilters`, a ShaderFilter) drawn at half of the
+ * screen's size, a quarter of its pixels. Those are drawn on every pixel of the camera, and a mod's are made on good computers:
+ * on a phone they're what slows a song down the most (8 layers of particles worked out on each
  * pixel of the stage, a blur that reads 33 of them for each one). The camera's picture is drawn at that size too, the shaders
  * go over it, and the screen gets it stretched back, a bit softer.
  *

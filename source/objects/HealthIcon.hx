@@ -86,17 +86,36 @@ class HealthIcon extends FlxSprite
 	}
 
 	private var iconOffsets:Array<Float> = [0, 0];
+
+	/**
+	 * Where each icon was found ("icons/name", "icons/icon-name" or the face) and if it has an .xml, by its mod and name, while a
+	 * menu showing a lot of them keeps it (the V-Slice Freeplay, from when it's made until it's closed): the files were looked for
+	 * again for each song it showed, on each mod, and on phones looking for a file that isn't there is slow. Null otherwise.
+	 */
+	public static var foundIcons:Map<String, {name:String, animated:Bool}> = null;
+
 	// (kept where they can be read by default: they're small, and scripts take their colors from their pixels, like the health bars
 	// of V-Slice mods do. Only on the graphics card those can't be read)
 	public function changeIcon(char:String, ?allowGPU:Bool = false) {
 		if(this.char != char) {
 			var name:String = 'icons/' + char;
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
+			var key:String = (foundIcons != null) ? Mods.currentModDirectory + ':' + char : null;
+			var found = (key != null) ? foundIcons.get(key) : null;
+			if(found != null)
+			{
+				name = found.name;
+				isAnimated = found.animated;
+			}
+			else
+			{
+				if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
+				if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
+				isAnimated = Paths.fileExists('images/' + name + '.xml', TEXT);
+				if(key != null) foundIcons.set(key, {name: name, animated: isAnimated});
+			}
 			
 			var graphic = Paths.image(name, null, allowGPU);
 			
-			isAnimated = Paths.fileExists('images/' + name + '.xml', TEXT);
 			vsliceAnimated = false;
 			if (isAnimated)
 			{

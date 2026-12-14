@@ -155,6 +155,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var upperBox:PsychUIBox;
 	
 	var camUI:FlxCamera;
+	// The chart's view (Ctrl + mouse wheel, the middle button held): only the chart is zoomed and moved, on its own camera (the
+	// state's own one). The background and the little characters are on camBack, the fields' icons on camHeads (zoomed and moved
+	// with the chart, kept at the top), the panels on camUI. Not the same as Z/X, which stretch the sections' time
+	var camBack:FlxCamera;
+	var camHeads:FlxCamera;
+	var chartZoom:Float = 1;
+	var chartPanX:Float = 0;
+	static inline final CHART_ZOOM_MIN:Float = 0.35;
+	static inline final CHART_ZOOM_MAX:Float = 3;
 
 	var prevGridBg:ChartingGridSprite;
 	var gridBg:ChartingGridSprite;
@@ -280,7 +289,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		opponentVocals.autoDestroy = false;
 		opponentVocals.looped = true;
 
-		initPsychCamera();
+		var camChart:FlxCamera = initPsychCamera();
+		camBack = new FlxCamera();
+		camBack.bgColor = camChart.bgColor;
+		camChart.bgColor = FlxColor.TRANSPARENT;
+		FlxG.cameras.insert(camBack, 0, false);
+		camHeads = new FlxCamera();
+		camHeads.bgColor.alpha = 0;
+		FlxG.cameras.add(camHeads, false);
 		camUI = new FlxCamera();
 		camUI.bgColor.alpha = 0;
 		FlxG.cameras.add(camUI, false);
@@ -291,12 +307,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.scrollFactor.set();
+		bg.cameras = [camBack];
 		add(bg);
 
 		// (darker toward the bottom, where the bar is)
 		bgShade = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0x330D0D0E, 0xCC0D0D0E]);
 		bgShade.scrollFactor.set();
 		bgShade.active = false;
+		bgShade.cameras = [camBack];
 		add(bgShade);
 
 		if(chartEditorSave.data.autoSave != null) autoSaveCap = chartEditorSave.data.autoSave;
@@ -349,6 +367,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		vortexIndicator.active = false;
 		updateVortexColor();
 		add(vortexIndicator);
+		add(sectionLines);
+		add(sectionNumbers);
 		add(strumLineNotes);
 
 		add(behindRenderedNotes);
@@ -362,6 +382,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilStage.y = FlxG.height - 60 - PLAYBAR_SPACE;
         lilStage.setGraphicSize(Std.int(lilStage.width));
         lilStage.updateHitbox();
+        lilStage.cameras = [camBack];
         add(lilStage);
 
         lilBf = new FlxSprite(0, 0);
@@ -379,6 +400,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilBf.x = 50;
         lilBf.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilBf.updateHitbox();
+        lilBf.cameras = [camBack];
         add(lilBf);
 		
 		lilExtraBf = new FlxSprite(0, 0);
@@ -396,6 +418,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilExtraBf.x = 275;
         lilExtraBf.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilExtraBf.updateHitbox();
+        lilExtraBf.cameras = [camBack];
         add(lilExtraBf);
 
         lilOpp = new FlxSprite(0, 0);
@@ -414,6 +437,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilOpp.x = 100;
         lilOpp.y = FlxG.height - 266 - PLAYBAR_SPACE;
         lilOpp.updateHitbox();
+        lilOpp.cameras = [camBack];
         add(lilOpp);
 
 		lilExtraOpp = new FlxSprite(0, 0);
@@ -433,6 +457,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         lilExtraOpp.y = FlxG.height - 210 - PLAYBAR_SPACE;
         lilExtraOpp.updateHitbox();
 		lilExtraOpp.visible = false;
+        lilExtraOpp.cameras = [camBack];
         add(lilExtraOpp);
 
 		eventLockOverlay = new FlxSprite(gridBg.x, 0).makeGraphic(1, 1, FlxColor.BLACK);
@@ -492,6 +517,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			eventIcon.setGraphicSize(30, 30);
 			eventIcon.updateHitbox();
 			eventIcon.scrollFactor.set();
+			eventIcon.cameras = [camHeads];
 			add(eventIcon);
 			eventIcon.x = iconX + (GRID_SIZE * 0.5) - eventIcon.width/2;
 			iconX += GRID_SIZE;
@@ -504,6 +530,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		mustHitIndicator.scrollFactor.set();
 		mustHitIndicator.flipY = true;
 		mustHitIndicator.offset.x += mustHitIndicator.width/2;
+		mustHitIndicator.cameras = [camHeads];
 		add(mustHitIndicator);
 
 		var gridStripes:Array<Int> = [];
@@ -521,6 +548,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			icon.scale.set(0.3, 0.3);
 			icon.updateHitbox();
 			icon.ID = i+1;
+			icon.cameras = [camHeads];
 			add(icon);
 			icons.push(icon);
 			
@@ -533,6 +561,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			name.borderColor = ChartEditorStyle.INK;
 			name.scrollFactor.set();
 			name.active = false;
+			name.cameras = [camHeads];
 			add(name);
 			headNames.push(name);
 			iconX += GRID_SIZE * GRID_COLUMNS_PER_PLAYER;
@@ -554,6 +583,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			icon.scale.set(0.3, 0.3);
 			icon.updateHitbox();
 			icon.x = iconX + GRID_SIZE * (GRID_COLUMNS_PER_PLAYER/2) - icon.width/2;
+			icon.cameras = [camHeads];
 			add(icon);
 			extraIcons.push(icon);
 
@@ -563,6 +593,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			label.borderStyle = OUTLINE;
 			label.borderColor = ChartEditorStyle.INK;
 			label.scrollFactor.set();
+			label.cameras = [camHeads];
 			add(label);
 			extraLabels.push(label);
 			iconX += GRID_SIZE * GRID_COLUMNS_PER_PLAYER;
@@ -573,18 +604,21 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		selectionBox.alpha = 0.12;
 		selectionBox.scrollFactor.set();
 		selectionBox.visible = false;
+		selectionBox.cameras = [camUI];
 		add(selectionBox);
 		for (i in 0...4)
 		{
 			var edge:FlxSprite = new FlxSprite().makeGraphic(1, 1, ChartEditorStyle.ACCENT_SOFT);
 			edge.scrollFactor.set();
 			edge.visible = false;
+			edge.cameras = [camUI];
 			selectionEdges.push(edge);
 			add(edge);
 		}
 
 		editorMusic = new EditorMusic(10, 20);
 		editorMusic.busy = function() return FlxG.sound.music != null && FlxG.sound.music.playing;
+		editorMusic.cameras = [camBack];
 		add(editorMusic);
 
 		makePlaybar();
@@ -611,6 +645,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		autoSaveIcon.antialiasing = ClientPrefs.data.antialiasing;
 		autoSaveIcon.scrollFactor.set();
 		autoSaveIcon.alpha = 0;
+		autoSaveIcon.cameras = [camBack];
 		add(autoSaveIcon);
 
 		// save data positions for the UI boxes
@@ -733,7 +768,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		fullTipText.visible = fullTipText.active = false;
 		fullTipText.text = [
 			"W/S/Mouse Wheel - Move Conductor's Time",
-			"Bottom bar - Click/drag it to go anywhere in the song, its buttons play/pause and skip",
+			"Bottom bar - Click/drag it to go anywhere in the song",
 			"A/D - Change Sections",
 			"Q/E - Decrease/Increase Note Sustain Length",
 			"Hold Shift/Alt to Increase/Decrease move by 4x",
@@ -749,7 +784,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			"",
 			"R - Reset Section",
 			"Shift + R - Go Back to the Start of the Song",
-			"Z/X - Zoom in/out",
+			"Z/X - Stretch/shrink the sections (their time)",
+			"Ctrl + Wheel - Zoom the view, Middle Click + Drag - Move it",
 			"Left/Right - Change Snap",
 			#if FLX_PITCH
 			"Left Bracket / Right Bracket - Change Song Playback Rate",
@@ -807,13 +843,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 			if(prevGridBg != null)
 			{
-				prevGridBg.loadGrid(gridColorsOther[0], gridColorsOther[1]);
+				prevGridBg.loadGrid(gridColors[0], gridColors[1]);
 				prevGridBg.vortexLineEnabled = vortexEnabled;
 				prevGridBg.vortexLineSpace = GRID_SIZE * 4 * curZoom;
 			}
 			if(nextGridBg != null)
 			{
-				nextGridBg.loadGrid(gridColorsOther[0], gridColorsOther[1]);
+				nextGridBg.loadGrid(gridColors[0], gridColors[1]);
 				nextGridBg.vortexLineEnabled = vortexEnabled;
 				nextGridBg.vortexLineSpace = GRID_SIZE * 4 * curZoom;
 			}
@@ -1042,6 +1078,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var lastTime:Float = Conductor.songPosition;
 		outputAlpha = Math.max(0, outputAlpha - elapsed);
 		var holdingAlt:Bool = FlxG.keys.pressed.ALT;
+		chartViewControls();
 		if(FlxG.sound.music != null)
 		{
 			if(PsychUIInputText.focusOn == null) //If not typing anything
@@ -1122,7 +1159,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						if(typeSelected != null) noteSetupData.push(typeSelected);
 	
 						var noteAdded:MetaNote = createNote(noteSetupData);
-						for (num in sectionFirstNoteID...notes.length)
+						for (num in 0...notes.length)
 						{
 							var note = notes[num];
 							if(note.strumTime >= strumTime)
@@ -1203,25 +1240,26 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					else loadSection(0);
 					Conductor.songPosition = FlxG.sound.music.time = vocals.time = opponentVocals.time = timeToGoBack;
 				}
-				else if(FlxG.keys.pressed.W != FlxG.keys.pressed.S || FlxG.mouse.wheel != 0)
+				else if(FlxG.keys.pressed.W != FlxG.keys.pressed.S || (FlxG.mouse.wheel != 0 && !FlxG.keys.pressed.CONTROL))
 				{
 					if(FlxG.sound.music.playing)
 						setSongPlaying(false);
 
-					if(mouseSnapCheckBox.checked && FlxG.mouse.wheel != 0)
+					var wheel:Int = FlxG.keys.pressed.CONTROL ? 0 : FlxG.mouse.wheel;
+					if(mouseSnapCheckBox.checked && wheel != 0)
 					{
 						var snap:Float = Conductor.stepCrochet / (curQuant/16) / curZoom;
-						var timeAdd:Float = (FlxG.keys.pressed.SHIFT ? 4 : 1) / (holdingAlt ? 4 : 1) * -FlxG.mouse.wheel * snap;
+						var timeAdd:Float = (FlxG.keys.pressed.SHIFT ? 4 : 1) / (holdingAlt ? 4 : 1) * -wheel * snap;
 						var time:Float = Math.round((FlxG.sound.music.time + timeAdd) / snap) * snap;
 						if(time > 0) time += 0.000001; //goes at the start of a section more properly
 						FlxG.sound.music.time = time;
 					}
 					else
 					{
-						var speedMult:Float = (FlxG.keys.pressed.SHIFT ? 4 : 1) * (FlxG.mouse.wheel != 0 ? 4 : 1) / (holdingAlt ? 4 : 1);
-						if(FlxG.keys.pressed.W || FlxG.mouse.wheel > 0)
+						var speedMult:Float = (FlxG.keys.pressed.SHIFT ? 4 : 1) * (wheel != 0 ? 4 : 1) / (holdingAlt ? 4 : 1);
+						if(FlxG.keys.pressed.W || wheel > 0)
 							FlxG.sound.music.time -= Conductor.crochet * speedMult * 1.5 * elapsed / curZoom;
-						else if(FlxG.keys.pressed.S || FlxG.mouse.wheel < 0)
+						else if(FlxG.keys.pressed.S || wheel < 0)
 							FlxG.sound.music.time += Conductor.crochet * speedMult * 1.5 * elapsed / curZoom;
 					}
 
@@ -1472,7 +1510,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				if(!FlxG.keys.pressed.SHIFT && !holdingAlt)
 					resetSelectedNotes();
 
-				var selectionBounds = selectionBox.getScreenBounds(null, camUI);
+				// (where the box is on the chart, and the notes: on camUI, which doesn't move, a note's bounds are its place on the chart)
+				var selectionBounds = flixel.math.FlxRect.get(screenToChartX(selectionBox.x), screenToChartY(selectionBox.y), selectionBox.width / chartZoom, selectionBox.height / chartZoom);
 				// (every note of the song, not only the shown ones: the box can go through many sections while the chart scrolls)
 				var selected = new haxe.ds.ObjectMap<MetaNote, Bool>();
 				for(note in selectedNotes) if(note != null) selected.set(note, true);
@@ -1485,8 +1524,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					if(!selected.exists(note) || holdingAlt)
 					{
 						var noteBounds = note.getScreenBounds(null, camUI);
-						noteBounds.top -= scrollY;
-						noteBounds.bottom -= scrollY;
 
 						if(selectionBounds.overlaps(noteBounds))
 						{
@@ -1521,7 +1558,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			startSelectionBox(false);
 		}
 		
-		if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg) || playbar.mouseOver()))
+		if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg, camUI) || FlxG.mouse.overlaps(infoBox.bg, camUI) || playbar.mouseOver()))
 			ignoreClickForThisFrame = true;
 
 		var minX:Float = gridBg.x;
@@ -1530,18 +1567,22 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(isMovingNotes && FlxG.mouse.justReleased)
 			stopMovingNotes();
 
-		if(FlxG.mouse.x >= minX && FlxG.mouse.x < gridBg.x + gridBg.width && !playbar.mouseOver())
+		var mouseX:Float = chartMouseX, mouseY:Float = chartMouseY;
+		if(mouseX >= minX && mouseX < gridBg.x + gridBg.width && !playbar.mouseOver())
 		{
-			var diffX:Float = FlxG.mouse.x - gridBg.x;
-			var diffY:Float = FlxG.mouse.y - gridBg.y;
+			var diffX:Float = mouseX - gridBg.x;
+			// (the section the mouse is on, any of the ones on the screen, and the place on it snapped to its own beats)
+			var shownTop:Float = prevGridBg.visible ? prevGridBg.y : gridBg.y;
+			var shownBottom:Float = nextGridBg.visible ? nextGridBg.y + nextGridBg.height : gridBg.y + gridBg.height;
+			var mouseSec:Int = sectionAtY(FlxMath.bound(mouseY, shownTop, shownBottom - 1));
+			var mouseSecY:Float = sectionY(mouseSec);
+			var diffY:Float = mouseY - mouseSecY;
 			if(!FlxG.keys.pressed.SHIFT)
-				diffY -= diffY % (GRID_SIZE / (curQuant/16));
-
-			if(nextGridBg.visible) diffY = Math.min(diffY, gridBg.height + nextGridBg.height);
-			else diffY = Math.min(diffY, gridBg.height);
-
-			if(prevGridBg.visible) diffY = Math.max(diffY, -prevGridBg.height);
-			else diffY = Math.max(diffY, 0);
+			{
+				var snap:Float = GRID_SIZE / (curQuant/16);
+				diffY = Math.floor(diffY / snap) * snap;
+			}
+			diffY = FlxMath.bound(diffY, shownTop - mouseSecY, shownBottom - mouseSecY);
 
 			var noteData:Int = Math.floor(diffX / GRID_SIZE);
 			dummyArrow.visible = !selectionBox.visible;
@@ -1549,14 +1590,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(SHOW_EVENT_COLUMN)
 				noteData--;
 
-			if(FlxG.keys.pressed.SHIFT || FlxG.mouse.y >= gridBg.y || !prevGridBg.visible)
-				dummyArrow.y = gridBg.y + diffY;
-			else
-			{
-				var t:Float = (diffY - (GRID_SIZE / (curQuant/16)));
-				if(FlxG.mouse.y >= gridBg.y) t *= curZoom;
-				dummyArrow.y = gridBg.y + t;
-			}
+			dummyArrow.y = mouseSecY + diffY;
 
 			if(isMovingNotes)
 			{
@@ -1631,14 +1665,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					else
 						showOutput('You must select notes to move them!', true);
 				}
-				else if(FlxG.mouse.x >= gridBg.x && FlxG.mouse.x < gridBg.x + gridBg.width)
+				else if(mouseX >= gridBg.x && mouseX < gridBg.x + gridBg.width)
 				{
-					var closeNotes:Array<MetaNote> = curRenderedNotes.members.filter(function(note:MetaNote)
+					var closeNotes:Array<MetaNote> = clickableNotes().filter(function(note:MetaNote)
 					{
-						var chartY:Float = FlxG.mouse.y - note.chartY;
+						if(note == null) return false;
+						var chartY:Float = mouseY - note.chartY;
 						return ((note.isEvent && noteData < 0) || (!note.isEvent && columnOf(note.songData) == noteData)) && chartY >= 0 && chartY < GRID_SIZE;
 					});
-					closeNotes.sort(function(a:MetaNote, b:MetaNote) return Math.abs(a.strumTime - FlxG.mouse.y) < Math.abs(b.strumTime - FlxG.mouse.y) ? 1 : -1);
+					closeNotes.sort(function(a:MetaNote, b:MetaNote) return Math.abs(a.strumTime - mouseY) < Math.abs(b.strumTime - mouseY) ? 1 : -1);
 
 					var closest = closeNotes[0];
 					if(closest != null && (!closest.isEvent || !lockedEvents))
@@ -1670,14 +1705,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 							selectedNotes.remove(closest);
 							curRenderedNotes.remove(closest, true);
+							behindRenderedNotes.remove(closest, true);
 							addUndoAction(DELETE_NOTE, !closest.isEvent ? {notes: [closest]} : {events: [closest]});
 						}
 						if(selectedNotes.length == 1) onSelectNote();
 						forceDataUpdate = true;
 					}
-					else if(!holdingAlt && FlxG.mouse.y >= gridBg.y && FlxG.mouse.y < gridBg.y + gridBg.height) // Add note
+					else if(!holdingAlt && mouseY >= shownTop && mouseY < shownBottom) // Add note
 					{
-						var strumTime:Float = (diffY / GRID_SIZE * Conductor.stepCrochet / curZoom) + cachedSectionTimes[curSec];
+						// (on the section the mouse is on, with its own BPM)
+						var strumTime:Float = (diffY / GRID_SIZE * (cachedSectionCrochets[mouseSec] / 4) / curZoom) + cachedSectionTimes[mouseSec];
 						if(noteData >= 0)
 						{
 							trace('Added note at time: $strumTime');
@@ -1697,7 +1734,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							}
 
 							var noteAdded:MetaNote = createNote(noteSetupData);
-							for (num in sectionFirstNoteID...notes.length)
+							for (num in 0...notes.length)
 							{
 								var note = notes[num];
 								if(note.strumTime >= strumTime)
@@ -1721,7 +1758,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							var didAdd:Bool = false;
 
 							var eventAdded:EventMetaNote = createEvent([strumTime, [[eventsList[Std.int(Math.max(eventDropDown.selectedIndex, 0))][0], value1InputText.text, value2InputText.text]]]);
-							for (num in sectionFirstEventID...events.length)
+							for (num in 0...events.length)
 							{
 								var event = events[num];
 								if(event.strumTime >= strumTime)
@@ -1750,11 +1787,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			// (next to the grid a drag makes a selection box too, a click lets go of the selection)
 			if(FlxG.mouse.justPressed && !selectionBox.visible)
 			{
-				var nearGrid:Bool = FlxG.mouse.x > gridBg.x - GRID_SIZE * 3 && FlxG.mouse.x < gridBg.x + gridBg.width + GRID_SIZE * 3;
+				var nearGrid:Bool = chartMouseX > gridBg.x - GRID_SIZE * 3 && chartMouseX < gridBg.x + gridBg.width + GRID_SIZE * 3;
 				if(nearGrid && !FlxG.keys.pressed.CONTROL && !mouseOverBoxes())
 				{
 					pendingPress = PRESS_OUTSIDE;
-					pressPoint.set(FlxG.mouse.screenX, FlxG.mouse.screenY);
+					pressPoint.set(FlxG.mouse.gameX, FlxG.mouse.gameY);
 				}
 				else resetSelectedNotes();
 			}
@@ -1921,6 +1958,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		outputTxt.alpha = outputAlpha;
 		outputTxt.visible = (outputAlpha > 0);
 		FlxG.camera.scroll.y = scrollY;
+		if(updateShownSections()) softReloadNotes();
 		lastFocus = PsychUIInputText.focusOn;
 	}
 
@@ -2028,7 +2066,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			else if(selectedNotes.contains(closest) && (!closest.isEvent || !lockedEvents)) pendingPress = PRESS_SELECTED;
 			else return true;
 
-			pressPoint.set(FlxG.mouse.screenX, FlxG.mouse.screenY);
+			pressPoint.set(FlxG.mouse.gameX, FlxG.mouse.gameY);
 			pressNoteData = noteData;
 			pressDummyY = dummyArrow.y;
 			return false;
@@ -2071,17 +2109,17 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	// The note (or event) the mouse is on, the same way a click finds it
 	function noteUnderMouse(noteData:Int):MetaNote
 	{
-		var closeNotes:Array<MetaNote> = curRenderedNotes.members.filter(function(note:MetaNote)
+		var closeNotes:Array<MetaNote> = clickableNotes().filter(function(note:MetaNote)
 		{
 			if(note == null) return false;
-			var chartY:Float = FlxG.mouse.y - note.chartY;
+			var chartY:Float = chartMouseY - note.chartY;
 			return ((note.isEvent && noteData < 0) || (!note.isEvent && columnOf(note.songData) == noteData)) && chartY >= 0 && chartY < GRID_SIZE;
 		});
 		return closeNotes[0];
 	}
 
 	inline function pressMoved():Bool
-		return Math.abs(FlxG.mouse.screenX - pressPoint.x) > DRAG_DISTANCE || Math.abs(FlxG.mouse.screenY - pressPoint.y) > DRAG_DISTANCE;
+		return Math.abs(FlxG.mouse.gameX - pressPoint.x) > DRAG_DISTANCE || Math.abs(FlxG.mouse.gameY - pressPoint.y) > DRAG_DISTANCE;
 
 	function mouseOverBoxes():Bool
 	{
@@ -2192,8 +2230,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	function startSelectionBox(byLeft:Bool):Void
 	{
 		selectionByLeft = byLeft;
-		selectionStart.set(FlxG.mouse.x, FlxG.mouse.y);
-		if(byLeft) selectionStart.set(pressPoint.x + FlxG.camera.scroll.x, pressPoint.y + FlxG.camera.scroll.y);
+		selectionStart.set(chartMouseX, chartMouseY);
+		if(byLeft) selectionStart.set(screenToChartX(pressPoint.x), screenToChartY(pressPoint.y));
 		showSelectionBox(true);
 		updateSelectionBox();
 	}
@@ -2211,8 +2249,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var edge:Float = 60;
 		var push:Float = 0;
-		if(FlxG.mouse.screenY < edge) push = -(edge - FlxG.mouse.screenY) / edge;
-		else if(FlxG.mouse.screenY > FlxG.height - edge) push = (FlxG.mouse.screenY - (FlxG.height - edge)) / edge;
+		if(FlxG.mouse.gameY < edge) push = -(edge - FlxG.mouse.gameY) / edge;
+		else if(FlxG.mouse.gameY > FlxG.height - edge) push = (FlxG.mouse.gameY - (FlxG.height - edge)) / edge;
 		if(push == 0) return;
 
 		push = FlxMath.bound(push, -1, 1);
@@ -2221,10 +2259,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	function updateSelectionBox()
 	{
-		var startX:Float = selectionStart.x - FlxG.camera.scroll.x;
-		var startY:Float = selectionStart.y - FlxG.camera.scroll.y;
-		var diffX:Float = FlxG.mouse.screenX - startX;
-		var diffY:Float = FlxG.mouse.screenY - startY;
+		var startX:Float = chartToScreenX(selectionStart.x);
+		var startY:Float = chartToScreenY(selectionStart.y);
+		var diffX:Float = FlxG.mouse.gameX - startX;
+		var diffY:Float = FlxG.mouse.gameY - startY;
 		selectionBox.setPosition(startX, startY);
 
 		if(diffX < 0) //Fixes negative X scale
@@ -2369,8 +2407,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		gridBg = new ChartingGridSprite(columnCount, gridColors[0], gridColors[1]);
 		gridBg.screenCenter(X);
 
-		prevGridBg = new ChartingGridSprite(columnCount, gridColorsOther[0], gridColorsOther[1]);
-		nextGridBg = new ChartingGridSprite(columnCount, gridColorsOther[0], gridColorsOther[1]);
+		prevGridBg = new ChartingGridSprite(columnCount, gridColors[0], gridColors[1]);
+		nextGridBg = new ChartingGridSprite(columnCount, gridColors[0], gridColors[1]);
 		prevGridBg.x = nextGridBg.x = gridBg.x;
 		prevGridBg.stripes = nextGridBg.stripes = gridBg.stripes = stripes;
 		applyGridLines();
@@ -2724,6 +2762,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	var showPreviousSection:Bool = true;
 	var showNextSection:Bool = true;
+
+	// Every section on the screen is shown with the current one's colors and takes notes, with a line where each one starts and its
+	// number, like Codename Engine's chart editor: notes go on any of them without going to that section first. The grid above
+	// the current section (prevGridBg) and the one below it (nextGridBg) are as tall as the sections shown there
+	var firstShownSec:Int = -1;
+	var lastShownSec:Int = -1;
+	var sectionLines:FlxTypedGroup<FlxSprite> = new FlxTypedGroup<FlxSprite>();
+	var sectionNumbers:FlxTypedGroup<FlxText> = new FlxTypedGroup<FlxText>();
 	var showNoteTypeLabels:Bool = true;
 	var forceDataUpdate:Bool = true;
 	function loadSection(?sec:Null<Int> = null)
@@ -2732,33 +2778,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		curSec = Std.int(FlxMath.bound(curSec, 0, PlayState.SONG.notes.length-1));
 		Conductor.bpm = cachedSectionBPMs[curSec];
 
-		var hei:Float = 0;
-		if(curSec > 0)
-		{
-			prevGridBg.y = cachedSectionRow[curSec-1] * GRID_SIZE * curZoom;
-			prevGridBg.rows = 4 * PlayState.SONG.notes[curSec-1].sectionBeats * curZoom;
-			prevGridBg.visible = showPreviousSection;
-			hei += prevGridBg.height;
-			eventLockOverlay.y = prevGridBg.y;
-		}
-		else prevGridBg.visible = false;
-
-		if(curSec < PlayState.SONG.notes.length - 1)
-		{
-			nextGridBg.y = cachedSectionRow[curSec+1] * GRID_SIZE * curZoom;
-			nextGridBg.rows = 4 * PlayState.SONG.notes[curSec+1].sectionBeats * curZoom;
-			nextGridBg.visible = showNextSection;
-			hei += nextGridBg.height;
-		}
-		else nextGridBg.visible = false;
-
 		gridBg.y = cachedSectionRow[curSec] * GRID_SIZE * curZoom;
 		gridBg.rows = 4 * PlayState.SONG.notes[curSec].sectionBeats * curZoom;
-		hei += gridBg.height;
-
-		if(!prevGridBg.visible) eventLockOverlay.y = gridBg.y;
-		eventLockOverlay.scale.y = hei;
-		eventLockOverlay.updateHitbox();
+		updateShownSections(true);
 
 		softReloadNotes();
 		updateHeads();
@@ -2826,38 +2848,242 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 		}
 
-		if(!onlyCurrent)
+		if(!onlyCurrent && firstShownSec > -1 && (firstShownSec < curSec || lastShownSec > curSec))
 		{
-			if(showPreviousSection || showNextSection)
+			// (the other sections on the screen: shown and edited like the current one)
+			var shownMinTime:Float = getMinNoteTime(firstShownSec);
+			var shownMaxTime:Float = getMaxNoteTime(lastShownSec);
+			function otherSecFilter(note:MetaNote)
 			{
-				var prevMinTime:Float = getMinNoteTime(curSec-1);
-				var prevMaxTime:Float = getMaxNoteTime(curSec-1);
-				var nextMinTime:Float = getMinNoteTime(curSec+1);
-				var nextMaxTime:Float = getMaxNoteTime(curSec+1);
-				function otherSecFilter(note:MetaNote)
-				{
-					return (prevGridBg.visible && (note.strumTime >= prevMinTime && note.strumTime < prevMaxTime)) ||
-						(nextGridBg.visible && (note.strumTime >= nextMinTime && note.strumTime < nextMaxTime));
-				}
-	
-				for(note in notes.filter(otherSecFilter))
-				{
-					behindRenderedNotes.add(note);
-					note.alpha = 0.4;
-					if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
-				}
+				return note != null && note.strumTime >= shownMinTime && note.strumTime < shownMaxTime && !curSecFilter(note);
+			}
 
-				if(SHOW_EVENT_COLUMN)
+			for(note in notes.filter(otherSecFilter))
+			{
+				behindRenderedNotes.add(note);
+				note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+				if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[sectionAtTime(note.strumTime)] / 4, curZoom);
+			}
+
+			if(SHOW_EVENT_COLUMN)
+			{
+				for(event in events.filter(otherSecFilter))
 				{
-					for(event in events.filter(otherSecFilter))
-					{
-						behindRenderedNotes.add(event);
-						event.alpha = 0.4;
-						event.eventText.visible = false;
-					}
+					behindRenderedNotes.add(event);
+					event.alpha = (event.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+					event.eventText.visible = true;
 				}
 			}
 		}
+	}
+
+	// The chart's view (camera.zoom and a move to the sides, see ChartView): where a place of the screen is on the chart and back.
+	// The chart's camera is the game's size at (0, 0), its zoom from the middle
+	inline function chartMarginX():Float
+		return 0.5 * FlxG.width * (chartZoom - 1) / chartZoom + chartPanX;
+	inline function chartMarginY():Float
+		return 0.5 * FlxG.height * (chartZoom - 1) / chartZoom;
+	inline function screenToChartX(x:Float):Float
+		return x / chartZoom + chartMarginX() + FlxG.camera.scroll.x;
+	inline function screenToChartY(y:Float):Float
+		return y / chartZoom + chartMarginY() + FlxG.camera.scroll.y;
+	inline function chartToScreenX(x:Float):Float
+		return (x - FlxG.camera.scroll.x - chartMarginX()) * chartZoom;
+	inline function chartToScreenY(y:Float):Float
+		return (y - FlxG.camera.scroll.y - chartMarginY()) * chartZoom;
+	var chartMouseX(get, never):Float;
+	inline function get_chartMouseX():Float
+		return screenToChartX(FlxG.mouse.gameX);
+	var chartMouseY(get, never):Float;
+	inline function get_chartMouseY():Float
+		return screenToChartY(FlxG.mouse.gameY);
+
+	var draggingView:Bool = false;
+	var lastDragX:Int = 0;
+	var lastDragY:Int = 0;
+	function chartViewControls():Void
+	{
+		if(PsychUIInputText.focusOn != null || subState != null) return;
+
+		// Ctrl + the wheel: zoomed in and out where the mouse is
+		if(FlxG.keys.pressed.CONTROL && FlxG.mouse.wheel != 0 && !mouseOverBoxes() && !playbar.mouseOver())
+		{
+			var before:Float = chartMouseX;
+			var zoom:Float = FlxMath.bound(chartZoom * Math.pow(1.1, FlxG.mouse.wheel), CHART_ZOOM_MIN, CHART_ZOOM_MAX);
+			if(Math.abs(zoom - 1) < 0.04) zoom = 1;
+			chartZoom = zoom;
+			chartPanX += before - chartMouseX;
+			keepChartInView();
+			showViewZoom();
+		}
+		if(FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.ZERO) resetChartView();
+
+		#if FLX_MOUSE_ADVANCED
+		// The middle button held: to the sides it moves the view, up and down it goes through the song, like dragging the chart
+		if(FlxG.mouse.justPressedMiddle && !mouseOverBoxes() && !playbar.mouseOver())
+		{
+			draggingView = true;
+			lastDragX = FlxG.mouse.gameX;
+			lastDragY = FlxG.mouse.gameY;
+		}
+		if(draggingView)
+		{
+			if(!FlxG.mouse.pressedMiddle) draggingView = false;
+			else
+			{
+				var moveX:Int = FlxG.mouse.gameX - lastDragX;
+				var moveY:Int = FlxG.mouse.gameY - lastDragY;
+				lastDragX = FlxG.mouse.gameX;
+				lastDragY = FlxG.mouse.gameY;
+				if(moveX != 0)
+				{
+					chartPanX -= moveX / chartZoom;
+					keepChartInView();
+				}
+				if(moveY != 0 && FlxG.sound.music != null && cachedSectionCrochets != null && curSec < cachedSectionCrochets.length)
+				{
+					if(FlxG.sound.music.playing) setSongPlaying(false);
+					var time:Float = FlxG.sound.music.time - moveY / chartZoom / (GRID_SIZE * 4 * curZoom) * cachedSectionCrochets[curSec];
+					FlxG.sound.music.time = FlxMath.bound(time, 0, FlxG.sound.music.length - 1);
+				}
+			}
+		}
+		#end
+	}
+
+	// The view can't leave the grid: some of it is always on the screen
+	function keepChartInView():Void
+	{
+		if(gridBg == null) return;
+		var base:Float = 0.5 * FlxG.width * (chartZoom - 1) / chartZoom;
+		var shown:Float = FlxG.width / chartZoom;
+		var keep:Float = Math.min(80, gridBg.width / 2);
+		chartPanX = FlxMath.bound(chartPanX, gridBg.x + keep - shown - base, gridBg.x + gridBg.width - keep - base);
+	}
+
+	function resetChartView():Void
+	{
+		chartZoom = 1;
+		chartPanX = 0;
+		showViewZoom();
+	}
+
+	function showViewZoom():Void
+	{
+		outputTxt.text = 'Chart View: ${Math.round(chartZoom * 100)}%';
+		outputTxt.y = FlxG.height - outputTxt.height - 30 - PLAYBAR_SPACE;
+		outputTxt.color = FlxColor.WHITE;
+		outputAlpha = 2;
+	}
+
+	override function draw()
+	{
+		applyChartView();
+		super.draw();
+	}
+
+	// The cameras of the chart and of its fields' icons show the view (the icons stay at the top)
+	function applyChartView():Void
+	{
+		if(camHeads == null) return;
+		var camChart:FlxCamera = FlxG.camera;
+		if(camChart.zoom != chartZoom) camChart.zoom = chartZoom;
+		if(camHeads.zoom != chartZoom) camHeads.zoom = chartZoom;
+		ChartView.show(camChart, chartPanX, 0);
+		ChartView.show(camHeads, chartPanX, -0.5 * FlxG.height * (chartZoom - 1) / chartZoom);
+		if(laneGlow != null)
+		{
+			// (the glow behind the fields goes from the top to the bottom of the screen at any zoom)
+			laneGlow.setGraphicSize(Std.int(laneGlow.width), Std.int(FlxG.height / chartZoom) + 2);
+			laneGlow.updateHitbox();
+			laneGlow.y = FlxG.height / 2 - laneGlow.height / 2;
+		}
+	}
+
+	inline function sectionY(sec:Int):Float
+		return cachedSectionRow[sec] * GRID_SIZE * curZoom;
+
+	// The section a place of the chart is in (its y on the chart): the last one that starts at it or before it
+	function sectionAtY(y:Float):Int
+	{
+		var row:Float = y / (GRID_SIZE * curZoom);
+		var last:Int = PlayState.SONG.notes.length - 1;
+		var sec:Int = 0;
+		while(sec < last && cachedSectionRow[sec + 1] <= row) sec++;
+		return sec;
+	}
+
+	// The notes the mouse can click: the current section's and the other ones on the screen
+	function clickableNotes():Array<MetaNote>
+		return curRenderedNotes.members.concat(behindRenderedNotes.members);
+
+	/**
+	 * The sections on the screen: the grids above and below the current one go over them, with a line and the number of each.
+	 * True when they changed (the notes have to be shown again).
+	 */
+	function updateShownSections(force:Bool = false):Bool
+	{
+		if(gridBg == null || cachedSectionRow == null || PlayState.SONG == null || PlayState.SONG.notes.length < 1) return false;
+		var count:Int = PlayState.SONG.notes.length;
+		var first:Int = showPreviousSection ? Std.int(Math.min(sectionAtY(screenToChartY(0)), curSec)) : curSec;
+		var last:Int = showNextSection ? Std.int(Math.max(sectionAtY(screenToChartY(FlxG.height)), curSec)) : curSec;
+		if(!force && first == firstShownSec && last == lastShownSec) return false;
+		firstShownSec = first;
+		lastShownSec = last;
+
+		prevGridBg.visible = (first < curSec);
+		if(prevGridBg.visible)
+		{
+			prevGridBg.y = sectionY(first);
+			prevGridBg.rows = (cachedSectionRow[curSec] - cachedSectionRow[first]) * curZoom;
+		}
+		nextGridBg.visible = (last > curSec);
+		if(nextGridBg.visible)
+		{
+			nextGridBg.y = sectionY(curSec + 1);
+			nextGridBg.rows = (cachedSectionRow[last + 1] - cachedSectionRow[curSec + 1]) * curZoom;
+		}
+
+		var top:Float = prevGridBg.visible ? prevGridBg.y : gridBg.y;
+		var bottom:Float = nextGridBg.visible ? nextGridBg.y + nextGridBg.height : gridBg.y + gridBg.height;
+		eventLockOverlay.y = top;
+		eventLockOverlay.scale.y = bottom - top;
+		eventLockOverlay.updateHitbox();
+
+		// a line where each section starts (and where the last one shown ends), the current one's two in the accent color
+		for (line in sectionLines) line.kill();
+		for (number in sectionNumbers) number.kill();
+		for (sec in first...(last + 2))
+		{
+			if(sec >= cachedSectionRow.length) break;
+			var current:Bool = (sec == curSec || sec == curSec + 1);
+			var line:FlxSprite = sectionLines.recycle(FlxSprite, function() {
+				var made:FlxSprite = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
+				made.scrollFactor.x = 0;
+				made.active = false;
+				return made;
+			});
+			line.setGraphicSize(gridBg.width, current ? 3 : 2);
+			line.updateHitbox();
+			line.x = gridBg.x;
+			line.y = sectionY(sec) - line.height / 2;
+			line.color = current ? ChartEditorStyle.ACCENT : ChartEditorStyle.MUTED;
+			line.alpha = current ? 0.95 : 0.6;
+
+			if(sec >= count) continue;
+			var number:FlxText = sectionNumbers.recycle(FlxText, function() {
+				var made:FlxText = new FlxText(0, 0, 0, '', 14);
+				made.setFormat(Paths.font('vcr.ttf'), 14, FlxColor.WHITE, LEFT, OUTLINE, ChartEditorStyle.INK);
+				made.scrollFactor.x = 0;
+				made.active = false;
+				return made;
+			});
+			number.text = Std.string(sec);
+			number.x = gridBg.x + gridBg.width + 6;
+			number.y = sectionY(sec) + 2;
+			number.color = (sec == curSec) ? ChartEditorStyle.ACCENT : ChartEditorStyle.MUTED;
+		}
+		return true;
 	}
 
 	function getMinNoteTime(sec:Int)
@@ -2946,6 +3172,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		plate.alpha = 0.94;
 		plate.scrollFactor.set();
 		plate.active = false;
+		plate.cameras = [camHeads];
 		add(plate);
 		headPlates.push(plate);
 
@@ -2955,6 +3182,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		line.color = accent;
 		line.scrollFactor.set();
 		line.active = false;
+		line.cameras = [camHeads];
 		add(line);
 		headAccents.push(line);
 	}
@@ -3324,6 +3552,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					selectedNotes.remove(event);
 					events.remove(event);
 					curRenderedNotes.remove(event, true);
+					behindRenderedNotes.remove(event, true);
 					addUndoAction(DELETE_NOTE, {events: [event]});
 				}
 			});
@@ -3538,6 +3767,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var extraBehindCheckBox:PsychUICheckBox;
 	var extraOwnStrumCheckBox:PsychUICheckBox;
 	var extraStrumVisibleCheckBox:PsychUICheckBox;
+	var controlAllStrumsCheckBox:PsychUICheckBox;
 	var extraStrumXStepper:PsychUINumericStepper;
 	var extraStrumYStepper:PsychUINumericStepper;
 	var extraRemoveButton:PsychUIButton;
@@ -3881,7 +4111,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		// Its notes on the side's receptors (shared), or on receptors of its own: a strumline of its own, like Codename Engine's
 		objY += 25;
-		extraOwnStrumCheckBox = new PsychUICheckBox(objX, objY, 'Receptors of its own (a strumline of its own)', 250, function()
+		extraOwnStrumCheckBox = new PsychUICheckBox(objX, objY, 'Own strumline', 100, function()
 		{
 			var extra:Dynamic = getCurExtra();
 			if(extra == null) return;
@@ -3890,6 +4120,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(extra.ownStrum && extra.strumX == null) extra.strumX = extraStrumXStepper.value;
 			if(extra.ownStrum && extra.strumY == null) extra.strumY = extraStrumYStepper.value;
 			refreshExtrasTab();
+		});
+		// (the whole song's: the player's keys play every strumline of their side together, the extra characters' own ones too. Off:
+		// the computer plays the extra characters' ones)
+		controlAllStrumsCheckBox = new PsychUICheckBox(objX + 130, objY, 'Player controls all strumlines', 180, function()
+		{
+			if(controlAllStrumsCheckBox.checked) Reflect.deleteField(PlayState.SONG, 'vortexControlAllStrums');
+			else PlayState.SONG.vortexControlAllStrums = false;
 		});
 		objY += 40;
 		extraStrumXStepper = new PsychUINumericStepper(objX, objY, 10, 416, -9999, 9999, 0, 80);
@@ -3932,6 +4169,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(extraSingsAllCheckBox);
 		tab_group.add(extraBehindCheckBox);
 		tab_group.add(extraOwnStrumCheckBox);
+		tab_group.add(controlAllStrumsCheckBox);
 		tab_group.add(extraStrumXStepper);
 		tab_group.add(extraStrumYStepper);
 		tab_group.add(extraStrumVisibleCheckBox);
@@ -3943,7 +4181,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		// (what's hidden while there are none)
 		extraFields = [extraRemoveButton, extraTagInputText, extraSideDropDown, extraCharDropDown, extraXStepper, extraYStepper,
-			extraSingsAllCheckBox, extraBehindCheckBox, extraOwnStrumCheckBox, labels[1], labels[2], labels[3], labels[4], labels[5]];
+			extraSingsAllCheckBox, extraBehindCheckBox, extraOwnStrumCheckBox, controlAllStrumsCheckBox, labels[1], labels[2], labels[3], labels[4], labels[5]];
 		extraStrumFields = [extraStrumXStepper, extraStrumYStepper, extraStrumVisibleCheckBox, labels[6], labels[7]];
 	}
 
@@ -3988,6 +4226,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			extraSingsAllCheckBox.checked = (extra.singsAll == true);
 			extraBehindCheckBox.checked = (extra.behind == true);
 			extraOwnStrumCheckBox.checked = ownStrum;
+			controlAllStrumsCheckBox.checked = (PlayState.SONG.vortexControlAllStrums != false);
 			extraStrumXStepper.value = (extra.strumX != null) ? extra.strumX : 416;
 			extraStrumYStepper.value = (extra.strumY != null) ? extra.strumY : 50;
 			extraStrumVisibleCheckBox.checked = (extra.strumVisible != false);
@@ -4032,6 +4271,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			section.extraSection = tag;
 			section.gfSection = gfSectionCheckBox.checked = false;
+			// (it sings the side the section is on: the camera goes to the side of the extra picked, else an extra next to the
+			// player would sing the opponent's notes)
+			var extra:Dynamic = getExtras().filter(function(e:Dynamic) return e != null && Std.string(e.tag) == tag)[0];
+			var side:String = extra != null && ExtraCharacter.SIDES.contains(extra.side) ? extra.side : 'opponent';
+			if(side != 'gf') section.mustHitSection = mustHitCheckBox.checked = (side == 'player');
 		}
 		else Reflect.deleteField(section, 'extraSection');
 		showSectionExtra(section);
@@ -5952,6 +6196,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(btn);
 
 		btnY += 20;
+		var viewButton:PsychUIButton = new PsychUIButton(btnX, btnY, '  Reset Chart View', resetChartView, btnWid);
+		viewButton.text.alignment = LEFT;
+		tab_group.add(viewButton);
+
+		btnY += 20;
 		var musicButton:PsychUIButton = null;
 		musicButton = new PsychUIButton(btnX, btnY, EditorMusic.enabled ? '  Editor Music ON' : '  Editor Music OFF', function()
 		{
@@ -6084,11 +6333,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	function updateGridVisibility()
 	{
-		showLastGridButton.text.text = showPreviousSection	? '  Hide Last Section' :  '  Show Last Section';
-		showNextGridButton.text.text = showNextSection		? '  Hide Next Section' :  '  Show Next Section';
-
-		prevGridBg.visible = (curSec > 0 && showPreviousSection);
-		nextGridBg.visible = (curSec < PlayState.SONG.notes.length - 1 && showNextSection);
+		showLastGridButton.text.text = showPreviousSection	? '  Hide Prev. Sections' :  '  Show Prev. Sections';
+		showNextGridButton.text.text = showNextSection		? '  Hide Next Sections' :  '  Show Next Sections';
+		updateShownSections(true);
 		
 		noteTypeLabelsButton.text.text = showNoteTypeLabels ? '  Hide Note Labels' : '  Show Note Labels';
 		for (num => text in MetaNote.noteTypeTexts)

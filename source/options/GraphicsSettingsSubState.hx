@@ -88,6 +88,16 @@ edge, like on V-Slice. Some stages weren't made to be seen past 16:9 and may loo
 			BOOL);
 		addOption(option);
 
+		#if !mobile //(on phones it's in the Mobile Options)
+		var option:Option = new Option('Shader Resolution',
+			"The size the shaders over the whole screen are drawn at (the ones of a mod, on its stage or on the game).
+Half is much faster, a bit softer: they're drawn on every pixel, and they slow phones and weak graphics cards down the most.",
+			'shaderResolution',
+			STRING,
+			backend.FilterResolution.CHOICES);
+		addOption(option);
+		#end
+
 		var option:Option = new Option('Texture Quality',
 			"Half: big images (characters, stages) are drawn from textures of half their size.
 Less video memory and faster on weak phones and graphics cards, a bit less sharp.

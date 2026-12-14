@@ -197,6 +197,22 @@ function onCreatePost()
 }
 ```
 
+### The main menu's buttons
+
+On the main menu, every button is reached by its name: `story_mode`, `freeplay`, `online`, `gallery`, `mods`, `credits`, and `options`, `achievements` and `close` in the corners (from `onCreatePost()` on). A button the script moves stays where it was put: the list doesn't pull it back.
+
+```haxe
+// MainMenuState.hx
+function onCreatePost()
+{
+	freeplay.x = 100;
+	story_mode.y = 20;
+	credits.visible = false;
+}
+```
+
+A button doesn't need an `.xml`: a picture alone, `images/mainmenu/menu_freeplay.png`, is the button. When it's selected it gets a white outline, or shows `images/mainmenu/menu_freeplay-selected.png` if the mod has that picture. A name that the script already uses for something of its own stays the script's.
+
 Open the screen's file in `source/states/` to see the names of its things. Everything you `add()` is drawn on top of what's already there; use `insert(0, sprite)` to put something behind everything.
 
 > [!NOTE]

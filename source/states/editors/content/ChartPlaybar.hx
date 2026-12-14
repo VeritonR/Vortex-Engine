@@ -195,7 +195,7 @@ class ChartPlaybar extends FlxTypedGroup<FlxSprite>
 	 * If the mouse is on the bar (or dragging its slider): the editor shouldn't do anything with it there.
 	 */
 	public function mouseOver():Bool
-		return visible && (dragging || FlxG.mouse.screenY >= top);
+		return visible && (dragging || FlxG.mouse.gameY >= top);
 
 	override function update(elapsed:Float)
 	{
@@ -204,8 +204,9 @@ class ChartPlaybar extends FlxTypedGroup<FlxSprite>
 
 		var length:Float = (getLength != null) ? getLength() : 0;
 		var time:Float = (getTime != null) ? getTime() : 0;
-		var mouseX:Float = FlxG.mouse.screenX;
-		var mouseY:Float = FlxG.mouse.screenY;
+		// (where it is on the screen: the editor's own camera, which "screenX" goes by, is zoomed with the chart's view)
+		var mouseX:Float = FlxG.mouse.gameX;
+		var mouseY:Float = FlxG.mouse.gameY;
 
 		// The slider
 		if(dragging)

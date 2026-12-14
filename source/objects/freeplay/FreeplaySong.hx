@@ -125,21 +125,8 @@ class FreeplaySong
 		#end
 
 		// Psych song, any of its charts tells who plays it
-		var defaultId:String = Paths.formatToSongPath(Difficulty.getDefault());
-		var files:Array<String> = [key];
-		for (diff in song.difficultyIds)
-			if(diff != defaultId)
-				files.push('$key-$diff');
-
-		var chart:ChartInfo = null;
-		for (file in files)
-		{
-			chart = FreeplayData.getChartInfo(Paths.json('$key/$file'));
-			if(chart != null) break;
-		}
-
-		var chartPlayer:String = (chart != null && chart.player != null && chart.player.length > 0) ? chart.player : PlayableCharacters.DEFAULT;
-		if(!PlayableCharacters.shouldShowCharacter(player, chartPlayer)) return null;
+		var chart:ChartInfo = psychChart(name, song.difficultyIds);
+		if(!PlayableCharacters.shouldShowCharacter(player, chartPlayerOf(chart))) return null;
 
 		if(chart != null) song.chartBpm = chart.bpm;
 		song.info = FreeplayData.getSongInfo(song.folder, name);
@@ -147,6 +134,32 @@ class FreeplaySong
 	}
 
 	function new() {}
+
+	/**
+	 * The first chart a Psych song has, of its difficulties (ids, "hard"), null if it has none. The song's mod has to be the current one.
+	 */
+	public static function psychChart(name:String, difficultyIds:Array<String>):ChartInfo
+	{
+		var key:String = Paths.formatToSongPath(name);
+		var defaultId:String = Paths.formatToSongPath(Difficulty.getDefault());
+		var files:Array<String> = [key];
+		for (diff in difficultyIds)
+			if(diff != defaultId)
+				files.push('$key-$diff');
+
+		for (file in files)
+		{
+			var chart:ChartInfo = FreeplayData.getChartInfo(Paths.json('$key/$file'));
+			if(chart != null) return chart;
+		}
+		return null;
+	}
+
+	/**
+	 * Who plays a chart: its "player1", Boyfriend when it doesn't say.
+	 */
+	public static function chartPlayerOf(chart:ChartInfo):String
+		return (chart != null && chart.player != null && chart.player.length > 0) ? chart.player : PlayableCharacters.DEFAULT;
 
 	// "bonusWeek2" -> "bonus Week 2", names that already have spaces are left alone
 	static function formatLevelName(name:String):String

@@ -5,6 +5,8 @@
 ### Custom menus
 
 - Menu scripts can build standalone screens with create, update and destroy, open them by name and import Flixel abstracts such as FlxAxes. State helpers and shared data are available during script initialization.
+- The main menu's buttons can be reached by their names in its scripts: `freeplay.x = 100;`, `story_mode.y = 20;`, `credits.visible = false;`. A button moved this way stays where it was put. Before, the list put it back in the middle on the next frame.
+- A main menu button can be just a picture (`images/mainmenu/menu_freeplay.png` with no `.xml`). When it's selected, it gets a white outline, or shows `menu_freeplay-selected.png` if there's one.
 
 ### Widescreen
 
@@ -13,8 +15,18 @@
 - The results screen fills screens wider than 16:9 when Widescreen is on, laid out as in V-Slice. Before, it stayed at 1280×720 in the middle, as if the window had changed size.
 - Menus whose background is bigger than the game (the menus' pictures, 1674×730) show the rest of it on the sides of a wider screen, with transitions and dark backdrops reaching the sides too. Before, the sides showed a blurred copy of the screen on PC, which took several extra passes of the graphics card, and stayed black on phones.
 
+### Chart Editor
+
+- Every section on the screen is shown with the current section's colors and can be edited: notes can be added, removed, selected and moved on any of them without going to that section first. A line marks where each section starts, with its number on the side. The current section's lines are pink. View's buttons now hide the previous or next sections.
+- The chart view can be zoomed with Ctrl + mouse wheel, toward the mouse, and moved with the middle mouse button: sideways it moves the view, up and down it moves through the song. Only the grid, its notes and the characters' icons above it change size. The background and the panels stay the same. Ctrl + 0 or View → Reset Chart View returns to the normal view. Z/X still change the length of the sections, as before.
+- Choosing an Extra Section of a player-side or opponent-side extra character sets Must Hit Sec. to that side. Before, a player-side extra chosen on an opponent section sang the opponent's notes.
+- New Extras tab option: "Player controls all strumlines", on by default. The player's keys play the extra characters' own strumlines on their side together with the main one. With it off, the computer plays them.
+
 ### Fixes
 
+- The Standard Freeplay only shows the songs of the character picked with Q and E, and the list changes as soon as you switch characters. For V-Slice songs, only that character's difficulties are offered. Psych songs follow the same rule as the V-Slice Freeplay: a song made for Boyfriend appears only for him. Before, every song was listed for everyone. With Boyfriend, for example, Guns and Stress appeared in Pico's version, and picking Hard on a remix played Pico's mix. With Pico, every Boyfriend song was listed too, as if it had a Pico version.
+- A note on the player's receptors and one on a player-side extra character's own receptors at the same time are now two notes, and one key press hits both. Before, the song merged them into one note on the extra's receptors.
+- Freeplay's modifiers menu (CTRL) keeps every row on the screen in any language. A row whose name and value don't fit gets smaller, the value first. In Portuguese, the Scroll Type and Scroll Speed values went past the right edge. The modifiers renamed earlier also have their Portuguese names again.
 - Two mods with an image of the same name now each show their own. Before, both showed the image of the mod loaded first. In Freeplay, for example, songs with the same name in two mods showed one mod's pixel icon.
 - Android checks packaged file sizes and CRCs during updates, preserves existing mod files and retries incomplete copies on the next launch.
 - Holding a touch button near its edge now keeps the note pressed while the button shrinks.
@@ -51,7 +63,8 @@
 - A V-Slice song's countdown pictures and sounds load with the song. Before, each step of the countdown loaded its own, and phones stopped for a moment four times in a row.
 - Images a song loads ahead without showing them yet go to the graphics card while the song loads. This covers images loaded by scripts with `precacheImage`, the countdown, the ratings, and the characters and stages the song changes to. Before, phones still stopped for a moment when each one first appeared.
 - Songs start and come back from the pause menu faster. Each track now decodes only its first 0.8 s of audio at that moment, and the rest over the next frames. Before, it decoded 2.2 s per track at once, which took more than a tenth of a second on phones.
-- New phone option, Mobile Options → Shader Resolution, Half by default. Shaders that cover a whole camera or the whole game (a mod's `setFilters`) are drawn at half the screen's size, a quarter of the pixels, and the screen stretches them back, a bit softer. These shaders run on every pixel of the screen, and they were what slowed songs down the most on phones.
+- New option Shader Resolution, in Mobile Options on phones (Half by default) and in Graphics on PC (Full by default, for old or weak graphics cards). Shaders that cover a whole camera or the whole game (a mod's `setFilters`) are drawn at half the screen's size, a quarter of the pixels, and the screen stretches them back, a bit softer. These shaders run on every pixel of the screen, and they were what slowed songs down the most on phones.
+- Dragging through the V-Slice Freeplay list no longer stutters on phones. The glow of each song's name was made by a general filter on the CPU, twice for each song the list showed (2.3 ms each time on a PC, many times that on a phone). It is now made straight on the name's pixels and looks the same, in a fifth of the time. Where each icon is found is also remembered while the menu is open, and the scroll sound is no longer looked up for every song.
 
 ## v1.8
 

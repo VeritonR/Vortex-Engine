@@ -60,7 +60,8 @@ class ChartingGridSprite extends FlxSprite
 
 	override function draw()
 	{
-		if(!visible || alpha == 0 || y - camera.scroll.y >= FlxG.height) return;
+		// (what the camera shows goes further down with the chart's view zoomed out)
+		if(!visible || alpha == 0 || y - camera.scroll.y >= camera.viewMarginBottom) return;
 		scale.y = ChartingState.GRID_SIZE * Math.min(1, rows);
 		offset.y = -0.5 * (scale.y - 1);
 
@@ -75,7 +76,7 @@ class ChartingGridSprite extends FlxSprite
 		for (i in 1...Math.ceil(rows))
 		{
 			y += ChartingState.GRID_SIZE + spacing;
-			if(y - camera.scroll.y >= FlxG.height)
+			if(y - camera.scroll.y >= camera.viewMarginBottom)
 				break;
 
 			animation.play((i % 2 == 1) ? 'odd' : 'even', true);

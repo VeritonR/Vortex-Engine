@@ -109,14 +109,15 @@
 						<tr><td>Character</td><td>The character file.</td></tr>
 						<tr><td>X / Y</td><td>Offsets from the stage position for this tag, or from the main character on its side if no position is set.</td></tr>
 						<tr><td>Sings every note / Behind</td><td>A duet with the main character / stands behind it.</td></tr>
-						<tr><td>Receptors of its own</td><td>Its notes come down receptors of its own (a strumline of its own, like Codename Engine's) instead of its side's: <strong>Receptors X</strong> (the left of the first one), <strong>Receptors Y</strong> (the top) and <strong>Seen</strong>. On the player's side, the player hits them with the same keys.</td></tr>
+						<tr><td>Receptors of its own</td><td>Its notes come down receptors of its own (a strumline of its own, like Codename Engine's) instead of its side's: <strong>Receptors X</strong> (the left of the first one), <strong>Receptors Y</strong> (the top) and <strong>Seen</strong>. On the player's side, the player hits them with the same keys, together with the main ones.</td></tr>
+						<tr><td>Player controls all strumlines</td><td>For the whole song, on by default: the player's keys play every strumline of their side at once (the main one and the extra characters' own ones). Off, the computer plays the extra characters' strumlines, like the opponent's. The chart stores <code>"vortexControlAllStrums": false</code>.</td></tr>
 					</tbody>
 				</table>
 			</div>
 			<p>Each extra character gets a field of its own on the grid (up to 4): a note put on it is a note of its side that only it sings. The Note tab's <strong>Sung by</strong> also picks who sings each note:
 			the main character, an extra one, or everyone on that side. They dance, sing, hold long notes and miss like the main ones, also online and with Play as Opponent.</p>
 			<h3>Give a singer a section</h3>
-			<p>In <strong>Section → Extra Section</strong>, choose a tag. With <strong>Must Hit Sec.</strong> checked, it sings the player's unassigned notes. With it unchecked, it sings the opponent's. The camera follows the extra character. The player still presses the same keys.</p>
+			<p>In <strong>Section → Extra Section</strong>, choose a tag. With <strong>Must Hit Sec.</strong> checked, it sings the player's unassigned notes. With it unchecked, it sings the opponent's. Choosing an extra of the player's or the opponent's side sets <strong>Must Hit Sec.</strong> to that side. The camera follows the extra character. The player still presses the same keys.</p>
 			<p>Choosing <strong>GF Section</strong> clears the extra selection and choosing an extra clears GF Section. A specific <strong>Sung by</strong> choice or <strong>GF Sing</strong> note takes priority. Select <strong>None</strong> to restore normal sections. The section stores <code>"extraSection": "pico2"</code>.</p>
 			<h3>Place a singer on a Psych stage</h3>
 			<p>In <strong>Stage Editor → Extras</strong>, type the same tag used in the chart and click <strong>Add</strong>. Set the position and camera offsets, pick a preview character and click <strong>Focus camera</strong>. The stage saves the tag and coordinates. The chart supplies the character.</p>
@@ -253,6 +254,7 @@ function onCreatePost() {
 			<ul class="feature-list">
 				<li><strong>Callbacks:</strong> <code>onCreate</code>, <code>onCreatePost</code>, <code>onUpdate</code>, <code>onUpdatePost</code>, <code>onStepHit</code>, <code>onBeatHit</code>, <code>onOpenSubState</code>, <code>onCloseSubState</code>, <code>onDestroy</code>.</li>
 				<li>The screen's own things are reached by their names (<code>optionsGear.visible = false;</code>), and <code>add()</code> / <code>insert()</code> / <code>remove()</code> work on it.</li>
+				<li><strong>Main menu buttons:</strong> by their names, <code>freeplay.x = 100;</code> or <code>story_mode.y = 20;</code> (also <code>online</code>, <code>gallery</code>, <code>mods</code>, <code>credits</code>, <code>options</code>, <code>achievements</code>, <code>close</code>). A moved button stays where it was put. A button can be only a picture, <code>images/mainmenu/menu_freeplay.png</code> with no <code>.xml</code>: selected, it gets a white outline (or shows <code>menu_freeplay-selected.png</code>).</li>
 				<li><strong>Loading screens:</strong> <code>onLoadingProgress(loaded, total, percent)</code>, and <code>onFinishedLoading()</code> returning <code>Function_Stop</code> keeps the screen on until <code>finishLoading()</code>.</li>
 				<li><code>switchState('CreditsState')</code>, <code>debugPrint()</code>, <code>parseJson()</code> and <code>sharedData</code> (kept from one screen to the next).</li>
 			</ul>

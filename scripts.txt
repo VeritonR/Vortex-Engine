@@ -259,19 +259,23 @@ On the chart editor, the "Extras" tab adds characters besides the opponent, the 
     Receptors of its own   its notes come down receptors of its own instead of its side's (a strumline of its own, like
                            Codename Engine's): "Receptors X" is the left of the first one, "Receptors Y" the top (50 is
                            where the sides' are; with Downscroll it's mirrored), "Seen" hides them. On the player's side
-                           the player hits its notes with the same keys, which press its receptors too.
+                           the player hits its notes with the same keys, which press its receptors too (a note on
+                           each strumline at the same time: one press hits both).
+    Player controls all strumlines   for the whole song, on by default. Off ("vortexControlAllStrums": false in the
+                           chart): the computer plays the extra characters' own receptors, like the opponent's.
                            Off (the default): its notes come down its side's receptors.
 Stage Editor > Extras stores anchors by tag in a Psych stage. The preview is separate from the chart character.
     "extraPositions": [{"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20]}]
 The chart offsets are added to the stage position. Set both to zero to use the position as shown.
 Chart Editor > Section > Extra Section stores "extraSection": "pico2" in that section. Must Hit Sec. picks the player's
-notes when checked, the opponent's otherwise. The extra sings the default notes of that side and gets the camera.
+notes when checked, the opponent's otherwise (choosing an extra of the player's or the opponent's side sets it to that
+side). The extra sings the default notes of that side and gets the camera.
 GF Section and Extra Section clear each other. GF Sing and explicit Sung by choices override the default on a note.
 Renaming a tag updates the chart's sections, notes and built-in character events. Update separate stage files and scripts by hand.
 Each extra character gets a field of columns of its own on the grid, after the opponent's (up to 4 of them; the columns
 get narrower to fit): a note put on it is a note of its side (the player's or the opponent's lanes - a girlfriend's extra
 uses the opponent's) that only it sings. Dragging notes from one field to another changes who sings them. The same note on
-two fields at the same time is one note in the game, sung by both.
+two fields at the same time is one note in the game, sung by both (two notes when one of them has its own receptors).
 Who sings each note can also be picked on the Note tab, "Sung by":
     Default               the main character of the side (and the extra ones set to sing every note)
     Main character only   only the main one
@@ -418,6 +422,16 @@ Functions:
     parseJson(text)                reads JSON text (haxe.Json can't be imported by scripts)
     sharedData                     an object kept from one screen to the next (and for the song's scripts:
                                    getPropertyFromClass('psychlua.StateScripts', 'sharedData.name') in Lua)
+
+MAIN MENU (states/MainMenuState.hx): its buttons are reached by their names, from onCreatePost() on:
+    story_mode, freeplay, online, gallery, mods, credits, and options, achievements, close in the corners
+    function onCreatePost() {
+        freeplay.x = 100;          // a button moved by the script stays where it was put (the list doesn't pull it back)
+        story_mode.y = 20;
+        credits.visible = false;
+    }
+    A button can be only a picture: images/mainmenu/menu_freeplay.png with no .xml next to it. Selected, it gets a white
+    outline, or the picture images/mainmenu/menu_freeplay-selected.png if the mod has one.
 
 LOADING SCREEN (states/LoadingState.hx):
     onLoadingProgress(loaded, total, percent)   something more was loaded (percent from 0 to 1)

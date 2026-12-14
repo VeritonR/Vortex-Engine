@@ -34,6 +34,7 @@ typedef SwagSong =
 	@:optional var vslice:Dynamic; //Only on charts converted from a V-Slice (Polymod) mod, see PolymodCompat.getChart()
 	@:optional var vortexCharacters:Array<Dynamic>; //Vortex Engine: the song's extra characters, see objects.ExtraCharacter
 	@:optional var vortexStrumlines:Dynamic; //Vortex Engine: where the receptors of each side are, see states.PlayState.layoutStrums()
+	@:optional var vortexControlAllStrums:Bool; //Vortex Engine: false: the computer plays the extra characters' own receptors on the side being played (see objects.ExtraCharacter.cpuStrum)
 	@:optional var hideGirlfriend:Bool; //Vortex Engine: the song has no girlfriend (Codename Engine charts without her strumline)
 	@:optional var oldPsychChart:Bool; //Vortex Engine: the chart is from before Psych 1.0, its mod's scripts were made for the old Psych (see states.PlayState.hitCalledOff())
 }

@@ -24,6 +24,16 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	// The menu's resting place, for its slide in from the side
 	private var menuX:Float = 640;
 
+	// Where the selected row starts, and the size of its name and of its value
+	static inline final ROW_X:Float = 670;
+	static inline final NAME_SCALE:Float = 0.65;
+	static inline final VALUE_SCALE:Float = 0.55;
+	static inline final MIN_VALUE_SCALE:Float = 0.4;
+
+	// Each row's value or checkbox, by the row
+	private var rowValues:Array<AttachedText> = [];
+	private var rowChecks:Array<CheckboxThingie> = [];
+
 	private var curOption(get, never):GameplayOption;
 	function get_curOption() return optionsArray[curSelected];
 
@@ -146,7 +156,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		{
 			var optionText:Alphabet = new Alphabet(0, 0, optionsArray[i].name, true);
 			optionText.isMenuItem = false;
-			optionText.setScale(0.65);
+			optionText.setScale(NAME_SCALE);
 			optionText.targetY = i;
 			grpOptions.add(optionText);
 
@@ -160,17 +170,20 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 				checkbox.offsetY = -20;
 				checkbox.ID = i;
 				checkboxGroup.add(checkbox);
+				rowChecks[i] = checkbox;
 			}
 			else
 			{
-				var valueText:AttachedText = new AttachedText(Std.string(optionsArray[i].getValue()), optionText.width + 25, 0, true, 0.55);
+				var valueText:AttachedText = new AttachedText(Std.string(optionsArray[i].getValue()), optionText.width + 25, 0, true, VALUE_SCALE);
 				valueText.sprTracker = optionText;
 				valueText.copyAlpha = true;
 				valueText.ID = i;
 				grpTexts.add(valueText);
 				optionsArray[i].setChild(valueText);
+				rowValues[i] = valueText;
 			}
 			updateTextFrom(optionsArray[i]);
+			fitRow(i);
 		}
 
 		changeSelection();
@@ -191,7 +204,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			var targetYPos:Float = (FlxG.height * 0.45) + (targetY * 130);
 
 			var parabolaX:Float = (targetY * targetY) * 10;
-			var targetXPos:Float = 670 + menuX + parabolaX;
+			var targetXPos:Float = ROW_X + menuX + parabolaX;
 
 			item.y = FlxMath.lerp(item.y, targetYPos, lerpVal);
 			item.x = FlxMath.lerp(item.x, targetXPos, lerpVal);
@@ -387,6 +400,52 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		if(option.type == PERCENT) val *= 100;
 		var def:Dynamic = option.defaultValue;
 		option.text = text.replace('%v', val).replace('%d', def);
+
+		var index:Int = optionsArray.indexOf(option);
+		if(index > -1 && index < grpOptions.length) fitRow(index);
+	}
+
+	/**
+	 * Makes a row smaller when its name and its value (or checkbox) don't fit between where it starts and the screen's right edge.
+	 * In other languages some are longer ("Velocidade de Scroll" and its value went past the edge), and so are some values.
+	 */
+	function fitRow(index:Int):Void
+	{
+		var name:Alphabet = grpOptions.members[index];
+		if(name == null) return;
+		var value:AttachedText = rowValues[index];
+		var check:CheckboxThingie = rowChecks[index];
+
+		name.setScale(NAME_SCALE);
+		if(value != null) value.setScale(VALUE_SCALE);
+
+		// (the rows two away from the selected one go 40 pixels further right, on the menu's curve: they have to fit there too)
+		var room:Float = FlxG.width - ROW_X - 55;
+		if(value != null)
+		{
+			var fullHeight:Float = value.height;
+			if(name.width + 25 + value.width > room)
+			{
+				// the value gets smaller first (down to 0.4), then both
+				var valueScale:Float = Math.max(MIN_VALUE_SCALE, VALUE_SCALE * (room - 25 - name.width) / value.width);
+				value.setScale(valueScale);
+				if(name.width + 25 + value.width > room)
+				{
+					var fit:Float = (room - 25) / (name.width + value.width);
+					name.setScale(NAME_SCALE * fit);
+					value.setScale(valueScale * fit);
+				}
+			}
+			value.offsetX = name.width + 25;
+			// (a smaller value stays on the same line as the name, its bottom where the full size one has it)
+			value.offsetY = fullHeight * (name.scale.y / NAME_SCALE) - value.height;
+		}
+		else if(check != null)
+		{
+			// (the checkbox goes 20 pixels after the name)
+			var rest:Float = 20 + check.width;
+			if(name.width + rest > room) name.setScale(NAME_SCALE * (room - rest) / name.width);
+		}
 	}
 
 	function clearHold()

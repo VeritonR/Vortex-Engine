@@ -82,7 +82,7 @@ class Paths
 	static var trackedList:Array<String> = null;
 	static var trackedCount:Int = 0;
 
-	static function trackLocal(key:String):Void
+	public static function trackLocal(key:String):Void
 	{
 		if(trackedList != localTrackedAssets || trackedCount > localTrackedAssets.length) forgetTracked();
 		while(trackedCount < localTrackedAssets.length) trackedKeys.set(localTrackedAssets[trackedCount++], true); //(what others put there)
