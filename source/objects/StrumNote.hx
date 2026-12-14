@@ -46,6 +46,12 @@ class StrumNote extends FlxSprite
 	 * when nothing changed it.
 	 */
 	public var lookScale(default, null):Float = 0;
+
+	/**
+	 * The picture the receptor's look came with (see `lookScale`). A script that puts a picture of its own on the receptor (a pixel
+	 * one with `loadGraphic`, scaled by 6) changes it: what goes with the receptor (the hold covers) is sized by how wide it is then.
+	 */
+	public var lookGraphic(default, null):flixel.graphics.FlxGraphic = null;
 	public var direction:Float = 90;
 
 	@:allow(objects.Note)
@@ -351,6 +357,7 @@ class StrumNote extends FlxSprite
 		}
 		updateHitbox();
 		lookScale = scale.x;
+		lookGraphic = graphic;
 		applyVSliceSize(middleX, middleY);
 
 		if(lastAnim != null)
@@ -404,6 +411,7 @@ class StrumNote extends FlxSprite
 		this.scale.set(scale, scale);
 		updateHitbox();
 		lookScale = scale;
+		lookGraphic = graphic;
 		antialiasing = !pixel && ClientPrefs.data.antialiasing;
 		useRGBShader = false;
 		rgbShader.enabled = false;

@@ -287,6 +287,9 @@ In the chart (Psych format): a "vortexCharacters" list, and the 5th value of a n
     "vortexCharacters": [{"tag": "pico2", "character": "pico", "side": "opponent", "x": -250, "y": 0,
                           "singsAll": false, "behind": true,
                           "ownStrum": true, "strumX": 416, "strumY": 50, "strumVisible": true}]
+    With no "strumX", the song places the own receptors: every strumline side by side (the opponent's, the extra ones of the
+    opponent's side, those of the player's side, the player's), the arrows smaller when they don't fit. With Middlescroll as if
+    it were off, the main strumline the computer plays hidden (and its notes). Not with the phone's touch layout. Lua: getPropertyFromClass('backend.ExtraKeys', 'fitScale') says how much smaller (1: not at all).
 Also in the chart (made by the Codename Engine charts, for Psych charts too):
     "vortexStrumlines": {"player": {"x": 96, "y": 50, "visible": true}, "opponent": {"visible": false}}
                     where the receptors of each side are (x: the left of the first one); not with Middlescroll

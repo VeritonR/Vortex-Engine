@@ -950,6 +950,8 @@ public var cameraSpeed:Float = 1;
 		boyfriendGroup.add(boyfriend);
 
 		createExtraCharacters();
+		middleSpread = ClientPrefs.data.middleScroll && autoPlacedStrumlines().length > 0;
+		backend.ExtraKeys.setFitScale(strumlinesFitScale()); //(before the notes are made: they take the receptors' size)
 		loadedPart('player+extras');
 		
 		recordingStage = true;
@@ -1983,7 +1985,7 @@ public var cameraSpeed:Float = 1;
 			rememberPlayableStrums();
 
 			if (showLaneUnderlay) makeLaneUnderlays(!skipArrowStartTween);
-			if (otherLaneUnderlay) makeOtherLanes(!skipArrowStartTween);
+			if (otherLaneUnderlay && !middleSpread) makeOtherLanes(!skipArrowStartTween);
 
 			for (i in 0...playerStrums.length) {
 				setOnScripts('defaultPlayerStrumX' + i, playerStrums.members[i].x);
@@ -2881,7 +2883,7 @@ public var cameraSpeed:Float = 1;
 			if(extra.strums != null)
 				for (i => strum in extra.strums)
 				{
-					var target:Float = extra.strumVisible ? strumAlphaFor(extra.side == 'player' ? 1 : 0) : 0;
+					var target:Float = extra.strumVisible ? strumAlphaFor(extra.side == 'player' ? 1 : 0, true) : 0;
 					if(!isStoryMode && !skipArrowStartTween) FlxTween.tween(strum, {alpha: target}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)});
 					else strum.alpha = target;
 				}
@@ -2905,12 +2907,13 @@ public var cameraSpeed:Float = 1;
 	}
 
 	// How visible one side's receptors are meant to be
-	public function strumAlphaFor(player:Int):Float
+	public function strumAlphaFor(player:Int, ?extra:Bool = false):Float
 	{
 		var played:Bool = (player == 1) != playAsOpponent;
 		if (!played)
 		{
 			if(!ClientPrefs.data.opponentStrums) return 0;
+			if(middleSpread) return extra ? 1 : 0; //(the other side's main ones are hidden, the extra characters' are in their place)
 			if(ClientPrefs.data.middleScroll) return 0.35;
 		}
 		return 1;
@@ -2926,13 +2929,8 @@ public var cameraSpeed:Float = 1;
 		for (i in 0...totalColumns)
 		{
 			// FlxG.log.add(i);
-			var targetAlpha:Float = 1;
+			var targetAlpha:Float = strumAlphaFor(player);
 			var played:Bool = (player == 1) != playAsOpponent;
-			if (!played)
-			{
-				if(!ClientPrefs.data.opponentStrums) targetAlpha = 0;
-				else if(ClientPrefs.data.middleScroll) targetAlpha = 0.35;
-			}
 
 			var babyArrow:StrumNote = new StrumNote(strumLineX, strumLineY, i, player);
 			babyArrow.downScroll = down;
@@ -7373,6 +7371,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	override function destroy() {
 		FlxG.signals.gameResized.remove(onWideHudResized);
+		backend.ExtraKeys.setFitScale(1); //(the menus' arrows are the usual size)
 		velocityLanes = null;
 		velocityLaneList = null;
 		for (kept in popUpPool)
@@ -7709,7 +7708,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				var strum:StrumNote = new StrumNote(left, top, i, player);
 				strum.downScroll = down;
 				strum.x = left + Note.swagWidth * i;
-				var target:Float = extra.strumVisible ? strumAlphaFor(player) : 0;
+				var target:Float = extra.strumVisible ? strumAlphaFor(player, true) : 0;
 				if(hidden) strum.alpha = 0;
 				else if(!isStoryMode && !skipArrowStartTween)
 				{
@@ -7719,6 +7718,76 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				else strum.alpha = target;
 				strumLineNotes.add(strum);
 				extra.strums.push(strum);
+			}
+		}
+		fitStrumlines();
+	}
+
+	/**
+	 * The extra characters whose receptors are placed by the song itself: their own, seen, with no "strumX" of the chart. They go
+	 * between the opponent's and the player's, all of them side by side (not with the phone's touch layout, which places the
+	 * receptors its own way).
+	 */
+	function autoPlacedStrumlines():Array<ExtraCharacter>
+	{
+		if(backend.TouchControls.touchLayout()) return [];
+		var opponents:Array<ExtraCharacter> = [], players:Array<ExtraCharacter> = [];
+		for (extra in extraCharacters)
+			if(extra.ownStrum && extra.strumVisible && extra.strumX == null)
+				(extra.side == 'player' ? players : opponents).push(extra);
+		return opponents.concat(players);
+	}
+
+	static inline final STRUMLINE_GAP:Float = 24;
+
+	/**
+	 * Middlescroll with extra characters' receptors placed by the song: the receptors are laid out as if it were off, with the main
+	 * ones of the side the computer plays hidden (their notes too) and the extra characters' in their place.
+	 */
+	var middleSpread:Bool = false;
+
+	// How much smaller the arrows are for every strumline to fit on the screen, side by side: 1 (their size) with two of them
+	function strumlinesFitScale():Float
+	{
+		var extras:Int = autoPlacedStrumlines().length;
+		if(extras < 1) return 1;
+		var lines:Int = (middleSpread ? 1 : 2) + extras;
+		var usual:Float = 160 * 0.7 * backend.ExtraKeys.scale() / backend.ExtraKeys.fitScale; //(a column, at the usual size)
+		return Math.min(1, (FlxG.width / lines - STRUMLINE_GAP) / (usual * totalColumns));
+	}
+
+	/**
+	 * Puts the strumlines side by side, each in the middle of its part of the screen: the opponent's on the left, then the extra
+	 * characters' of the opponent's side, then the player's side's ones, the player's on the right. With two that's where they
+	 * always are, so only songs with extra characters' receptors are changed (see `strumlinesFitScale()`, their size).
+	 */
+	function fitStrumlines():Void
+	{
+		var extras:Array<ExtraCharacter> = autoPlacedStrumlines();
+		if(extras.length < 1) return;
+		var opponentLine:Array<StrumNote> = [for (strum in opponentStrums.members) strum];
+		var playerLine:Array<StrumNote> = [for (strum in playerStrums.members) strum];
+		var lines:Array<Array<StrumNote>> = [];
+		if(!middleSpread || playAsOpponent) lines.push(opponentLine);
+		for (extra in extras) if(extra.strums != null) lines.push(extra.strums);
+		if(!middleSpread || !playAsOpponent) lines.push(playerLine);
+
+		var part:Float = FlxG.width / lines.length;
+		var width:Float = Note.swagWidth * totalColumns;
+		for (num => line in lines)
+		{
+			// (a side the chart places itself stays there: see layoutStrums())
+			var side:String = (line == opponentLine) ? 'opponent' : ((line == playerLine) ? 'player' : null);
+			var placed:Dynamic = (side != null && SONG.vortexStrumlines != null && !ClientPrefs.data.middleScroll) ? Reflect.field(SONG.vortexStrumlines, side) : null;
+			if(placed != null && placed.x != null && !Math.isNaN(placed.x)) continue;
+
+			var left:Float = part * (num + 0.5) - width / 2;
+			if(line == opponentLine) left -= wideHudShift; //(Widescreen: the opponent's go to the left edge, see fitWideHud())
+			for (i => strum in line)
+			{
+				if(strum == null) continue;
+				strum.x = left + Note.swagWidth * i;
+				strum.setHome();
 			}
 		}
 	}

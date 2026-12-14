@@ -39,6 +39,9 @@ class HoldCover extends FlxSprite
 
 	var style:HoldCoverStyle;
 
+	// if it's on its receptor's camera (see `follow()`)
+	var onStrumCamera:Bool = false;
+
 	public function new(strum:StrumNote, direction:Int, style:HoldCoverStyle)
 	{
 		super();
@@ -105,6 +108,11 @@ class HoldCover extends FlxSprite
 		// what the receptors are scaled by when nothing changed them
 		var baseScale:Float = (strum.lookScale > 0) ? strum.lookScale : (PlayState.isPixelStage ? PlayState.daPixelZoom : 0.7);
 		var ratio:Float = (baseScale != 0) ? Math.abs(strum.scale.x) / baseScale : 1;
+		// (a script put a picture of its own on the receptor, with a scale of its own, like a pixel one scaled by 6 on a song that
+		// isn't pixel: by how wide the receptor is next to one of the usual size. With the scale, the cover was 12 times bigger than it.
+		// Scripts that do it often set the receptor's skin to "" first, which loads no look at all)
+		if(strum.graphic != null && strum.graphic != strum.lookGraphic && strum.width > 0)
+			ratio = strum.width / Note.swagWidth;
 		var size:Float = style.scale * ratio;
 
 		if(scale.x != size || scale.y != size)
@@ -120,13 +128,21 @@ class HoldCover extends FlxSprite
 		alpha = strum.alpha;
 		visible = strum.visible;
 
-		// (on the receptor's camera when a V-Slice script gave its strumline one of its own, like its notes: on V-Slice the covers are
-		// inside of the strumline. YOURSELF's opponent side is on a camera that follows the stage, and its covers were on the HUD,
-		// where nothing of that side was)
-		if(strum.notesFollowView)
+		// (on the receptor's camera when it has one of its own, like its notes: a V-Slice script giving its strumline one (on V-Slice the
+		// covers are inside of the strumline), or a Psych script putting the receptors on a camera of its own, turned or zoomed. The
+		// covers were left on the HUD, where nothing of that side was)
+		@:privateAccess var own:Array<FlxCamera> = strum._cameras;
+		if(strum.notesFollowView || own != null)
 		{
 			if(cameras != strum.cameras) cameras = strum.cameras;
 			scrollFactor.copyFrom(strum.scrollFactor);
+			onStrumCamera = true;
+		}
+		else if(onStrumCamera)
+		{
+			cameras = null; //(the group's again)
+			scrollFactor.set();
+			onStrumCamera = false;
 		}
 	}
 

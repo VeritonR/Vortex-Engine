@@ -145,7 +145,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		ghost.alpha = ghostAlpha;
 		add(ghost);
 		
-		animsTxt = new FlxText(10, 32, 400, '');
+		animsTxt = new FlxText(38, 32, 400, ''); //(right of the tab of the list of characters)
 		animsTxt.setFormat(null, 16, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
 		animsTxt.scrollFactor.set();
 		animsTxt.borderSize = 1;
@@ -204,6 +204,19 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		makeUIMenu();
 
+		// the list of characters on the left of the screen, opened by its tab or Ctrl + F
+		charPanel = new states.editors.content.CharacterPickerPanel(camHUD);
+		#if MODS_ALLOWED
+		charPanel.describe = function(name:String):String
+		{
+			var mod:String = vsliceOwners.get(name);
+			return (mod == null) ? null : ((mod == backend.PolymodCompat.BASE_MOD) ? 'V-Slice' : mod);
+		};
+		#end
+		charPanel.onTabPressed = openCharacterPanel;
+		charPanel.onPick = loadCharacterNamed;
+		add(charPanel);
+
 		updatePointerPos();
 		updateHealthBar();
 		character.finishAnimation();
@@ -226,6 +239,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		"Ctrl + C - Copy Current Offset",
 		"Ctrl + V - Paste Copied Offset on Current Animation",
 		"Ctrl + Z/Y - Undo/Redo Offset Changes",
+		"Ctrl + F / the tab on the left - List of Characters (type to search, drag to scroll)",
 		"W/S - Previous/Next Animation",
 		"Space - Replay Animation",
 		"Arrow Keys/Mouse & Right Click - Move Offset",
@@ -486,35 +500,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		templateCharacter.normalStyle.textColor = FlxColor.WHITE;
 
 
-		charDropDown = new PsychUIDropDownMenu(10, 30, [''], function(index:Int, intended:String)
-		{
-			if(intended == null || intended.length < 1) return;
-
-			#if MODS_ALLOWED
-			restoreModDirectory(); //(looked for with the mod the editor was opened with, the last V-Slice one shown may be of another)
-			#end
-			var characterPath:String = 'characters/$intended.json';
-			var path:String = Paths.getPath(characterPath, TEXT, null, true);
-			#if MODS_ALLOWED
-			// (or a V-Slice one, which has no file there: it was refused with the cancel sound)
-			if (FileSystem.exists(path) || vsliceOwners.exists(intended))
-			#else
-			if (Assets.exists(path))
-			#end
-			{
-				_char = intended;
-				check_player.checked = character.isPlayer;
-				addCharacter();
-				reloadCharacterOptions();
-				reloadCharacterDropDown();
-				updatePointerPos();
-			}
-			else
-			{
-				reloadCharacterDropDown();
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-			}
-		});
+		charDropDown = new PsychUIDropDownMenu(10, 30, [''], function(index:Int, intended:String) loadCharacterNamed(intended));
 		reloadCharacterDropDown();
 		charDropDown.selectedLabel = _char;
 
@@ -523,6 +509,45 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		tab_group.add(reloadCharacter);
 		tab_group.add(templateCharacter);
 		tab_group.add(charDropDown);
+	}
+
+	var charPanel:states.editors.content.CharacterPickerPanel;
+
+	function openCharacterPanel():Void
+	{
+		reloadCharacterDropDown(); //(the characters there are now)
+		charPanel.open(characterList, _char);
+	}
+
+	// Loads a character of the list by its name (from the list on the left or the one in Settings)
+	function loadCharacterNamed(intended:String):Void
+	{
+		if(intended == null || intended.length < 1) return;
+
+		#if MODS_ALLOWED
+		restoreModDirectory(); //(looked for with the mod the editor was opened with, the last V-Slice one shown may be of another)
+		#end
+		var characterPath:String = 'characters/$intended.json';
+		var path:String = Paths.getPath(characterPath, TEXT, null, true);
+		#if MODS_ALLOWED
+		// (or a V-Slice one, which has no file there: it was refused with the cancel sound)
+		if (FileSystem.exists(path) || vsliceOwners.exists(intended))
+		#else
+		if (Assets.exists(path))
+		#end
+		{
+			_char = intended;
+			check_player.checked = character.isPlayer;
+			addCharacter();
+			reloadCharacterOptions();
+			reloadCharacterDropDown();
+			updatePointerPos();
+		}
+		else
+		{
+			reloadCharacterDropDown();
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+		}
 	}
 
 	var animationDropDown:PsychUIDropDownMenu;
@@ -1007,7 +1032,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			if(FlxG.camera.zoom < 0.1) FlxG.camera.zoom = 0.1;
 		}
 
-		var onUI:Bool = FlxG.mouse.overlaps(UI_box.bg, camHUD) || FlxG.mouse.overlaps(UI_characterbox.bg, camHUD);
+		var onPanel:Bool = charPanel.mouseOver();
+		var onUI:Bool = onPanel || FlxG.mouse.overlaps(UI_box.bg, camHUD) || FlxG.mouse.overlaps(UI_characterbox.bg, camHUD);
 		if(!onUI) states.editors.content.EditorMouse.cameraControls(FlxG.camera, 0.1, 3);
 
 		if(lastZoom != FlxG.camera.zoom) cameraZoomText.text = 'Zoom: ' + FlxMath.roundDecimal(FlxG.camera.zoom, 2) + 'x';
@@ -1056,7 +1082,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		else holdingArrowsTime = 0;
 
-		if(FlxG.mouse.pressedRight && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		if(FlxG.mouse.pressedRight && !onPanel && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
 		{
 			character.offset.x -= FlxG.mouse.deltaScreenX;
 			character.offset.y -= FlxG.mouse.deltaScreenY;
@@ -1065,7 +1091,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if(FlxG.keys.pressed.CONTROL)
 		{
-			if(FlxG.keys.justPressed.C)
+			if(FlxG.keys.justPressed.F)
+			{
+				if(charPanel.isOpen) charPanel.close();
+				else openCharacterPanel();
+			}
+			else if(FlxG.keys.justPressed.C)
 			{
 				copiedOffset[0] = character.offset.x;
 				copiedOffset[1] = character.offset.y;
@@ -1166,8 +1197,15 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(FlxG.keys.justPressed.F12)
 			silhouettes.visible = !silhouettes.visible;
 
+		// (ESCAPE closes the list of characters first, even while its search field had the keys)
+		if(charPanel.isOpen && FlxG.keys.justPressed.ESCAPE)
+		{
+			charPanel.close();
+			return;
+		}
 		if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
 		{
+			charPanel.close();
 			helpBg.visible = !helpBg.visible;
 			helpTexts.visible = helpBg.visible;
 		}
@@ -1367,6 +1405,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 					if(!characterList.contains(charToCheck))
 						characterList.push(charToCheck);
 				}
+
+		// (only the ones that can be opened: the game's list had "pico-player", which has no file, and picking it did nothing)
+		#if MODS_ALLOWED
+		var listMod:String = Mods.currentModDirectory;
+		restoreModDirectory();
+		characterList = [for (name in characterList) if(name.length > 0 && FileSystem.exists(Paths.getPath('characters/$name.json', TEXT, null, true))) name];
+		Mods.currentModDirectory = listMod;
+		#else
+		characterList = [for (name in characterList) if(name.length > 0 && Assets.exists(Paths.getPath('characters/$name.json', TEXT))) name];
+		#end
 
 		// and the V-Slice ones, which are in "data/characters" (a mod's Girlfriend as a player, "gfplayer", wasn't there): the ones of the
 		// mod the editor was opened with (the song's, or the one picked on the editors' menu) and of the base game

@@ -18,6 +18,10 @@ class RotatedCameras
 	// cameras that have the bigger cut right now, to give them back their own once they aren't turned
 	static var grown:Array<FlxCamera> = [];
 
+	// how far what each of them draws was moved for the bigger cut, until the next frame (OpenFL shows it after flixel is done with
+	// the frame, see `grow()`)
+	static var moved:Map<FlxCamera, Array<Float>> = new Map();
+
 	public static function install():Void
 	{
 		if(installed || !FlxG.renderTile) return;
@@ -38,10 +42,12 @@ class RotatedCameras
 			if(camera == null || camera.flashSprite == null || !FlxG.cameras.list.contains(camera))
 			{
 				grown.splice(index, 1);
+				moved.remove(camera);
 			}
 			else if(!isTurned(camera))
 			{
 				grown.splice(index, 1);
+				putBack(camera);
 				@:privateAccess camera.updateScrollRect();
 			}
 		}
@@ -63,6 +69,26 @@ class RotatedCameras
 		}
 	}
 
+	// What the camera draws back where flixel puts it (unless flixel already placed it again)
+	static function putBack(camera:FlxCamera):Void
+	{
+		var by:Array<Float> = moved.get(camera);
+		if(by == null) return;
+		moved.remove(camera);
+		if(camera.canvas != null && camera.canvas.x == by[2] && camera.canvas.y == by[3])
+		{
+			camera.canvas.x -= by[0];
+			camera.canvas.y -= by[1];
+		}
+		#if FLX_DEBUG
+		if(camera.debugLayer != null)
+		{
+			camera.debugLayer.x -= by[0];
+			camera.debugLayer.y -= by[1];
+		}
+		#end
+	}
+
 	inline static function isTurned(camera:FlxCamera):Bool
 	{
 		// (turned upside down it's still covered, turned sideways it isn't: the camera isn't a square)
@@ -77,8 +103,10 @@ class RotatedCameras
 		var sin:Float = Math.abs(Math.sin(radians));
 		var halfWidth:Float = camera.width / 2;
 		var halfHeight:Float = camera.height / 2;
-		var extraX:Float = (halfWidth * cos + halfHeight * sin) - halfWidth;
-		var extraY:Float = (halfWidth * sin + halfHeight * cos) - halfHeight;
+		// (never smaller: turned sideways, a camera taller than it's wide would lose the sides that the turned picture shows, which
+		// Psych shows. A mod can have notes come across the whole screen on one like that)
+		var extraX:Float = Math.max(0, (halfWidth * cos + halfHeight * sin) - halfWidth);
+		var extraY:Float = Math.max(0, (halfWidth * sin + halfHeight * cos) - halfHeight);
 
 		@:privateAccess
 		{
@@ -96,10 +124,27 @@ class RotatedCameras
 			var screenY:Float = extraY * camera.initialZoom * FlxG.scaleMode.scale.y;
 			var width:Float = camera.width * camera.initialZoom * FlxG.scaleMode.scale.x;
 			var height:Float = camera.height * camera.initialZoom * FlxG.scaleMode.scale.y;
-			rect.setTo(-screenX, -screenY, width + screenX * 2, height + screenY * 2);
+			// (the cut starts at its corner, and what's drawn moves instead: OpenFL takes a cut that starts somewhere else for where it
+			// is, and the shaders of a camera with filters (`setFilters`) got a picture that far from what was drawn, cut off on a side)
+			rect.setTo(0, 0, width + screenX * 2, height + screenY * 2);
 			camera._scrollRect.scrollRect = rect;
 			camera._scrollRect.x = -0.5 * width - screenX;
 			camera._scrollRect.y = -0.5 * height - screenY;
+
+			putBack(camera); //(a camera turned since last time: flixel didn't put it back)
+			if(camera.canvas != null)
+			{
+				camera.canvas.x += screenX;
+				camera.canvas.y += screenY;
+				moved.set(camera, [screenX, screenY, camera.canvas.x, camera.canvas.y]);
+			}
+			#if FLX_DEBUG
+			if(camera.debugLayer != null)
+			{
+				camera.debugLayer.x += screenX;
+				camera.debugLayer.y += screenY;
+			}
+			#end
 		}
 
 		if(!grown.contains(camera)) grown.push(camera);

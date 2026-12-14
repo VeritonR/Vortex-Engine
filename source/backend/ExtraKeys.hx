@@ -139,10 +139,24 @@ class ExtraKeys
 	}
 
 	/**
-	 * How big the arrows are compared to 4 keys.
+	 * How big the arrows are compared to 4 keys (and to how much they were made smaller for more strumlines to fit, `fitScale`).
 	 */
 	public static inline function scale():Float
-		return SCALES[keyCount];
+		return SCALES[keyCount] * fitScale;
+
+	/**
+	 * How much smaller a song makes every arrow for all of its strumlines to fit side by side (the extra characters' own receptors,
+	 * see PlayState.fitStrumlines()): 1 is their usual size. Back to 1 when the song is left.
+	 */
+	public static var fitScale(default, null):Float = 1;
+
+	public static function setFitScale(value:Float):Void
+	{
+		value = FlxMath.bound(value, 0.25, 1);
+		if(value == fitScale) return;
+		fitScale = value;
+		objects.Note.swagWidth = 160 * 0.7 * scale();
+	}
 
 	/**
 	 * What a column looks like: 0 left, 1 down, 2 up, 3 right, 4 the middle one.
