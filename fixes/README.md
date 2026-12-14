@@ -32,6 +32,17 @@ game when a video started right after another one on the same player (2 of 14 tr
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.
 
+## lime-8.3.2
+
+`lime/_internal/backend/native/NativeAudioSource.hx`, a sound played from its file (the songs and the menus' music, see
+`Paths.songStreamFile`). Each time one started, came back from a pause or jumped to another time, all of its parts
+(`native_audio_buffers`, 8 of 0.27 s) were turned into audio at once, on the frame it happened, for each track of the song: tens of
+milliseconds on a computer and more than a tenth of a second on a phone, right as the song started or came back from the pause.
+Now only the first 3 are, and the others go on the queue one at a time on the next refills (one every 30 ms at most, for all the
+sounds together). The time of the sound is now worked out from the parts on the queue (lime kept the times of the last 8 parts it
+read, which is the same only while all 8 are on it), and a jump takes off the queue only the parts on it (lime took off 8, with an
+OpenAL error when there were fewer).
+
 ## flxanimate-768740a
 
 `flxanimate/animate/FlxLayer.hx`, a layer of a texture atlas' symbol (the library is installed from git, at commit `768740a`).
@@ -71,3 +82,9 @@ the second time either, the first error is the one given, as before. Measured wi
 and of the game: 28 didn't compile by GLSL ES's rules and 19 of them do with it (and one of the game's own, `pixel.frag`, was fixed by hand). Of the
 other 8, two are pieces the game completes before using them, five have errors a strict computer finds too, and one uses arrays
 the way only newer GLSL does.
+
+`openfl/display/DisplayObjectRenderer.hx`, where a picture with filters (shaders over a whole camera, `setFilters`) is drawn before
+the filters go over it. The game draws it at half the screen's size on phones (`backend.FilterResolution`, the "Shader Resolution"
+option), with OpenFL's own `cacheAsBitmapMatrix`. One change, marked `VORTEX ENGINE`: where that picture starts was added to its place
+on the screen in its own pixels, which are the screen's only when both have the same size. At half, a camera was shown half the
+screen to the right and down.

@@ -97,29 +97,50 @@ class HealthIcon extends FlxSprite
 			var graphic = Paths.image(name, null, allowGPU);
 			
 			isAnimated = Paths.fileExists('images/' + name + '.xml', TEXT);
+			vsliceAnimated = false;
 			if (isAnimated)
 			{
 				frames = Paths.getSparrowAtlas(name, null, allowGPU);
 				animation.addByPrefix('normal', 'normal', 24, true, isPlayer);
 
+				// V-Slice's own (`HealthIcon.loadAnimationNew()`): "idle", "winning", "losing" and the ones that go between them, for a
+				// V-Slice character's icon or on a V-Slice mod. The whole spritesheet was shown, cut like an icon of 2 frames
+				if (!animation.exists('normal') && isVSliceIcon(char))
+				{
+					animation.addByPrefix('idle', 'idle', 24, true, isPlayer);
+					if (animation.exists('idle'))
+					{
+						vsliceAnimated = true;
+						animation.addByPrefix('winning', 'winning', 24, true, isPlayer);
+						animation.addByPrefix('losing', 'losing', 24, true, isPlayer);
+						for (between in ['toWinning', 'toLosing', 'fromWinning', 'fromLosing'])
+							animation.addByPrefix(between, between, 24, false, isPlayer);
+					}
+				}
+
 				// (only the ones made the way Vortex's are, with a "normal" animation: mods made for Psych have an .xml of their own
 				// there for scripts that animate the icons themselves, reading this one's frame like Psych has it - Gorefield's)
-				if (!animation.exists('normal')) isAnimated = false;
+				if (!animation.exists('normal') && !vsliceAnimated) isAnimated = false;
 			}
 
 			if (isAnimated)
 			{
-				animation.addByPrefix('losing', 'losing', 24, true, isPlayer);
-				animation.addByPrefix('winning', 'winning', 24, true, isPlayer);
-				
-				animation.play('normal');
+				if (!vsliceAnimated)
+				{
+					animation.addByPrefix('losing', 'losing', 24, true, isPlayer);
+					animation.addByPrefix('winning', 'winning', 24, true, isPlayer);
+				}
+
+				animation.play(vsliceAnimated ? 'idle' : 'normal');
 				this.char = char;
-				hasWinningIcon = true;
+				hasWinningIcon = !vsliceAnimated || animation.exists('winning');
 
 				iconOffsets[0] = 0;
 				iconOffsets[1] = 0;
 				var longest:Float = Math.max(frameWidth, frameHeight);
-				baseScale = (longest > 0) ? 150 / longest : 1;
+				// (V-Slice's are 150 pixels times the scale of the character's `healthIcon` on their longer side)
+				var vsliceScale:Float = (vsliceAnimated && vsliceIcons.exists(char)) ? vsliceIcons.get(char).scale : 1;
+				baseScale = (longest > 0) ? 150 * vsliceScale / longest : 1;
 				scale.set(baseScale, baseScale);
 				updateHitbox();
 				
@@ -171,6 +192,21 @@ class HealthIcon extends FlxSprite
 					antialiasing = ClientPrefs.data.antialiasing;
 			}
 		}
+	}
+
+	/**
+	 * If it's an animated icon of V-Slice's kind ("idle", "winning", "losing"...): it goes from one to another like on V-Slice.
+	 */
+	public var vsliceAnimated(default, null):Bool = false;
+
+	static function isVSliceIcon(char:String):Bool
+	{
+		if (vsliceIcons.exists(char)) return true;
+		#if MODS_ALLOWED
+		return backend.PolymodCompat.isPolymod(Mods.currentModDirectory);
+		#else
+		return false;
+		#end
 	}
 
 	public var autoAdjustOffset:Bool = true;
@@ -232,6 +268,15 @@ class HealthIcon extends FlxSprite
 	{
 		if(value != null && value != char) changeIcon(value);
 		return value;
+	}
+
+	/**
+	 * V-Slice's: shows the icon of that character, the default one if it's null (scripts set `characterId` and call this to change
+	 * an icon in the middle of a song, by how well it's going). Setting `characterId` here already did it.
+	 */
+	public function loadCharacter(charId:String):Void
+	{
+		changeIcon((charId != null) ? charId : 'face');
 	}
 
 	/**
@@ -309,6 +354,11 @@ class HealthIcon extends FlxSprite
 
 	public function updateIconAnim(healthPercent:Float)
 	{
+		if (vsliceAnimated)
+		{
+			vsliceState(healthPercent / 50);
+			return;
+		}
 		if (isAnimated)
 		{
 			// not every animated icon has all 3 animations, fall back to "normal" instead of spamming warnings every frame
@@ -328,5 +378,40 @@ class HealthIcon extends FlxSprite
 			else
 				animation.curAnim.curFrame = 0;
 		}
+	}
+
+	// V-Slice's `HealthIcon.updateHealthIcon()`: the animation playing says where the icon is, and the ones between two go on to the
+	// next when they're over
+	function vsliceState(health:Float):Void
+	{
+		var current:String = (animation.curAnim != null) ? animation.curAnim.name : '';
+		var over:Bool = animation.curAnim == null || animation.curAnim.finished;
+		switch (current)
+		{
+			case 'idle':
+				if (health < LOSING_THRESHOLD) playVSlice('toLosing', 'losing');
+				else if (health > WINNING_THRESHOLD) playVSlice('toWinning', 'winning');
+				else playVSlice('idle');
+			case 'winning':
+				if (health < WINNING_THRESHOLD) playVSlice('fromWinning', 'idle');
+				else playVSlice('winning', 'idle');
+			case 'losing':
+				if (health > LOSING_THRESHOLD) playVSlice('fromLosing', 'idle');
+				else playVSlice('losing', 'idle');
+			case 'toLosing':
+				if (over) playVSlice('losing', 'idle');
+			case 'toWinning':
+				if (over) playVSlice('winning', 'idle');
+			case 'fromLosing' | 'fromWinning':
+				if (over) playVSlice('idle');
+			default:
+				playVSlice('idle');
+		}
+	}
+
+	function playVSlice(name:String, ?fallback:String):Void
+	{
+		if (animation.exists(name)) animation.play(name);
+		else if (fallback != null && animation.exists(fallback)) animation.play(fallback);
 	}
 }

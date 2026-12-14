@@ -24,7 +24,7 @@ class ErrorHandledShader extends FlxShader implements IErrorHandler
 		}
 		catch (error)
 		{
-			if (ErrorHandledShader.makingPlain) throw error;
+			if (ErrorHandledShader.makingPlain || ShaderCompile.ahead) throw error; //(said when it's drawn, see ShaderCompile)
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
 			return ErrorHandledShader.plainProgram(this, this.shaderName, vertexSource, fragmentSource);
 		}
@@ -143,7 +143,7 @@ class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandle
 		}
 		catch (error)
 		{
-			if (ErrorHandledShader.makingPlain) throw error;
+			if (ErrorHandledShader.makingPlain || ShaderCompile.ahead) throw error; //(said when it's drawn, see ShaderCompile)
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
 			return ErrorHandledShader.plainProgram(this, this.shaderName, vertexSource, fragmentSource);
 		}

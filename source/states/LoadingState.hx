@@ -555,7 +555,7 @@ class LoadingState extends MusicBeatState
 	// The image goes to the graphics card now, on the loading screen (like V-Slice's preloading): otherwise it goes the first time it's
 	// drawn, which on a phone can stop the song for a moment, when a character changes or a part of the stage shows up. Its copy in the
 	// RAM stays (the pixels can still be read), and it takes the same memory of the graphics card it takes once it's drawn anyway.
-	// (With GPU Caching or Texture Quality the image is there already)
+	// (With GPU Caching or Texture Quality, and for a giant image (see Paths.isGiant), the image is there already)
 	@:access(openfl.display.BitmapData)
 	static function uploadToGPU(bitmap:BitmapData):Void
 	{
@@ -1117,6 +1117,10 @@ class LoadingState extends MusicBeatState
 		var current = new PreloadBatch();
 		current.limitImages = #if mobile true #else backend.DirectPlay.has('phoneui') #end;
 		if(current.limitImages) current.images = imagesToPrepare.copy();
+		// (the song's tracks played straight from their files aren't loaded here, see Paths.songStreamFile)
+		#if (sys && lime_vorbis)
+		songsToPrepare = [for (song in songsToPrepare) if (Paths.songStreamFile(song) == null) song];
+		#end
 		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
 		loaded = 0;
 		givenUp = false;

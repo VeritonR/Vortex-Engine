@@ -61,8 +61,8 @@ smoother edges and no shimmering. Heavier on the graphics card.',
 
 		var option:Option = new Option('Widescreen',
 			"On screens wider than 16:9 (ultrawide), the stage of a song fills the
-whole screen instead of black bars. The HUD stays in the middle.
-Some stages weren't made to be seen past 16:9 and may look cut.",
+whole screen instead of black bars. So does its HUD: the opponent's notes go to its left
+edge, like on V-Slice. Some stages weren't made to be seen past 16:9 and may look cut.",
 			'wideScreen',
 			BOOL);
 		addOption(option);
@@ -100,6 +100,14 @@ Applies to the images loaded from then on.",
 		var option:Option = new Option('GPU Caching', //Name
 			"If checked, allows the GPU to be used for caching textures, decreasing RAM usage.\nDon't turn this on if you have a shitty Graphics Card.", //Description
 			'cacheOnGPU',
+			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('Stream Audio',
+			"If checked, songs and the menu music play straight from their files instead of being
+loaded whole first: songs start faster and use about 10 MB less RAM for each minute
+of each track. Turn it off if the audio of a song stutters.",
+			'streamAudio',
 			BOOL);
 		addOption(option);
 

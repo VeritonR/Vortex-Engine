@@ -513,6 +513,8 @@ public var cameraSpeed:Float = 1;
 	public var songMisses:Int = 0;
 	public var scoreTxt:FlxText;
 	var timeTxt:FlxText;
+	var cachedTimeSeconds:Int = -1;
+	var cachedTimeText:String = '';
 	var scoreTxtTween:FlxTween;
 
 	public static var campaignScore:Int = 0;
@@ -804,6 +806,8 @@ public var cameraSpeed:Float = 1;
 		camOverlay.bgColor.alpha = 0;
 		FlxG.cameras.add(camOverlay, false);
 		backend.GameScaleMode.widen(camGame); //(the Widescreen option)
+		backend.GameScaleMode.widenHud([camHUD, camSus]); //(its HUD too)
+		FlxG.signals.gameResized.add(onWideHudResized);
 		if(ClientPrefs.data.touchControls != 'Off') touchNotes = new backend.TouchControls.TouchNotes(this);
 
 		persistentUpdate = true;
@@ -1268,6 +1272,10 @@ public var cameraSpeed:Float = 1;
 		cachePopUpScore();
 		for (i in 1...4) Paths.image('credit_bg$i'); // used by startSongCredits(), avoids a stutter when the song starts
 		loadedPart('scoreAssets');
+		// the shaders and images of what's here (hidden things too) and of the notes to come, ready for the graphics card now instead of
+		// when they're first drawn (see backend.SceneWarmup)
+		backend.SceneWarmup.song(this, cast unspawnNotes);
+		loadedPart('warmup');
 		GameOverSubstate.preload(this); // Only schedule optional image decoding here.
 
 		if(eventNotes.length < 1) checkEventNote();
@@ -1854,6 +1862,24 @@ public var cameraSpeed:Float = 1;
 
 	function cacheCountdown()
 	{
+		// (a V-Slice song counts down with its note style's pictures and sounds, see showVSliceCountdownStep(): loaded now instead of
+		// on each step of the countdown, which stopped the game a moment four times in a row on a phone)
+		var vsliceStyle:funkin.play.notes.notestyle.NoteStyle = vsliceCountdownStyle();
+		if (vsliceStyle != null)
+		{
+			for (step in ['THREE', 'TWO', 'ONE', 'GO'])
+			{
+				try
+				{
+					vsliceStyle.getCountdownSoundPath(step);
+					var path:String = vsliceStyle.buildCountdownSpritePath(step);
+					if (path != null) funkin.Paths.image(path);
+				}
+				catch(e:Dynamic) {}
+			}
+			return;
+		}
+
 		var introAssets:Map<String, Array<String>> = new Map<String, Array<String>>();
 		var introImagesArray:Array<String> = switch(stageUI) {
 			case "pixel": ['pixelUI/ready-pixel', 'pixelUI/set-pixel', 'pixelUI/date-pixel'];
@@ -1992,8 +2018,10 @@ public var cameraSpeed:Float = 1;
 				setSongTime(0);
 				return true;
 			}
-			// (V-Slice's countdown doesn't move the camera: one a script already put somewhere stays there, Fruit Ninja's Versus has it on BF)
-			if(SONG.vslice == null || !isCameraOnForcedPos) moveCameraSection();
+			// (V-Slice's countdown doesn't move the camera: one a script already put somewhere stays there, Fruit Ninja's Versus has it on BF.
+			// A chart that starts with a camera event has it moved when the song starts, the others leave it where it is: a stage script
+			// that puts it on its own spot when the countdown starts had it taken to the opponent right after)
+			if(SONG.vslice == null || (!isCameraOnForcedPos && vsliceFocusAtStart())) moveCameraSection();
 
 			startTimer = new FlxTimer().start(Conductor.crochet / 1000 / playbackRate, function(tmr:FlxTimer)
 			{
@@ -2320,12 +2348,18 @@ public var cameraSpeed:Float = 1;
 		// (V-Slice's songs bop the camera from their start, Psych's from the first note sung: unless a script set the bops itself)
 		if (SONG != null && SONG.vslice != null && !bopRateSetByScript) camZooming = true;
 
-		@:privateAccess
-		FlxG.sound.playMusic(inst._sound, 1, false);
+		// (FlxG.sound.playMusic() without starting it: setSongTime() below starts the tracks, once. Each start of a sound played from
+		// its file turns its next seconds into audio (see Paths.songStreamFile): started here and again there was twice that, as the
+		// song began)
+		var music:FlxSound = FlxG.sound.music;
+		if (music == null) music = FlxG.sound.music = new FlxSound();
+		else if (music.active) music.stop();
+		@:privateAccess music.loadEmbedded(inst._sound, false);
+		music.volume = 1;
+		music.persist = true;
+		FlxG.sound.defaultMusicGroup.add(music);
 		#if FLX_PITCH FlxG.sound.music.pitch = playbackRate; #end
 		FlxG.sound.music.onComplete = finishSong.bind();
-		vocals.play();
-		opponentVocals.play();
 
 		setSongTime(Math.max(0, startOnTime - 500) + Conductor.offset);
 		startOnTime = 0;
@@ -2506,6 +2540,8 @@ public var cameraSpeed:Float = 1;
 
 		vocals = new FlxSound();
 		opponentVocals = new FlxSound();
+		// (the song's tracks are played straight from their files with the Stream Audio option, see Paths.songStreamFile)
+		#if (sys && lime_vorbis) Paths.loadingSongTracks = true; #end
 		try
 		{
 			if (songData.needsVoices)
@@ -2533,6 +2569,7 @@ public var cameraSpeed:Float = 1;
 			inst.loadEmbedded(Paths.inst(songData.song));
 		}
 		catch (e:Dynamic) {}
+		#if (sys && lime_vorbis) Paths.loadingSongTracks = false; #end
 		FlxG.sound.list.add(backend.SoundLoader.keepEmpty(inst));
 
 		notes = new FlxTypedGroup<Note>();
@@ -2929,6 +2966,11 @@ public var cameraSpeed:Float = 1;
 		StrumNote.vsliceHitbox = null;
 		layoutStrums(player);
 		if(backend.TouchControls.touchLayout()) backend.TouchControls.layoutStrums(this, player);
+		else if(player == 0)
+		{
+			wideHudShift = 0; //(new receptors: none of them was moved yet)
+			fitWideHud();
+		}
 
 		// the look of the note style of the side, on the songs of V-Slice mods
 		#if HSCRIPT_ALLOWED
@@ -3477,7 +3519,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(secondsTotal < 0) secondsTotal = 0;
 
 			if(ClientPrefs.data.timeBarType != 'Song Name')
-				timeTxt.text = FlxStringUtil.formatTime(secondsTotal, false);
+			{
+				if(cachedTimeSeconds != secondsTotal)
+				{
+					cachedTimeSeconds = secondsTotal;
+					cachedTimeText = FlxStringUtil.formatTime(secondsTotal, false);
+				}
+
+				timeTxt.text = cachedTimeText;
+			}
 		}
 
 		if (camZooming)
@@ -5393,6 +5443,22 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	 * only a section that's on someone else than the last one moves it. Songs whose scripts move the camera themselves (the chart has
 	 * no such events) had it pulled back to the opponent every 4 beats, for a frame, before the script put it back.
 	 */
+	// If the V-Slice chart has a camera event in its first section (where `VSliceConvert` puts the ones up to half of it)
+	function vsliceFocusAtStart():Bool
+	{
+		var list:Array<Dynamic> = (SONG != null && SONG.vslice != null) ? SONG.vslice.eventValues : null;
+		if(list == null) return false;
+		var first:SwagSection = SONG.notes[0];
+		var beats:Float = (first != null && first.sectionBeats > 0) ? first.sectionBeats : 4;
+		for (event in list)
+		{
+			if(event == null || event.e != 'FocusCamera') continue;
+			var time:Float = (event.t != null) ? event.t : 0;
+			if(time < beats * Conductor.crochet / 2) return true;
+		}
+		return false;
+	}
+
 	function sectionMovesCamera(sec:Int):Bool
 	{
 		if(SONG == null || SONG.vslice == null || sec <= 0) return true;
@@ -6928,16 +6994,26 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		#if HSCRIPT_ALLOWED
 		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
-		if(facade == null || !backend.VSliceScripts.active) return null;
-		var times:Array<Null<Float>> = [null, null];
-		var any:Bool = false;
-		for (side => line in [facade.opponentStrumline, facade.playerStrumline])
-		{
-			if(line == null || !line.useCustomRenderDistance) continue;
-			times[side] = line.customRenderDistanceMs;
-			any = true;
-		}
-		return any ? times : null;
+
+		if(facade == null || !backend.VSliceScripts.active)
+			return null;
+
+		var opponent = facade.opponentStrumline;
+		var player = facade.playerStrumline;
+
+		var opponentCustom:Bool =
+			opponent != null && opponent.useCustomRenderDistance;
+
+		var playerCustom:Bool =
+			player != null && player.useCustomRenderDistance;
+
+		if(!opponentCustom && !playerCustom)
+			return null;
+
+		return [
+			opponentCustom ? opponent.customRenderDistanceMs : null,
+			playerCustom ? player.customRenderDistanceMs : null
+		];
 		#else
 		return null;
 		#end
@@ -7245,7 +7321,43 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		grpNoteSplashes.add(splash);
 	}
 
+	// ------------------------------------------------------------------------------------------
+	// The HUD with the Widescreen option
+	// ------------------------------------------------------------------------------------------
+
+	// How far left the opponent's receptors were moved for the Widescreen option (in the game's pixels)
+	var wideHudShift:Float = 0;
+
+	/**
+	 * With Widescreen (and a window wider than 16:9), the opponent's receptors go to the left edge of the screen, the same
+	 * distance from it they have from the game's edge, like V-Slice places them on wide screens. The player's stay where they are,
+	 * from the middle, like there. Moved by the difference only, when the window changes: where a script put them is kept.
+	 * (Not with Middlescroll, whose sides are laid out around the middle, nor with the touch layout of phones)
+	 */
+	function fitWideHud():Void
+	{
+		var wanted:Float = (ClientPrefs.data.middleScroll || backend.TouchControls.touchLayout()) ? 0 : backend.GameScaleMode.hudPad();
+		var move:Float = wanted - wideHudShift;
+		if(move == 0 || opponentStrums == null) return;
+		wideHudShift = wanted;
+		for (strum in opponentStrums.members)
+		{
+			if(strum == null) continue;
+			strum.x -= move;
+			strum.setHome();
+		}
+	}
+
+	function onWideHudResized(_:Int, _:Int):Void
+	{
+		if(opponentStrums == null || opponentStrums.length == 0) return;
+		fitWideHud();
+		for (i in 0...opponentStrums.length)
+			setOnScripts('defaultOpponentStrumX' + i, opponentStrums.members[i].x);
+	}
+
 	override function destroy() {
+		FlxG.signals.gameResized.remove(onWideHudResized);
 		velocityLanes = null;
 		velocityLaneList = null;
 		for (kept in popUpPool)
@@ -8608,6 +8720,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(found)
 			{
 				runtimeShaders.set(name, [frag, vert]);
+				shaders.ShaderCompile.code(frag, vert); //(compiled now, not when something shows it in the middle of the song)
 				//trace('Found shader $name!');
 				return true;
 			}

@@ -39,7 +39,10 @@ class DarkMenu
 		holder.add(picture);
 
 		// (darker at the top and the bottom)
-		var shade:FlxSprite = flixel.util.FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]);
+		// (one pixel wide, stretched: the same all along, so it's drawn on the bars of a wider window too, see backend.MenuSides)
+		var shade:FlxSprite = flixel.util.FlxGradient.createGradientFlxSprite(1, FlxG.height, [0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]);
+		shade.scale.x = FlxG.width;
+		shade.updateHitbox();
 		shade.scrollFactor.set();
 		holder.add(shade);
 

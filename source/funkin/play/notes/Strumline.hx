@@ -623,6 +623,17 @@ class Strumline
 		this.y = y;
 	}
 
+	/**
+	 * Puts the strumline in the middle of the screen (V-Slice's is a sprite group, which has it: stage scripts center the player's
+	 * with `screenCenter(X)` when the countdown starts, and what they do after that, the camera and their cutscene, was cut short).
+	 */
+	public function screenCenter(axes:flixel.util.FlxAxes = XY):Strumline
+	{
+		if(axes.x) x = (FlxG.width - width) / 2;
+		if(axes.y) y = (FlxG.height - height) / 2;
+		return this;
+	}
+
 	public function getByIndex(index:Int):StrumNote
 	{
 		return strums[index];
@@ -640,7 +651,7 @@ class Strumline
 	static final MIDDLE_Y:Float = 230 * 0.7 / 2;
 
 	public var width(get, never):Float;
-	function get_width():Float return KEY_COUNT * NOTE_SPACING;
+	function get_width():Float return KEY_COUNT * NOTE_SPACING * noteSpacingScale * strumlineScale.x; //(V-Slice's)
 
 	public var height(get, never):Float;
 	function get_height():Float

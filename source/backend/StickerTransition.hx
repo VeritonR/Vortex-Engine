@@ -189,18 +189,22 @@ class StickerTransition
 	{
 		clearStickers();
 
-		var xPos:Float = -100;
-		var yPos:Float = -100;
-		while(xPos <= FlxG.width)
+		// (all of the window with the Widescreen option, past the game's 1280x720 on the sides: see StickerOverlay.onResize())
+		var area = GameScaleMode.shownArea();
+		var right:Float = area.x + area.width;
+		var bottom:Float = area.y + area.height;
+		var xPos:Float = area.x - 100;
+		var yPos:Float = area.y - 100;
+		while(xPos <= right)
 		{
 			var sticky:StickerSprite = new StickerSprite(FlxG.random.getObject(images));
 			sticky.x = xPos;
 			sticky.y = yPos;
 			xPos += Math.max(sticky.frameWidth * 0.5, 20);
 
-			if(xPos >= FlxG.width && yPos <= FlxG.height)
+			if(xPos >= right && yPos <= bottom)
 			{
-				xPos = -100;
+				xPos = area.x - 100;
 				yPos += FlxG.random.float(70, 120);
 			}
 
@@ -514,6 +518,12 @@ class StickerOverlay extends openfl.display.Sprite
 	{
 		x = y = 0;
 		scaleX = scaleY = 1;
+		// (the whole window with the Widescreen option: the camera starts where the window does, and looks at the same place of
+		// the game's coordinates, so the stickers made past its 1280x720 are on the sides)
+		var area = GameScaleMode.shownArea();
+		stickersCamera.setPosition(area.x, area.y);
+		stickersCamera.setSize(Std.int(area.width), Std.int(area.height));
+		stickersCamera.scroll.set(area.x, area.y);
 		stickersCamera.onResize();
 	}
 

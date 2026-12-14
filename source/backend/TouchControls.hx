@@ -908,6 +908,8 @@ class TouchNotes implements TouchArea
 			lane.visible = (mode == 'Hitbox' || mode == 'Buttons') && lanesShown;
 			var target:Float = (mode == 'Hitbox') ? (lanePressed[i] ? 0.3 : 0) : (lanePressed[i] ? 1 : 0.55);
 			lane.alpha = FlxMath.lerp(lane.alpha, target * opacity, Math.min(1, elapsed * 24));
+			// (going out it only gets near 0, and a lane that can't be seen was drawn anyway: the lanes cover the whole screen)
+			if(target == 0 && lane.alpha < 0.004) lane.alpha = 0;
 			if(i < laneEdges.length)
 				for (edge in laneEdges[i])
 				{

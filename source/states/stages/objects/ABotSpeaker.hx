@@ -120,6 +120,7 @@ class ABotSpeaker extends FlxSpriteGroup
 	#if funkin.vis
 	public function initAnalyzer()
 	{
+		@:privateAccess backend.SoundLoader.fillStreamData(snd._sound); //(it reads the song's audio, see Paths.songStreamFile)
 		@:privateAccess
 		analyzer = new SpectralAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
 	

@@ -6,13 +6,28 @@
 
 - Menu scripts can build standalone screens with create, update and destroy, open them by name and import Flixel abstracts such as FlxAxes. State helpers and shared data are available during script initialization.
 
+### Widescreen
+
+- With Widescreen on, the song's HUD also fills screens wider than 16:9. The opponent's notes move to the left edge, as they do in V-Slice. HUD coordinates remain 1280×720 for scripts, and `defaultOpponentStrumX` reports the new position. The notes do not move with Middlescroll or the phone touch layout.
+- The sticker transition covers the whole screen when Widescreen is on.
+- The results screen fills screens wider than 16:9 when Widescreen is on, laid out as in V-Slice. Before, it stayed at 1280×720 in the middle, as if the window had changed size.
+- Menus whose background is bigger than the game (the menus' pictures, 1674×730) show the rest of it on the sides of a wider screen, with transitions and dark backdrops reaching the sides too. Before, the sides showed a blurred copy of the screen on PC, which took several extra passes of the graphics card, and stayed black on phones.
+
 ### Fixes
 
+- Two mods with an image of the same name now each show their own. Before, both showed the image of the mod loaded first. In Freeplay, for example, songs with the same name in two mods showed one mod's pixel icon.
 - Android checks packaged file sizes and CRCs during updates, preserves existing mod files and retries incomplete copies on the next launch.
 - Holding a touch button near its edge now keeps the note pressed while the button shrinks.
 - Cancelled audio previews release their tracking entries. The 3D scene graph rejects circular parenting.
 - The online lobby consumes song requests under the same lock as the receiving thread and ignores requests from older sessions.
 - Fixed a crash when a script removes and destroys its own sprite in an animation's `finishCallback`.
+- V-Slice stage scripts that center the player's strumline with `screenCenter()` work. Before, the error stopped the rest of their countdown, so the camera, the hidden opponent receptors and the opening cutscene were missing.
+- V-Slice scripts can change a health icon with `loadCharacter()`. Before, it caused an error on every frame.
+- A group added by a V-Slice stage script without a `zIndex` now goes behind the characters, like in V-Slice. Before, it covered them.
+- The countdown of a V-Slice song with no camera event at the start keeps the camera where the stage script placed it. Before, it moved to the opponent.
+- When two V-Slice mods have a module with the same name, the song's module now learns that the screen changed when you leave the song for a menu. Before, the next song could use objects that had already been removed, such as a black screen or the lyrics text, which caused script errors.
+- V-Slice animated health icons (spritesheets with `idle`, `winning`, `losing` and the transition animations) are animated like in V-Slice and keep its size. Before, the whole spritesheet was shown in place of the icon.
+- With Widescreen on, the options menu opened from the main menu stays in the middle of the screen. Before, on screens wider than 16:9 (most phones) it was drawn against the left edge and cut on the right, while taps still went where it would be in the middle.
 
 ### Performance
 
@@ -25,6 +40,18 @@
 - Freeplay shares atlas data while building its letter filter and groups the letters' animation timers.
 - Touch input reuses frame buffers. Song loading reuses the list of future stage and character images. Menu script logging reuses the file handle during transitions.
 - Chart Editor box selection tracks selected notes by identity and avoids copying the entire chart.
+- Images of 4096×4096 or larger release their RAM copy once they are on the graphics card, even with GPU Caching off. Scripts that read their colors load them again from the file. A song with several of these images used 1.4 GB of RAM and now uses 320 MB.
+- On PC, the garbage collector runs about half as often during songs, with each pause the same length. It keeps a few tens of MB more free memory to do this.
+- New option, Graphics → Stream Audio, on by default. Songs and the menu music play straight from their files and are no longer loaded whole before starting. In Darnell (3 tracks of 2 minutes), RAM use dropped from 302 to 237 MB, and the loading screen freeze dropped from about 830 to 240 ms. Each sound keeps 2 seconds of audio ready, so freezes shorter than that do not cut the music. Nene's speaker and V-Slice waveforms still read the audio of the song.
+- The game uses hxcpp's generational garbage collector. Most collections check only new objects. Long pauses (about 30 ms with heavy V-Slice mods) now happen about once every 90 seconds instead of every few seconds. The remaining pauses take less than 10 ms.
+- Shaders are compiled while the song loads: the ones of what's on the stage (hidden things too), of the notes and of `initLuaShader`. Before, each one was compiled the first time it was drawn, a freeze in the middle of the song that is long on phones.
+- Images of hidden sprites are sent to the graphics card while the song loads. Before, that happened on the frame they first showed up, which froze the game on phones with big images.
+- A camera with a fully transparent background (the HUD's) no longer draws it: that was a whole screen of nothing for the graphics card each frame.
+- The Hitbox lanes go all the way out after a touch. Before, they stayed almost invisible and were still drawn over the whole screen.
+- A V-Slice song's countdown pictures and sounds load with the song. Before, each step of the countdown loaded its own, and phones stopped for a moment four times in a row.
+- Images a song loads ahead without showing them yet go to the graphics card while the song loads. This covers images loaded by scripts with `precacheImage`, the countdown, the ratings, and the characters and stages the song changes to. Before, phones still stopped for a moment when each one first appeared.
+- Songs start and come back from the pause menu faster. Each track now decodes only its first 0.8 s of audio at that moment, and the rest over the next frames. Before, it decoded 2.2 s per track at once, which took more than a tenth of a second on phones.
+- New phone option, Mobile Options → Shader Resolution, Half by default. Shaders that cover a whole camera or the whole game (a mod's `setFilters`) are drawn at half the screen's size, a quarter of the pixels, and the screen stretches them back, a bit softer. These shaders run on every pixel of the screen, and they were what slowed songs down the most on phones.
 
 ## v1.8
 

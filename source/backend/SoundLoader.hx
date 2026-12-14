@@ -512,6 +512,46 @@ class SoundLoader
 		}
 	}
 
+	/**
+	 * Gives a sound played straight from its file (see `Paths.songStreamFile()`) all of its raw audio too, for what reads it: the bars
+	 * that move to the music (Nene's speaker, `funkin.vis`) and the waveforms of V-Slice scripts. It keeps playing from the file, the
+	 * audio is only read. Nothing for a sound loaded whole, or one given it already.
+	 *
+	 * It's what loading it whole did, only for the songs that need it (a fraction of a second, once).
+	 */
+	public static function fillStreamData(sound:Sound):Void
+	{
+		#if lime_vorbis
+		if(sound == null) return;
+		@:privateAccess var buffer:lime.media.AudioBuffer = sound.__buffer;
+		@:privateAccess if(buffer == null || buffer.data != null || buffer.__srcVorbisFile == null) return;
+
+		@:privateAccess var vorbis:lime.media.vorbis.VorbisFile = buffer.__srcVorbisFile;
+		var length:Int = Std.int(haxe.Int64.toInt(vorbis.pcmTotal()) * buffer.channels * (buffer.bitsPerSample / 8));
+		if(length <= 0) return;
+
+		// (from the start of the file to its end, then back where the stream was: what's playing was already read from there)
+		var was:haxe.Int64 = vorbis.pcmTell();
+		var data:lime.utils.UInt8Array = new lime.utils.UInt8Array(length);
+		vorbis.pcmSeek(0);
+		var total:Int = 0;
+		while(total < length)
+		{
+			var read:Int = vorbis.read(data.buffer, total, Std.int(Math.min(65536, length - total)));
+			if(read <= 0) break;
+			total += read;
+		}
+		vorbis.pcmSeek(was);
+		buffer.data = data;
+		#end
+	}
+
+	/**
+	 * The last sounds played straight from their files and their files, for the test runs that tell what played (`--events`, see
+	 * TestWatch): those aren't on Paths' list of sounds. Null (nothing kept) unless one asks for it.
+	 */
+	public static var recentStreams:Array<{sound:Sound, file:String}> = null;
+
 	// A sound played straight from its file (only OGG files can be, the others are loaded whole). On the game's thread, like all of lime's
 	@:allow(backend.MenuMusic)
 	@:allow(backend.Paths)
@@ -528,7 +568,16 @@ class SoundLoader
 			if(file.toLowerCase().endsWith('.ogg'))
 			{
 				var buffer:lime.media.AudioBuffer = lime.media.AudioBuffer.fromVorbisFile(lime.media.vorbis.VorbisFile.fromFile(MobileStorage.forLime(file)));
-				if(buffer != null) return Sound.fromAudioBuffer(buffer);
+				if(buffer != null)
+				{
+					var sound:Sound = Sound.fromAudioBuffer(buffer);
+					if(recentStreams != null)
+					{
+						recentStreams.push({sound: sound, file: file});
+						if(recentStreams.length > 8) recentStreams.shift();
+					}
+					return sound;
+				}
 			}
 			#end
 			return Sound.fromFile(backend.MobileStorage.forLime(file));

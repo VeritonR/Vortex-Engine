@@ -33,7 +33,9 @@ class GameScaleMode extends RatioScaleMode
 		FlxG.signals.preStateCreate.add(function(state)
 		{
 			wideCamera = null;
-			menuCamera = null;
+			hudCameras = null;
+			menuCameras = [];
+			pausedMenus = [];
 			if(!Std.isOfType(state, states.PlayState) && Std.isOfType(FlxG.scaleMode, GameScaleMode))
 				cast(FlxG.scaleMode, GameScaleMode).restoreSize();
 		});
@@ -70,6 +72,28 @@ class GameScaleMode extends RatioScaleMode
 		wideCamera = camera;
 		padX = padY = 0; //(the camera is new: the game's size, and what it has past it was the last song's)
 		fitWideCamera();
+	}
+
+	/**
+	 * The cameras of the song's HUD (the HUD's and the long notes'), which with the Widescreen option show what's past the game's
+	 * 1280x720 on the sides too. They stay the game's size where they are: the HUD's coordinates don't change for the scripts, only
+	 * more of them is shown (see openZoomedCameras()).
+	 */
+	static var hudCameras:Array<FlxCamera> = null;
+
+	/**
+	 * The HUD of the song shows the whole window, with the Widescreen option. Called by PlayState after widen().
+	 */
+	public static function widenHud(cameras:Array<FlxCamera>):Void
+		hudCameras = [for (camera in cameras) if(camera != null) camera];
+
+	/**
+	 * How far the HUD goes past the game on the left (or above, `vertical`), in the game's pixels: 0 without Widescreen.
+	 */
+	public static function hudPad(vertical:Bool = false):Float
+	{
+		if(hudCameras == null || !ClientPrefs.data.wideScreen || wideCamera == null || !FlxG.cameras.list.contains(wideCamera)) return 0;
+		return vertical ? padY : padX;
 	}
 
 	static function fitWideCamera():Void
@@ -126,11 +150,13 @@ class GameScaleMode extends RatioScaleMode
 			var rect = (camera._scrollRect != null) ? camera._scrollRect.scrollRect : null;
 			if(rect == null || camera.initialZoom <= 0 || camera.scaleX <= 0 || camera.scaleY <= 0) continue;
 
-			// (how far the zoom pushes the game's edges out, in the game's pixels, as far as the window goes)
+			// (how far the zoom pushes the game's edges out, in the game's pixels, as far as the window goes. The HUD's cameras show
+			// all of the window, whatever their zoom)
 			var zoomX:Float = camera.scaleX / camera.initialZoom;
 			var zoomY:Float = camera.scaleY / camera.initialZoom;
-			var extraX:Float = (zoomX > 1) ? Math.min(padX, 0.5 * camera.width * (zoomX - 1)) : 0;
-			var extraY:Float = (zoomY > 1) ? Math.min(padY, 0.5 * camera.height * (zoomY - 1)) : 0;
+			var wholeWindow:Bool = hudCameras != null && hudCameras.contains(camera);
+			var extraX:Float = wholeWindow ? padX : (zoomX > 1) ? Math.min(padX, 0.5 * camera.width * (zoomX - 1)) : 0;
+			var extraY:Float = wholeWindow ? padY : (zoomY > 1) ? Math.min(padY, 0.5 * camera.height * (zoomY - 1)) : 0;
 
 			var width:Float = (camera.width + extraX * 2) * camera.initialZoom * scale.x;
 			var height:Float = (camera.height + extraY * 2) * camera.initialZoom * scale.y;
@@ -265,20 +291,33 @@ class GameScaleMode extends RatioScaleMode
 	static final SIDE_DARKNESS:ColorTransform = new ColorTransform(0.45, 0.45, 0.45);
 
 	/**
-	 * If there are bars on the sides of the window (or above and under it) to fill with the screen, this frame.
+	 * If there are bars on the sides of the window (or above and under it) to fill with the screen, this frame: with what the
+	 * screen has past its edges (backend.MenuSides) and, where that doesn't cover them, a blurred copy of the screen (computers).
 	 */
 	public static function sidesWanted():Bool
 	{
 		#if mobile
 		if(true) return false; //(drawing the whole screen again for them is too much for a phone's graphics card: the bars stay black there)
 		#end
+		return barsToFill() != null && !MenuSides.covered;
+	}
+
+	/**
+	 * The part of the window shown with the bars around the game (see shownArea()), if this screen has bars to fill: the
+	 * Widescreen option on, a window that isn't 16:9, and nothing of the screen already covering them (a song's own camera, a
+	 * menu made for wider screens). Null if it doesn't.
+	 */
+	public static function barsToFill():openfl.geom.Rectangle
+	{
 		var game = FlxG.game;
 		// (a pixel or two isn't a bar: fullscreen on Windows has the window a pixel past the monitor above and under it, see
 		// Native.keepFullscreenCapturable(), and the game 1 pixel down in it)
-		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 2 && game.y < 2)) return false;
-		if(menuCamera != null && FlxG.cameras.list.contains(menuCamera)) return false; //(a menu made for wider screens fills them)
+		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 2 && game.y < 2)) return null;
+		for (menu in menuCameras) if(FlxG.cameras.list.contains(menu.camera)) return null; //(a menu made for wider screens fills them)
 		var camera:FlxCamera = wideCamera;
-		return !(camera != null && FlxG.cameras.list.contains(camera) && (padX > 0 || padY > 0)); //(a song's own camera fills them)
+		if(camera != null && FlxG.cameras.list.contains(camera) && (padX > 0 || padY > 0)) return null; //(a song's own camera fills them)
+		var area = shownArea();
+		return (area.x <= -1 || area.y <= -1) ? area : null;
 	}
 
 	/**
@@ -352,31 +391,83 @@ class GameScaleMode extends RatioScaleMode
 	// Menus made for wider screens
 	// ------------------------------------------------------------------------------------------
 
-	static var menuCamera:FlxCamera = null;
+	static var menuCameras:Array<{camera:FlxCamera, height:Float}> = []; //(and how many times the window's height each one is)
 
 	/**
 	 * For a menu made to fill wider screens, with the Widescreen option on: its camera covers the whole window, starting at the
 	 * window's top left corner, and the menu places its things on the camera's width and height instead of FlxG's (what's
 	 * anchored to the right goes to the window's right edge, backgrounds cover it all). Returns false with the option off.
 	 */
-	public static function widenMenu(camera:FlxCamera):Bool
+	public static function widenMenu(camera:FlxCamera, height:Float = 1):Bool
 	{
 		if(!ClientPrefs.data.wideScreen || camera == null) return false;
-		menuCamera = camera;
+		menuCameras.push({camera: camera, height: height}); //(a menu can have a few: the results screen's three)
 		fitMenuCamera();
 		return true;
 	}
 
+	static var pausedMenus:Array<{camera:FlxCamera, height:Float}> = [];
+
+	/**
+	 * A screen made for the game's 1280x720 opens over a menu made for wider screens, on its camera (the options, opened over the
+	 * main menu): the camera is the game's size again, in the middle, until `widenMenuAgain()`. Drawn on the wide one, that screen
+	 * was against the window's left edge, and a tap went where it would be in the middle.
+	 */
+	public static function narrowMenu(camera:FlxCamera):Void
+	{
+		for (menu in menuCameras.copy())
+		{
+			if(menu.camera != camera) continue;
+			menuCameras.remove(menu);
+			pausedMenus.push(menu);
+			camera.setPosition(0, 0);
+			camera.setSize(FlxG.width, FlxG.height);
+		}
+	}
+
+	/**
+	 * The menu's camera covers the window again, after `narrowMenu()` (if the Widescreen option is still on).
+	 */
+	public static function widenMenuAgain(camera:FlxCamera):Void
+	{
+		for (menu in pausedMenus.copy())
+		{
+			if(menu.camera != camera) continue;
+			pausedMenus.remove(menu);
+			if(ClientPrefs.data.wideScreen) menuCameras.push(menu);
+		}
+		fitMenuCamera();
+	}
+
+	/**
+	 * The part of the window that's shown, in the game's pixels: past the game's 1280x720 on the sides (or above and under it) with
+	 * the Widescreen option, the game itself without it. Left and top are 0 or less.
+	 */
+	public static function shownArea():openfl.geom.Rectangle
+	{
+		var area = new openfl.geom.Rectangle(0, 0, FlxG.width, FlxG.height);
+		if(!ClientPrefs.data.wideScreen || FlxG.game == null || FlxG.scaleMode == null || FlxG.scaleMode.scale.x <= 0) return area;
+		var scale = FlxG.scaleMode.scale;
+		area.x = Math.min(0, Math.floor(-FlxG.game.x / scale.x));
+		area.y = Math.min(0, Math.floor(-FlxG.game.y / scale.y));
+		area.width = Math.ceil(FlxG.width - area.x * 2);
+		area.height = Math.ceil(FlxG.height - area.y * 2);
+		return area;
+	}
+
 	static function fitMenuCamera():Void
 	{
-		var camera:FlxCamera = menuCamera;
-		if(camera == null || !FlxG.cameras.list.contains(camera) || FlxG.game == null) return;
-
+		if(FlxG.game == null) return;
 		var scale = FlxG.scaleMode.scale;
 		var left:Float = Math.min(0, Math.floor(-FlxG.game.x / scale.x));
 		var top:Float = Math.min(0, Math.floor(-FlxG.game.y / scale.y));
-		camera.setPosition(left, top);
-		camera.setSize(Math.ceil(FlxG.width - left * 2), Math.ceil(FlxG.height - top * 2));
+		for (menu in menuCameras)
+		{
+			var camera:FlxCamera = menu.camera;
+			if(camera == null || !FlxG.cameras.list.contains(camera)) continue;
+			camera.setPosition(left, top);
+			camera.setSize(Math.ceil(FlxG.width - left * 2), Math.round((FlxG.height - top * 2) * menu.height));
+		}
 	}
 
 	/**

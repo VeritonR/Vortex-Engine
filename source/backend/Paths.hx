@@ -455,7 +455,13 @@ class Paths
 	{
 		// (the menus' music is the one the player picked, see the "Menu Music" option)
 		var picked:Sound = MenuMusic.get(key);
-		return (picked != null) ? picked : returnSound('music/$key', modsAllowed);
+		if(picked != null) return picked;
+		// (the menus' own music with the Stream Audio option: played from its file, it isn't kept whole the whole game, 19 MB. A new
+		// stream each time, like streamMusic())
+		#if (sys && lime_vorbis)
+		if(key == 'freakyMenu' && modsAllowed && ClientPrefs.data.streamAudio) return streamMusic(key);
+		#end
+		return returnSound('music/$key', modsAllowed);
 	}
 
 	public static function pauseMusic(key:String):Sound
@@ -475,7 +481,7 @@ class Paths
 			if(stream != null) return stream;
 		}
 		#end
-		return music(key);
+		return returnSound('music/$key');
 	}
 
 	/**
@@ -563,11 +569,52 @@ class Paths
 		#end
 		if (currentTrackedAssets.exists(key))
 		{
+			#if MODS_ALLOWED
+			// (read while another mod was the current one: this one may have its own image by that name)
+			var readIn:String = imageMods.get(key);
+			if (readIn != null && readIn != currentMod())
+			{
+				var file:String = getPath(key, IMAGE, parentFolder, true);
+				if (file != imageFiles.get(key)) return otherModImage(file, allowGPU);
+			}
+			#end
 			trackLocal(key);
 			return currentTrackedAssets.get(key);
 		}
 		return cacheBitmap(key, parentFolder, bitmap, allowGPU);
 	}
+
+	#if MODS_ALLOWED
+	// The mod that was the current one when each image was read and its file, by the name it's kept under. Two mods can have
+	// different images by the same name ("freeplay/icons/garcellopixel"): on the Freeplay list, with songs of every mod, each
+	// showed the image of the mod that read it first
+	static var imageMods:Map<String, String> = [];
+	static var imageFiles:Map<String, String> = [];
+
+	static inline function currentMod():String
+		return (Mods.currentModDirectory != null) ? Mods.currentModDirectory : '';
+
+	/**
+	 * The image of a mod that has another file by the name of one read before (see image()): kept under its file's path.
+	 */
+	static function otherModImage(file:String, allowGPU:Bool):FlxGraphic
+	{
+		if (currentTrackedAssets.exists(file))
+		{
+			trackLocal(file);
+			return currentTrackedAssets.get(file);
+		}
+		var bitmap:BitmapData = null;
+		if (FileSystem.exists(file)) bitmap = AstcDecoder.bitmapFromAnyFile(file, allowGPU);
+		else if (OpenFlAssets.exists(file, IMAGE)) bitmap = OpenFlAssets.getBitmapData(file);
+		if (bitmap == null)
+		{
+			trace('Bitmap not found: $file');
+			return null;
+		}
+		return cacheBitmap(file, null, bitmap, allowGPU, file);
+	}
+	#end
 
 	#if MODS_ALLOWED
 	/**
@@ -604,6 +651,14 @@ class Paths
 	}
 	#end
 
+	// An image of 4096x4096 or more (64 MB in the RAM, 256 MB at 8192x8192): once it's on the graphics card its copy in the RAM is let go
+	// even without GPU Caching, like that option does to every image. It looks the same, and what reads its colors (rare on images this
+	// big: they're spritesheets and backgrounds) reads the file again, see readablePixels(). On a PC with little RAM, or a graphics chip
+	// that shares it (the RAM the copy took and the texture's own were the same memory), a mod with a few of them doesn't run out of it
+	static inline final GIANT_PIXELS:Int = 4096 * 4096;
+	static inline function isGiant(bitmap:BitmapData):Bool
+		return bitmap.width * bitmap.height >= GIANT_PIXELS;
+
 	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true, ?sourceFile:String):FlxGraphic
 	{
 		var file:String = sourceFile; //(the file a bitmap given here was read from, when it's known)
@@ -631,7 +686,7 @@ class Paths
 		var lightened:Bool = allowGPU && backend.TextureQuality.lighten(bitmap);
 		// (or it already is: an ".astc" image that went to the graphics card as it is, see AstcDecoder.gpuBitmap())
 		if (!lightened && bitmap.image == null && bitmap.__texture != null) lightened = true;
-		if (!lightened && allowGPU && ClientPrefs.data.cacheOnGPU && bitmap.image != null)
+		if (!lightened && allowGPU && (ClientPrefs.data.cacheOnGPU || isGiant(bitmap)) && bitmap.image != null)
 		{
 			bitmap.lock();
 			if (bitmap.__texture == null)
@@ -653,6 +708,14 @@ class Paths
 		graph.destroyOnNoUse = false;
 
 		currentTrackedAssets.set(key, graph);
+		#if MODS_ALLOWED
+		if (file != null && file != key)
+		{
+			imageMods.set(key, currentMod());
+			imageFiles.set(key, file);
+		}
+		else imageMods.remove(key);
+		#end
 		trackLocal(key);
 		return graph;
 	}
@@ -881,8 +944,40 @@ class Paths
 		return CoolUtil.swapChars(path, '~&;:<># \t\n\x0B\x0C\r', ".,'\"%?!").trim().toLowerCase();
 
 	public static var currentTrackedSounds:Map<String, Sound> = [];
+	#if (sys && lime_vorbis)
+	/**
+	 * Set by PlayState while it loads the song's own tracks (its instrumental and vocals): with the Stream Audio option, those are played
+	 * straight from their files (see `songStreamFile()`), each a stream of its own that isn't kept here (two sounds can't share one).
+	 */
+	public static var loadingSongTracks:Bool = false;
+
+	/**
+	 * The file a track of a song (`key` inside the "songs" folder, like `instKey()`) is played from with the Stream Audio option, null when
+	 * it's loaded whole: the option is off, it's loaded already (a script asked for it), or it isn't an OGG with only its audio.
+	 *
+	 * A song's tracks were turned into raw audio before it started: a good fraction of a second on the loading screen (seconds on a weak
+	 * processor), and 10 MB of RAM for each minute of each track (the 3 of Darnell, of 2 minutes, were 63 MB). Played from the file they're
+	 * turned into audio a bit at a time as they play (see `native_audio_buffers` on Project.xml).
+	 */
+	public static function songStreamFile(key:String, modsAllowed:Bool = true):String
+	{
+		if(!ClientPrefs.data.streamAudio || key == null) return null;
+		var file:String = getPath(Language.getFileTranslation(key) + '.$SOUND_EXT', SOUND, 'songs', modsAllowed);
+		if(currentTrackedSounds.exists(file) || !file.toLowerCase().endsWith('.ogg') || !FileSystem.exists(file) || !SoundLoader.streamable(file)) return null;
+		return file;
+	}
+	#end
+
 	public static function returnSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true)
 	{
+		#if (sys && lime_vorbis)
+		if(loadingSongTracks && path == 'songs')
+		{
+			var streamFile:String = songStreamFile(key, modsAllowed);
+			var stream:Sound = (streamFile != null) ? SoundLoader.openStream(streamFile) : null;
+			if(stream != null) return stream;
+		}
+		#end
 		var file:String = getPath(Language.getFileTranslation(key) + '.$SOUND_EXT', SOUND, path, modsAllowed);
 
 		//trace('precaching sound: $file');

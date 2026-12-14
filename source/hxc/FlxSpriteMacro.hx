@@ -30,9 +30,16 @@ class FlxSpriteMacro
 	}
 
 	// Compiled SDK shaders call the native methods directly, outside HXC's memberExtras.
+	// Also: compiled as soon as it's made, not on the frame it's first drawn (see shaders.ShaderCompile)
 	public static macro function buildRuntimeShader():Array<Field>
 	{
 		var fields = Context.getBuildFields();
+		for (field in fields) if (field.name == 'new') switch (field.kind)
+		{
+			case FFun(fn) if (fn.expr != null):
+				fn.expr = macro { ${fn.expr}; shaders.ShaderCompile.now(this); };
+			default:
+		}
 		var aliases = macro class Aliases {
 			@:keep public function getBitmapData(name:String):openfl.display.BitmapData return getSampler2D(name);
 			@:keep public function setBitmapData(name:String, image:openfl.display.BitmapData):Void setSampler2D(name, image);
@@ -80,6 +87,23 @@ class FlxSpriteMacro
 	{
 		var fields:Array<Field> = Context.getBuildFields();
 		if(Lambda.exists(fields, function(field) return field.name == 'setFilters')) return fields;
+
+		// A camera's background that can't be seen (the HUD's and every camera over the game have one with no opacity) isn't drawn.
+		// Flixel fills it on every frame anyway, and OpenFL draws it: a rectangle the size of the screen for each of those cameras, that
+		// costs a phone's graphics card as much as one that's seen. It's still filled where its size matters: a camera with effects,
+		// or a game with them (OpenFL draws those on a picture as big as what's on it)
+		for (field in fields) if (field.name == 'fill') switch (field.kind)
+		{
+			case FFun(fn) if (fn.expr != null):
+				fn.expr = macro
+				{
+					if (!FlxG.renderBlit && FxAlpha <= 0 && graphics == null && !(filtersEnabled && filters != null && filters.length > 0)
+						&& @:privateAccess (FlxG.game == null || FlxG.game._filters == null || FlxG.game._filters.length == 0))
+						return;
+					${fn.expr};
+				};
+			default:
+		}
 
 		var extra = macro class Extra
 		{

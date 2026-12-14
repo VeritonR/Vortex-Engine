@@ -308,17 +308,27 @@ class HxcInstance
 	 */
 	public function findMethod(name:String, fromLevel:Int = 0):Dynamic
 	{
-		for (level in fromLevel...methods.length)
+		for(level in fromLevel...methods.length)
 		{
-			// (the same function object an older object of this module gave out, see passTo())
 			if(adopted != null)
 			{
-				var given:Dynamic = adopted.get(level + '|' + name);
-				if(given != null) return given;
+				var levelMethods = adopted.get(level);
+
+				if(levelMethods != null)
+				{
+					var given:Dynamic = levelMethods.get(name);
+
+					if(given != null)
+						return given;
+				}
 			}
+
 			var method:Dynamic = methods[level].get(name);
-			if(method != null) return method;
+
+			if(method != null)
+				return method;
 		}
+
 		return null;
 	}
 
@@ -328,7 +338,7 @@ class HxcInstance
 	 * from then on, see `passTo()`.
 	 */
 	public var successor(default, null):HxcInstance = null;
-	var adopted:Map<String, Dynamic> = null; //(by "level|name": the functions older objects of this module gave out)
+	var adopted:Map<Int, Map<String, Dynamic>> = null; //(by "level|name": the functions older objects of this module gave out)
 
 	/**
 	 * This module's object is replaced by `next` (the same module, with its variables, see `VSliceScripts.recallModule()`). On
@@ -338,20 +348,45 @@ class HxcInstance
 	 */
 	public function passTo(next:HxcInstance):Void
 	{
-		if(next == null || next == this || next.cls == null || cls == null || next.cls.name != cls.name) return;
+		if(next == null || next == this ||
+			next.cls == null || cls == null ||
+			next.cls.name != cls.name)
+			return;
+
 		successor = next;
-		for (level in 0...methods.length)
-			for (name => method in methods[level])
+
+		for(level in 0...methods.length)
+		{
+			var oldLevel = adopted != null
+				? adopted.get(level) : null;
+
+			for(name => method in methods[level])
 			{
 				if(name == 'new') continue;
-				var key:String = level + '|' + name;
-				var given:Dynamic = (adopted != null && adopted.exists(key)) ? adopted.get(key) : method;
-				if(level < next.methods.length && next.methods[level].exists(name))
+
+				var given:Dynamic =
+					oldLevel != null && oldLevel.exists(name)
+					? oldLevel.get(name) : method;
+
+				if(level < next.methods.length &&
+					next.methods[level].exists(name))
 				{
-					if(next.adopted == null) next.adopted = [];
-					next.adopted.set(key, given);
+					if(next.adopted == null)
+						next.adopted = [];
+
+					var nextLevel = next.adopted.get(level);
+
+					if(nextLevel == null)
+					{
+						nextLevel = new Map<String, Dynamic>();
+						next.adopted.set(level, nextLevel);
+					}
+
+					nextLevel.set(name, given);
 				}
 			}
+		}
+
 		adopted = null;
 	}
 

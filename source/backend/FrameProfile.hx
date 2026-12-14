@@ -38,12 +38,12 @@ class FrameProfile
 		if(ms > 150) count('spike in ' + part);
 	}
 
-	/** What took the most of this frame (from 3 ms up, the 6 biggest). */
+	/** What took the most of this frame (from 1 ms up, the 8 biggest). */
 	public static function frameReport():String
 	{
-		var parts:Array<String> = [for (part in frameTimes.keys()) if(frameTimes.get(part) >= 3) part];
+		var parts:Array<String> = [for (part in frameTimes.keys()) if(frameTimes.get(part) >= 1) part];
 		parts.sort(function(a, b) return Reflect.compare(frameTimes.get(b), frameTimes.get(a)));
-		return [for (part in parts.slice(0, 6)) StringTools.trim(part) + ' ' + Std.int(frameTimes.get(part))].join(', ');
+		return [for (part in parts.slice(0, 8)) StringTools.trim(part) + ' ' + Std.int(frameTimes.get(part))].join(', ');
 	}
 
 	public static function newFrame():Void

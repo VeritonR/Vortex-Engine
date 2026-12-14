@@ -59,6 +59,9 @@ class WaveformDataParser
   {
     if (sound == null) return null;
 
+    // (a song's track played straight from its file is read whole for it, see Paths.songStreamFile)
+    @:privateAccess backend.SoundLoader.fillStreamData(sound._sound);
+
     // Method 1. This only works if the sound has been played before.
     @:privateAccess
     var soundBuffer:Null<lime.media.AudioBuffer> = sound?._channel?.__audioSource?.buffer;

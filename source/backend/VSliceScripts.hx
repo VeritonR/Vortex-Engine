@@ -2348,6 +2348,7 @@ class VSliceScripts
 
 	public static function clearModuleCache():Void
 	{
+		missedStateChange = [];
 		globalModulesByMod.clear();
 		scriptFiles.clear();
 		addedModules = new haxe.ds.ObjectMap();
@@ -2415,6 +2416,7 @@ class VSliceScripts
 
 	static function clear():Void
 	{
+		scriptModCache.clear();
 		funkin.modding.CppiaScripts.reset();
 		kindStyles = [];
 		funkin.data.story.level.LevelRegistry.instance.clearCache();
@@ -2518,7 +2520,14 @@ class VSliceScripts
 				// Only release sprites it added to the song and that Flixel actually destroyed.
 				for (module in leaving)
 					module.releaseDestroyedSongSprites(added);
-				if(!Std.isOfType(next, states.PlayState) && !Std.isOfType(next, states.LoadingState)) return;
+				// (a menu tells its own modules, see `dispatchToModules()`: the ones of the song that aren't the menu's are told with them)
+				if(!Std.isOfType(next, states.PlayState) && !Std.isOfType(next, states.LoadingState))
+				{
+					for (module in leaving) if(!missedStateChange.contains(module)) missedStateChange.push(module);
+					return;
+				}
+				for (module in missedStateChange) if(!leaving.contains(module)) leaving.push(module);
+				missedStateChange = [];
 				HxcRuntime.quietErrors = true; //(what they let go of was the last song's, gone with it)
 				for (module in leaving)
 				{
@@ -2611,12 +2620,31 @@ class VSliceScripts
 
 	static function dispatchCustomEvent(event:funkin.modding.events.ScriptEvent.CustomEventScriptEvent):Void dispatch(event);
 
+	// The modules of the last song a menu doesn't have, which still have to hear the state changed: on V-Slice every module hears of
+	// every one. A module of the same name in two mods is one module on V-Slice, the last mod's; the menus here use that one, and a
+	// song the one of its own mod. That one heard of no state change until the next song: what it made for a song (a black screen,
+	// the lyrics' text) was let go with the song, and it still had it as made, then used it (Spooky Mix's modules, also in another mod)
+	static var missedStateChange:Array<HxcInstance> = [];
+
 	public static function dispatchToModules(event:ScriptEvent):Void
 	{
 		for (module in modules)
 		{
 			var base:Module = cast module.base;
 			if(base.active && wantsState(base)) callEvent(module, event);
+		}
+		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN && missedStateChange.length > 0)
+		{
+			var missed:Array<HxcInstance> = missedStateChange;
+			missedStateChange = [];
+			HxcRuntime.quietErrors = true; //(what they let go of was the last song's, gone with it)
+			for (module in missed)
+			{
+				var base:Module = cast module.base;
+				if(modules.contains(module) || base == null || !base.active || !wantsState(base)) continue;
+				try callEvent(module, event) catch(e:Dynamic) {}
+			}
+			HxcRuntime.quietErrors = false;
 		}
 		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN || event.type == ScriptEventType.STATE_CHANGE_END)
 			StepLog.finishBatch();
@@ -4201,18 +4229,39 @@ class VSliceScripts
 	// ------------------------------------------------------------------------------------------
 
 	// The mod folder a script is from, null if it can't be told
+	static var scriptModCache:Map<String, String> = [];
 	static function getScriptMod(cls:HxcClass):String
 	{
 		#if MODS_ALLOWED
-		var path:String = cls.module.path.replace('\\', '/');
-		if(path.startsWith(PolymodCompat.BASE_FOLDER + '/')) return PolymodCompat.BASE_MOD;
+		var originalPath:String = cls.module.path;
 
-		var root:String = Paths.mods().replace('\\', '/');
-		if(!path.startsWith(root)) return null;
+		if(scriptModCache.exists(originalPath))
+			return scriptModCache.get(originalPath);
 
-		path = path.substr(root.length);
-		var end:Int = path.indexOf('/');
-		return (end > 0) ? path.substr(0, end) : null;
+		var path:String = originalPath.replace('\\', '/');
+		var owner:String = null;
+
+		if(path.startsWith(PolymodCompat.BASE_FOLDER + '/'))
+		{
+			owner = PolymodCompat.BASE_MOD;
+		}
+		else
+		{
+			var root:String = Paths.mods().replace('\\', '/');
+
+			if(path.startsWith(root))
+			{
+				path = path.substr(root.length);
+
+				var end:Int = path.indexOf('/');
+
+				if(end > 0)
+					owner = path.substr(0, end);
+			}
+		}
+
+		scriptModCache.set(originalPath, owner);
+		return owner;
 		#else
 		return null;
 		#end

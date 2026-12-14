@@ -70,7 +70,21 @@ class Main extends Sprite
 
 	public static function main():Void
 	{
+		roomForGarbage();
 		Lib.current.addChild(new Main());
+	}
+
+	// The garbage collector stops the game while it runs (30 ms on a fast PC with a big V-Slice mod, three times that on a slow one), and
+	// it runs each time the game has made as much new memory as it keeps in small things. With twice that room (32 MB at least) it runs
+	// half as often, the same length each time, for some tens of MB more kept free: a song with a big mod stutters every 7 s instead of
+	// every 3.5 s. (Phones keep hxcpp's own: their RAM is tighter. The variables hxcpp reads, HXCPP_TARGET_FREE_SPACE and
+	// HXCPP_MINIMUM_FREE_SPACE, still win when they're set)
+	static function roomForGarbage():Void
+	{
+		#if (cpp && desktop)
+		if(Sys.getEnv('HXCPP_TARGET_FREE_SPACE') == null) untyped __cpp__('hx::sgTargetFreeSpacePercentage = 200');
+		if(Sys.getEnv('HXCPP_MINIMUM_FREE_SPACE') == null) untyped __cpp__('if (hx::sgMinimumFreeSpace < 32 * 1024 * 1024) hx::sgMinimumFreeSpace = 32 * 1024 * 1024');
+		#end
 	}
 
 	public function new()
@@ -192,6 +206,8 @@ class Main extends Sprite
 		backend.TouchControls.init(); //(the menus taken by touching, see backend.TouchMenus)
 		backend.SoundLoader.guardDestroyedSounds();
 		backend.MobileGraphics.apply(); //(phones: the resolution the game is drawn at)
+		backend.MenuSides.install(); //(Widescreen: the menus' backgrounds on the bars around them)
+		backend.FilterResolution.listen(); //(phones: the size the shaders over a camera are drawn at)
 		backend.MobileGraphics.keepVSyncOff(); //(phones: VSync stays off, as the project asks)
 		backend.RotatedCameras.install();
 		backend.WindowFocus.install();

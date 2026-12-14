@@ -9,7 +9,8 @@ package backend;
  * folder: they're a surprise. `Paths.image()` gives them in place of the usual ones while it's their time, unless a mod has
  * its own picture with that name (a mod's menu stays the mod's).
  *
- * The `SEASONAL_THEMES` line of `Project.xml` turns all of it on: without it, the menus are always the usual ones.
+ * The `SEASONAL_THEMES` line of `Project.xml` turns all of it on: without it, the menus are always the usual ones. The "Holiday
+ * Themes" option (Interface) turns it off for a player.
  */
 class Seasonal
 {
@@ -28,6 +29,7 @@ class Seasonal
 	static function get_christmas():Bool
 	{
 		#if SEASONAL_THEMES
+		if (ClientPrefs.data != null && !ClientPrefs.data.seasonalThemes) return false;
 		var today:Date = (fakeDate != null) ? fakeDate : Date.now();
 		return today.getMonth() == 11;
 		#else

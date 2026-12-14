@@ -83,6 +83,14 @@ Lower is faster: 720p is the game's own, Native the screen's (the slowest).",
 			backend.MobileGraphics.RESOLUTIONS);
 		option.onChange = backend.MobileGraphics.apply;
 		addOption(option);
+
+		var option:Option = new Option('Shader Resolution',
+			"The size the shaders over the whole screen are drawn at (the ones of a mod, on its stage or on the game).
+Half is much faster, a bit softer: they're drawn on every pixel, and they slow a phone down the most.",
+			'shaderResolution',
+			STRING,
+			backend.FilterResolution.CHOICES);
+		addOption(option);
 		#end
 
 		super();

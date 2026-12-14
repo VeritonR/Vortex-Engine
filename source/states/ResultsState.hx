@@ -101,6 +101,13 @@ class ResultsState extends MusicBeatState
 	public var cameraScroll:FlxCamera;
 	public var cameraEverything:FlxCamera;
 
+	// The size the screen is laid out on, and how much wider than the game's 1280 it is: with the Widescreen option the screen fills the
+	// window like V-Slice's does (its game is as wide as the window there). What V-Slice places by the screen's width (`FlxG.width`) or by
+	// how much wider than 16:9 it is (`FullScreenScaleMode.gameCutoutSize`) is placed the same way here
+	var screenWidth:Float = FlxG.width;
+	var screenHeight:Float = FlxG.height;
+	var cutout:Float = 0;
+
 	/**
 	 * The character's animations that are texture atlases, shown when the tallies are done counting.
 	 */
@@ -266,13 +273,23 @@ class ResultsState extends MusicBeatState
 		FlxG.cameras.setDefaultDrawTarget(cameraEverything, true);
 		cameraScroll.canvas.rotation = -3.8;
 
+		// (the cameras cover the window, its left edge at 0, see backend.GameScaleMode.widenMenu())
+		if(backend.GameScaleMode.widenMenu(cameraBG))
+		{
+			backend.GameScaleMode.widenMenu(cameraScroll, 1.2);
+			backend.GameScaleMode.widenMenu(cameraEverything);
+			screenWidth = cameraEverything.width;
+			screenHeight = cameraEverything.height;
+			cutout = Math.max(0, screenWidth - FlxG.width);
+		}
+
 		// Background
-		var bg:FlxSprite = FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xFFFECC5C, 0xFFFDC05C], 90);
+		var bg:FlxSprite = FlxGradient.createGradientFlxSprite(Math.ceil(screenWidth), Math.ceil(screenHeight), [0xFFFECC5C, 0xFFFDC05C], 90);
 		bg.scrollFactor.set();
 		bg.cameras = [cameraBG];
 		addLayered(bg, 10);
 
-		bgFlash = FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xFFFFF1A6, 0xFFFFF1BE], 90);
+		bgFlash = FlxGradient.createGradientFlxSprite(Math.ceil(screenWidth), Math.ceil(screenHeight), [0xFFFFF1A6, 0xFFFFF1BE], 90);
 		bgFlash.scrollFactor.set();
 		bgFlash.visible = false;
 		addLayered(bgFlash, 20);
@@ -315,10 +332,12 @@ class ResultsState extends MusicBeatState
 		addLayered(difficulty, 1000);
 		addLayered(songName, 1000);
 
-		clearPercentSmall = new ClearPercentCounter(FlxG.width / 2 + 300, FlxG.height / 2 - 100, 100, true);
+		clearPercentSmall = new ClearPercentCounter(screenWidth / 2 + 300, FlxG.height / 2 - 100, 100, true);
 		clearPercentSmall.visible = false;
 
-		blackTopBar = new FlxSprite().loadGraphic(Paths.image('resultScreen/topBarBlack'));
+		blackTopBar = new FlxSprite();
+		if(cutout > 0) blackTopBar.loadGraphic(wideTopBar()); //(the image is as wide as the game)
+		else blackTopBar.loadGraphic(Paths.image('resultScreen/topBarBlack'));
 		blackTopBar.antialiasing = ClientPrefs.data.antialiasing;
 		blackTopBar.y = -blackTopBar.height;
 		FlxTween.tween(blackTopBar, {y: 0}, 7 / 24, {ease: FlxEase.quartOut, startDelay: 3 / 24, onComplete: function(_) songName.visible = true});
@@ -335,7 +354,7 @@ class ResultsState extends MusicBeatState
 		maskShaderDifficulty.swagMaskX = difficulty.x - 30;
 
 		// The things that pop in, one after the other
-		resultsAnim = makeSparrow(FlxG.width - 1480, -10, 'resultScreen/results');
+		resultsAnim = makeSparrow(screenWidth - (1480 + cutout / 2), -10, 'resultScreen/results');
 		resultsAnim.animation.addByPrefix('result', 'results instance 1', 24, false);
 		resultsAnim.visible = false;
 		addLayered(resultsAnim, 1200);
@@ -436,7 +455,7 @@ class ResultsState extends MusicBeatState
 		new FlxTimer().start(MUSIC_DELAYS[rank] / 24, function(_) withPlayerMod(startMusic));
 
 		rankBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
-		rankBg.scale.set(FlxG.width, FlxG.height);
+		rankBg.scale.set(screenWidth, screenHeight);
 		rankBg.updateHitbox();
 		rankBg.alpha = 0;
 		addLayered(rankBg, 99999);
@@ -490,12 +509,12 @@ class ResultsState extends MusicBeatState
 			{
 				case 'animateatlas':
 					var sprite:AtlasSprite = null;
-					if(animData.scriptClass != null) sprite = makeScriptedAtlas(animData.scriptClass, offsets[0], offsets[1]);
+					if(animData.scriptClass != null) sprite = makeScriptedAtlas(animData.scriptClass, offsets[0] + cutout / 2, offsets[1]);
 					else
 					{
 						// (with V-Slice's "applyStageMatrix", where the art was on its Animate file: Spooky Mix's Perfect characters walk in
 						// from off its stage, and without it they were drawn from somewhere else, off the screen)
-						sprite = new AtlasSprite(offsets[0], offsets[1]);
+						sprite = new AtlasSprite(offsets[0] + cutout / 2, offsets[1]);
 						sprite.loadTextureAtlas(path, null, {applyStageMatrix: (animData.applyStageMatrix == true)});
 					}
 					backend.StepLog.add('Results animation ' + ((animData.scriptClass != null) ? 'of the class ' + animData.scriptClass : '"$path"') + ' at ' + offsets + ': ' + ((sprite != null) ? sprite.describe() : 'not made'));
@@ -517,7 +536,7 @@ class ResultsState extends MusicBeatState
 				case 'sparrow':
 					if(!Paths.fileExists('images/$path.png', IMAGE)) continue;
 
-					var sprite:FlxSprite = makeSparrow(offsets[0], offsets[1], path);
+					var sprite:FlxSprite = makeSparrow(offsets[0] + cutout / 2, offsets[1], path);
 					sprite.animation.addByPrefix('idle', '', 24, false);
 
 					var loopFrame:Null<Int> = animData.loopFrame;
@@ -648,7 +667,7 @@ class ResultsState extends MusicBeatState
 
 		clearPercentLerp = Std.int(Math.max(0, clearPercentTarget - 36));
 
-		var clearPercentCounter:ClearPercentCounter = new ClearPercentCounter(FlxG.width / 2 + 190, FlxG.height / 2 - 70, clearPercentLerp);
+		var clearPercentCounter:ClearPercentCounter = new ClearPercentCounter(screenWidth / 2 + 190 + cutout / 2, FlxG.height / 2 - 70, clearPercentLerp);
 		FlxTween.tween(clearPercentCounter, {curNumber: clearPercentTarget}, 58 / 24, {
 			ease: FlxEase.quartOut,
 			onUpdate: function(_)
@@ -690,7 +709,7 @@ class ResultsState extends MusicBeatState
 
 		var rankTextVert:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankText' + RANK_NAMES[rank]), Y, 0, 30);
 		rankTextVert.antialiasing = ClientPrefs.data.antialiasing;
-		rankTextVert.x = FlxG.width - 44;
+		rankTextVert.x = screenWidth - 44;
 		rankTextVert.y = 100;
 		addLayered(rankTextVert, 990);
 
@@ -703,7 +722,7 @@ class ResultsState extends MusicBeatState
 		{
 			var rankTextBack:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankScroll' + RANK_NAMES[rank]), X, 10, 0);
 			rankTextBack.antialiasing = ClientPrefs.data.antialiasing;
-			rankTextBack.x = FlxG.width / 2 - 320;
+			rankTextBack.x = screenWidth / 2 - 320;
 			rankTextBack.y = 50 + (135 * i / 2) + 10;
 			rankTextBack.cameras = [cameraScroll];
 			addLayered(rankTextBack, 100);
@@ -757,14 +776,16 @@ class ResultsState extends MusicBeatState
 
 		difficulty.x = 555;
 
-		var diffYTween:Float = 122;
+		// (under the black bar on top, which is taller on a wider screen: see wideTopBar(). V-Slice's `blackTopBar.height - 148`)
+		var barDrop:Float = (cutout > 0 && blackTopBar != null) ? Math.max(0, blackTopBar.height - 148) : 0;
+		var diffYTween:Float = 122 + barDrop;
 
 		difficulty.y = -difficulty.height;
 		FlxTween.tween(difficulty, {y: diffYTween}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.8});
 
 		clearPercentSmall.x = (difficulty.x + difficulty.width) + 60;
 		clearPercentSmall.y = -clearPercentSmall.height;
-		FlxTween.tween(clearPercentSmall, {y: 122 - 5}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.85});
+		FlxTween.tween(clearPercentSmall, {y: diffYTween - 5}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.85});
 
 		songName.y = -songName.height;
 		var fuckedupnumber:Float = -(songName.width * 0.5) * Math.sin(songName.angle * Math.PI / 180) - 10;
@@ -801,12 +822,31 @@ class ResultsState extends MusicBeatState
 
 	override function draw():Void
 	{
-		songName.clipRect = FlxRect.get(Math.max(0, 520 - songName.x), 0, FlxG.width, songName.height);
+		songName.clipRect = FlxRect.get(Math.max(0, 520 - songName.x), 0, screenWidth, songName.height);
 
 		// PROBABLY should fix clearPercentSmall, or change how it works
-		clearPercentSmall.forEachAlive(function(spr:FlxSprite) spr.clipRect = FlxRect.get(Math.max(0, 520 - spr.x), 0, FlxG.width, spr.height));
+		clearPercentSmall.forEachAlive(function(spr:FlxSprite) spr.clipRect = FlxRect.get(Math.max(0, 520 - spr.x), 0, screenWidth, spr.height));
 
 		super.draw();
+	}
+
+	/**
+	 * The black bar on top as wide as the screen, the way V-Slice makes it (`BitmapUtil.createResultsBar()`): the image is the game's width.
+	 */
+	function wideTopBar():openfl.display.BitmapData
+	{
+		var width:Int = Math.ceil(screenWidth * 1.011);
+		var height:Int = Math.ceil(width / 8.7);
+		var black = new openfl.display.BitmapData(width, height, true, 0xFF000000);
+		var bitmap = new openfl.display.BitmapData(width, height, true, 0);
+		var area = black.rect.clone();
+		var matrix = new openfl.geom.Matrix();
+		matrix.rotate(-3.8 * Math.PI / 180);
+		matrix.translate(-15, 0);
+		area.width -= 15;
+		bitmap.draw(black, matrix, area, true);
+		black.dispose();
+		return bitmap;
 	}
 
 	override function update(elapsed:Float):Void

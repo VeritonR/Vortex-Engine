@@ -100,8 +100,13 @@ class TestWatch
 	static var stoppedFor:Float = 0;
 	static var stoppedUntil:Float = 0;
 
+	public static var collections(default, null):Int = 0;
+
 	static function collected(_:Dynamic):Void
+	{
 		collectedAt = haxe.Timer.stamp();
+		collections++;
+	}
 
 	static function makeSentinel():Void
 	{
@@ -109,6 +114,47 @@ class TestWatch
 		sentinelMade = haxe.Timer.stamp();
 		cpp.vm.Gc.setFinalizer(sentinel, cpp.Callable.fromStaticFunction(collected));
 	}
+
+	/**
+	 * "--gccount": every 10 seconds, the collections that happened in them, and the longest time one held the game. Nothing else is
+	 * measured, so the garbage made is the game's own.
+	 */
+	public static function countCollections(say:String->Void):Void
+	{
+		if(began == 0) began = haxe.Timer.stamp();
+		holdLimit = 0.003;
+		watchCollector();
+		var from:Float = haxe.Timer.stamp();
+		var counted:Int = 0;
+		var longest:Float = 0;
+		var held:Float = 0;
+		var holds:Int = 0;
+		var heldUntil:Float = 0;
+		FlxG.stage.addEventListener(Event.ENTER_FRAME, function(_)
+		{
+			if(collectedAt > sentinelMade) makeSentinel();
+			if(stoppedUntil > heldUntil)
+			{
+				heldUntil = stoppedUntil;
+				longest = Math.max(longest, stoppedFor);
+				held += stoppedFor;
+				holds++;
+			}
+			var now:Float = haxe.Timer.stamp();
+			if(now - from < 10) return;
+			say('GCCOUNT ' + time() + 's on ' + Type.getClassName(Type.getClass(FlxG.state)) + ': ' + (collections - counted)
+				+ ' collections in ' + Std.int(now - from) + ' s, the game held ' + holds + ' times for ' + Std.int(held * 1000) + ' ms (the longest ~'
+				+ Std.int(longest * 1000) + ' ms), memory '
+				+ Std.int(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE) / 1048576) + ' MB');
+			counted = collections;
+			longest = 0;
+			held = 0;
+			holds = 0;
+			from = now;
+		});
+	}
+
+	static var holdLimit:Float = 0.025; //(a hold shorter than that isn't told: --gccount tells them from 3 ms)
 
 	static function watchCollector():Void
 	{
@@ -120,7 +166,7 @@ class TestWatch
 				var before:Float = haxe.Timer.stamp();
 				Sys.sleep(0.001);
 				var after:Float = haxe.Timer.stamp();
-				if(after - before < 0.025) continue;
+				if(after - before < holdLimit) continue;
 				stoppedFor = after - before;
 				stoppedUntil = after;
 			}
@@ -138,6 +184,7 @@ class TestWatch
 	 */
 	public static function events(say:String->Void):Void
 	{
+		#if sys backend.SoundLoader.recentStreams = []; #end //(the sounds played from their files aren't in Paths' list, see check())
 		if(began == 0) began = haxe.Timer.stamp();
 		var lastScreens:String = '';
 		var playing:haxe.ds.ObjectMap<flixel.sound.FlxSound, Dynamic> = new haxe.ds.ObjectMap();
@@ -183,6 +230,15 @@ class TestWatch
 				name = file;
 				break;
 			}
+		#if sys
+		if(name == null && SoundLoader.recentStreams != null)
+			for (stream in SoundLoader.recentStreams)
+				if(stream.sound == sound._sound)
+				{
+					name = stream.file;
+					break;
+				}
+		#end
 		if(name == null) name = (sound == FlxG.sound.music) ? 'the music' : 'a sound';
 		var song:String = (states.PlayState.instance != null) ? ' song ' + Std.int(Conductor.songPosition) : '';
 		say('SOUND ' + time() + 's $name$song');

@@ -999,10 +999,12 @@ class Stage extends funkin.modding.ScriptedBase
 		if(layers == null) loadLayers();
 
 		// things that were given a layer after being added. Only the stage's own, like V-Slice's, which sorts its group: what a script
-		// put on the song's screen itself (a mod's hold covers over the notes) stays where it put it, it was taken under the notes
+		// put on the song's screen itself (a mod's hold covers over the notes) stays where it put it, it was taken under the notes.
+		// One with no layer is on 0, where V-Slice has everything to start with (a group, which has no `zIndex` here: the houses a
+		// stage script put behind its characters were in front of them)
 		for (member in game.members)
 		{
-			if(member == null || getLayer(member) == null || !owns(member)) continue;
+			if(member == null || !owns(member)) continue;
 
 			var known:Bool = false;
 			for (entry in layers)
@@ -1011,7 +1013,11 @@ class Stage extends funkin.modding.ScriptedBase
 					known = true;
 					break;
 				}
-			if(!known) layers.push({object: member, zIndex: getLayer(member)});
+			if(!known)
+			{
+				var layer:Null<Float> = getLayer(member);
+				layers.push({object: member, zIndex: (layer != null) ? layer : 0});
+			}
 		}
 
 		var added:Array<FlxBasic> = addedSinceSort;

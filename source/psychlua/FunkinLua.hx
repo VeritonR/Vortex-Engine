@@ -1993,6 +1993,7 @@ class FunkinLua {
 				if(found)
 				{
 					runtimeShaders.set(name, [frag, vert]);
+					shaders.ShaderCompile.code(frag, vert); //(compiled now, not when something shows it in the middle of the song)
 					//trace('Found shader $name!');
 					return true;
 				}

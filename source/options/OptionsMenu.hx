@@ -157,6 +157,10 @@ class OptionsMenu extends MusicBeatSubstate
 
 		FlxG.mouse.visible = true;
 
+		// (over the main menu, which with the Widescreen option covers the whole window on its camera: this one is made for the game's
+		// 1280x720, in the middle of it, where the taps are)
+		if(inMainMenu) backend.GameScaleMode.narrowMenu(FlxG.camera);
+
 		bfBackdrop = DarkMenu.addBackground(this).icons;
 
 		content = new FlxSpriteGroup();
@@ -790,6 +794,7 @@ class OptionsMenu extends MusicBeatSubstate
 		if(inMainMenu)
 		{
 			exiting = true;
+			backend.GameScaleMode.widenMenuAgain(FlxG.camera);
 			close();
 			if(onClosed != null) onClosed();
 			return;

@@ -53,6 +53,8 @@ import sys.io.File;
  * --events             Each screen that opens and each sound that starts, with its time.
  * --checkpng=FOLDER,FOLDER,FILE  Compares the engine's PNG decoder with lime's on every PNG of those folders, and writes it on that file.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
+ * --gccount            Every 10 seconds, how many times the garbage collector ran, and how long it held the game: without --perf and
+ *                      --hitches, whose own measuring makes garbage of its own (what the game makes by itself is what this is for).
  * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
  *                      "vslicefreeplay"), to find what a menu leaves behind for the song.
  * --skipdialogue       Goes through a V-Slice dialogue by itself: skips it a second and a half after it shows up.
@@ -908,6 +910,9 @@ class DirectPlay
 			TestWatch.hitches((limit > 0) ? limit : 0.05, say);
 		}
 		if(options.exists('events')) TestWatch.events(say);
+		#if cpp
+		if(options.exists('gccount')) TestWatch.countCollections(say);
+		#end
 
 		// The game pauses itself while its window isn't the one being used (an option of the game). Nobody is there to click on it
 		// when it's opened like this, and whatever else is going on in the computer can leave it waiting on the title screen forever

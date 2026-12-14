@@ -154,6 +154,8 @@
 	<source path="fixes/hxvlc-2.3.5" if="VIDEOS_ALLOWED" />
 	<!-- The same for OpenFL 9.5.2: shaders that don't compile on phones are tried again written by their rules -->
 	<source path="fixes/openfl-9.5.2" />
+	<!-- The same for lime 8.3.2: a sound played from its file turns only its first parts into audio when it starts or comes back from a pause, the rest a little at a time -->
+	<source path="fixes/lime-8.3.2" />
 	<!-- The same for flixel 6.1.2: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->
 	<source path="fixes/flixel-6.1.2" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
@@ -200,6 +202,13 @@
 
 	<!--Disable the Flixel core focus lost screen-->
 	<haxedef name="FLX_NO_FOCUS_LOST_SCREEN" />
+
+	<!-- Sounds played straight from their files (songs and the menus' music, see Paths.songStreamFile) keep 8 parts of 0.27 s
+	     ready instead of lime's 3: a freeze of the game shorter than 2 seconds (a mod loading a big character mid-song) doesn't leave
+	     the music without audio, as it did with 0.8 s. All of them are turned into audio each time a sound starts or jumps, so more
+	     parts make that longer (12 were 8 ms more for each track, on a strong processor): only the first 3 are, the rest on the next
+	     frames (see "fixes/lime-8.3.2") -->
+	<haxedef name="native_audio_buffers" value="8" />
 	
 	<!-- Show debug traces for hxCodec -->
 	<haxedef name="HXC_DEBUG_TRACE" if="debug" />
@@ -219,9 +228,10 @@
 	<haxedef name="HXCPP_STACK_LINE" if="CRASH_HANDLER" />
 	<haxedef name="HXCPP_STACK_TRACE" if="CRASH_HANDLER" />
 
-	<!--Phones: hxcpp's generational garbage collector, about half the time spent collecting and fewer stutters in songs.
-		It's marked as experimental by hxcpp: if the APK gets unexpected crashes, take this line out to go back to the usual one-->
-	<!-- <haxedef name="HXCPP_GC_GENERATIONAL" if="android" /> -->
+	<!--hxcpp's generational garbage collector (PC and phones): it looks at the new objects only most of the time, so the stops it makes
+		during songs are shorter. It's marked as experimental by hxcpp: if the game gets crashes no one can explain, take this line out
+		to go back to the usual one (then compile from zero: every file changes)-->
+	<haxedef name="HXCPP_GC_GENERATIONAL" />
 	
 	<!--Disable deprecated warnings-->
 	<haxedef name='no-deprecation-warnings' />
