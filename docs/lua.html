@@ -80,6 +80,7 @@
 				<span class="link-note">https://shadowmario.github.io/psychengine.lua/</span>
 			</div>
 		</div>
+		<p><strong>Writing scripts in VS Code?</strong> The <a href="modding.html#vscode">Vortex Engine extension</a> suggests everything on this page as you type, with its arguments and text, next to a Psych Engine autocomplete extension.</p>
 		<p><strong>V-Slice (.hxc) scripts.</strong> Use <code>funkin.data.song.SongRegistry.instance.listAllDifficulties(playerId)</code> for a player’s difficulty IDs and <code>funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(playerId)</code> for their saved seen flag. In Character Select, <code>onCharacterSelect</code>, <code>onCharacterConfirm</code> and <code>onCharacterDeselect</code> receive an event with <code>characterId</code>.</p>
 		<p><strong>Compiled Polymod classes.</strong> An .hxc script can import a class by the name its compiled module exports. Use <code>funkin.modding.CppiaScripts.exists(name)</code> to check for an optional class before calling <code>CppiaScripts.create(name, args)</code>. Restart the game after replacing a compiled file so hxcpp links the new version.</p>
 		<p><strong>Touch and memory in V-Slice 0.9 scripts.</strong> A <code>funkin.touch.ui.FunkinButton</code> sends <code>onDown</code>, <code>onOut</code> and <code>onUp</code>. A <code>FunkinHint</code> following a note can use <code>columnWidth</code> to limit its hit area. Read <code>funkin.util.mobile.DeviceTierUtil.tier</code> to choose the detail level of a mod's effects. With a mod-owned <code>funkin.util.assets.StagedCache</code>, call <code>preparePurgeCache()</code>, fetch the keys still needed with <code>get()</code>, then call <code>purgeCache()</code>.</p>
@@ -563,14 +564,14 @@ setProperty('sun.shadows', true)</code></pre>
 				<p class="example-note">The sword follows the hero's right hand in every animation.</p>
 			</article>
 			<article class="fn" id="set3DPosition">
-				<h3><span class="name">set3DPosition</span><span class="args">(tag, x, y, z)</span> · <span class="name">set3DRotation</span><span class="args">(tag, angleX, angleY, angleZ)</span> · <span class="name">set3DScale</span><span class="args">(tag, x, ?y, ?z)</span> · <span class="name">look3DAt</span><span class="args">(tag, x, y, z)</span> · <span class="name">get3DWorldPosition</span><span class="args">(tag, ?bone)</span><span class="ret"></span><a class="anchor" href="#set3DPosition">#</a></h3>
+				<h3><span class="name">set3DPosition</span><span class="args">(tag:String, x:Float, y:Float, z:Float)</span><span class="ret">:Bool</span> · <span class="name">set3DRotation</span><span class="args">(tag:String, angleX:Float, angleY:Float, angleZ:Float)</span><span class="ret">:Bool</span> · <span class="name">set3DScale</span><span class="args">(tag:String, x:Float, ?y:Float, ?z:Float)</span><span class="ret">:Bool</span> · <span class="name">look3DAt</span><span class="args">(tag:String, x:Float, y:Float, z:Float)</span><span class="ret">:Bool</span> · <span class="name">get3DWorldPosition</span><span class="args">(tag:String, ?bone:String)</span><span class="ret">:Table</span><a class="anchor" href="#set3DPosition">#</a></h3>
 				<p>Moves, turns (in degrees) and sizes something of a scene; <code>look3DAt</code> turns it to face a point; <code>get3DWorldPosition</code> gives where it (or one of its bones) is, as <code>{x, y, z}</code>.</p>
 <pre><code class="language-lua">local head = get3DWorldPosition('fox', 'b_Head_05')
 set3DPosition('marker', head.x, head.y + 0.3, head.z)</code></pre>
 				<p class="example-note">A marker floats over the fox's head.</p>
 			</article>
 			<article class="fn" id="play3DAnimation">
-				<h3><span class="name">play3DAnimation</span><span class="args">(tag:String, name:String, ?loop:Bool = true, ?fade:Float = 0.2, ?speed:Float = 1, ?force:Bool = false)</span> · <span class="name">stop3DAnimation</span><span class="args">(tag:String, ?keepPose:Bool)</span> · <span class="name">get3DAnimations</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#play3DAnimation">#</a></h3>
+				<h3><span class="name">play3DAnimation</span><span class="args">(tag:String, name:String, ?loop:Bool = true, ?fade:Float = 0.2, ?speed:Float = 1, ?force:Bool = false)</span><span class="ret">:Bool</span> · <span class="name">stop3DAnimation</span><span class="args">(tag:String, ?keepPose:Bool = false)</span><span class="ret">:Bool</span> · <span class="name">get3DAnimations</span><span class="args">(tag:String)</span><span class="ret">:Table</span><a class="anchor" href="#play3DAnimation">#</a></h3>
 				<p>Plays one of a model's animations, going to it from the last one over <code>fade</code> seconds. <code>on3DAnimationFinished(tag, name)</code> is called when one that doesn't loop ends, <code>on3DAnimationLoop(tag, name)</code> when one loops. <code>setProperty('fox.animation.paused', true)</code> pauses it, <code>animation.timeScale</code> changes its speed.</p>
 <pre><code class="language-lua">function onBeatHit()
     if curBeat == 16 then play3DAnimation('fox', 'Walk', true, 0.5) end
@@ -578,13 +579,13 @@ end</code></pre>
 				<p class="example-note">The fox slows from running to walking over half a second on beat 16.</p>
 			</article>
 			<article class="fn" id="play3DAnimationLayer">
-				<h3><span class="name">play3DAnimationLayer</span><span class="args">(tag:String, layer:String, name:String, ?weight:Float = 1, ?loop:Bool = true, ?bones:Table)</span> · <span class="name">set3DAnimationLayerWeight</span><span class="args">(tag, layer, weight)</span> · <span class="name">stop3DAnimationLayer</span><span class="args">(tag, layer)</span><span class="ret">:Bool</span><a class="anchor" href="#play3DAnimationLayer">#</a></h3>
+				<h3><span class="name">play3DAnimationLayer</span><span class="args">(tag:String, layer:String, name:String, ?weight:Float = 1, ?loop:Bool = true, ?bones:Table)</span> · <span class="name">set3DAnimationLayerWeight</span><span class="args">(tag:String, layer:String, weight:Float)</span> · <span class="name">stop3DAnimationLayer</span><span class="args">(tag:String, layer:String)</span><span class="ret">:Bool</span><a class="anchor" href="#play3DAnimationLayer">#</a></h3>
 				<p>Another animation on top of the one playing, with a weight from 0 to 1, only on those bones (and the ones under them) when given.</p>
 <pre><code class="language-lua">play3DAnimationLayer('fox', 'look', 'Survey', 0.7, true, {'b_Neck_04'})</code></pre>
 				<p class="example-note">The fox keeps walking while its head looks around.</p>
 			</article>
 			<article class="fn" id="set3DMaterial">
-				<h3><span class="name">set3DMaterial</span><span class="args">(tag:String, material:String, property:String, value:Dynamic)</span> · <span class="name">get3DMaterials</span><span class="args">(tag:String)</span> · <span class="name">get3DNodes</span><span class="args">(tag:String)</span><span class="ret">:Bool</span><a class="anchor" href="#set3DMaterial">#</a></h3>
+				<h3><span class="name">set3DMaterial</span><span class="args">(tag:String, material:String, property:String, value:Dynamic)</span><span class="ret">:Bool</span> · <span class="name">get3DMaterials</span><span class="args">(tag:String)</span><span class="ret">:Table</span> · <span class="name">get3DNodes</span><span class="args">(tag:String)</span><span class="ret">:Table</span><a class="anchor" href="#set3DMaterial">#</a></h3>
 				<p>Changes a material of a model (<code>""</code>: all of them): <code>"color"</code>, <code>"alpha"</code>, <code>"metallic"</code>, <code>"roughness"</code>, <code>"emissive"</code> (a color), <code>"emissiveStrength"</code>, <code>"unlit"</code>, <code>"doubleSided"</code>, <code>"alphaMode"</code>, <code>"alphaCutoff"</code>, <code>"texture"</code> (an image of <code>images/</code>). <code>get3DMaterials</code> and <code>get3DNodes</code> give the names of its materials and of its parts and bones.</p>
 <pre><code class="language-lua">set3DMaterial('ball', '', 'metallic', 1)
 set3DMaterial('ball', '', 'roughness', 0.2)</code></pre>
@@ -635,6 +636,7 @@ end</code></pre>
 			Scripts get each one by its tag, like a Lua sprite: <code>setProperty('pico2.alpha', 0.5)</code>, <code>playAnim('pico2', 'singUP', true)</code>.
 			A "Change Character" event with the tag as its first value changes that extra character.</p>
 			<p>Use a tag with <code>characterDance</code>, <code>cameraSetTarget</code>, <code>addCharacterToList</code>, <code>getCharacterX</code>, <code>getCharacterY</code>, <code>setCharacterX</code> or <code>setCharacterY</code>. X and Y refer to the extra sprite's world coordinates. Moving one extra also moves the characters cached for that tag.</p>
+			<p>When extra characters' own strumlines are lined up by the song, every arrow is made smaller to fit: <code>getPropertyFromClass('backend.ExtraKeys', 'fitScale')</code> says by how much (1 when it's their usual size).</p>
 			<p><code>extraSection</code> holds the section's tag or <code>nil</code> when unset. <code>onMoveCamera</code> receives the tag when a section focuses on that extra. The <code>Hey!</code> and <code>Alt Idle Animation</code> events also accept a tag in value 1.</p>
 			<article class="fn" id="addExtraCharacter">
 				<h3><span class="name">addExtraCharacter</span><span class="args">(tag:String, character:String, ?side:String = 'opponent', ?x:Float = 0, ?y:Float = 0, ?singsAll:Bool = false, ?behind:Bool = false)</span><span class="ret">:Bool</span><a class="anchor" href="#addExtraCharacter">#</a></h3>
@@ -950,6 +952,33 @@ end</code></pre>
     cameraFlash('camGame', 'FFFFFF', 0.5)
 end</code></pre>
 				<p class="example-note">A white flash hides the moment the stage changes.</p>
+			</article>
+			<article class="fn" id="on3DAnimationFinished">
+				<h3><span class="name">on3DAnimationFinished</span><span class="args">(tag:String, name:String)</span><a class="anchor" href="#on3DAnimationFinished">#</a></h3>
+				<p>An animation of a 3D model that doesn't loop ended (see <a href="#play3DAnimation"><code>play3DAnimation</code></a>).</p>
+				<ul class="params">
+					<li><code>tag</code> <span class="type">String</span> the model</li>
+					<li><code>name</code> <span class="type">String</span> the animation that ended</li>
+				</ul>
+<pre><code class="language-lua">function on3DAnimationFinished(tag, name)
+    if tag == 'fox' and name == 'Jump' then
+        play3DAnimation('fox', 'Run')
+    end
+end</code></pre>
+				<p class="example-note">The fox goes back to running after a jump.</p>
+			</article>
+			<article class="fn" id="on3DAnimationLoop">
+				<h3><span class="name">on3DAnimationLoop</span><span class="args">(tag:String, name:String)</span><a class="anchor" href="#on3DAnimationLoop">#</a></h3>
+				<p>An animation of a 3D model that loops started over.</p>
+				<ul class="params">
+					<li><code>tag</code> <span class="type">String</span> the model</li>
+					<li><code>name</code> <span class="type">String</span> the animation</li>
+				</ul>
+<pre><code class="language-lua">local laps = 0
+function on3DAnimationLoop(tag, name)
+    if tag == 'fox' and name == 'Run' then laps = laps + 1 end
+end</code></pre>
+				<p class="example-note">Counts how many times the fox's run went around.</p>
 			</article>
 		</section>
 

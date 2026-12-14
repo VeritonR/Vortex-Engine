@@ -53,3 +53,8 @@ art/tools/bf_vslice_frames.py
 
 # marks an official build (see source/backend/macro/OfficialBuild.hx)
 source/backend/macro/OFFICIAL
+
+# The VS Code extension and its generator (kept only on this PC)
+art/vscode-extension/
+art/build_vscode_extension.hxml
+art/tools/BuildVSCodeExtension.hx

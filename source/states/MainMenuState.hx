@@ -21,7 +21,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 {
 	public static var psychEngineVersion:String = '1.0.4';
 	public static var vSliceVersion:String = '0.9 Preview #4';
-	public static var vortexEngineVersion:String = '1.8'; // This is also used for Discord RPC
+	public static var vortexEngineVersion:String = '1.8.1'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
 
 	// (V-Slice's name for it: the option the menu opens on)

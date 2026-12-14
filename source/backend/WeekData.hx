@@ -135,7 +135,7 @@ class WeekData {
 		// Polymod (V-Slice) content doesn't have week files, its weeks come from the levels and songs it has,
 		// and the songs shown depend on the player picked on Character Select
 		PlayableCharacters.clearCache();
-		PolymodCompat.clearCache();
+		PolymodCompat.clearCache(true); //(what didn't change on the files is kept)
 
 		// The base game's own comes first: the Erect remixes, the Pico mixes and the weeks Psych's format doesn't have
 		addPolymodWeeks(PolymodCompat.BASE_MOD, isStoryMode);
@@ -166,6 +166,7 @@ class WeekData {
 
 		for (mod in Mods.parseList().enabled)
 			addPolymodWeeks(mod, isStoryMode);
+		PolymodCompat.stampLater();
 		#end
 	}
 

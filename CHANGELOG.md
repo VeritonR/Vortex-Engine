@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.1 (Unreleased)
+## v1.8.1
 
 ### Custom menus
 
@@ -28,7 +28,13 @@
 - A tab on the left edge of the screen (or Ctrl + F) opens the list of characters, which goes from the top of the screen to the bottom. A field at its top searches by name while you type: UP/DOWN go through what was found and ENTER opens it. The list scrolls with the mouse wheel or by dragging it with the mouse. A drag never picks a character, and a click that stops the list while it is still sliding only stops it. The animation list moved a little to the right to make room for the tab.
 - The lists of characters only show characters that can be opened. The game's list had "pico-player", which has no file, so picking it did nothing.
 
+### VS Code extension
+
+- New VS Code extension for modders, Vortex Engine Script AutoComplete, on the VS Code extension store: it suggests what Vortex Engine adds while a script is written, with what each function does and its arguments on hover and as you type. In `.lua` it lists the Lua functions, callbacks and variables, and the properties inside `setProperty`. In `.hx` song scripts it lists `game.` and `FlxColor`. In the `states` folder each screen gets its own callbacks, functions and main menu buttons. In `.hxc` it covers the V-Slice classes, their imports and the functions to `override`. It only lists what Vortex adds, so it works next to a Psych Engine autocomplete extension, such as Funkin Script AutoComplete, without showing anything twice. A setting turns it off.
+- The Lua page now documents `on3DAnimationFinished` and `on3DAnimationLoop`, and the types of every 3D function's arguments and results.
+
 ### Fixes
+- When a V-Slice script changes the health bar (its colors, for example), the colored part now sits 4 pixels inside the frame and is 8 pixels smaller, as in V-Slice. Before, it used Psych's 3 pixels while being drawn over the frame, so it covered most of the frame's border and looked out of place.
 - A camera a script turns on its side (a camera of its own for the opponent's notes, for example) with shaders over it no longer cuts off what it shows near one side of the screen: long notes ended in the middle of nowhere. Turned sideways, a camera taller than it is wide also shows its whole width again, as in Psych.
 - The hold covers of receptors a Psych script puts on a camera of its own now follow them there instead of staying in the middle of the screen. When a script gives the receptors a picture of its own, such as pixel arrows scaled 6 times on a song that isn't pixel, the covers keep the size of the receptors instead of growing huge.
 
@@ -51,6 +57,7 @@
 
 ### Performance
 
+- Freeplay no longer reads every V-Slice mod's songs, levels and characters again each time it opens. They're kept while their files stay the same, and a mod is read again when one of them changes (an edited metadata file shows up). With 17 V-Slice mods, reopening Freeplay (after a song, for example) went from 375 to 198 ms on a computer. The first opening also got a bit faster: the base game's weeks are read once instead of once per mod.
 - Game Over prepares eligible character images in the background during countdown. The character and audio load on defeat, with streaming for compatible OGG loops.
 - Song loading avoids repeated section searches. Notes reuse receptor direction calculations, and script callbacks and beat timing create fewer temporary objects during play.
 - Song loading skips decoding the full pause track. The pause menu streams compatible OGG music when opened, including when switching to Options.

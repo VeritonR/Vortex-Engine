@@ -136,6 +136,8 @@ class Bar extends FlxSpriteGroup
 	 */
 	public var bgApart(default, null):Bool = false;
 
+	static inline final VSLICE_INSET:Int = 4;
+
 	public function separateBg():Void
 	{
 		if(bgApart || bg == null || leftBar == null || rightBar == null) return;
@@ -146,9 +148,16 @@ class Bar extends FlxSpriteGroup
 		remove(bg, true);
 		insert(0, bg);
 
-		// (where the colors start, as it is now: nothing moves)
-		@:bypassAccessor x = leftBar.x + barOffset.x;
-		@:bypassAccessor y = leftBar.y + barOffset.y;
+		// (the colors 4 pixels inside of the frame and 8 smaller than it, like V-Slice's FlxBar is made from its healthBarBG: the 3 of
+		// Psych's bar, now over the frame instead of under it, covered most of its border and looked out of place)
+		var frameX:Float = bg.x;
+		var frameY:Float = bg.y;
+		barOffset.set(VSLICE_INSET, VSLICE_INSET);
+		@:bypassAccessor barWidth = Std.int(Math.max(1, bg.width - VSLICE_INSET * 2));
+		@:bypassAccessor barHeight = Std.int(Math.max(1, bg.height - VSLICE_INSET * 2));
+		@:bypassAccessor x = frameX + barOffset.x;
+		@:bypassAccessor y = frameY + barOffset.y;
+		regenerateClips();
 		var oldScale:FlxPoint = scale;
 		scale = new FlxCallbackPoint(function(point:FlxPoint) {
 			for (part in [leftBar, rightBar])

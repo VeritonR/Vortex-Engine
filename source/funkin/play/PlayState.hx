@@ -342,7 +342,7 @@ class PlayState
 		barInitialized = true;
 		var source = game.healthBar;
 		source.separateBg();
-		initialBar = new flixel.ui.FlxBar(source.leftBar.x, source.leftBar.y, RIGHT_TO_LEFT,
+		initialBar = new flixel.ui.FlxBar(source.x, source.y, RIGHT_TO_LEFT, //(where the colors start: see objects.Bar.separateBg())
 			source.barWidth, source.barHeight, null, "", 0, 2);
 		initialBar.createFilledBar(source.leftBar.color, source.rightBar.color);
 		initialBar.scrollFactor.set();

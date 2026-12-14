@@ -31,6 +31,14 @@ typedef PolymodWeek =
 	var file:WeekFile;
 }
 
+// (see PolymodCompat.dataStamps: "ready" once a thread got the dates of the files, ~0.1 ms each on Windows)
+typedef DataStamps =
+{
+	var context:String;
+	var files:Array<{path:String, exists:Bool, stamp:String}>;
+	var ready:Bool;
+}
+
 typedef PolymodData =
 {
 	var songs:Map<String, VSliceSong>; //Key is the formatted folder name
@@ -82,6 +90,16 @@ class PolymodCompat
 	static var modIds:Map<String, String> = [];
 	static var modNeeds:Map<String, Array<String>> = [];
 	static var dataCache:Map<String, PolymodData> = [];
+
+	/**
+	 * What `getData()` read of each mod (its files and folders, with their dates and sizes) and what else it depended on, so that
+	 * `clearCache(true)` keeps a mod's songs and weeks while none of that changed. Opening Freeplay read every V-Slice mod's metadata,
+	 * levels and characters again each time (~0.25 s with ~45 mods on a computer), only to find what it had found before.
+	 */
+	static var dataStamps:Map<String, DataStamps> = [];
+	static var noting:Array<{path:String, exists:Bool, stamp:String}> = null;
+	static var baseWeekSongs:Array<String> = null;
+	static var contextNow:String = null;
 
 	/**
 	 * Looks for the Polymod mods inside the mods folder again.
@@ -166,10 +184,22 @@ class PolymodCompat
 	/**
 	 * Forgets the songs and weeks that were read, so changes made to the files show up without restarting.
 	 */
-	public static function clearCache():Void
+	public static function clearCache(keepUnchanged:Bool = false):Void
 	{
 		#if HSCRIPT_ALLOWED funkin.data.story.level.LevelRegistry.instance.clearCache(); #end
-		dataCache = [];
+		contextNow = null;
+		baseWeekSongs = null;
+		var kept:Map<String, PolymodData> = [];
+		if(keepUnchanged)
+		{
+			var context:String = dataContext();
+			for (mod => data in dataCache)
+				if(isUnchanged(mod, context))
+					kept.set(mod, data);
+		}
+		for (mod in [for (key in dataStamps.keys()) key])
+			if(!kept.exists(mod)) dataStamps.remove(mod);
+		dataCache = kept;
 		otherModFiles = [];
 		chartFiles = [];
 		PolymodMerge.clearCache();
@@ -499,6 +529,70 @@ class PolymodCompat
 		return '$mod/levels/$levelId';
 	}
 
+	// "date:size" of a file or folder, "-" when it isn't there (a folder's date changes when something is added to it or taken out)
+	static function stampOf(path:String, existed:Bool = false):String
+	{
+		#if sys
+		// (a file that was there is only asked about: on phones looking for one that isn't is what's slow)
+		if(!existed && !FileSystem.exists(path)) return '-';
+		try
+		{
+			var stat = FileSystem.stat(path);
+			return stat.mtime.getTime() + ':' + stat.size;
+		}
+		catch(e:Dynamic) {}
+		return '-';
+		#else
+		return '';
+		#end
+	}
+
+	// (only which ones: their dates are asked for on another thread, see stampLater())
+	static inline function note(path:String, exists:Bool = false):Void
+	{
+		if(noting != null && path != null) noting.push({path: path, exists: exists, stamp: null});
+	}
+
+	/**
+	 * Gets the dates and sizes of the files the mods' songs and weeks were just read from, on a thread of its own: asking for them was
+	 * ~80 ms more on the first time Freeplay was opened. A mod whose dates aren't there yet when it's asked about again is read again.
+	 */
+	public static function stampLater():Void
+	{
+		#if sys
+		var waiting:Array<DataStamps> = [for (stamps in dataStamps) if(!stamps.ready) stamps];
+		if(waiting.length < 1) return;
+		sys.thread.Thread.create(function()
+		{
+			for (stamps in waiting)
+			{
+				for (file in stamps.files) file.stamp = stampOf(file.path, file.exists);
+				stamps.ready = true;
+			}
+		});
+		#end
+	}
+
+	// What getData() depends on besides the mod's own files: the mods turned on (where files are looked for), the player picked on
+	// Character Select (the songs and difficulties shown for it), the Freeplay style and the order of the base game's weeks
+	static function dataContext():String
+	{
+		if(contextNow != null) return contextNow;
+		var player:PlayableCharacter = PlayableCharacters.getCurrent();
+		var playerText:String = (player != null) ? player.id + '/' + (player.ownedChars != null ? player.ownedChars.join(',') : '') + '/' + player.showUnownedChars : '';
+		return contextNow = Mods.parseList().enabled.join('|') + '#' + playerText + '#' + ClientPrefs.data.freeplayStyle + '#' + baseSongOrder().join(',');
+	}
+
+	static function isUnchanged(mod:String, context:String):Bool
+	{
+		var stamps = dataStamps.get(mod);
+		if(stamps == null || !stamps.ready || stamps.context != context) return false;
+		for (file in stamps.files)
+			if(stampOf(file.path, file.stamp != '-') != file.stamp)
+				return false;
+		return true;
+	}
+
 	public static function getWeeks(mod:String):Array<PolymodWeek>
 	{
 		return isPolymod(mod) ? getData(mod).weeks : [];
@@ -512,16 +606,40 @@ class PolymodCompat
 		data = {songs: [], weeks: []};
 		dataCache.set(mod, data);
 
+		var outerNoting = noting;
+		noting = [];
+		var context:String = dataContext();
+		try
+		{
+			readData(mod, data);
+		}
+		catch(e:Dynamic)
+		{
+			noting = outerNoting;
+			throw e;
+		}
+		dataStamps.set(mod, {context: context, files: noting, ready: false});
+		noting = outerNoting;
+		return data;
+	}
+
+	static function readData(mod:String, data:PolymodData):Void
+	{
+
 		// Songs
 		var songOrder:Array<String> = [];
 		var iconCache:Map<String, String> = [];
 
 		// (on 0.9 a song's chart, metadata and audio are in "gameplay/songs/<id>/", on 0.8 its data was in "data/songs/<id>/")
 		{
+			var root:String = haxe.io.Path.addTrailingSlash(Paths.mods(mod));
+			note(root + VSliceLayout.SONGS);
+			note(root + 'data/songs');
 			for (entry in VSliceLayout.songFolders(Paths.mods(mod)))
 			{
 				var id:String = entry.id;
 				var songFolder:String = entry.folder;
+				note(songFolder, true); //(its files added, renamed or taken out)
 
 				var variations:Array<VSliceVariation> = [];
 				var prefix:String = '$id-metadata'.toLowerCase();
@@ -537,6 +655,7 @@ class PolymodCompat
 					var chartPath:String = songFolder + '$id-chart$suffix.json';
 					if(!FileSystem.exists(chartPath)) continue;
 
+					note(songFolder + file, true);
 					var metadata:Dynamic = readSongMetadata(songFolder + file);
 					if(metadata == null || metadata.playData == null) continue;
 
@@ -585,6 +704,9 @@ class PolymodCompat
 		var levelSongOrder:Array<String> = []; //(the songs in the order of the levels, which is the one of V-Slice's Freeplay)
 
 		// (on 0.9 they're in "ui/story-mode/levels", on 0.8 in "data/levels")
+		var levelsFolder = VSliceLayout.dataFolder('data/levels');
+		if(levelsFolder != null) note(haxe.io.Path.addTrailingSlash(Paths.mods(mod)) + levelsFolder.now);
+		note(haxe.io.Path.addTrailingSlash(Paths.mods(mod)) + 'data/levels');
 		var levelIds:Array<String> = VSliceLayout.listIds(Paths.mods(mod), 'data/levels');
 		if(levelIds.length > 0)
 		{
@@ -609,6 +731,7 @@ class PolymodCompat
 				if(!file.toLowerCase().endsWith('.json')) continue;
 
 				var levelPath:String = findFile(mod, 'data/levels/$file');
+				note(levelPath, true);
 				var level:Dynamic = (levelPath != null) ? parseFile(levelPath) : null;
 				if(level == null) continue;
 
@@ -677,13 +800,30 @@ class PolymodCompat
 			if(songLevels.exists(key)) week.weekName = songLevels.get(key);
 			data.weeks.push({name: '$mod/songs/${song.id}', file: week});
 		}
-		return data;
 	}
 
 	// Songs (by their key) in the order of the base game's weeks, the ones that aren't on any after them as they were
 	static function inBaseWeekOrder(keys:Array<String>):Array<String>
 	{
 		var order:Array<String> = [];
+		for (name in baseSongOrder())
+		{
+			for (key in keys)
+				if((key == name || key.replace('-', '') == name.replace('-', '')) && !order.contains(key))
+					order.push(key);
+		}
+		for (key in keys)
+			if(!order.contains(key))
+				order.push(key);
+		return order;
+	}
+
+	// The songs of the base game's weeks in their order ("Dad Battle" is the folder "dadbattle"): read once until the cache is cleared,
+	// they were read again for each mod
+	static function baseSongOrder():Array<String>
+	{
+		if(baseWeekSongs != null) return baseWeekSongs;
+		baseWeekSongs = [];
 		for (week in BASE_LEVELS)
 		{
 			var path:String = Paths.getSharedPath('weeks/$week.json');
@@ -691,19 +831,9 @@ class PolymodCompat
 			var file:Dynamic = parseFile(path);
 			var songs:Array<Dynamic> = (file != null) ? file.songs : null;
 			if(songs == null) continue;
-			for (song in songs)
-			{
-				// ("Dad Battle" is the folder "dadbattle")
-				var name:String = Paths.formatToSongPath(Std.string(song[0]));
-				for (key in keys)
-					if((key == name || key.replace('-', '') == name.replace('-', '')) && !order.contains(key))
-						order.push(key);
-			}
+			for (song in songs) baseWeekSongs.push(Paths.formatToSongPath(Std.string(song[0])));
 		}
-		for (key in keys)
-			if(!order.contains(key))
-				order.push(key);
-		return order;
+		return baseWeekSongs;
 	}
 
 	/**
@@ -740,6 +870,8 @@ class PolymodCompat
 	static function getCharacterIcon(mod:String, char:String):String
 	{
 		var path:String = findFile(mod, 'data/characters/$char.json');
+		if(path != null) note(path, true);
+		else note(Paths.mods('$mod/data/characters/$char.json'));
 		if(path != null)
 		{
 			var data:Dynamic = parseFile(path);

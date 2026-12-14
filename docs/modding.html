@@ -52,6 +52,8 @@
 			<h4>Sharing</h4>
 			<a href="#check-mod">CHECK MOD</a>
 			<a href="#clean-build">A build without base songs</a>
+			<h4>Tools</h4>
+			<a href="#vscode">VS Code extension</a>
 		</div>
 	</aside>
 
@@ -129,10 +131,13 @@
 			<p>In the chart (Psych format), a <code>vortexCharacters</code> list, and the 5th value of a note says who sings it:</p>
 <pre><code class="language-json">"vortexCharacters": [
     {"tag": "pico2", "character": "pico", "side": "opponent", "x": -250, "y": 0,
-     "singsAll": false, "behind": true}
+     "singsAll": false, "behind": true,
+     "ownStrum": true, "strumY": 50, "strumVisible": true}
 ]
 
 [1200, 5, 0, "", "pico2"]   // "main", "all", a tag, or tags: "main,pico2"</code></pre>
+			<p><code>ownStrum</code>, <code>strumX</code>, <code>strumY</code> and <code>strumVisible</code> are the <strong>Receptors of its own</strong> fields. Leave out <code>strumX</code> and the song lines the strumlines up by itself.
+			The chart can also place the main strumlines (not with Middlescroll): <code>"vortexStrumlines": {"player": {"x": 96, "y": 50, "visible": true}, "opponent": {"visible": false}}</code>, where <code>x</code> is the left of the first receptor.</p>
 			<p>Scripts get them by their tag, and can add more during the song: see <a href="lua.html#extra-characters">extra characters in the Lua API</a>.</p>
 		</section>
 
@@ -293,6 +298,26 @@ function onCreatePost() {
 haxe art/buildScripts/export_clean_build.hxml          (or double click art/buildScripts/export_clean_build.bat)
 haxe art/buildScripts/export_clean_build.hxml --zip    (also makes export/clean.zip, ready to share)</code></pre>
 			<p>The result is in <code>export/clean</code>. What's left out, and the full options, are in the <a href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/BUILDING.md#a-build-for-mod-makers-no-base-songs">build instructions</a>.</p>
+		</section>
+
+		<!-- ======================================================== vscode -->
+		<section class="docs-section" id="vscode">
+			<h2>VS Code extension</h2>
+			<p>The <strong>Vortex Engine Script AutoComplete</strong> extension for Visual Studio Code suggests what Vortex Engine adds while a script is written, and shows what each function does and its arguments.
+			It only lists what Vortex adds, so it goes together with a Psych Engine autocomplete extension (such as <strong>Funkin Script AutoComplete</strong>): VS Code shows both lists, with nothing twice.</p>
+			<div class="table-wrap">
+				<table>
+					<thead><tr><th>Files</th><th>What it suggests</th></tr></thead>
+					<tbody>
+						<tr><td><code>.lua</code></td><td>The <a href="lua.html">Lua functions</a>, callbacks and variables of Vortex, and its properties inside <code>setProperty('...')</code>.</td></tr>
+						<tr><td><code>.hx</code> (songs)</td><td><code>game.</code> with Vortex's functions and properties, and the new <code>FlxColor</code> functions.</td></tr>
+						<tr><td><code>.hx</code> in <code>states</code></td><td>What <a href="#state-scripts">state scripts</a> have, each screen only its own: the main menu's buttons by name, <code>finishLoading</code> on the loading screen...</td></tr>
+						<tr><td><code>.hxc</code></td><td>The V-Slice classes (<code>funkin.*</code>), their imports, fields and functions, and the functions to <code>override</code>.</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p>To install it, search for <strong>Vortex Engine Script AutoComplete</strong> in the Extensions view of VS Code.
+			The setting <code>vortexEngine.enable</code> (or the command <strong>Vortex Engine: Turn the suggestions on or off</strong>) turns it off and on.</p>
 		</section>
 	</div>
 </div>
