@@ -642,6 +642,21 @@ class Note extends FlxSprite
 		}
 		else animation.addByPrefix(color + 'Scroll', color + '0');
 
+		// (a skin made for "Psych Engine Extra Keys": each column's arrows have a letter, see backend.ExtraKeys.letterOf())
+		if(!middleLook && animation.getByName(color + (isSustainNote ? 'hold' : 'Scroll')) == null)
+		{
+			var letter:String = backend.ExtraKeys.letterOf(noteData);
+			if(letter != null)
+			{
+				if(isSustainNote)
+				{
+					attemptToAddAnimationByPrefix(color + 'holdend', letter + ' tail', 24, true);
+					attemptToAddAnimationByPrefix(color + 'hold', letter + ' hold', 24, true);
+				}
+				else attemptToAddAnimationByPrefix(color + 'Scroll', letter + '0', 24, true);
+			}
+		}
+
 		setGraphicSize(Std.int(width * 0.7 * backend.ExtraKeys.scale()));
 		updateHitbox();
 	}

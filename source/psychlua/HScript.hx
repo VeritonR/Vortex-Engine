@@ -638,7 +638,7 @@ class CustomInterp extends hxc.FlowInterp
 		if(value == null && name.startsWith('flixel.'))
 		{
 			var type = @:privateAccess hxc.HxcRuntime.builtType(name);
-			if(type != hxc.TypeOnly) value = type;
+			if(type != hxc.ScriptStandIns.TypeOnly) value = type;
 		}
 		return value;
 	}

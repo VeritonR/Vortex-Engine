@@ -117,3 +117,14 @@ class Prompt extends flixel.FlxSubState
 		field.screenCenter(X);
 	}
 }
+
+/**
+ * The buttons of a `Prompt` (V-Slice's, in the same file: scripts find it by `funkin.ui.ButtonStyle` and `funkin.ui.Prompt.ButtonStyle`).
+ */
+enum ButtonStyle
+{
+	Ok;
+	Yes_No;
+	Custom(yes:String, no:Null<String>);
+	None;
+}

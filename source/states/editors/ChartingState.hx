@@ -33,6 +33,7 @@ import objects.ExtraCharacter;
 import objects.HealthIcon;
 import objects.Note;
 import objects.StrumNote;
+import states.editors.content.EditorMouse.ChartView;
 
 using DateTools;
 
@@ -259,6 +260,19 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	var tipBg:FlxSprite;
 	var fullTipText:FlxText;
+	var helpColumns:Array<FlxText> = [];
+
+	// A text of the F1 help: "*" around a heading colors it
+	function makeHelpText(x:Float, y:Float, width:Float, text:String, ?align:flixel.text.FlxText.FlxTextAlign = LEFT):FlxText
+	{
+		var help:FlxText = new FlxText(x, y, width, '', 20);
+		help.setFormat(Paths.font('vcr.ttf'), 20, FlxColor.WHITE, align);
+		help.cameras = [camUI];
+		help.scrollFactor.set();
+		help.visible = help.active = false;
+		help.applyMarkup(text, [new flixel.text.FlxText.FlxTextFormatMarkerPair(new flixel.text.FlxText.FlxTextFormat(ChartEditorStyle.ACCENT), '*')]);
+		return help;
+	}
 	
 	var vortexEnabled:Bool = false;
 	var waveformEnabled:Bool = false;
@@ -761,47 +775,59 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tipBg.alpha = 0.88;
 		add(tipBg);
 		
-		fullTipText = new FlxText(0, 0, FlxG.width - 200);
-		fullTipText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE, CENTER);
-		fullTipText.cameras = [camUI];
-		fullTipText.scrollFactor.set();
-		fullTipText.visible = fullTipText.active = false;
-		fullTipText.text = [
-			"W/S/Mouse Wheel - Move Conductor's Time",
-			"Bottom bar - Click/drag it to go anywhere in the song",
-			"A/D - Change Sections",
-			"Q/E - Decrease/Increase Note Sustain Length",
-			"Hold Shift/Alt to Increase/Decrease move by 4x",
-			"",
-			"F12 - Preview Chart",
-			"Enter - Playtest Chart",
-			"Space - Stop/Resume song",
-			"",
-			"Alt + Click - Select Note(s)",
-			"Shift + Click - Select/Unselect Note(s)",
-			"Click and Drag on nothing / Right Click - Selection Box (hold it at the top/bottom to scroll)",
-			"Click and Drag a Selected Note - Move the Selection",
-			"",
-			"R - Reset Section",
-			"Shift + R - Go Back to the Start of the Song",
-			"Z/X - Stretch/shrink the sections (their time)",
-			"Ctrl + Wheel - Zoom the view, Middle Click + Drag - Move it",
-			"Left/Right - Change Snap",
-			#if FLX_PITCH
-			"Left Bracket / Right Bracket - Change Song Playback Rate",
-			"ALT + Left Bracket / Right Bracket - Reset Song Playback Rate",
-			#end
-			"",
-			"Ctrl + Z - Undo",
-			"Ctrl + Y - Redo",
-			"Ctrl + X - Cut Selected Notes",
-			"Ctrl + C - Copy Selected Notes",
-			"Ctrl + V - Paste Copied Notes",
-			"Ctrl + A - Select all in current Section",
-			"Ctrl + S - Quicksave",
-		].join('\n');
-		fullTipText.screenCenter();
-		add(fullTipText);
+		// (F1: every shortcut, by what it's for, in two columns)
+		fullTipText = makeHelpText(FlxG.width / 2, 24, FlxG.width / 2, 'CHART EDITOR SHORTCUTS', CENTER);
+		fullTipText.x -= fullTipText.fieldWidth / 2;
+		helpColumns = [fullTipText,
+			makeHelpText(50, 74, FlxG.width / 2 - 70, [
+				"*Moving around*",
+				"W/S, Mouse Wheel - Move through the song",
+				"  (hold Shift / Alt: 4x more / less)",
+				"A/D - Previous / next section",
+				"R - Back to the start of the section",
+				"Shift + R, Home - Back to the start of the song",
+				"End - Go to the end of the song",
+				"Bottom bar - Click/drag it to go anywhere",
+				"Ctrl + Wheel - Zoom the view",
+				"Middle Click + Drag - Move the view",
+				"Ctrl + 0 - Reset the view",
+				"",
+				"*Playing*",
+				"Space - Play / pause the song",
+				"F12 - Preview the chart here",
+				"Shift + F12 - Preview it as the opponent",
+				"Enter - Playtest it in the game",
+				#if FLX_PITCH
+				"[ / ] - Change the playback rate",
+				"Alt + [ / ] - Reset the playback rate",
+				#end
+			].join('\n')),
+			makeHelpText(FlxG.width / 2 + 20, 74, FlxG.width / 2 - 70, [
+				"*Notes*",
+				"Click - Add a note, or remove the one there",
+				"Q/E - Shorter / longer hold",
+				"Left/Right - Change the snap",
+				"Z/X - Stretch / shrink the sections (their time)",
+				"",
+				"*Selecting*",
+				"Shift + Click - Select / unselect a note",
+				"Alt + Click - Select a note",
+				"Drag on nothing, Right Click - Selection box",
+				"  (hold it at the top/bottom to scroll)",
+				"Drag a selected note - Move the selection",
+				"Ctrl + Click - Move the selection there",
+				"Ctrl + A - Select all in the section",
+				"Delete - Delete the selection",
+				"",
+				"*Editing*",
+				"Ctrl + Z / Ctrl + Y - Undo / Redo",
+				"Ctrl + X / C / V - Cut / Copy / Paste",
+				"Ctrl + S - Quicksave",
+			].join('\n')),
+			makeHelpText(FlxG.width / 2, FlxG.height - 40, FlxG.width / 2, 'Press F1 to close', CENTER)];
+		helpColumns[3].x -= helpColumns[3].fieldWidth / 2;
+		helpColumns[3].color = ChartEditorStyle.MUTED;
+		for (text in helpColumns) add(text);
 		super.create();
 	}
 
@@ -983,6 +1009,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     var lilExtraBfResetAnim:Float = 0;
 
 	var lastBeatHit:Int = 0;
+	// (the tab the box was last made the size of)
+	var lastBoxTab:String = null;
+
+	// The Extras tab is taller than the others (with an extra character's receptors): the box grows while it's open. Checked when it's
+	// drawn, so also while the screen is stopped (the tutorial opens its tabs then)
+	function fitBoxToTab():Void
+	{
+		if(mainBox == null || mainBox.selectedName == lastBoxTab) return;
+		lastBoxTab = mainBox.selectedName;
+		if(lastBoxTab != null && !mainBox.isMinimized) mainBox.resize(340, (lastBoxTab == 'Extras') ? 322 : 280);
+	}
+
 	override function update(elapsed:Float)
 	{
 		if(!fileDialog.completed)
@@ -990,6 +1028,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			lastFocus = PsychUIInputText.focusOn;
 			return;
 		}
+
 
 		for (num => key in keysArray)
 			_keysPressedBuffer[num] = FlxG.keys.checkStatus(key, JUST_PRESSED);
@@ -1086,14 +1125,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				if(FlxG.keys.justPressed.F12)
 				{
 					super.update(elapsed);
-					openEditorPlayState();
+					openEditorPlayState(FlxG.keys.pressed.SHIFT);
 					lastFocus = PsychUIInputText.focusOn;
 					return;
 				}
 				else if(FlxG.keys.justPressed.F1)
 				{
 					var vis:Bool = !fullTipText.visible;
-					tipBg.visible = tipBg.active = fullTipText.visible = fullTipText.active = vis;
+					tipBg.visible = tipBg.active = vis;
+					for (text in helpColumns) text.visible = vis;
 				}
 
 				var goingBack:Bool = false;
@@ -2978,6 +3018,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	override function draw()
 	{
+		fitBoxToTab();
 		applyChartView();
 		super.draw();
 	}
@@ -3767,6 +3808,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var extraBehindCheckBox:PsychUICheckBox;
 	var extraOwnStrumCheckBox:PsychUICheckBox;
 	var extraStrumVisibleCheckBox:PsychUICheckBox;
+	var extraStrumAutoCheckBox:PsychUICheckBox;
 	var controlAllStrumsCheckBox:PsychUICheckBox;
 	var extraStrumXStepper:PsychUINumericStepper;
 	var extraStrumYStepper:PsychUINumericStepper;
@@ -4116,9 +4158,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var extra:Dynamic = getCurExtra();
 			if(extra == null) return;
 			extra.ownStrum = extraOwnStrumCheckBox.checked;
-			// (where they start: the middle of the screen, at the top)
-			if(extra.ownStrum && extra.strumX == null) extra.strumX = extraStrumXStepper.value;
-			if(extra.ownStrum && extra.strumY == null) extra.strumY = extraStrumYStepper.value;
+			// (no "strumX"/"strumY": the game places them, side by side with the others. A fixed place went over the main ones)
 			refreshExtrasTab();
 		});
 		// (the whole song's: the player's keys play every strumline of their side together, the extra characters' own ones too. Off:
@@ -4134,13 +4174,33 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			var extra:Dynamic = getCurExtra();
 			if(extra != null) extra.strumX = extraStrumXStepper.value;
+			if(extra != null && extra.strumY == null) extra.strumY = extraStrumYStepper.value;
+			extraStrumAutoCheckBox.checked = false;
 		};
 		extraStrumYStepper = new PsychUINumericStepper(objX + 110, objY, 10, 50, -9999, 9999, 0, 80);
 		extraStrumYStepper.onValueChange = function()
 		{
 			var extra:Dynamic = getCurExtra();
 			if(extra != null) extra.strumY = extraStrumYStepper.value;
+			if(extra != null && extra.strumX == null) extra.strumX = extraStrumXStepper.value;
+			extraStrumAutoCheckBox.checked = false;
 		};
+		// (blank "strumX" and "strumY": the game puts them between the opponent's and the player's, all side by side)
+		extraStrumAutoCheckBox = new PsychUICheckBox(objX, objY + 25, 'Placed by the game (side by side)', 220, function()
+		{
+			var extra:Dynamic = getCurExtra();
+			if(extra == null) return;
+			if(extraStrumAutoCheckBox.checked)
+			{
+				Reflect.deleteField(extra, 'strumX');
+				Reflect.deleteField(extra, 'strumY');
+			}
+			else
+			{
+				extra.strumX = extraStrumXStepper.value;
+				extra.strumY = extraStrumYStepper.value;
+			}
+		});
 		extraStrumVisibleCheckBox = new PsychUICheckBox(objX + 220, objY, 'Seen', 60, function()
 		{
 			var extra:Dynamic = getCurExtra();
@@ -4173,6 +4233,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(extraStrumXStepper);
 		tab_group.add(extraStrumYStepper);
 		tab_group.add(extraStrumVisibleCheckBox);
+		tab_group.add(extraStrumAutoCheckBox);
 		tab_group.add(extraInfoText);
 		tab_group.add(extraTagInputText);
 		tab_group.add(extraCharDropDown);
@@ -4182,7 +4243,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		// (what's hidden while there are none)
 		extraFields = [extraRemoveButton, extraTagInputText, extraSideDropDown, extraCharDropDown, extraXStepper, extraYStepper,
 			extraSingsAllCheckBox, extraBehindCheckBox, extraOwnStrumCheckBox, controlAllStrumsCheckBox, labels[1], labels[2], labels[3], labels[4], labels[5]];
-		extraStrumFields = [extraStrumXStepper, extraStrumYStepper, extraStrumVisibleCheckBox, labels[6], labels[7]];
+		extraStrumFields = [extraStrumXStepper, extraStrumYStepper, extraStrumVisibleCheckBox, extraStrumAutoCheckBox, labels[6], labels[7]];
 	}
 
 	function extraTagExists(tag:String):Bool
@@ -4190,6 +4251,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		for (extra in getExtras())
 			if(extra != null && extra.tag == tag) return true;
 		return false;
+	}
+
+	/**
+	 * The Extras tab filled with an example character with receptors of its own, only shown (the chart gets nothing): the tutorial
+	 * turns it on to show every option when the song has no extra characters, and off when it ends.
+	 */
+	public var extrasPreview(default, set):Bool = false;
+	function set_extrasPreview(value:Bool):Bool
+	{
+		extrasPreview = value;
+		refreshExtrasTab();
+		return value;
 	}
 
 	// The tab shows the extra character picked on it
@@ -4203,6 +4276,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		refreshExtraLists();
 
 		var extra:Dynamic = fromVSlice ? null : getCurExtra();
+		// (the tutorial's example, see `extrasPreview`: what the fields change goes nowhere, they edit the character picked, none)
+		var example:Bool = (extra == null && extrasPreview);
+		if(example)
+		{
+			fromVSlice = false;
+			extra = {tag: 'example', side: 'player', character: Character.DEFAULT_CHARACTER, ownStrum: true};
+			extraSelectDropDown.list = ['example'];
+		}
 		var has:Bool = (extra != null);
 		for (field in extraFields) field.visible = field.active = has;
 		// (where its receptors are: only with receptors of its own)
@@ -4210,6 +4291,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		for (field in extraStrumFields) field.visible = field.active = ownStrum;
 		extraInfoText.visible = !ownStrum;
 		extraSelectDropDown.visible = extraSelectDropDown.active = !fromVSlice;
+		// (a list shown that way shows its options too, all of them where they were made: closed again)
+		for (field in extraFields.concat([extraSelectDropDown]))
+			if(field.visible && Std.isOfType(field, PsychUIDropDownMenu)) cast(field, PsychUIDropDownMenu).showDropDown(false);
 
 		if(fromVSlice)
 			extraInfoText.text = "Extra characters are a Vortex Engine feature of Psych charts:\na V-Slice chart is saved back to its own files, which can't have them.";
@@ -4217,7 +4301,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			extraInfoText.text = 'Characters that sing besides the opponent, the player\nand the girlfriend, with no script needed. Press "Add".';
 		else
 		{
-			extraSelectDropDown.selectedIndex = curExtra;
+			extraSelectDropDown.selectedIndex = example ? 0 : curExtra;
 			extraTagInputText.text = extra.tag;
 			extraSideDropDown.selectedIndex = Std.int(Math.max(0, ExtraCharacter.SIDES.indexOf(extra.side)));
 			extraCharDropDown.selectedLabel = extra.character;
@@ -4230,6 +4314,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			extraStrumXStepper.value = (extra.strumX != null) ? extra.strumX : 416;
 			extraStrumYStepper.value = (extra.strumY != null) ? extra.strumY : 50;
 			extraStrumVisibleCheckBox.checked = (extra.strumVisible != false);
+			extraStrumAutoCheckBox.checked = (extra.strumX == null);
 			extraInfoText.text = 'Who sings each note: Note tab, "Sung by".\nScripts get it by its tag; "Change Character" with\nthe tag changes it. (Vortex Engine only)';
 		}
 	}
@@ -4953,7 +5038,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var tab_group = tab.menu;
 		var btnX = tab.x - upperBox.x;
 		var btnY = 1;
-		var btnWid = Std.int(Math.max(tab.width, 170)); //(wider than its tab: "Open Codename Engine Chart..." fits)
+		var btnWid = Std.int(Math.max(tab.width, 210)); //(wider than its tab: "Open Codename Engine Chart..." and "Preview as Opponent" fit)
 
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  New', function()
 		{
@@ -5668,7 +5753,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		btnY++;
 		btnY += 20;
-		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Preview (F12)', openEditorPlayState, btnWid);
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Preview (F12)', () -> openEditorPlayState(), btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Preview as Opponent (Shift+F12)', () -> openEditorPlayState(true), btnWid);
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
 		
@@ -6467,7 +6557,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 	}
 
-	function openEditorPlayState()
+	// (`asOpponent`: playing the opponent's notes, see EditorPlayState.asOpponent)
+	function openEditorPlayState(?asOpponent:Bool = false)
 	{
 		if(FlxG.sound.music == null)
 		{
@@ -6478,7 +6569,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		editorMusic.stop();
 		chartEditorSave.flush(); //just in case a random crash happens before loading
 
-		openSubState(new EditorPlayState(cast notes, [vocals, opponentVocals]));
+		openSubState(new EditorPlayState(cast notes, [vocals, opponentVocals], asOpponent));
 		upperBox.isMinimized = true;
 		upperBox.visible = mainBox.visible = infoBox.visible = false;
 	}

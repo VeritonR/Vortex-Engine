@@ -60,10 +60,23 @@ class EditorPlayState extends MusicBeatSubstate
 	var dataTxt:FlxText;
 	var guitarHeroSustains:Bool = false;
 
+	/**
+	 * The chart played from the opponent's side: its notes are the ones hit with the keys, the player's are played by themselves
+	 * (as "Play as Opponent" does in a song), to test charts meant to be played from either side.
+	 */
+	public var asOpponent(default, null):Bool = false;
+	var lastOpponentPlay:Bool = false;
+
+	// The voices of the side being played: a miss mutes them, a hit brings them back
+	var playedVocals(get, never):FlxSound;
+	function get_playedVocals():FlxSound
+		return (asOpponent && opponentVocals != null && opponentVocals.length > 0) ? opponentVocals : vocals;
+
 	var _noteList:Array<Note>;
-	public function new(noteList:Array<Note>, allVocals:Array<FlxSound>)
+	public function new(noteList:Array<Note>, allVocals:Array<FlxSound>, ?asOpponent:Bool = false)
 	{
 		super();
+		this.asOpponent = asOpponent;
 		
 		/* setting up some important data */
 		this.vocals = allVocals[0];
@@ -79,7 +92,8 @@ class EditorPlayState extends MusicBeatSubstate
 
 	override function create()
 	{
-		Note.opponentPlay = false; //(a chart is always tested from the player's side)
+		lastOpponentPlay = Note.opponentPlay;
+		Note.opponentPlay = asOpponent; //(before the notes are made: what they are for depends on it)
 		Conductor.safeZoneOffset = (ClientPrefs.data.safeFrames / 60) * 1000 * playbackRate;
 		Conductor.songPosition -= startOffset;
 		startOffset = Conductor.crochet;
@@ -129,7 +143,7 @@ class EditorPlayState extends MusicBeatSubstate
 		dataTxt.borderSize = 1.25;
 		add(dataTxt);
 
-		var tipText:FlxText = new FlxText(10, FlxG.height - 24, 0, 'Press ESC to Go Back to Chart Editor', 16);
+		var tipText:FlxText = new FlxText(10, FlxG.height - 24, 0, 'Press ESC to Go Back to Chart Editor' + (asOpponent ? ' (playing as the opponent)' : ''), 16);
 		tipText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		tipText.borderSize = 2;
 		tipText.scrollFactor.set();
@@ -204,13 +218,12 @@ class EditorPlayState extends MusicBeatSubstate
 			var fakeCrochet:Float = (60 / PlayState.SONG.bpm) * 1000;
 			notes.forEachAlive(function(daNote:Note)
 			{
-				var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
-				if(!daNote.mustPress) strumGroup = opponentStrums;
+				var strumGroup:FlxTypedGroup<StrumNote> = daNote.playable ? playerStrums : opponentStrums;
 
 				var strum:StrumNote = strumGroup.members[daNote.noteData];
 				daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate);
 
-				if(!daNote.mustPress && daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
+				if(!daNote.playable && daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 					opponentNoteHit(daNote);
 
 				if(daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
@@ -218,7 +231,7 @@ class EditorPlayState extends MusicBeatSubstate
 				// Kill extremely late notes and cause misses
 				if (Conductor.songPosition - daNote.strumTime > noteKillOffset)
 				{
-					if (daNote.mustPress && !daNote.ignoreNote && (daNote.tooLate || !daNote.wasGoodHit))
+					if (daNote.playable && !daNote.ignoreNote && (daNote.tooLate || !daNote.wasGoodHit))
 						noteMiss(daNote);
 
 					daNote.active = daNote.visible = false;
@@ -265,6 +278,7 @@ class EditorPlayState extends MusicBeatSubstate
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyRelease);
 		FlxG.mouse.visible = true;
 		NoteSplash.configs.clear();
+		Note.opponentPlay = lastOpponentPlay;
 		FlxG.sound.list.remove(inst);
 		flixel.util.FlxDestroyUtil.destroy(inst);
 		super.destroy();
@@ -444,7 +458,8 @@ class EditorPlayState extends MusicBeatSubstate
 		{
 			// FlxG.log.add(i);
 			var targetAlpha:Float = 1;
-			if (player < 1)
+			var played:Bool = (player == 1) != asOpponent;
+			if (!played)
 			{
 				if(!ClientPrefs.data.opponentStrums) targetAlpha = 0;
 				else if(ClientPrefs.data.middleScroll) targetAlpha = 0.35;
@@ -454,7 +469,8 @@ class EditorPlayState extends MusicBeatSubstate
 			babyArrow.downScroll = ClientPrefs.data.downScroll;
 			babyArrow.alpha = targetAlpha;
 
-			if (player == 1)
+			// ("playerStrums" are the ones played with the keys, the opponent's with "asOpponent")
+			if (played)
 				playerStrums.add(babyArrow);
 			else
 			{
@@ -470,6 +486,8 @@ class EditorPlayState extends MusicBeatSubstate
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
+			// (playerPosition() puts the player's half in the middle with Middlescroll: the side being played goes there)
+			if(ClientPrefs.data.middleScroll && asOpponent) babyArrow.x += played ? FlxG.width / 2 : -FlxG.width / 2;
 		}
 	}
 
@@ -516,7 +534,7 @@ class EditorPlayState extends MusicBeatSubstate
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
-		vocals.volume = 1;
+		playedVocals.volume = 1;
 
 		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0)
 		{
@@ -674,7 +692,7 @@ class EditorPlayState extends MusicBeatSubstate
 
 		// obtain notes that the player can hit
 		var plrInputNotes:Array<Note> = notes.members.filter(function(n:Note)
-			return n != null && n.canBeHit && n.mustPress && !n.tooLate &&
+			return n != null && n.canBeHit && n.playable && !n.tooLate &&
 			!n.wasGoodHit && !n.blockHit && !n.isSustainNote && n.noteData == key);
 
 		plrInputNotes.sort(PlayState.sortHitNotes);
@@ -756,7 +774,7 @@ class EditorPlayState extends MusicBeatSubstate
 		// rewritten inputs???
 		if (notes.length > 0) {
 			for (n in notes) { // I can't do a filter here, that's kinda awesome
-				var canHit:Bool = (n != null && n.canBeHit && n.mustPress &&
+				var canHit:Bool = (n != null && n.canBeHit && n.playable &&
 					!n.tooLate && !n.wasGoodHit && !n.blockHit);
 
 				if (guitarHeroSustains)
@@ -822,7 +840,7 @@ class EditorPlayState extends MusicBeatSubstate
 
 		var spr:StrumNote = playerStrums.members[note.noteData];
 		if(spr != null) spr.playAnim('confirm', true);
-		vocals.volume = 1;
+		playedVocals.volume = 1;
 
 		if (!note.isSustainNote)
 			invalidateNote(note);
@@ -831,7 +849,7 @@ class EditorPlayState extends MusicBeatSubstate
 	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
 		//Dupe note remove
 		notes.forEachAlive(function(note:Note) {
-			if (daNote != note && daNote.mustPress && daNote.noteData == note.noteData && daNote.isSustainNote == note.isSustainNote && Math.abs(daNote.strumTime - note.strumTime) < 1)
+			if (daNote != note && daNote.playable && daNote.noteData == note.noteData && daNote.isSustainNote == note.isSustainNote && Math.abs(daNote.strumTime - note.strumTime) < 1)
 				invalidateNote(daNote);
 		});
 
@@ -871,7 +889,7 @@ class EditorPlayState extends MusicBeatSubstate
 		// score and data
 		songMisses++;
 		updateScore();
-		vocals.volume = 0;
+		playedVocals.volume = 0;
 		combo = 0;
 	}
 

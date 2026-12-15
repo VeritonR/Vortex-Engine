@@ -628,6 +628,22 @@ class Character extends FlxSprite
 	public var ignoreExclusionPref:Array<String> = ['sing'];
 
 	/**
+	 * V-Slice's rule (`Bopper.playAnimation()`): while an animation that asked not to be interrupted is playing (`canPlayOtherAnims`
+	 * false), only the ones whose names start like an entry of `ignoreExclusionPref`, or the same one again, can be played. Scripts empty
+	 * that list for a moment to keep a character from singing a note someone else sings (a "gf-sing" note: Girlfriend sings it, the
+	 * opponent sang along). The list starts as "sing", so a note still makes a character sing over Psych's special animations.
+	 */
+	public function animationBlocked(name:String, restart:Bool = true):Bool
+	{
+		if(!specialAnim || (restart && getCurrentAnimation() == name)) return false;
+		if(ignoreExclusionPref != null)
+			for (entry in ignoreExclusionPref)
+				if(entry != null && name.startsWith(entry))
+					return false;
+		return true;
+	}
+
+	/**
 	 * Puts the offsets of an animation on the character (V-Slice's `applyAnimationOffsets()`), for scripts that play one through
 	 * `animation.play()` and then ask for its offsets.
 	 */
@@ -653,15 +669,7 @@ class Character extends FlxSprite
 			_engineAnimation = false;
 			_engineFrame = 0;
 		}
-		else if(specialAnim && !(restart && getCurrentAnimation() == name))
-		{
-			var allowed:Bool = false;
-			if(ignoreExclusionPref != null)
-				for (entry in ignoreExclusionPref)
-					if(name.startsWith(entry))
-						allowed = true;
-			if(!allowed) return;
-		}
+		else if(animationBlocked(name, restart)) return;
 
 		playAnim(name, restart, reversed, frame);
 		if(ignoreOther) specialAnim = true; //nothing else gets to play until it's over
@@ -732,7 +740,7 @@ class Character extends FlxSprite
 		if(suffix.length > 0 && !suffix.startsWith('-')) suffix = '-' + suffix;
 
 		var name:String = names[index] + (miss ? 'miss' : '') + suffix;
-		if(!hasAnimation(name)) return;
+		if(!hasAnimation(name) || animationBlocked(name)) return;
 
 		playAnim(name, true);
 		holdTimer = 0;
@@ -1786,3 +1794,42 @@ class Character extends FlxSprite
 	}
 	#end
 }
+
+#if flxanimate
+
+/**
+ * The afterimage of a texture atlas character (the Ghost Notes option). An atlas has no single image to copy: its character draws
+ * the pose it had once more, here, on each frame the ghost is on the screen.
+ */
+class AtlasGhost extends FlxSprite
+{
+	var character:Character;
+	var pose:AtlasPose;
+	var age:Float = 0;
+
+	public function new(character:Character)
+	{
+		super(character.x, character.y);
+		this.character = character;
+		pose = character.atlasPose();
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		super.update(elapsed);
+		age += elapsed;
+	}
+
+	override function draw():Void
+	{
+		@:privateAccess if(character != null && character.exists) character.drawAtlasPose(pose, x, y, alpha, age, _cameras);
+	}
+
+	override function destroy():Void
+	{
+		character = null;
+		pose = null;
+		super.destroy();
+	}
+}
+#end

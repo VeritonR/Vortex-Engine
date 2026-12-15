@@ -24,6 +24,7 @@ import states.TitleState;
 	public var tutorialButton:Bool = true; //the "Tutorial" button on the screens that have one (see backend.Tutorial)
 	public var msOffsetDisplay:Bool = false; //Under the rating of a hit: how early or late it was ("+12ms Late"), like Kade Engine
 	public var showLockedSongs:Bool = false; //Freeplay shows the songs of the weeks that are still locked ("startUnlocked": false)
+	public var judgementCounter:String = 'Off'; //how many Sicks, Goods, Bads, Shits and misses, during songs: 'Off', 'Left' or 'Right' (see objects.JudgementCounter)
 	public var keystrokes:String = 'Off'; //the keys being pressed shown during songs: 'Off', 'WASD', 'DFJK' or 'Custom' (see objects.Keystrokes)
 	public var keystrokesLayouts:Array<Array<Float>> = []; //'Custom': where each key is, by the number of arrows (see objects.Keystrokes.customSpots)
 	public var opponentView:Bool = true; //online: the other player's notes shown the way they see them (their downscroll, their lanes)

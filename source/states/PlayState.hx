@@ -347,6 +347,7 @@ class PlayState extends MusicBeatState
 	 * The keys being pressed, on the screen (the "Keystrokes" option), see objects.Keystrokes.
 	 */
 	public var keystrokes:objects.Keystrokes = null;
+	public var judgementCounter:objects.JudgementCounter = null; //(scripts can hide or move it: "judgementCounter.visible")
 
 	function makeKeystrokes():Void
 	{
@@ -1114,6 +1115,14 @@ public var cameraSpeed:Float = 1;
 		scoreTxt.borderSize = 1.25;
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		uiGroup.add(scoreTxt);
+
+		// (the Judgement Counter option: how many of each rating, on a side)
+		if (ClientPrefs.data.judgementCounter == 'Left' || ClientPrefs.data.judgementCounter == 'Right')
+		{
+			judgementCounter = new objects.JudgementCounter(this, ClientPrefs.data.judgementCounter == 'Right');
+			judgementCounter.visible = !ClientPrefs.data.hideHud;
+			uiGroup.add(judgementCounter);
+		}
 
 		// Online: the other player's score, misses and accuracy, in the corner of their side
 		if (backend.NetworkManager.connected) makeOnlineStats();
@@ -7724,7 +7733,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	/**
-	 * The extra characters whose receptors are placed by the song itself: their own, seen, with no "strumX" of the chart. They go
+	 * The extra characters whose receptors are placed by the song itself: their own, seen, with no "strumX" of the chart (or any, with
+	 * Middlescroll: the player's option goes first, like with the main ones' places in the chart, see `layoutStrums()`). They go
 	 * between the opponent's and the player's, all of them side by side (not with the phone's touch layout, which places the
 	 * receptors its own way).
 	 */
@@ -7733,7 +7743,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(backend.TouchControls.touchLayout()) return [];
 		var opponents:Array<ExtraCharacter> = [], players:Array<ExtraCharacter> = [];
 		for (extra in extraCharacters)
-			if(extra.ownStrum && extra.strumVisible && extra.strumX == null)
+			if(extra.ownStrum && extra.strumVisible && (extra.strumX == null || ClientPrefs.data.middleScroll))
 				(extra.side == 'player' ? players : opponents).push(extra);
 		return opponents.concat(players);
 	}
@@ -8834,6 +8844,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		return false;
 	}
 
+	// (a song's data says "Unknown" when it doesn't know who made something: that's no one to credit)
+	static function creditKnown(name:String):Bool
+	{
+		if(name == null) return false;
+		name = name.trim();
+		return name.length > 0 && name.toLowerCase() != 'unknown';
+	}
+
 	function startSongCredits()
 	{
 		if(!ClientPrefs.data.songCredits || ClientPrefs.data.hideHud) return;
@@ -8859,67 +8877,49 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(known[2] != null && Std.string(known[2]).trim().length > 0) charter = Std.string(known[2]).trim();
 		}
 
-		var bg1 = new FlxSprite(-600, 200).loadGraphic(Paths.image('credit_bg1')); 
-		bg1.cameras = [camOther];
-		bg1.scale.set(0.5, 0.5);
-		bg1.updateHitbox();
-		add(bg1);
-
-		var text1 = new FlxText(-600, bg1.y + 60, bg1.width, songName, 32);
-		text1.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
-		text1.cameras = [camOther];
-		add(text1);
-
-		var bg2 = new FlxSprite(-600, bg1.y + bg1.height + 10).loadGraphic(Paths.image('credit_bg2'));
-		bg2.cameras = [camOther];
-		bg2.scale.set(0.65, 0.65);
-		bg2.updateHitbox();
-		add(bg2);
-
-		var text2 = new FlxText(-600, bg2.y + 25, bg2.width, Language.getPhrase('credits_composed_by', "COMPOSED BY: {1}", [composer]), 24);
-		text2.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, CENTER);
-		text2.cameras = [camOther];
-		add(text2);
-
-		var bg3 = new FlxSprite(-600, bg2.y + bg2.height + 10).loadGraphic(Paths.image('credit_bg3'));
-		bg3.cameras = [camOther];
-		bg3.scale.set(0.65, 0.65);
-		bg3.updateHitbox();
-		add(bg3);
-
-		var text3 = new FlxText(-600, bg3.y + 25, bg3.width, Language.getPhrase('credits_charted_by', "CHARTED BY: {1}", [charter]), 24);
-		text3.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, CENTER);
-		text3.cameras = [camOther];
-		add(text3);
+		// A card for each one that's known: the song's name always, who composed and who charted it only when the song says ("Unknown"
+		// or nothing leaves its card out, the ones after it go up in its place)
+		var cards:Array<{text:String, size:Int}> = [{text: songName, size: 32}];
+		if(creditKnown(composer)) cards.push({text: Language.getPhrase('credits_composed_by', "COMPOSED BY: {1}", [composer]), size: 24});
+		if(creditKnown(charter)) cards.push({text: Language.getPhrase('credits_charted_by', "CHARTED BY: {1}", [charter]), size: 24});
 
 		var animTime:Float = 0.5;
 		var targetX:Float = -10;
+		var shown:Array<FlxSprite> = [];
+		var nextY:Float = 200;
+		for (i in 0...cards.length)
+		{
+			var first:Bool = (i == 0);
+			var bg = new FlxSprite(-600, nextY).loadGraphic(Paths.image('credit_bg' + (i + 1)));
+			bg.cameras = [camOther];
+			bg.scale.set(first ? 0.5 : 0.65, first ? 0.5 : 0.65);
+			bg.updateHitbox();
+			add(bg);
+			nextY = bg.y + bg.height + 10;
 
-		FlxTween.tween(bg1, {x: targetX - 25}, animTime, {ease: FlxEase.circOut});
-		FlxTween.tween(text1, {x: targetX - 25}, animTime, {ease: FlxEase.circOut});
-		
-		FlxTween.tween(bg2, {x: targetX}, animTime, {ease: FlxEase.circOut, startDelay: 0.15});
-		FlxTween.tween(text2, {x: targetX}, animTime, {ease: FlxEase.circOut, startDelay: 0.15});
-		
-		FlxTween.tween(bg3, {x: targetX}, animTime, {ease: FlxEase.circOut, startDelay: 0.3});
-		FlxTween.tween(text3, {x: targetX}, animTime, {ease: FlxEase.circOut, startDelay: 0.3});
+			var text = new FlxText(-600, bg.y + (first ? 60 : 25), bg.width, cards[i].text, cards[i].size);
+			text.setFormat(Paths.font("vcr.ttf"), cards[i].size, FlxColor.WHITE, CENTER);
+			text.cameras = [camOther];
+			add(text);
+
+			var delay:Float = 0.15 * i;
+			var x:Float = first ? targetX - 25 : targetX;
+			for (sprite in [bg, text])
+			{
+				FlxTween.tween(sprite, {x: x}, animTime, {ease: FlxEase.circOut, startDelay: delay});
+				shown.push(sprite);
+			}
+		}
 
 		new FlxTimer().start(5, function(tmr:FlxTimer) {
-			
-			FlxTween.tween(bg1, {x: -600}, animTime, {ease: FlxEase.circIn});
-			FlxTween.tween(text1, {x: -600}, animTime, {ease: FlxEase.circIn, onComplete: function(twn:FlxTween) { 
-				bg1.destroy(); text1.destroy();
-			}});
-			
-			FlxTween.tween(bg2, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.15});
-			FlxTween.tween(text2, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.15, onComplete: function(twn:FlxTween) { 
-				bg2.destroy(); text2.destroy(); 
-			}});
-			
-			FlxTween.tween(bg3, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.3});
-			FlxTween.tween(text3, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.3, onComplete: function(twn:FlxTween) { 
-				bg3.destroy(); text3.destroy(); 
-			}});
+			for (i in 0...shown.length)
+			{
+				var sprite:FlxSprite = shown[i];
+				FlxTween.tween(sprite, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.15 * Std.int(i / 2), onComplete: function(twn:FlxTween) {
+					remove(sprite, true);
+					sprite.destroy();
+				}});
+			}
 		});
 	}
 
@@ -9007,7 +9007,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         // (a texture atlas has no frames to copy: it draws the pose it's in once more, see objects.AtlasGhost)
         if (char.isAnimateAtlas)
         {
-            if (char.isSinging() && char.atlasPose() != null) showGhost(new objects.AtlasGhost(char), char, singer, noteDirection);
+            if (char.isSinging() && char.atlasPose() != null) showGhost(new objects.Character.AtlasGhost(char), char, singer, noteDirection);
             return;
         }
         #end

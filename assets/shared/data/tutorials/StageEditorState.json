@@ -7,6 +7,7 @@
 		{"text": "Object: the image of the selected object, its animations, color, scale, scroll factor, opacity, angle and in which quality it shows up.", "target": "UI_box", "set": {"UI_box.selectedName": "Object"}},
 		{"text": "Data: where the characters stand, the camera offsets, the zoom, the camera speed and the style of the UI.", "target": "UI_box", "set": {"UI_box.selectedName": "Data"}},
 		{"text": "Meta: the characters shown to test it, the files to load first, and Save.", "target": "UI_box", "set": {"UI_box.selectedName": "Meta"}},
+		{"text": "Extras: where the chart's extra characters stand on this stage, by their tag: their position, their camera, and a character to preview them with (Focus camera goes to it).", "target": "UI_box", "set": {"UI_box.selectedName": "Extras"}},
 		{"text": "F1 shows every shortcut. Have fun building!"}
 	]
 }

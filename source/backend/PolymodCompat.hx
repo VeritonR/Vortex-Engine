@@ -959,6 +959,19 @@ class PolymodCompat
 	public static var playlistVariation:String = null;
 
 	/**
+	 * The difficulties of a variation of one of a mod's songs, as the menus show them ("Normal"), null if it doesn't have it.
+	 */
+	public static function variationDifficulties(mod:String, song:String, variation:String):Array<String>
+	{
+		if(!isPolymod(mod) || song == null || variation == null) return null;
+		var songData:VSliceSong = getData(mod).songs.get(Paths.formatToSongPath(song));
+		if(songData == null) return null;
+		for (cur in songData.variations)
+			if(cur.id == variation) return [for (diff in VSliceConvert.sortDifficulties(cur.difficulties)) VSliceConvert.difficultyDisplayName(diff)];
+		return null;
+	}
+
+	/**
 	 * If one of a mod's songs has a variation.
 	 */
 	public static function hasVariation(mod:String, song:String, variation:String):Bool

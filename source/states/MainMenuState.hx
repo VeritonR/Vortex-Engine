@@ -569,7 +569,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				case 'credits':
 					MusicBeatState.switchState(new CreditsState());
 				case 'close':
-					backend.AppExit.exit();
+					backend.Native.AppExit.exit();
 				default:
 					trace('Menu Item ${option} doesn\'t do anything');
 					selectedSomethin = false;

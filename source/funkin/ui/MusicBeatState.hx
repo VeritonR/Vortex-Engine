@@ -6,6 +6,7 @@ import flixel.util.FlxColor;
 import funkin.Conductor;
 import funkin.modding.events.ScriptEvent;
 import funkin.modding.events.ScriptEventType as Event;
+import flixel.FlxState;
 
 /** The native 0.9 state base used by compiled mod screens. */
 @:keep
@@ -142,5 +143,19 @@ class MusicBeatState extends flixel.addons.transition.FlxTransitionableState
 	{
 		super.finishTransOut();
 		default_trans_isTransitioning = false;
+	}
+}
+
+class BeatScreen
+{
+	public static function watermark(screen:FlxState, right:Bool, x:Float):FlxText
+	{
+		var text = new FlxText(x, FlxG.height - 18, FlxG.width, '', 12);
+		#if HSCRIPT_ALLOWED hxc.HxcRuntime.setExtra(text, 'zIndex', 100000); #end
+		text.scrollFactor.set(0, 0);
+		text.setFormat(funkin.assets.Paths.font('ui/fonts/VCR OSD Mono'), 16, FlxColor.WHITE,
+			right ? RIGHT : LEFT, OUTLINE, FlxColor.BLACK);
+		screen.add(text);
+		return text;
 	}
 }

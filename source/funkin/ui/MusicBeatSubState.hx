@@ -6,6 +6,7 @@ import flixel.util.FlxColor;
 import funkin.Conductor;
 import funkin.modding.events.ScriptEvent;
 import funkin.modding.events.ScriptEventType as Event;
+import funkin.ui.MusicBeatState.BeatScreen;
 
 /** The native 0.9 substate base used by compiled mod screens. */
 @:keep

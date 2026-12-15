@@ -10,6 +10,7 @@ import crowplexus.hscript.Tools;
 import sys.FileSystem;
 import sys.io.File;
 #end
+import hxc.ScriptStandIns;
 
 using StringTools;
 
@@ -441,7 +442,7 @@ class HxcRuntime
 	{
 		if(found == null) found = [];
 		var prefix = haxe.io.Path.addTrailingSlash(folder);
-		for (file in backend.ScriptDirectory.entries(prefix))
+		for (file in backend.Native.ScriptDirectory.entries(prefix))
 		{
 			if(file.endsWith('/'))
 			{

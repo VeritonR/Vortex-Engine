@@ -252,3 +252,14 @@ class MultiAnimateAtlasCharacter extends BaseCharacter {}
  * Here it's a regular character, the game over stays being the engine's.
  */
 class PicoPlayerBaseCharacter extends MultiAnimateAtlasCharacter {}
+
+/**
+ * Which place a character takes on a song.
+ */
+class CharacterType
+{
+	public static var BF:String = 'bf';
+	public static var DAD:String = 'dad';
+	public static var GF:String = 'gf';
+	public static var OTHER:String = 'other';
+}

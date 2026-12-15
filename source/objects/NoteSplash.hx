@@ -185,6 +185,27 @@ class NoteSplash extends FlxSprite
 			}
 		}
 
+		// (splashes made for "Psych Engine Extra Keys": colored already, one set for each column's letter, "note splash A 1"... see
+		// backend.ExtraKeys.letterOf(). They're played by `spawnSplashNote()` by their names, "letter A 1")
+		if (!checkForAnim('$anim ${Note.colArray[0]} 1') && checkForAnim('$anim A 1'))
+		{
+			tempConfig.allowRGB = false;
+			var id:Int = 0;
+			for (code in 'A'.code...('R'.code + 1))
+			{
+				var letter:String = String.fromCharCode(code);
+				var num:Int = 1;
+				while (checkForAnim('$anim $letter $num'))
+				{
+					addAnimationToConfig(tempConfig, 1, 'letter $letter $num', '$anim $letter $num', fps, offsets[0], [], -1000 - id++);
+					num++;
+				}
+			}
+			this.config = tempConfig;
+			configs.set(path, this.config);
+			return;
+		}
+
 		// (splashes colored already, like the ones of 0.6 and older: the RGB shader would color them over their own colors)
 		if (psychlua.LegacyCompat.isColoredSkin(texture, [for (color in Note.colArray) '$anim $color 1']))
 			tempConfig.allowRGB = false;
@@ -261,6 +282,18 @@ class NoteSplash extends FlxSprite
 
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
+		if (anim == null)
+		{
+			// (splashes made for "Psych Engine Extra Keys": the ones of the column's letter)
+			var letter:String = backend.ExtraKeys.letterOf(colorColumn);
+			var count:Int = 0;
+			while (letter != null && animation.exists('letter $letter ${count + 1}')) count++;
+			if (count > 0)
+			{
+				anim = 'letter $letter ${randomize ? FlxG.random.int(1, count) : 1}';
+				animation.play(anim, true);
+			}
+		}
 		var nextScale = inEditor ? 1.0 : backend.ExtraKeys.scale();
 		if(laneScale != nextScale)
 		{

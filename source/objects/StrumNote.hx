@@ -354,6 +354,16 @@ class StrumNote extends FlxSprite
 					animation.addByPrefix('pressed', 'right press', 24, false);
 					animation.addByPrefix('confirm', 'right confirm', 24, false);
 			}
+
+			// (a skin made for "Psych Engine Extra Keys": each column's arrows have a letter, see backend.ExtraKeys.letterOf())
+			var letter:String = (middle == null && animation.getByName('pressed') == null) ? backend.ExtraKeys.letterOf(noteData) : null;
+			if(letter != null && hasPrefix(letter + ' press'))
+			{
+				var receptor:String = backend.ExtraKeys.letterReceptorOf(noteData);
+				if(hasPrefix(receptor)) animation.addByPrefix('static', receptor);
+				animation.addByPrefix('pressed', letter + ' press', 24, false);
+				animation.addByPrefix('confirm', letter + ' confirm', 24, false);
+			}
 		}
 		updateHitbox();
 		lookScale = scale.x;
@@ -364,6 +374,13 @@ class StrumNote extends FlxSprite
 		{
 			playAnim(lastAnim, true);
 		}
+	}
+
+	function hasPrefix(prefix:String):Bool
+	{
+		var found:Array<flixel.graphics.frames.FlxFrame> = [];
+		@:privateAccess animation.findByPrefix(found, prefix);
+		return found.length > 0;
 	}
 
 	// The size Psych's own receptor has here, which what Psych puts on receptors is made for (see `hitboxShift`)

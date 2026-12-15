@@ -241,13 +241,22 @@ class LegacyCompat
 			var node:Xml = null;
 			for (texture in atlas.elementsNamed('SubTexture'))
 				if(texture.get('name') != null && texture.get('name').startsWith(prefix)) { node = texture; break; }
-			if(node == null) return false;
+			// (a skin made for "Psych Engine Extra Keys", its arrows named by letter: those are always colored already, see
+			// backend.ExtraKeys.letterOf())
+			if(node == null) return prefix == 'purple0' && hasFrame(atlas, 'A0') && hasFrame(atlas, 'A press');
 			colors.push(averageColor(image, Std.parseInt(node.get('x')), Std.parseInt(node.get('y')), Std.parseInt(node.get('width')), Std.parseInt(node.get('height'))));
 		}
 		return differentColors(colors);
 		#else
 		return false;
 		#end
+	}
+
+	static function hasFrame(atlas:Xml, prefix:String):Bool
+	{
+		for (texture in atlas.elementsNamed('SubTexture'))
+			if(texture.get('name') != null && texture.get('name').startsWith(prefix)) return true;
+		return false;
 	}
 
 	// (a pixel skin is a grid of 4 columns and 5 rows, the notes on the second row)

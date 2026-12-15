@@ -107,7 +107,7 @@ class VSliceScripts
 		shaders.AdjustColorShader, shaders.RainShader,
 		funkin.data.event.SongEventRegistry, funkin.data.song.SongData,
 		funkin.modding.module.ModuleHandler, funkin.modding.module.ScriptedModule,
-		funkin.play.Countdown, funkin.play.CountdownStep, funkin.play.PlayStatePlaylist,
+		funkin.play.Countdown, funkin.play.Countdown.CountdownStep, funkin.play.PlayStatePlaylist,
 		funkin.play.scoring.Scoring, funkin.play.scoring.Scoring.ScoringRank, funkin.modding.PolymodErrorHandler,
 		funkin.data.stage.StageRegistry, funkin.modding.events.ScriptEventDispatcher, funkin.ui.AtlasText, funkin.ui.TextMenuList, funkin.ui.TextMenuList.TextMenuItem, funkin.ui.TextMenuList.TextTypedMenuItem,
 		funkin.ui.MenuList.MenuTypedList, funkin.ui.MenuList.MenuTypedItem,
@@ -115,13 +115,13 @@ class VSliceScripts
 		funkin.ui.transition.stickers.StickerPack, funkin.data.stickers.StickerRegistry, funkin.data.song.SongData.SongTimeChange,
 		funkin.ui.AtlasMenuItem, funkin.ui.AtlasMenuItem.MenuListItem, funkin.util.FileUtil, funkin.ui.debug.DebugMenuSubState,
 		funkin.ui.debug.results.ResultsDebugSubState,
-		funkin.ui.Prompt, funkin.ui.ButtonStyle, funkin.ui.freeplay.AlbumRoll, funkin.util.InputUtil, funkin.util.plugins.NewgroundsMedalPlugin,
+		funkin.ui.Prompt, funkin.ui.Prompt.ButtonStyle, funkin.ui.freeplay.AlbumRoll, funkin.util.InputUtil, funkin.util.plugins.NewgroundsMedalPlugin,
 		funkin.PlayerSettings, funkin.util.SwipeUtil, funkin.graphics.FunkinCamera,
 		funkin.play.notes.notestyle.NoteStyle, funkin.play.notes.notestyle.ScriptedNoteStyle, funkin.data.notestyle.NoteStyleRegistry, funkin.data.event.SongEventSchema,
 		funkin.util.tools.StringTools, funkin.util.tools.ArrayTools, funkin.util.tools.MapTools, funkin.util.tools.IntTools,
 		funkin.util.tools.FloatTools, funkin.util.tools.IteratorTools, funkin.util.BezierUtil, funkin.util.PlatformUtil,
 		funkin.util.SerializerUtil, funkin.util.MouseUtil,
-		funkin.play.character.CharacterType, funkin.play.event.ScriptedSongEvent,
+		funkin.play.character.BaseCharacter.CharacterType, funkin.play.event.ScriptedSongEvent,
 		funkin.play.notes.Strumline, funkin.play.notes.notekind.NoteKindManager, funkin.play.notes.notekind.ScriptedNoteKind,
 		funkin.play.song.ScriptedSong, funkin.play.stage.Stage.ScriptedStage,
 		funkin.save.Save, funkin.util.Constants,
@@ -133,7 +133,7 @@ class VSliceScripts
 		funkin.assets.FunkinAssetCache, funkin.touch.ui.FunkinBackButton,
 		funkin.Assets, funkin.audio.VoicesGroup, funkin.data.character.CharacterDataParser, funkin.data.story.level.LevelRegistry,
 		funkin.modding.ModStore, funkin.modding.PolymodHandler, funkin.play.character.NeneBaseCharacter,
-		funkin.play.components.PopUpStuff, funkin.play.cutscene.CutsceneType,
+		funkin.play.components.PopUpStuff, funkin.play.cutscene.VideoCutscene.CutsceneType,
 		funkin.play.cutscene.dialogue.DialogueBox, funkin.play.cutscene.dialogue.DialogueBox.FunkinTypeText,
 		funkin.ui.credits.CreditsDataHandler, funkin.util.AnsiUtil, funkin.util.FlxTweenUtil, funkin.util.HapticUtil, funkin.util.ReflectUtil,
 		funkin.util.TimerUtil.Sequence, funkin.util.TimerUtil.SongSequence, shaders.DropShadowShader, funkin.util.GRhythmUtil,
@@ -154,7 +154,7 @@ class VSliceScripts
 		funkin.input.Cursor, #if hxvlc funkin.graphics.video.FunkinVideoSprite, funkin.graphics.video.platform.NativeVideo, #end
 		funkin.play.cutscene.Cutscene, funkin.play.cutscene.CutsceneQueue, funkin.play.cutscene.CutscenePlayer,
 		funkin.play.cutscene.CutsceneSequence, funkin.play.cutscene.type.CutsceneType, funkin.play.song.Song.SongState,
-		funkin.ui.freeplay.dj.FreeplayDJAnimation, funkin.ui.charSelect.characters.CharacterAnimation,
+		funkin.ui.freeplay.dj.FreeplayDJAnimation, funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation,
 		funkin.ui.debug.cameraeditor.CameraEditorState,
 
 		// from the libraries, only part of the game if something uses them
@@ -447,7 +447,7 @@ class VSliceScripts
 		HxcRuntime.customImports.set('flixel.util.FlxColor', psychlua.HScript.CustomFlxColor);
 		HxcRuntime.customImports.set('flixel.effects.FlxFlicker', funkin.effects.ScriptFlicker); //(flixel's own crashes the way the base game uses it)
 		HxcRuntime.customImports.set('flixel.ui.FlxBar', funkin.ui.ScriptBar); //(flixel's own can't follow a variable of a script)
-		HxcRuntime.customImports.set('openfl.display.BlendMode', hxc.ScriptBlendMode); //(an abstract: its values)
+		HxcRuntime.customImports.set('openfl.display.BlendMode', hxc.ScriptStandIns.ScriptBlendMode); //(an abstract: its values)
 		HxcRuntime.customImports.set('funkin.play.components.SubtitlesAlignment', funkin.play.components.Subtitles.ScriptSubtitlesAlignment);
 		HxcRuntime.customImports.set('funkin.play.components.Subtitles.SubtitlesAlignment', funkin.play.components.Subtitles.ScriptSubtitlesAlignment);
 		// (V-Slice's Character Select is a substate over the menus, here it's a state of its own: modules that only listen on it ask for it)
@@ -470,12 +470,12 @@ class VSliceScripts
 			'funkin.graphics.video.platform.WebVideo' => funkin.graphics.video.platform.NativeVideo, //(the web's, made on the web only)
 			'funkin.memory.FunkinMemory' => funkin.FunkinMemory,
 			'funkin.modding.compat.VideoCutscene' => funkin.play.cutscene.VideoCutscene,
-			'funkin.modding.compat.CutsceneType' => funkin.play.cutscene.CutsceneType,
-			'funkin.modding.compat.CutsceneType.OldCutsceneType' => funkin.play.cutscene.CutsceneType,
+			'funkin.modding.compat.CutsceneType' => funkin.play.cutscene.VideoCutscene.CutsceneType,
+			'funkin.modding.compat.CutsceneType.OldCutsceneType' => funkin.play.cutscene.VideoCutscene.CutsceneType,
 			'funkin.play.song.Song.SongState' => funkin.play.song.Song.SongState,
 			'funkin.play.song.Song.SongStateMachine' => funkin.play.song.Song.SongStateMachine,
 			'funkin.ui.freeplay.dj.BaseFreeplayDJ.FreeplayDJAnimation' => funkin.ui.freeplay.dj.FreeplayDJAnimation,
-			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation' => funkin.ui.charSelect.characters.CharacterAnimation,
+			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation' => funkin.ui.charSelect.characters.CharSelectCharacter.CharacterAnimation,
 			'funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType' => funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType,
 			'funkin.play.GameplayStateMachine.GameplayState' => funkin.play.GameplayStateMachine.GameplayState,
 			'funkin.play.cutscene.CutsceneQueue.QueueCutsceneParams' => funkin.play.cutscene.CutsceneQueue,
@@ -672,8 +672,8 @@ class VSliceScripts
 		HxcRuntime.customImports.set('funkin.modding.base.ScriptedFunkinSprite', funkin.modding.base.ScriptedClasses.ScriptedFunkinSprite);
 		// what V-Slice has under other names, that's the engine's own here
 		HxcRuntime.customImports.set('flixel.group.FlxGroup', flixel.group.FlxGroup.FlxTypedGroup);
-		HxcRuntime.customImports.set('flixel.tweens.FlxTweenType', funkin.util.ScriptTweenType);
-		HxcRuntime.customImports.set('flixel.tweens.FlxTween.FlxTweenType', funkin.util.ScriptTweenType);
+		HxcRuntime.customImports.set('flixel.tweens.FlxTweenType', hxc.ScriptStandIns.ScriptTweenType);
+		HxcRuntime.customImports.set('flixel.tweens.FlxTween.FlxTweenType', hxc.ScriptStandIns.ScriptTweenType);
 		HxcRuntime.customImports.set('funkin.ui.debug.charting.ChartEditorState', states.editors.ChartingState);
 		HxcRuntime.customImports.set('funkin.play.cutscene.dialogue.Speaker', cutscenes.VSliceConversation.VSliceSpeaker);
 		HxcRuntime.customImports.set('funkin.play.cutscene.dialogue.ScriptedSpeaker', cutscenes.VSliceConversation.VSliceSpeaker);
@@ -759,11 +759,11 @@ class VSliceScripts
 			if(instance != null && instance.hasMember(name)) return true;
 			return Reflect.hasField(object, name) || HxcRuntime.getExtra(object, name) != null;
 		}]);
-		HxcRuntime.customImports.set('polymod.hscript.HScriptedClass', hxc.HScriptedClass);
+		HxcRuntime.customImports.set('polymod.hscript.HScriptedClass', hxc.ScriptStandIns.HScriptedClass);
 		HxcRuntime.customImports.set('funkin.data.song.SongTimeChange', funkin.data.song.SongData.SongTimeChange);
-		HxcRuntime.customImports.set('StringTools', hxc.ScriptStringTools);
+		HxcRuntime.customImports.set('StringTools', hxc.ScriptStandIns.ScriptStringTools);
 		HxcRuntime.customImports.set('funkin.graphics.video.FlxVideo', funkin.graphics.video.FlxVideo);
-		HxcRuntime.globals.set('HScriptedClass', hxc.HScriptedClass);
+		HxcRuntime.globals.set('HScriptedClass', hxc.ScriptStandIns.HScriptedClass);
 
 		// (where newer V-Slice keeps `Paths`: the same class)
 		HxcRuntime.customImports.set('funkin.util.assets.Paths', funkin.Paths);
@@ -1176,8 +1176,8 @@ class VSliceScripts
 			if(Std.isOfType(object, Int) && func == 'hex') return StringTools.hex(object, args[0]);
 			if(!Std.isOfType(object, String)) return null;
 
-			var field:Dynamic = Reflect.field(hxc.ScriptStringTools, func);
-			return Reflect.isFunction(field) ? Reflect.callMethod(hxc.ScriptStringTools, field, [object].concat(args)) : null;
+			var field:Dynamic = Reflect.field(hxc.ScriptStandIns.ScriptStringTools, func);
+			return Reflect.isFunction(field) ? Reflect.callMethod(hxc.ScriptStandIns.ScriptStringTools, field, [object].concat(args)) : null;
 		}));
 
 		// `using funkin.util.AnsiUtil;`: colors for the texts scripts write to the console, which the engine's doesn't do
@@ -3140,16 +3140,19 @@ class VSliceScripts
 		// opponent's), whoever they are: songs with more than two singers pass the notes around by changing who's what.
 		// PlayState only knows the song's own player and opponent, so it's told to leave the note alone when it isn't theirs to sing,
 		// and the others are made to sing here
-		if(char != null && (!letToSing(char, 'onNoteHit', true) || (!note.gfNote && !singsSide(char, playerSide))))
+		// (nor when a script kept it from singing, see `Character.animationBlocked()`)
+		var singName:String = game.singAnimations[note.noteData % game.singAnimations.length] + note.animSuffix;
+		if(char != null && (!letToSing(char, 'onNoteHit', true) || (!note.gfNote && !singsSide(char, playerSide)) || char.animationBlocked(singName)))
 		{
 			note.noAnimation = true;
 			for (piece in note.tail)
 				piece.noAnimation = true;
 		}
 
+		// (a Girlfriend's note, Psych's "GF Sing" or a Girlfriend section, is only hers: the one on that side sang along with her)
 		for (other in everyone)
 		{
-			if(other == char || !singsSide(other, playerSide) || !letToSing(other, 'onNoteHit', true)) continue;
+			if(note.gfNote || other == char || !singsSide(other, playerSide) || !letToSing(other, 'onNoteHit', true)) continue;
 
 			other.playSingAnimation(note.noteData % game.singAnimations.length, false, note.animSuffix);
 			other.holdTimer = 0;
@@ -3323,7 +3326,7 @@ class VSliceScripts
 
 		for (other in stageCharacters())
 		{
-			if(other == char || !singsSide(other, playerSide)) continue;
+			if((note != null && note.gfNote) || other == char || !singsSide(other, playerSide)) continue; //(hers only, see onNoteHitPre())
 			if(note != null && !letToSing(other, method, false)) continue;
 
 			other.playSingAnimation(direction, true, suffix);

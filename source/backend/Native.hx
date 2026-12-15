@@ -151,3 +151,115 @@ class Native
 		#end
 	}
 }
+
+/**
+ * Closes the game.
+ *
+ * On a phone, closing it from the game's own thread (`Sys.exit()`) runs the program's cleanup while Android's threads (the sound's,
+ * the videos') are still using the same memory: it's freed twice, and Android says the game crashed ("app stopped"). There, the
+ * process is ended by Android itself instead, once everything that listens to the game's exit (the saves) was told.
+ */
+class AppExit
+{
+	/**
+	 * @param code     The exit code (0: closed by the player).
+	 * @param tellApp  Tell the game's exit to whoever listens to it, the saves (false for the test tool, whose runs aren't saved,
+	 *                 and after a crash, when what's in memory can't be trusted).
+	 */
+	public static function exit(code:Int = 0, tellApp:Bool = true):Void
+	{
+		#if android
+		if(tellApp)
+		{
+			try
+			{
+				var app = lime.app.Application.current;
+				if(app != null) app.onExit.dispatch(code);
+			}
+			catch(e:Dynamic) {}
+		}
+		try
+		{
+			var myPid:Dynamic = lime.system.JNI.createStaticMethod('android/os/Process', 'myPid', '()I');
+			var killProcess:Dynamic = lime.system.JNI.createStaticMethod('android/os/Process', 'killProcess', '(I)V');
+			killProcess(myPid());
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not end the process through Android: $e');
+		}
+		Sys.exit(code); //(only if that didn't work)
+		#elseif sys
+		if(tellApp) lime.system.System.exit(code); //(tells the game's exit, then closes it)
+		else Sys.exit(code);
+		#end
+	}
+}
+
+/**
+ * Gives the focus back to the game's window when it loses it right after its size changed.
+ *
+ * Mods' scripts change the window for a song (V-Slice ones take it out of fullscreen and give it another size), and Windows can take
+ * the focus away from it while that happens: the game was left without the keys until it was clicked on again.
+ */
+class WindowFocus
+{
+	// (how close together the two have to be for one to be what caused the other, in seconds)
+	static inline var TIME:Float = 0.5;
+
+	static var installed:Bool = false;
+	static var focused:Bool = true;
+	static var resizedAt:Float = -1;
+	static var lostAt:Float = -1;
+
+	public static function install():Void
+	{
+		if(installed || Application.current == null || Application.current.window == null) return;
+		installed = true;
+
+		var window = Application.current.window;
+		window.onFocusIn.add(function() focused = true);
+		window.onFocusOut.add(function()
+		{
+			focused = false;
+			lostAt = haxe.Timer.stamp();
+			if(lostAt - resizedAt < TIME) giveBack();
+		});
+		window.onResize.add(function(_, _)
+		{
+			resizedAt = haxe.Timer.stamp();
+			if(!focused && resizedAt - lostAt < TIME) giveBack();
+		});
+	}
+
+	static function giveBack():Void
+	{
+		// (not on the game's test runs: their windows are kept out of the way on purpose)
+		if(DirectPlay.testRun) return;
+
+		var window = Application.current.window;
+		if(window == null || window.minimized) return;
+		haxe.Timer.delay(function() if(!focused) window.focus(), 50);
+	}
+}
+
+#if (cpp && (windows || android || linux || mac))
+@:build(backend.macro.NativeCode.include(['backend/native/script_directory.cpp']))
+#end
+class ScriptDirectory
+{
+	/** Script candidates and subfolders, in the same order as readDirectory. */
+	public static function entries(prefix:String):Array<String>
+	{
+		#if (cpp && (windows || android || linux || mac))
+		var entries:Array<String> = untyped __cpp__('vortex_scripts::list({0})', prefix);
+		if(entries != null) return entries;
+		#end
+		#if sys
+		if(sys.FileSystem.exists(prefix) && sys.FileSystem.isDirectory(prefix))
+			return [for(file in sys.FileSystem.readDirectory(prefix))
+				sys.FileSystem.isDirectory(prefix + file) ? file + '/' : file];
+		#end
+		return [];
+	}
+}

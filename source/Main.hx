@@ -4,6 +4,7 @@ import debug.FPSCounter;
 
 import flixel.graphics.FlxGraphic;
 import flixel.FlxGame;
+import openfl.filters.BitmapFilter;
 import flixel.FlxState;
 import haxe.io.Path;
 import openfl.Assets;
@@ -192,7 +193,7 @@ class Main extends Sprite
 		// (the first time on a phone the game's files are copied to its folder before anything else)
 		if(backend.MobileStorage.needsCopy()) startState = backend.MobileStorage.CopyState;
 		#end
-		var flxGame:FlxGame = new FlxGame(game.width, game.height, startState, game.framerate, game.framerate, game.skipSplash, game.startFullscreen);
+		var flxGame:FlxGame = new VortexGame(game.width, game.height, startState, game.framerate, game.framerate, game.skipSplash, game.startFullscreen);
 		addChild(flxGame);
 		// OpenFL tests what the mouse is over on every move, down to what each camera drew (all of a song's sprites, rasterized
 		// to check): up to a second each time on a busy song. Flixel reads the mouse from the stage, not from these, and the
@@ -210,7 +211,7 @@ class Main extends Sprite
 		backend.FilterResolution.listen(); //(Shader Resolution: the size the shaders over a camera are drawn at)
 		backend.MobileGraphics.keepVSyncOff(); //(phones: VSync stays off, as the project asks)
 		backend.RotatedCameras.install();
-		backend.WindowFocus.install();
+		backend.Native.WindowFocus.install();
 		backend.CustomCursor.init(); //(images/cursor.png, if there's one)
 		backend.OnlineChat.init(); //(the online matches' chat, over every screen)
 		backend.Screenshots.init(); //(the screenshot key, see the Controls menu)
@@ -278,4 +279,17 @@ class Main extends Sprite
 		}
 	}
 
+}
+
+/**
+ * Flixel's game, with the engine's own filters kept on it: a mod that puts its filters on the whole game
+ * (`FlxG.game.setFilters([...])`, for a shader effect) or takes them all out used to take the Sharpness option's away too,
+ * until the option was changed again. It stays, after the mod's (on the picture they make).
+ */
+class VortexGame extends FlxGame
+{
+	override public function setFilters(filters:Array<BitmapFilter>):Void
+	{
+		super.setFilters(options.GraphicsSettingsSubState.withEngineFilters(filters));
+	}
 }

@@ -175,13 +175,23 @@ of each track. Turn it off if the audio of a song stutters.",
 		// Only this one is added or taken out, the game can have others. They're read from flixel's own list: the game sprite's
 		// `filters` gives copies of them, where this one is never found (each change added another one on top of the others)
 		@:privateAccess var current:Array<openfl.filters.BitmapFilter> = FlxG.game._filters;
+		FlxG.game.setFilters(withEngineFilters(current, value)); //(VortexGame, in Main.hx, does it too, for the mods' filters)
+	}
+
+	/**
+	 * A list of filters for the whole game with the Sharpness option's at its end, if it's on (null when there's none):
+	 * the mods' filters go on the game through this (see VortexGame, in Main.hx), so theirs don't take it out.
+	 */
+	public static function withEngineFilters(given:Array<openfl.filters.BitmapFilter>, ?sharpness:Null<Int>):Array<openfl.filters.BitmapFilter>
+	{
+		if (sharpness == null) sharpness = (ClientPrefs.data != null && ClientPrefs.data.sharpness != null) ? ClientPrefs.data.sharpness : 0;
 		var filters:Array<openfl.filters.BitmapFilter> = [];
-		if (current != null)
-			for (filter in current)
+		if (given != null)
+			for (filter in given)
 				if (filter != null && !isSharpenFilter(filter))
 					filters.push(filter);
-		if (value > 0) filters.push(globalSharpenFilter);
-		FlxG.game.setFilters(filters.length > 0 ? filters : null);
+		if (sharpness > 0) filters.push(globalSharpenFilter);
+		return (filters.length > 0) ? filters : null;
 	}
 
 	/**
@@ -241,7 +251,8 @@ class SharpenShader extends flixel.system.FlxAssets.FlxShader
 		void main()
 		{
 			vec2 uv = openfl_TextureCoordv;
-			vec2 step = 1.0 / res;
+			// (one pixel of the picture the filter gets, as OpenFL gives its size: "res" only without it)
+			vec2 step = 1.0 / ((openfl_TextureSize.x > 0.0) ? openfl_TextureSize : res);
 
 			vec4 color = texture2D(bitmap, uv);
 			vec4 up    = texture2D(bitmap, uv + vec2(0.0, -step.y));

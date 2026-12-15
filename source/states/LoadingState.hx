@@ -781,6 +781,16 @@ class LoadingState extends MusicBeatState
 		Difficulty.loadFromWeek();
 
 		var wanted:String = (params.targetDifficulty != null) ? Paths.formatToSongPath(Std.string(params.targetDifficulty)) : Paths.formatToSongPath(Difficulty.getDefault());
+		// (the week has the difficulties shown for the player picked: a variation of another player's, the Pico Mix's "normal" while
+		// Boyfriend is picked, isn't on it. V-Slice looks for the difficulty in the variation asked for, so its list is the one used)
+		#if MODS_ALLOWED
+		if(backend.PolymodCompat.playlistVariation != null && params.targetDifficulty != null
+			&& ![for (name in Difficulty.list) Paths.formatToSongPath(name)].contains(wanted))
+		{
+			var own:Array<String> = backend.PolymodCompat.variationDifficulties(week.folder, key, backend.PolymodCompat.playlistVariation);
+			if(own != null && [for (name in own) Paths.formatToSongPath(name)].contains(wanted)) Difficulty.list = own;
+		}
+		#end
 		var difficulty:Int = -1;
 		for (index => name in Difficulty.list)
 			if(Paths.formatToSongPath(name) == wanted)

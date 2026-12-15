@@ -5,8 +5,10 @@ import openfl.display.BitmapData;
 import openfl.display.PNGEncoderOptions;
 import openfl.events.Event;
 import options.OptionsState;
+#if !mobile import options.GraphicsSettingsSubState.applySharpness; #end
 import sys.FileSystem;
 import sys.io.File;
+import backend.Native.AppExit;
 
 /**
  * Opens the game right on a song, to test one without going through the menus. It only does anything when the game is started with a song:
@@ -1070,6 +1072,10 @@ class DirectPlay
 			if(name == 'language') Language.reloadPhrases();
 			// (the window goes fullscreen or back, like when it's picked on the options)
 			if(name == 'windowMode') ClientPrefs.applyWindowMode(ClientPrefs.data.windowMode);
+			// (the Sharpness filter, like when it's changed on the options)
+			#if !mobile
+			if(name == 'sharpness') applySharpness(ClientPrefs.data.sharpness);
+			#end
 
 			// (the game goes at that speed right away, like when it's changed on the options)
 			if(name == 'framerate')

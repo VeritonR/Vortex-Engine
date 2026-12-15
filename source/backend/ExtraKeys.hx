@@ -202,6 +202,27 @@ class ExtraKeys
 	static var middleSkins:Map<String, String> = [];
 
 	/**
+	 * The letter of a column in the skins made for "Psych Engine Extra Keys" (`Note.keysShit` there): each column has its own colored
+	 * arrows, named by letter ("A" the note, "A hold", "A tail", "A press", "A confirm"), and the receptors are "arrowLEFT", "arrowDOWN",
+	 * "arrowUP", "arrowRIGHT" and "arrowSPACE" (the middle one). Its layouts of 1 to 9 arrows are the same as these.
+	 */
+	public static function letterOf(column:Int):String
+	{
+		var letters:Array<String> = LETTERS[keyCount];
+		return (letters == null || column < 0) ? null : letters[column % letters.length];
+	}
+	static final LETTERS:Array<Array<String>> = [
+		[], ['E'], ['A', 'D'], ['A', 'E', 'D'], ['A', 'B', 'C', 'D'], ['A', 'B', 'E', 'C', 'D'], ['A', 'C', 'D', 'F', 'B', 'I'],
+		['A', 'C', 'D', 'E', 'F', 'B', 'I'], ['A', 'B', 'C', 'D', 'F', 'G', 'H', 'I'], ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']
+	];
+
+	/**
+	 * The name of a column's receptor in those skins ("arrowSPACE" for the middle one).
+	 */
+	public static function letterReceptorOf(column:Int):String
+		return 'arrow' + ['LEFT', 'DOWN', 'UP', 'RIGHT', 'SPACE'][shapeOf(column)];
+
+	/**
 	 * The same for the pixel stages: "pixelUI/noteSkins/middleNote_assets" (with the Note Skin option's ending if there's one made for it),
 	 * one column of 5 frames like the other pixel arrows have: the receptor, the note, the press (2) and the confirm (2... 3 and 4).
 	 * Null where the middle one is drawn with the up arrow.

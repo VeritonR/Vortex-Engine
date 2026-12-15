@@ -5,7 +5,7 @@
 			"text": "Hey! This is the Chart Editor, where the notes of a song are made. I'll show you around!\nENTER (or a click) goes on, BACKSPACE goes back and ESC leaves."
 		},
 		{
-			"text": "This is the grid, the song going from top to bottom. Each column is an arrow: the opponent's 4 on one side and the player's 4 on the other.\nClick a square to put a note there, and click it again to take it away.",
+			"text": "This is the grid, the song going from top to bottom. Each column is an arrow: the opponent's on one side and the player's on the other (4 each, or what \"Arrows per side\" in the Song tab says, 1 to 9).\nClick a square to put a note there, and click it again to take it away.",
 			"target": "gridBg",
 			"tall": true,
 			"zoom": 1.4
@@ -33,6 +33,12 @@
 			"pose": "hey"
 		},
 		{
+			"text": "The view: CTRL + the mouse wheel zooms in and out towards the mouse, and holding the middle button moves it (sideways, and up and down through the song). CTRL+0 puts it back.\nEvery section on the screen can be edited, without going to it first.",
+			"target": "gridBg",
+			"tall": true,
+			"zoom": 1.2
+		},
+		{
 			"text": "To change many notes at once: drag a box on an empty spot (or hold the right button) and drag the selected notes to move them.\nCTRL+C, CTRL+X and CTRL+V copy, cut and paste, and CTRL+Z undoes.",
 			"target": "gridBg",
 			"tall": true,
@@ -44,7 +50,7 @@
 			"zoom": 2
 		},
 		{
-			"text": "Now the tabs. Song: the song's name, BPM and scroll speed, the characters and the stage. Reload Audio and Reload JSON load the files again.",
+			"text": "Now the tabs. Song: the song's name, BPM and scroll speed, the characters and the stage, and \"Arrows per side\" (1 to 9). Reload Audio and Reload JSON load the files again.",
 			"target": "mainBox",
 			"set": {"mainBox.selectedName": "Song"}
 		},
@@ -74,12 +80,22 @@
 			"set": {"mainBox.selectedName": "Data"}
 		},
 		{
-			"text": "Extras: more singers! Add a character, pick its side and where it stands, and it gets a field of its own on the grid for its notes.",
+			"text": "Extras: more singers! Add a character, pick its side, who it is and where it stands, and it gets a field of its own on the grid for its notes.\n\"Sings every note of its side\" makes it sing along with the main one (a duet), and \"Behind the main character\" puts it behind.",
 			"target": "mainBox",
-			"set": {"mainBox.selectedName": "Extras"}
+			"set": {"mainBox.selectedName": "Extras", "extrasPreview": true}
 		},
 		{
-			"text": "File: start a new chart, open one, save it (CTRL+S does it too), and save or convert charts between Psych and V-Slice. Preview and Playtest are here too.",
+			"text": "\"Own strumline\": its notes come down receptors of its own. \"Placed by the game\" puts every strumline side by side, the arrows smaller when they don't fit.\nChanging Receptors X or Y gives it a fixed place instead, at the usual size.",
+			"target": "mainBox",
+			"set": {"mainBox.selectedName": "Extras", "extrasPreview": true}
+		},
+		{
+			"text": "\"Seen\" off hides its receptors and their notes, but it still sings them.\n\"Player controls all strumlines\": your keys play the ones on your side too (off, the computer does).",
+			"target": "mainBox",
+			"set": {"mainBox.selectedName": "Extras", "extrasPreview": true}
+		},
+		{
+			"text": "File: start a new chart, open one, save it (CTRL+S does it too), and save or convert charts between Psych and V-Slice. Preview (also as the opponent: SHIFT+F12) and Playtest are here too.",
 			"target": "upperBox",
 			"set": {"upperBox.isMinimized": false, "upperBox.selectedName": "File"}
 		},

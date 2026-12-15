@@ -57,6 +57,14 @@ like \"+12ms Late\" or \"-5ms Early\".",
 			BOOL);
 		addOption(option);
 
+		var option:Option = new Option('Judgement Counter:',
+			"Shows how many notes got each rating (Sick, Good, Bad, Shit) and the misses
+during songs, on a side of the screen.",
+			'judgementCounter',
+			STRING,
+			['Off', 'Left', 'Right']);
+		addOption(option);
+
 		var option:Option = new Option('Smooth Health Bar',
 			'If checked, health bar colors and icons transition smoothly.',
 			'smoothHealthBar',

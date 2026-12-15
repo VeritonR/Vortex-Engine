@@ -51,7 +51,7 @@ class StateScripts
 		#if HSCRIPT_ALLOWED
 		if(started) return;
 		started = true;
-		Iris.proxyImports.set('states.editors.EditorPickerSubstate', states.editors.EditorPickerSubstate);
+		Iris.proxyImports.set('states.editors.EditorPickerSubstate', states.editors.MasterEditorMenu.EditorPickerSubstate);
 
 		FlxG.signals.preStateSwitch.add(unload);
 		FlxG.signals.preStateCreate.add(load);

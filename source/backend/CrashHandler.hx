@@ -4,6 +4,7 @@ import haxe.CallStack;
 import haxe.CallStack.StackItem;
 import openfl.Lib;
 import openfl.events.UncaughtErrorEvent;
+import backend.Native.AppExit;
 #if sys
 import sys.FileSystem;
 import sys.io.File;
