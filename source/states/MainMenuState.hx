@@ -315,7 +315,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			FlxTween.cancelTweensOf(memb);
 			memb.alpha = 1;
-			memb.visible = true;
+			memb.visible = isOn(memb);
 		}
 		selectedSomethin = false;
 		#if DISCORD_ALLOWED
@@ -329,6 +329,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	override function update(elapsed:Float)
 	{
 		if (wideMenu && (screenWidth != laidWidth || screenHeight != laidHeight)) followWindow();
+		checkTurnedOff();
 
 		// (the beats of the menu's music, like V-Slice's main menu has: its mods' modules bop things with them)
 		if (FlxG.sound.music != null && FlxG.sound.music.playing) Conductor.songPosition = FlxG.sound.music.time;
@@ -347,13 +348,13 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			if (controls.UI_UP_P)
 			{
-				if (curColumn == RIGHT) selectColumn(CLOSE);
+				if (curColumn == RIGHT && isOn(closeItem)) selectColumn(CLOSE);
 				else changeItem(-1);
 			}
 
 			if (controls.UI_DOWN_P)
 			{
-				if (curColumn == CLOSE && rightItem != null) selectColumn(RIGHT);
+				if (curColumn == CLOSE && isOn(rightItem)) selectColumn(RIGHT);
 				else changeItem(1);
 			}
 
@@ -367,9 +368,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				var selectedItem:FlxSprite = columnItem(curColumn);
 
 				var corner:Null<MainMenuColumn> = null;
-				if (closeItem != null && FlxG.mouse.overlaps(closeItem)) corner = CLOSE;
-				else if (leftItem != null && FlxG.mouse.overlaps(leftItem)) corner = LEFT;
-				else if (rightItem != null && FlxG.mouse.overlaps(rightItem)) corner = RIGHT;
+				if (isOn(closeItem) && FlxG.mouse.overlaps(closeItem)) corner = CLOSE;
+				else if (isOn(leftItem) && FlxG.mouse.overlaps(leftItem)) corner = LEFT;
+				else if (isOn(rightItem) && FlxG.mouse.overlaps(rightItem)) corner = RIGHT;
 
 				if (corner != null)
 				{
@@ -383,7 +384,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 					for (i in 0...optionShit.length)
 					{
 						var memb:FlxSprite = menuItems.members[i];
-						if (FlxG.mouse.overlaps(memb))
+						if (isOn(memb) && FlxG.mouse.overlaps(memb))
 						{
 							var distance:Float = Math.sqrt(Math.pow(memb.getGraphicMidpoint().x - FlxG.mouse.screenX, 2) + Math.pow(memb.getGraphicMidpoint().y - FlxG.mouse.screenY, 2));
 							if (dist < 0 || distance < dist)
@@ -412,8 +413,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			switch (curColumn)
 			{
 				case CENTER:
-					if (controls.UI_LEFT_P && leftItem != null) selectColumn(LEFT);
-					else if (controls.UI_RIGHT_P && rightItem != null) selectColumn(RIGHT);
+					if (controls.UI_LEFT_P && isOn(leftItem)) selectColumn(LEFT);
+					else if (controls.UI_RIGHT_P && isOn(rightItem)) selectColumn(RIGHT);
+					else if (controls.UI_RIGHT_P && isOn(closeItem)) selectColumn(CLOSE);
 
 				case LEFT:
 					if (controls.UI_RIGHT_P) selectColumn(CENTER);
@@ -467,6 +469,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			case CENTER:
 				option = optionShit[curSelected];
 				item = menuItems.members[curSelected];
+				if (!isOn(item)) return;
 				// (one a mod added, or one of the engine's a mod gave something else to do: it does what its script says)
 				var given:Dynamic = engineCallbacks.get(engineOptionName(curSelected));
 				if (option.startsWith(SCRIPT_OPTION) || given != null)
@@ -484,6 +487,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				option = 'close';
 				item = closeItem;
 		}
+		if (!isOn(item)) return;
 
 		if (option == 'gallery' && !galleryUnlocked)
 		{
@@ -616,7 +620,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		if (itemsScroll <= 0) return 0;
 		var item:FlxSprite = menuItems.members[curSelected];
 		if (item == null) return 0;
-		var lift:Float = (optionShit.length > 4) ? optionShit.length * 8 : 0;
+		var lift:Float = (shownCount > 4) ? shownCount * 8 : 0;
 		return (itemsBaseY[curSelected] + item.height / 2) - lift - screenHeight / 2;
 	}
 
@@ -645,6 +649,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	/**
 	 * The buttons by their names, for the screen's scripts: `freeplay.x = 100;`, `story_mode.y = 20;`, `credits.visible = false;`,
 	 * and `options`, `achievements` and `close` for the ones in the corners. A button of the list moved by a script stays there.
+	 * `freeplay.active = false;` turns one off (see checkTurnedOff()).
 	 */
 	public function scriptObjects():Map<String, Dynamic>
 	{
@@ -685,11 +690,20 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		MusicBeatState.switchState(nextState);
 	}
 
-	function changeItem(change:Int = 0)
+	function changeItem(change:Int = 0, silent:Bool = false)
 	{
 		if (change != 0) curColumn = CENTER;
-		curSelected = FlxMath.wrap(curSelected + change, 0, optionShit.length - 1);
-		FlxG.sound.play(Paths.sound('scrollMenu'));
+		var count:Int = optionShit.length;
+		curSelected = FlxMath.wrap(curSelected + change, 0, count - 1);
+		// (past the buttons scripts turned off, the way it was going: story mode goes down to what comes after freeplay)
+		var step:Int = (change < 0) ? -1 : 1;
+		var tries:Int = 0;
+		while (!isOn(menuItems.members[curSelected]) && tries < count)
+		{
+			curSelected = FlxMath.wrap(curSelected + step, 0, count - 1);
+			tries++;
+		}
+		if (!silent) FlxG.sound.play(Paths.sound('scrollMenu'));
 
 		for (item in allItems())
 		{
@@ -698,7 +712,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		}
 
 		var selectedItem:FlxSprite = columnItem(curColumn);
-		if (selectedItem == null)
+		if (!isOn(selectedItem))
 		{
 			curColumn = CENTER;
 			selectedItem = menuItems.members[curSelected];
@@ -781,19 +795,76 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	// Where each option of the list goes, for how many there are (the list scrolls once they don't fit)
 	function layoutOptions():Void
 	{
-		var count:Int = optionShit.length;
+		var count:Int = 0;
+		for (num in 0...optionShit.length)
+			if (isOn(menuItems.members[num])) count++;
+		shownCount = count;
 		bgScroll = Math.max(0.25 - (0.05 * (count - 4)), 0.1);
 		itemsScroll = (count < 5) ? 0 : (count - 4) * 0.135;
 
 		var top:Float = (screenHeight - FlxG.height) / 2;
 		var offset:Float = 108 - (Math.max(count, 4) - 4) * 80;
 		itemsBaseY = [];
-		for (num in 0...count)
+		var place:Int = 0;
+		for (num in 0...optionShit.length)
 		{
 			var item:FlxSprite = menuItems.members[num];
 			if (item != null) item.ID = num;
-			itemsBaseY.push(top + (num * 140) + offset);
+			itemsBaseY.push(top + (place * 140) + offset);
+			if (isOn(item)) place++;
 		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Buttons a script turns off (`freeplay.active = false;`, and back on with `true`): one that's off isn't seen and can't be
+	// picked, by the keys, the mouse or a touch, and the list closes up without it (story mode goes straight to what came after
+	// freeplay). The same for the ones in the corners: `options`, `achievements`, `close`
+	// ------------------------------------------------------------------------------------------
+
+	// The buttons of the list that are on (what the list is laid out for)
+	var shownCount:Int = 0;
+	// Which buttons were on, the list's and then the three in the corners, the last time it was looked at
+	var wasOn:Array<Bool> = [];
+	var checkedOnce:Bool = false;
+
+	inline function isOn(item:FlxSprite):Bool return item != null && item.active;
+
+	function checkTurnedOff():Void
+	{
+		var listCount:Int = menuItems.members.length;
+		var changed:Bool = false;
+		if (wasOn.length != listCount + 3)
+		{
+			// (a button starts on: one a script turns off before the menu is first seen is hidden right away)
+			wasOn = [for (i in 0...listCount + 3) true];
+			changed = true;
+		}
+		for (num in 0...listCount)
+			if (seenOn(num, menuItems.members[num])) changed = true;
+		if (seenOn(listCount, leftItem)) changed = true;
+		if (seenOn(listCount + 1, rightItem)) changed = true;
+		if (seenOn(listCount + 2, closeItem)) changed = true;
+
+		if (changed)
+		{
+			layoutOptions();
+			if (!isOn(columnItem(curColumn)) || !isOn(menuItems.members[curSelected])) changeItem(0, true);
+			// (turned off as the menu opened: it's laid out without them at once, not scrolling to its place)
+			if (!checkedOnce) menuScroll = scrollTarget();
+			placeScrolled();
+		}
+		checkedOnce = true;
+	}
+
+	// If a button was turned off or on since the last time, which shows or hides it
+	function seenOn(index:Int, item:FlxSprite):Bool
+	{
+		if (item == null) return false;
+		var on:Bool = item.active;
+		if (wasOn[index] == on) return false;
+		wasOn[index] = on;
+		item.visible = on;
+		return true;
 	}
 
 	// An option of a mod was picked: it flickers and then does what its script says, right away if it's `fireInstantly`

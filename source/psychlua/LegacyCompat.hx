@@ -101,6 +101,36 @@ class LegacyCompat
 	#if hxvlc static var legacyVideo:Class<Dynamic> = objects.LegacyVideo; #end
 
 	/**
+	 * If a Lua script was made for Psych 0.6 or older: it names the game's classes without their package, as only those versions
+	 * had them (`getPropertyFromClass('ClientPrefs', 'shaders')`). Those versions said the errors of its `runHaxeCode` only with
+	 * `luaDebugMode` on (see HScript.luaCodeError()): mods made for them have code that fails on a line nobody saw, after doing
+	 * what it's there for (a shader put on a sprite the mod never made).
+	 */
+	public static function isOldLuaScript(code:String):Bool
+	{
+		if(code == null) return false;
+		var at:Int = code.indexOf('FromClass(');
+		while(at > -1)
+		{
+			// (the first argument, the class's name in quotes)
+			var start:Int = at + 'FromClass('.length;
+			while(start < code.length && StringTools.isSpace(code, start)) start++;
+			var quote:String = code.charAt(start);
+			if(quote == "'" || quote == '"')
+			{
+				var end:Int = code.indexOf(quote, start + 1);
+				if(end > start)
+				{
+					var name:String = code.substring(start + 1, end);
+					if(name.indexOf('.') < 0 && CLASSES.exists(name)) return true;
+				}
+			}
+			at = code.indexOf('FromClass(', start);
+		}
+		return false;
+	}
+
+	/**
 	 * A class by its name, the old ones too. Null if there's none.
 	 */
 	public static function resolveClass(name:String):Dynamic

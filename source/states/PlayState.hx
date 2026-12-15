@@ -1351,7 +1351,8 @@ public var cameraSpeed:Float = 1;
 		Conductor.offset = Reflect.hasField(PlayState.SONG, 'offset') ? (PlayState.SONG.offset / value) : 0;
 		Conductor.safeZoneOffset = (ClientPrefs.data.safeFrames / 60) * 1000 * value;
 		#if VIDEOS_ALLOWED
-		if(videoCutscene != null && videoCutscene.videoSprite != null) videoCutscene.videoSprite.bitmap.rate = value;
+		// (a video played over the song is let go when it ends, and hxvlc 2 empties its bitmap then)
+		if(videoCutscene != null && videoCutscene.videoSprite != null && videoCutscene.videoSprite.bitmap != null) videoCutscene.videoSprite.bitmap.rate = value;
 		#end
 		setOnScripts('playbackRate', playbackRate);
 		#else
@@ -2323,17 +2324,20 @@ public var cameraSpeed:Float = 1;
 		}
 		if (musicTime < 0) musicTime = 0;
 
+		// (the time goes in play() too: a track that hasn't played yet, as the song starts, starts from 0 with play() alone,
+		// and its time is kept only by a paused one)
 		FlxG.sound.music.time = musicTime;
 		#if FLX_PITCH FlxG.sound.music.pitch = playbackRate; #end
-		FlxG.sound.music.play();
+		FlxG.sound.music.play(false, musicTime);
 
 		for (voc in [vocals, opponentVocals])
 		{
 			if (musicTime < voc.length - 20)
 			{
-				voc.time = musicTime - vocalOffsetOf(voc);
+				var vocalTime:Float = musicTime - vocalOffsetOf(voc);
+				voc.time = vocalTime;
 				#if FLX_PITCH voc.pitch = playbackRate; #end
-				voc.play();
+				voc.play(false, Math.max(0, vocalTime));
 			}
 			else voc.pause();
 		}

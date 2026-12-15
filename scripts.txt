@@ -432,7 +432,8 @@ MAIN MENU (states/MainMenuState.hx): its buttons are reached by their names, fro
         freeplay.x = 100;          // a button moved by the script stays where it was put (the list doesn't pull it back)
         story_mode.y = 20;
         credits.visible = false;
-    }
+        online.active = false;     // turned off: hidden, can't be picked, and the list closes up without it
+    }                              // (freeplay goes straight to gallery); online.active = true turns it back on
     A button can be only a picture: images/mainmenu/menu_freeplay.png with no .xml next to it. Selected, it gets a white
     outline, or the picture images/mainmenu/menu_freeplay-selected.png if the mod has one.
 

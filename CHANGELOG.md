@@ -19,12 +19,19 @@
 
 - The tutorials were brought up to date with what's new. The Chart Editor's explains the chart view (zoom and moving it), "Arrows per side" and every option of the Extras tab, with a step about extra characters' own strumlines. On a song with no extra characters, those steps fill the Extras tab with an example character so every option can be seen (nothing is added to the chart). The Character Editor's shows the list of characters, the Stage Editor's its Extras tab and the Character Select editor's the Icon tab. The ones of the main menu, both Freeplays, the options and Online have the buttons, keys and ways to connect added since they were written.
 
+### Custom menus
+
+- A main menu script can turn a button off: `freeplay.active = false;`. The button is hidden, can't be picked with the keys, the mouse or a touch, and the list closes up without it, so going down from Story Mode goes straight to the next button. The buttons in the corners work the same way (`options`, `achievements`, `close`), and `true` turns a button back on. Useful for a mod that leaves out a menu or a feature.
+
 ### Source code
 
 - 21 small files of `source/` were moved into the file of the class that uses them, or into the file V-Slice keeps them in (`CountdownStep` in `Countdown.hx`, `ButtonStyle` in `Prompt.hx`...). Their names don't change: scripts find them as before, by `package.Type` or `package.File.Type`. The scripts' stand-ins (`StringTools`, `BlendMode`, `FlxTweenType`, `haxe.Json`...) are in `hxc/ScriptStandIns.hx`.
 
 ### Fixes
 
+- The game no longer crashes at the end of a song that played a video over it (Lua `startVideo` with `forMidSong`). Once the video ended, changing the song's speed back at the end reached the video that was already gone.
+- Starting a song from a point (Skip Time in the pause menu, V-Slice scripts with `startTimestamp`) works again: the music and the vocals started from the beginning, and the song went back to them.
+- Lua scripts made for Psych 0.6 (the ones that name the game's classes the old way, like `getPropertyFromClass('ClientPrefs', 'shaders')`) no longer show the errors of their `runHaxeCode` on the screen, unless the script turns `luaDebugMode` on. That's what Psych 0.6 did, so mods made for it showed errors that nobody saw when they were made ("Invalid access to field shader", from a shader put on a sprite the mod never makes). Scripts made for Psych 1.0 still show them.
 - Sharpness (Graphics): it now sharpens exactly one pixel around edges. It read the picture as if it were the size of the game in the window, which it often isn't (a camera past the screen's edges, the options menu), so it reached two pixels away and made double outlines.
 - Sharpness no longer turns off when a mod puts its own filters on the whole game or takes them out: it stays on, over the mod's effect.
 - V-Slice scripts that open a song's mix themselves (`LoadingState.loadPlayState` with a `targetVariation`, like story menus that let you pick who plays a week) now get the difficulty they ask for. Before, when the character picked on Character Select didn't have that difficulty in its list (Pico Mix "Normal" while Boyfriend is picked), the song opened on the first difficulty of the list instead, which could be another mix, with Boyfriend playing.

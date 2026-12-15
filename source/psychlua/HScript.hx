@@ -57,6 +57,12 @@ class HScript extends Iris
 		if(hs.shownErrors == null) hs.shownErrors = [];
 		if(hs.shownErrors.contains(key)) return;
 		hs.shownErrors.push(key);
+		// (a script made for Psych 0.6, which said these only with `luaDebugMode` on, like its other errors: see LegacyCompat.isOldLuaScript())
+		if(parent.madeForOldPsych)
+		{
+			FunkinLua.luaTrace(parent.scriptName + ':' + parent.lastCalledFunction + ' - ' + message, false, false, FlxColor.RED);
+			return;
+		}
 		Iris.error(message, pos);
 	}
 

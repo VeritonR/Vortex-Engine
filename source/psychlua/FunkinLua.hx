@@ -69,6 +69,8 @@ class FunkinLua {
 
 	#if HSCRIPT_ALLOWED
 	public var hscript:HScript = null;
+	/** Made for Psych 0.6 or older (see LegacyCompat.isOldLuaScript()). */
+	public var madeForOldPsych:Bool = false;
 	#end
 
 	public var callbacks:Map<String, Dynamic> = new Map<String, Dynamic>();
@@ -1679,6 +1681,7 @@ class FunkinLua {
 		try{
 			var isString:Bool = !FileSystem.exists(scriptName);
 			var result:Dynamic = null;
+			madeForOldPsych = LegacyCompat.isOldLuaScript(isString ? scriptName : File.getContent(scriptName));
 			if(!isString)
 				result = LuaL.dofile(lua, scriptName);
 			else
