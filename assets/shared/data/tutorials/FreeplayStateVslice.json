@@ -5,6 +5,7 @@
 		{"text": "The songs of the character you're playing as. TAB opens Character Select to change it.", "target": "grpCapsules", "zoom": 1.1},
 		{"text": "Q/E go through the letters to show only the songs that start with them, or your favorites. F makes the selected song a favorite.", "target": "letterSort", "zoom": 1.6},
 		{"text": "Your best score and how much of the song you cleared.", "target": ["fpScoreDisplay", "clearBoxSprite", "txtCompletion"], "zoom": 1.6},
+		{"text": "G or this button searches the songs by name or mod: TAB goes to the filters (engine, difficulty, length, mod, played) and the sorting. Pick the song and its difficulty, and ENTER takes you to it.", "target": "searchButton", "zoom": 1.6},
 		{"text": "SPACE plays the song here, RESET erases its score, HOME/END go to the first and last song, and the mouse wheel goes through them. CTRL opens the gameplay changers. Have fun!"}
 	]
 }

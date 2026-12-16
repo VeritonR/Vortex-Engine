@@ -10,6 +10,7 @@ import objects.HealthIcon;
 import objects.MusicPlayer;
 
 import options.GameplayChangersSubstate;
+import substates.FreeplaySearchSubState;
 import substates.ResetScoreSubState;
 
 import flixel.math.FlxMath;
@@ -62,6 +63,7 @@ class FreeplayState extends MusicBeatState
 	var bottomBG:FlxSprite;
 
 	var player:MusicPlayer;
+	public var searchButton:FreeplaySearchButton;
 
 	/** If the V-Slice Freeplay is the one the player picked (then it opens instead of this one, see `create()`). */
 	public static function vsliceInstead():Bool
@@ -172,6 +174,9 @@ class FreeplayState extends MusicBeatState
 		bottomText.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, CENTER);
 		bottomText.scrollFactor.set();
 		add(bottomText);
+
+		searchButton = new FreeplaySearchButton(10, 6);
+		add(searchButton);
 		
 		player = new MusicPlayer(this);
 		add(player);
@@ -310,6 +315,68 @@ class FreeplayState extends MusicBeatState
 		super.closeSubState();
 	}
 
+	/**
+	 * The search (G or its button, see substates.FreeplaySearchSubState): the songs of the menu, with the difficulties of their weeks.
+	 */
+	function openSearch():Void
+	{
+		var entries:Array<SearchSong> = [];
+		var lists:Array<Array<String>> = [];
+		for (song in songs)
+		{
+			Difficulty.loadFromWeek(WeekData.weeksLoaded.get(WeekData.weeksList[song.week]));
+			var list:Array<String> = Difficulty.list.copy();
+			// (a V-Slice song: only the difficulties of the charts made for the picked character, like changeSelection())
+			if(song.difficulties != null)
+			{
+				var kept:Array<String> = [for (diff in list) if(song.difficulties.contains(Paths.formatToSongPath(diff))) diff];
+				if(kept.length > 0) list = kept;
+			}
+			lists.push(list);
+			var ids:Array<String> = [for (diff in list) Paths.formatToSongPath(diff)];
+			// (the best play of each, under the name getScoreName() gives it)
+			var records = [for (diff in list) FreeplaySearchSubState.record(Highscore.scoreName(song.songName,
+				backend.PolymodCompat.getVariationId(song.folder, song.songName, diff), song.folder), Paths.formatToSongPath(diff))];
+			var source = {folder: song.folder, name: song.songName};
+			var vslice:Bool = FreeplaySearchSubState.isVSlice(song.folder, song.songName);
+			var week:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[song.week]);
+			entries.push({
+				name: song.songName,
+				id: Paths.formatToSongPath(song.songName),
+				mod: FreeplaySearchSubState.modTitle(song.folder),
+				folder: song.folder,
+				icon: song.songCharacter,
+				difficulties: [for (diff in list) Language.getPhrase('difficulty_' + diff, diff)],
+				ids: ids,
+				scores: [for (record in records) record.score],
+				results: [for (record in records) record.result],
+				vslice: [for (id in ids) vslice],
+				from: [for (id in ids) source],
+				week: (week != null) ? week.weekName : null
+			});
+		}
+
+		persistentUpdate = false;
+		openSubState(new FreeplaySearchSubState(entries, Paths.formatToSongPath(lastDifficultyName), function(index:Int, difficulty:Int)
+		{
+			// (closeSubState() selects it, on the difficulty picked)
+			curSelected = index;
+			lerpSelected = index;
+			lastDifficultyName = lists[index][difficulty];
+			songs[index].lastDifficulty = lastDifficultyName;
+		}));
+	}
+
+	/**
+	 * A touch on the phone (see backend.TouchControls): the search button, the rest is the list's.
+	 */
+	@:keep public function onTouchTap(x:Float, y:Float):Bool
+	{
+		if(searchButton == null || !searchButton.under(x, y) || player.playingMusic || audioLoads != null) return false;
+		openSearch();
+		return true;
+	}
+
 	public function addSong(songName:String, weekNum:Int, songCharacter:String, color:Int)
 	{
 		songs.push(new SongMetadata(songName, weekNum, songCharacter, color));
@@ -417,7 +484,10 @@ class FreeplayState extends MusicBeatState
 				if(FlxG.keys.justPressed.Q) changeCharacter(-1);
 				else if(FlxG.keys.justPressed.E) changeCharacter(1);
 			}
+
+			if((FlxG.keys.justPressed.G || searchButton.clicked()) && audioLoads == null) openSearch();
 		}
+		searchButton.visible = !player.playingMusic;
 
 		if (controls.BACK)
 		{

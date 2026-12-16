@@ -1136,8 +1136,8 @@ class TouchMenus implements TouchArea
 	// The keys some screens need that the pad doesn't have, as buttons over A and B: [label, key]. Touched, the key itself is
 	// pressed (they're read as keys, not as actions of the controls)
 	static final SCREEN_KEYS:Map<String, Array<Array<String>>> = [
-		'states.FreeplayStateVslice' => [['Changers', 'CONTROL'], ['Listen', 'SPACE'], ['Favorite', 'F']],
-		'states.FreeplayState' => [['Changers', 'CONTROL'], ['Listen', 'SPACE']],
+		'states.FreeplayStateVslice' => [['Changers', 'CONTROL'], ['Listen', 'SPACE'], ['Favorite', 'F'], ['Search', 'G']],
+		'states.FreeplayState' => [['Changers', 'CONTROL'], ['Listen', 'SPACE'], ['Search', 'G']],
 		'states.StoryMenuState' => [['Changers', 'CONTROL']]
 	];
 	var keyButtons:Map<String, openfl.display.Bitmap> = [];

@@ -36,6 +36,7 @@ class SceneWarmup
 
 	var seenShaders:Map<Shader, Bool> = new Map();
 	var seenGraphics:Map<FlxGraphic, Bool> = new Map();
+	var seenFrames:Map<flixel.graphics.frames.FlxFramesCollection, Bool> = new Map();
 
 	function new() {}
 
@@ -82,10 +83,24 @@ class SceneWarmup
 	function images(sprite:FlxSprite):Void
 	{
 		image(sprite.graphic);
+
 		var frames = sprite.frames;
-		if (frames == null) return;
+
+		if(frames == null || seenFrames.exists(frames))
+			return;
+
+		seenFrames.set(frames, true);
+
 		image(frames.parent);
-		if (frames.frames != null) for (frame in frames.frames) if (frame != null && frame.parent != frames.parent) image(frame.parent);
+
+		if(frames.frames != null)
+		{
+			for(frame in frames.frames)
+			{
+				if(frame != null && frame.parent != frames.parent)
+					image(frame.parent);
+			}
+		}
 	}
 
 	@:access(openfl.display.BitmapData)

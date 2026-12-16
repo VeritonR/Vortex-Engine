@@ -75,6 +75,16 @@ class FreeplayLetterSort extends FlxSpriteGroup
 		if(playSound && change != 0) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 	}
 
+	/**
+	 * Goes to one of the filters ("ALL", "fav", "#", "A-B"...) by itself, as if the player moved there (the Freeplay search).
+	 */
+	public function select(filter:String):Void
+	{
+		var index:Int = FreeplayLetter.regexLetters.indexOf(filter);
+		if(index < 0 || index == curSelection) return;
+		changeSelection(index - curSelection, false);
+	}
+
 	function startTimer(time:Float, onComplete:Void->Void):Void
 	{
 		timers.push(new FlxTimer().start(time, function(timer:FlxTimer)

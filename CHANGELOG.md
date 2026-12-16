@@ -2,6 +2,14 @@
 
 ## v1.8.2 (Unreleased)
 
+### Freeplay search
+
+- Both Freeplay menus have a search: press G, or click the "Search" button (next to "Tutorial" on the V-Slice one, in the top left corner on the classic one; a "Search" key on phones). Type part of a song's name (or of its mod's) and the songs that have it show up, each with all of its difficulties (a song and its Erect mix share one line). UP/DOWN pick a song, LEFT/RIGHT a difficulty, and ENTER (or a click on a difficulty) takes the menu to it, ready to play. On the V-Slice Freeplay the letters go back to "ALL" when the one picked doesn't show the song.
+- It has the engine's own look, like the options menu, and filters: TAB goes to them (or click them). Engine (Psych or V-Slice), difficulty, length (under 2 minutes, 2 to 3, 3 to 5, over 5), mod, played or not (and favorites on the V-Slice Freeplay), and the order: the menu's, by name, length, BPM or best score. DELETE clears them, and they stay as they were the next time.
+- Each song shows its engine, mod, length and BPM, and on the right its week and the best score and rank of each difficulty.
+- It opens right away even with hundreds of songs: the lengths are read from the songs' files a little at a time, without loading their audio.
+- The Freeplay tutorials have a step about it.
+
 ### Judgement Counter
 
 - New option in Options → Vortex Engine: **Judgement Counter** shows how many Sicks, Goods, Bads and Shits you got so far, and your misses, on the left or the right of the screen during songs. Scripts can hide or move it (`judgementCounter`).

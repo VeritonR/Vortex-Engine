@@ -28,6 +28,7 @@ import options.GameplayChangersSubstate;
 
 import shaders.FreeplayShaders;
 
+import substates.FreeplaySearchSubState;
 import substates.ResetScoreSubState;
 
 import haxe.Json;
@@ -267,6 +268,7 @@ class FreeplayStateVslice extends MusicBeatState
 	var clearBoxSprite:FlxSprite;
 	var txtCompletion:FreeplayClearText;
 	var letterSort:FreeplayLetterSort;
+	var searchButton:FreeplaySearchButton;
 	var diffSelLeft:DifficultySelector;
 	var diffSelRight:DifficultySelector;
 	var overhangStuff:FlxSprite;
@@ -1105,6 +1107,12 @@ class FreeplayStateVslice extends MusicBeatState
 		add(letterSort);
 		profileTopBar("Letter sort");
 
+		// (next to the "Tutorial" button, see data/tutorials/FreeplayStateVslice.json)
+		searchButton = new FreeplaySearchButton(0, 646);
+		searchButton.x = 1142 - searchButton.width;
+		searchButton.visible = false;
+		add(searchButton);
+
 		diffSelLeft = FreeplayData.withMod(curPlayer.mod, () -> new DifficultySelector(20, 70, false, style));
 		diffSelRight = FreeplayData.withMod(curPlayer.mod, () -> new DifficultySelector(325, 70, true, style));
 		diffSelLeft.visible = false;
@@ -1464,35 +1472,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 		FlxG.sound.play(scrollSound(), 0.4);
 		(change > 0 ? diffSelRight : diffSelLeft).press();
-
-		// The current one leaves through one side and the new one comes from the other
-		difficultyBusy = true;
-		var oldSprite:DifficultySprite = grpDifficulties.members[prevIndex];
-		var newSprite:DifficultySprite = grpDifficulties.members[newIndex];
-
-		FlxTween.cancelTweensOf(oldSprite);
-		oldSprite.visible = true;
-		FlxTween.tween(oldSprite, {x: (change > 0) ? -320 : 500}, 0.2, {
-			ease: FlxEase.circInOut,
-			onComplete: function(_)
-			{
-				difficultyBusy = false;
-				oldSprite.x = 90;
-				oldSprite.visible = false;
-			}
-		});
-
-		FlxTween.cancelTweensOf(newSprite);
-		newSprite.x = (change > 0) ? 500 : -320;
-		newSprite.y = 85;
-		newSprite.alpha = 0.5;
-		FlxTween.tween(newSprite, {x: 90}, 0.2, {ease: FlxEase.circInOut});
-		new FlxTimer().start(1 / 24, function(_)
-		{
-			newSprite.y = 80;
-			newSprite.alpha = 1;
-			newSprite.visible = true;
-		});
+		slideDifficulty(prevIndex, newIndex, change);
 
 		// The selected song might not have the new difficulty, the closest one that does gets selected instead
 		var song:FreeplaySong = currentSong;
@@ -1521,6 +1501,38 @@ class FreeplayStateVslice extends MusicBeatState
 		refreshDots(newIndex, prevIndex);
 	}
 
+	// The current difficulty leaves through one side and the new one comes from the other (`change`: 1 to the right, -1 to the left)
+	function slideDifficulty(prevIndex:Int, newIndex:Int, change:Int):Void
+	{
+		difficultyBusy = true;
+		var oldSprite:DifficultySprite = grpDifficulties.members[prevIndex];
+		var newSprite:DifficultySprite = grpDifficulties.members[newIndex];
+
+		FlxTween.cancelTweensOf(oldSprite);
+		oldSprite.visible = true;
+		FlxTween.tween(oldSprite, {x: (change > 0) ? -320 : 500}, 0.2, {
+			ease: FlxEase.circInOut,
+			onComplete: function(_)
+			{
+				difficultyBusy = false;
+				oldSprite.x = 90;
+				oldSprite.visible = false;
+			}
+		});
+
+		FlxTween.cancelTweensOf(newSprite);
+		newSprite.x = (change > 0) ? 500 : -320;
+		newSprite.y = 85;
+		newSprite.alpha = 0.5;
+		FlxTween.tween(newSprite, {x: 90}, 0.2, {ease: FlxEase.circInOut});
+		new FlxTimer().start(1 / 24, function(_)
+		{
+			newSprite.y = 80;
+			newSprite.alpha = 1;
+			newSprite.visible = true;
+		});
+	}
+
 	function onLetterChanged(filter:String):Void
 	{
 		if(grpCapsules == null) return;
@@ -1534,6 +1546,87 @@ class FreeplayStateVslice extends MusicBeatState
 			curSelected = 1;
 			changeSelection();
 		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Search
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * The search (G or its button, see substates.FreeplaySearchSubState): the songs of the character, a song and its other mix
+	 * (the Erect one, `baseMix`) on one line with the difficulties of both.
+	 */
+	function openSearch():Void
+	{
+		var entries:Array<SearchSong> = [];
+		var sources:Array<FreeplaySong> = [];
+		for (song in songs)
+		{
+			if(song.baseMix != null && sources.contains(song.baseMix)) continue;
+			var ids:Array<String> = [for (id in allDifficulties) if(song.hasDifficulty(id) || (song.baseMix != null && song.baseMix.hasDifficulty(id))) id];
+			if(ids.length < 1) continue;
+
+			sources.push(song);
+			// (each difficulty's best play, engine, length and tempo are of the mix that has it)
+			var mixes:Array<FreeplaySong> = [for (id in ids) song.hasDifficulty(id) ? song : song.baseMix];
+			var records = [for (i => id in ids) FreeplaySearchSubState.record(mixes[i].getScoreName(id), id)];
+			var sources = [for (mix in [song, song.baseMix]) if(mix != null) {folder: mix.folder, name: mix.name}];
+			entries.push({
+				name: (song.displayName != null && song.displayName.length > 0) ? song.displayName : song.name,
+				id: song.name,
+				mod: FreeplaySearchSubState.modTitle(song.folder),
+				folder: song.folder,
+				icon: song.icon,
+				difficulties: [for (id in ids) {
+					var name:String = difficultyNames.exists(id) ? difficultyNames.get(id) : id;
+					Language.getPhrase('difficulty_' + name, name);
+				}],
+				ids: ids,
+				scores: [for (record in records) record.score],
+				results: [for (record in records) record.result],
+				vslice: [for (mix in mixes) FreeplaySearchSubState.isVSlice(mix.folder, mix.name)],
+				from: [for (mix in mixes) sources[(mix == song) ? 0 : 1]],
+				week: song.levelName,
+				favorite: song.isFavorite() || (song.baseMix != null && song.baseMix.isFavorite())
+			});
+		}
+
+		if(dj != null) dj.onPlayerAction();
+		persistentUpdate = false;
+		openSubState(new FreeplaySearchSubState(entries, currentDifficulty, (index, difficulty) -> jumpToSong(sources[index], entries[index].ids[difficulty])));
+	}
+
+	/**
+	 * Goes to a song on a difficulty (what was picked on the search): to its other mix if it's that one's, and back to "ALL" if the
+	 * letter picked doesn't show it.
+	 */
+	function jumpToSong(song:FreeplaySong, id:String):Void
+	{
+		var target:FreeplaySong = song.hasDifficulty(id) ? song : song.baseMix;
+		if(target == null || !target.hasDifficulty(id)) return;
+
+		if(!filterSongs(currentFilter).contains(target))
+		{
+			// (moved to "ALL" without listing the songs of each letter on the way)
+			var callback = letterSort.changeSelectionCallback;
+			letterSort.changeSelectionCallback = null;
+			letterSort.select('ALL');
+			letterSort.changeSelectionCallback = callback;
+			currentFilter = 'ALL';
+		}
+
+		var prevIndex:Int = allDifficulties.indexOf(currentDifficulty);
+		var newIndex:Int = allDifficulties.indexOf(id);
+		if(newIndex != prevIndex)
+		{
+			slideDifficulty(prevIndex, newIndex, (newIndex > prevIndex) ? 1 : -1);
+			currentDifficulty = rememberedDifficulty = id;
+			dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
+		}
+
+		rememberedSong = target.favoriteKey;
+		generateSongList(currentFilter, true, false);
+		refreshDots(newIndex, prevIndex);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1733,6 +1826,7 @@ class FreeplayStateVslice extends MusicBeatState
 		#end
 
 		lerpScoreDisplays(elapsed);
+		searchButton.visible = introDone && (uiState == Idle || uiState == Interacting) && !player.playingMusic;
 
 		if(charSelectHint != null)
 		{
@@ -1780,6 +1874,12 @@ class FreeplayStateVslice extends MusicBeatState
 
 		if(FlxG.keys.justPressed.F) favoriteSong();
 		if(uiState != Idle) return;
+
+		if(FlxG.keys.justPressed.G || searchButton.clicked())
+		{
+			openSearch();
+			return;
+		}
 
 		if(FlxG.keys.justPressed.HOME) changeSelectionByPlayer(-curSelected);
 		else if(FlxG.keys.justPressed.END) changeSelectionByPlayer(filteredSongs.length - curSelected - 1);
@@ -2430,6 +2530,12 @@ class FreeplayStateVslice extends MusicBeatState
 	public function onTouchTap(x:Float, y:Float):Bool
 	{
 		if(uiState != Idle) return false;
+
+		if(searchButton.under(x, y) && !player.playingMusic)
+		{
+			openSearch();
+			return true;
+		}
 
 		// (V-Slice's DJ hitbox: the bottom left corner)
 		if(x >= 0 && x <= 400 && y >= 320 && y <= FlxG.height)

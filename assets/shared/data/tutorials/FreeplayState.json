@@ -4,6 +4,7 @@
 		{"text": "Freeplay: any song you want. UP/DOWN pick one, LEFT/RIGHT the difficulty, and ENTER plays it."},
 		{"text": "The songs, with the icons of their characters.", "target": "grpSongs", "zoom": 1.2},
 		{"text": "Your best score and accuracy on this difficulty.", "target": ["scoreBG", "scoreText", "diffText"], "zoom": 1.6},
-		{"text": "SPACE plays the song here, CTRL opens the gameplay changers (Play as Opponent, Only Sick, Random Chart...), RESET erases the score and Q/E change the character you play as.", "target": "bottomText", "zoom": 1.3}
+		{"text": "SPACE plays the song here, CTRL opens the gameplay changers (Play as Opponent, Only Sick, Random Chart...), RESET erases the score and Q/E change the character you play as.", "target": "bottomText", "zoom": 1.3},
+		{"text": "G or this button searches the songs by name or mod: TAB goes to the filters (engine, difficulty, length, mod, played) and the sorting. Pick the song and its difficulty, and ENTER takes you to it.", "target": "searchButton", "zoom": 1.6}
 	]
 }
