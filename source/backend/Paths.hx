@@ -742,7 +742,10 @@ class Paths
 		var file:String = modFolders(folderKey);
 		// (not V-Slice's own, from the V-Slice content that comes with the engine: those are for V-Slice scripts, see funkin.Paths.font.
 		// The engine's texts keep the engine's fonts on its songs too)
-		if(FileSystem.exists(file) && !file.startsWith(PolymodCompat.BASE_FOLDER + '/')) return file;
+		// (by its whole path: phones open a font's file from their own folder when the path isn't whole, not the game's, see
+		// MobileStorage. A mod's own font wasn't found there, and its texts had the phone's font: the Freeplay of a mod with a copy of
+		// V-Slice's "5by7.ttf")
+		if(FileSystem.exists(file) && !file.startsWith(PolymodCompat.BASE_FOLDER + '/')) return FileSystem.absolutePath(file);
 		#end
 		return 'assets/$folderKey';
 	}

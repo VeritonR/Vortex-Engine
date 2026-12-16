@@ -27,6 +27,12 @@ class StrumGroup extends FlxTypedGroup<StrumNote>
 	 * group (Psych's), and each one goes by the side of its receptor when it's drawn (see `drawsAs()`).
 	 */
 	public var splashesVisible:Bool = true;
+	/**
+	 * Where the touch layout put the side, the way V-Slice's phones have it (`PlayState.initNoteHitbox()`): its strumline's place, the
+	 * receptors' scale, how far apart they are (times `Strumline.NOTE_SPACING` and the scale) and the room left for the thumbs. Null
+	 * without it. See backend.TouchControls.layoutStrums() and funkin.play.notes.Strumline.
+	 */
+	public var touchLayout:{left:Float, scale:Float, spacing:Float, gap:Float} = null;
 	public var splashesAlpha:Float = 1;
 	public var coversVisible:Bool = true;
 	public var coversAlpha:Float = 1;

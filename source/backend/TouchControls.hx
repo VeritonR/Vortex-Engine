@@ -172,6 +172,9 @@ class TouchControls
 			left = Math.max(12, bar.x - 24 - count * step);
 			middleY = bar.y + bar.height / 2;
 		}
+		// (for V-Slice scripts, which place their own things from the strumline: see funkin.play.notes.Strumline)
+		var strumGroup:objects.StrumGroup = Std.downcast(group, objects.StrumGroup);
+		if(strumGroup != null) strumGroup.touchLayout = {left: left, scale: scale, spacing: step / (objects.Note.swagWidth * scale), gap: gap};
 		for (i => strum in group.members)
 		{
 			if(strum == null) continue;

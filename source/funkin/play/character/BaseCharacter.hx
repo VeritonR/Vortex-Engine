@@ -318,6 +318,62 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 		return (settings != null) ? settings : {};
 	}
 
+	/**
+	 * The elements a symbol of a texture atlas character has on its first frame (V-Slice 0.8's, from flixel-animate): scripts hide them
+	 * or move them (`visible`, `matrix`). A mod's stage puts its own speaker on GF's this way. Empty for a character that isn't one.
+	 */
+	public function getSymbolElements(symbol:String):Array<flxanimate.animate.FlxElement>
+	{
+		var elements:Array<flxanimate.animate.FlxElement> = [];
+		var atlas:flxanimate.FlxAnimate = (character != null && character.isAnimateAtlas) ? character.atlas : null;
+		if(atlas == null || atlas.anim == null || atlas.anim.symbolDictionary == null) return elements;
+
+		var item:flxanimate.animate.FlxSymbol = atlas.anim.symbolDictionary.get(symbol);
+		if(item == null) throw 'Symbol not found in atlas: $symbol';
+		for (layer in item.timeline.getList())
+		{
+			var frame:flxanimate.animate.FlxKeyFrame = (layer != null) ? layer.get(0) : null;
+			if(frame != null) for (element in frame.getList()) if(element != null) elements.push(element);
+		}
+		return elements;
+	}
+
+	/**
+	 * Draws another image in the place of a texture atlas character's symbol (V-Slice 0.8's): the image takes the place of each
+	 * picture the symbol has, and with `adjustScale` it's made the size the picture was. Without an image, nothing is drawn there.
+	 */
+	public function replaceSymbolGraphic(symbol:String, ?graphic:flixel.system.FlxAssets.FlxGraphicAsset, ?adjustScale:Bool = true):Void
+	{
+		var atlas:flxanimate.FlxAnimate = (character != null && character.isAnimateAtlas) ? character.atlas : null;
+		if(atlas == null || atlas.frames == null) return;
+
+		var image:flixel.graphics.FlxGraphic = (graphic != null) ? FlxG.bitmap.add(graphic) : null;
+		var name:String = (image != null) ? 'vortex replaced: ' + image.key : 'vortex replaced: nothing';
+		var frame:flixel.graphics.frames.FlxFrame = atlas.frames.getByName(name);
+		if(frame == null && image != null)
+		{
+			frame = image.imageFrame.frame.copyTo(new flixel.graphics.frames.FlxFrame(image));
+			frame.name = name;
+			atlas.frames.pushFrame(frame);
+		}
+		for (element in getSymbolElements(symbol))
+		{
+			if(element.bitmap == null) continue; //(only the pictures, like V-Slice's atlas instances)
+			var before:flixel.graphics.frames.FlxFrame = atlas.frames.getByName(element.bitmap);
+			if(adjustScale && before != null && frame != null && frame.sourceSize.x > 0 && frame.sourceSize.y > 0)
+			{
+				var scaleX:Float = before.sourceSize.x / frame.sourceSize.x;
+				var scaleY:Float = before.sourceSize.y / frame.sourceSize.y;
+				element.matrix.a *= scaleX;
+				element.matrix.b *= scaleX;
+				element.matrix.c *= scaleY;
+				element.matrix.d *= scaleY;
+			}
+			if(frame != null) element.bitmap = name;
+			else element.visible = false;
+		}
+	}
+
 	public function getDeathCameraZoom():Float
 	{
 		var death:Dynamic = (data() != null) ? data().death : null;

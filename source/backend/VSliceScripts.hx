@@ -979,6 +979,15 @@ class VSliceScripts
 		var atlasAnim:Map<String, Dynamic> = [];
 		atlasAnim.set('objects.AtlasSprite', function(sprite:objects.AtlasSprite):Dynamic return sprite.player);
 		HxcRuntime.memberGetters.set('anim', atlasAnim);
+		// (V-Slice 0.8's characters are flixel-animate sprites: `anim` is how they animate, and `anim.hasAnimateAtlas` says if they're a
+		// texture atlas. Stage scripts check it before changing a character's symbols, see funkin.play.character.BaseCharacter)
+		atlasAnim.set('objects.Character', function(character:objects.Character):Dynamic
+			return (character.isAnimateAtlas && character.atlas != null) ? character.atlas.anim : character.animation);
+		var hasAtlas:Map<String, Dynamic> = [];
+		hasAtlas.set('flxanimate.animate.FlxAnim', function(anim:Dynamic):Dynamic return true);
+		hasAtlas.set('objects.AtlasPlayer', function(anim:Dynamic):Dynamic return true);
+		hasAtlas.set('flixel.animation.FlxAnimationController', function(anim:Dynamic):Dynamic return false);
+		HxcRuntime.memberGetters.set('hasAnimateAtlas', hasAtlas);
 
 		// A receptor's `direction` is its column on V-Slice (0 to 3), Psych's is the angle its notes come from (90): YOURSELF spreads its
 		// opponent's receptors by it (`strum.x += strum.direction * 115`), which threw them 10000 pixels away

@@ -36,6 +36,9 @@
 - 21 small files of `source/` were moved into the file of the class that uses them, or into the file V-Slice keeps them in (`CountdownStep` in `Countdown.hx`, `ButtonStyle` in `Prompt.hx`...). Their names don't change: scripts find them as before, by `package.Type` or `package.File.Type`. The scripts' stand-ins (`StringTools`, `BlendMode`, `FlxTweenType`, `haxe.Json`...) are in `hxc/ScriptStandIns.hx`.
 
 ### Fixes
+- V-Slice scripts can change the symbols of a texture atlas character, like V-Slice 0.8's: `anim.hasAnimateAtlas`, `getSymbolElements` (hide or move them) and `replaceSymbolGraphic` (a mod's stage puts its own speaker under GF)
+- On phones, a mod's own fonts are used: they weren't found, and their texts had the phone's font (the Freeplay of a V-Slice mod with its own copy of a font)
+- With the touch controls, V-Slice scripts read the player's strumline as V-Slice has it on phones (its x, width, getXPos and scale): what a script puts between the receptors goes there, and a note it makes goes on the camera it gives it (note.camera)
 
 - The Skip button of the touch controls skips cutscenes again. On a video (Weekend 1's on Story Mode) it set the time held at once, and the video let go of it like of a key that isn't held anymore before looking if it was enough, so it never skipped. Cutscenes made in the game (Darnell lighting the can, Week 7's) didn't show the button at all: they're skipped by holding ACCEPT, and the button gave BACK.
 - A song opened from a V-Slice mod's own screen (its own story menu, with `LoadingState.loadPlayState()`) is played with that mod. Closing the screen put back the mod that was the current one before it opened (another enabled mod), so the song had none of its files: it ended at once, and on Story Mode the next song of the week wasn't found and the game stopped.

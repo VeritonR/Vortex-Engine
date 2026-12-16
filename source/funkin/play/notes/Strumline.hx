@@ -533,6 +533,7 @@ class Strumline
 	var placeX:Null<Float> = null;
 	function get_x():Float
 	{
+		touchPlace();
 		if(placeX == null) placeX = averagePlace(true);
 		return (placeX != null) ? placeX : 0;
 	}
@@ -721,7 +722,28 @@ class Strumline
 	static final MIDDLE_Y:Float = 230 * 0.7 / 2;
 
 	public var width(get, never):Float;
-	function get_width():Float return KEY_COUNT * NOTE_SPACING * noteSpacingScale * strumlineScale.x; //(V-Slice's)
+	function get_width():Float
+	{
+		touchPlace();
+		return KEY_COUNT * NOTE_SPACING * noteSpacingScale * strumlineScale.x; //(V-Slice's)
+	}
+
+	/*
+	 * With the touch controls' layout, which is V-Slice's for phones (`PlayState.initNoteHitbox()`), the strumline is what it is there:
+	 * its place, scale and note spacing (see backend.TouchControls.layoutStrums()). Scripts place their own things from them: VS Vamp's
+	 * extra note, between the two middle receptors, was put a receptor to the left of them, as if the receptors were the computer's.
+	 */
+	var touchPlaced:Dynamic = null;
+	function touchPlace():Void
+	{
+		var group:objects.StrumGroup = Std.downcast(strumlineNotes, objects.StrumGroup);
+		var layout = (group != null) ? group.touchLayout : null;
+		if(layout == null || layout == touchPlaced) return;
+		touchPlaced = layout;
+		strumlineScale.set(layout.scale, layout.scale);
+		noteSpacingScale = layout.spacing;
+		placeX = layout.left;
+	}
 
 	public var height(get, never):Float;
 	function get_height():Float
@@ -993,8 +1015,9 @@ class Strumline
 
 	public function enterMiniMode(scale:Float = 1):Void
 	{
-		strumlineScale.set(scale, scale);
+		// (the touch layout keeps the receptors' size: the scale scripts read stays the one they have, see touchPlace())
 		if(backend.TouchControls.touchLayout()) return;
+		strumlineScale.set(scale, scale);
 		for (strum in strums)
 		{
 			if(strum == null) continue;
@@ -1220,7 +1243,13 @@ class Strumline
 	 * Where the receptor of a direction goes, from the receptors' place (`strumlineNotes.x`), like V-Slice's.
 	 */
 	public function getXPos(direction:Dynamic):Float
-		return directionIndex(direction) * NOTE_SPACING * noteSpacingScale;
+	{
+		touchPlace();
+		var index:Int = directionIndex(direction);
+		// (V-Slice's phones move the first half to the left twice as much as the second half to the right, for the thumbs)
+		var gap:Float = (touchPlaced != null) ? touchPlaced.gap : 0;
+		return ((index < KEY_COUNT / 2) ? -gap * 2 : gap) + index * NOTE_SPACING * noteSpacingScale * strumlineScale.x;
+	}
 
 	/**
 	 * Puts the receptors that many times `NOTE_SPACING` apart, from their place.

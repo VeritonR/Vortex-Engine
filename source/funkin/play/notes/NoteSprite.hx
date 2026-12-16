@@ -240,6 +240,11 @@ class NoteSprite
 		return value;
 	}
 
+	// (scripts put the notes they make on the HUD with it, VS Vamp's: they stayed on the game's camera, smaller and somewhere else)
+	public var camera(get, set):FlxCamera;
+	function get_camera():FlxCamera return note.camera;
+	function set_camera(value:FlxCamera):FlxCamera return note.camera = value;
+
 	public var cameras(get, set):Array<FlxCamera>;
 	function get_cameras():Array<FlxCamera> return note.cameras;
 	function set_cameras(value:Array<FlxCamera>):Array<FlxCamera> return note.cameras = value;
