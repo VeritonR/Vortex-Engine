@@ -327,11 +327,14 @@ class PlayState
 	public var camCutscene(get, never):FlxCamera;
 	function get_camCutscene():FlxCamera return game.camOther;
 
-	public var iconP1(get, never):HealthIcon;
+	// (scripts put an icon of their own in the place of one: they take the song's off the screen and add theirs)
+	public var iconP1(get, set):HealthIcon;
 	function get_iconP1():HealthIcon return game.iconP1;
+	function set_iconP1(value:HealthIcon):HealthIcon return game.iconP1 = value;
 
-	public var iconP2(get, never):HealthIcon;
+	public var iconP2(get, set):HealthIcon;
 	function get_iconP2():HealthIcon return game.iconP2;
+	function set_iconP2(value:HealthIcon):HealthIcon return game.iconP2 = value;
 
 	// A compiled mod can remove and destroy the FlxBar it replaces. The Psych
 	// group must survive for its background, icon positions and health bounds.
@@ -892,6 +895,8 @@ class PlayState
 			return object;
 		}
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
+		// (the health icons are in the group of the HUD here, on V-Slice they're on the PlayState itself)
+		if(game.uiGroup != null && game.uiGroup.members.contains(object)) return game.uiGroup.remove(object, splice);
 		return game.remove(object, splice);
 	}
 

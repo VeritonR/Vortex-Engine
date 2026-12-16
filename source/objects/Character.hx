@@ -301,6 +301,7 @@ class Character extends FlxSprite
 		healthIcon = json.healthicon;
 		var vsliceIcon:Dynamic = Reflect.field(json, 'vsliceIcon');
 		if(vsliceIcon != null) HealthIcon.useVSliceSize(healthIcon, vsliceIcon.isPixel == true, vsliceIcon.scale);
+		vsliceIconData = vsliceIcon;
 		singDuration = json.sing_duration;
 		flipX = (json.flip_x != isPlayer);
 		healthColorArray = (json.healthbar_colors != null && json.healthbar_colors.length > 2) ? json.healthbar_colors : [161, 161, 161];
@@ -651,9 +652,7 @@ class Character extends FlxSprite
 	{
 		if(!hasAnimation(name)) return;
 
-		var daOffset = animOffsets.get(name);
-		offset.set(daOffset[0], daOffset[1]);
-		if(cornerPosition && !isAnimateAtlas) offset.add(hitboxOffsetX, hitboxOffsetY);
+		placeAnimationOffset(animOffsets.get(name));
 	}
 
 	public function playAnimation(name:String, restart:Bool = false, ignoreOther:Bool = false, reversed:Bool = false):Void
@@ -685,8 +684,29 @@ class Character extends FlxSprite
 		if(game == null) return;
 
 		var icon:HealthIcon = isOpponent ? game.iconP2 : game.iconP1;
-		if(icon != null && healthIcon != null) icon.changeIcon(healthIcon);
+		if(icon == null || healthIcon == null) return;
+		if(!icon.positionsItself)
+		{
+			icon.changeIcon(healthIcon);
+			return;
+		}
+		// A V-Slice icon (a script's, in the place of the song's: see funkin.play.components.HealthIcon) gets the character's whole
+		// look, like on V-Slice, and the player's is turned to look the other way
+		var data:Dynamic = vsliceIconData;
+		icon.configure({
+			id: healthIcon,
+			scale: (data != null && data.scale != null) ? data.scale : 1,
+			isPixel: data != null && data.isPixel == true,
+			flipX: data != null && data.flipX == true,
+			offsets: (data != null) ? data.offsets : null
+		});
+		if(!isOpponent) icon.flipX = !icon.flipX;
 	}
+
+	/**
+	 * The icon's data of a V-Slice character (`{isPixel, scale, flipX, offsets}`), null for the others.
+	 */
+	public var vsliceIconData:Dynamic = null;
 
 	/**
 	 * The animation that's played when this one is asked for: itself if the character has it, otherwise the same name without
@@ -984,10 +1004,50 @@ class Character extends FlxSprite
 	{
 		var offsets:Array<Dynamic> = (_lastPlayedAnimation != null) ? animOffsets.get(_lastPlayedAnimation) : null;
 		if(offsets == null) return;
+		placeAnimationOffset(offsets);
+	}
 
+	// The sprite's offset for an animation's offsets: those, the corner's (see `cornerPosition`) and what V-Slice scripts put on top
+	function placeAnimationOffset(offsets:Array<Dynamic>):Void
+	{
 		offset.set(offsets[0], offsets[1]);
 		if(cornerPosition && !isAnimateAtlas) offset.add(hitboxOffsetX, hitboxOffsetY);
+		offset.add(scriptOffsetX, scriptOffsetY);
 	}
+
+	// What V-Slice scripts put on the character's offset (see `vsliceOffset`), kept from one animation to the next like there
+	var scriptOffsetX:Float = 0;
+	var scriptOffsetY:Float = 0;
+	var _vsliceOffset:VSliceOffsetPoint = null;
+
+	/**
+	 * The character's `offset` as V-Slice's character scripts know it (funkin.play.character.BaseCharacter): there the animations'
+	 * offsets are apart from it (the character is drawn moved by "(animOffsets - globalOffsets) * scale" on top of it), it's what
+	 * `updateHitbox()` gave it, and what a script puts on it stays while the animations change. Characters that float or shake move it
+	 * every frame (`offset.x = baseX + Math.cos(time) * 12`), which here took the place of the offsets of the pose being sung.
+	 * Here the sprite's own `offset` has the animation's, this is the rest of it: changing it moves the sprite's by as much.
+	 */
+	public var vsliceOffset(get, never):FlxPoint;
+	function get_vsliceOffset():FlxPoint
+	{
+		if(_vsliceOffset == null) _vsliceOffset = new VSliceOffsetPoint(this);
+		_vsliceOffset.show(cornerOffsetX() + scriptOffsetX, cornerOffsetY() + scriptOffsetY);
+		return _vsliceOffset;
+	}
+
+	inline function cornerOffsetX():Float return (cornerPosition && !isAnimateAtlas) ? hitboxOffsetX : 0;
+	inline function cornerOffsetY():Float return (cornerPosition && !isAnimateAtlas) ? hitboxOffsetY : 0;
+
+	@:allow(objects.VSliceOffsetPoint)
+	function vsliceOffsetChanged(newX:Float, newY:Float):Void
+	{
+		var nextX:Float = newX - cornerOffsetX();
+		var nextY:Float = newY - cornerOffsetY();
+		offset.add(nextX - scriptOffsetX, nextY - scriptOffsetY);
+		scriptOffsetX = nextX;
+		scriptOffsetY = nextY;
+	}
+
 
 	// ------------------------------------------------------------------------------------------
 	// Setters V-Slice scripts have their own version of
@@ -1358,12 +1418,7 @@ class Character extends FlxSprite
 		}
 		_lastPlayedAnimation = AnimName;
 
-		if (hasAnimation(AnimName))
-		{
-			var daOffset = animOffsets.get(AnimName);
-			offset.set(daOffset[0], daOffset[1]);
-			if(cornerPosition && !isAnimateAtlas) offset.add(hitboxOffsetX, hitboxOffsetY);
-		}
+		if (hasAnimation(AnimName)) placeAnimationOffset(animOffsets.get(AnimName));
 		//else offset.set(0, 0);
 
 		if (curCharacter.startsWith('gf-') || curCharacter == 'gf')
@@ -1801,6 +1856,45 @@ class Character extends FlxSprite
  * The afterimage of a texture atlas character (the Ghost Notes option). An atlas has no single image to copy: its character draws
  * the pose it had once more, here, on each frame the ghost is on the screen.
  */
+/**
+ * A V-Slice character's `offset` as its scripts know it (see `Character.vsliceOffset`): changing it moves the character's own.
+ */
+class VSliceOffsetPoint extends flixel.math.FlxPoint.FlxBasePoint
+{
+	var character:Character;
+	var showing:Bool = false;
+
+	public function new(character:Character)
+	{
+		super();
+		this.character = character;
+	}
+
+	// (what it is now, without moving anything)
+	public function show(newX:Float, newY:Float):Void
+	{
+		showing = true;
+		set(newX, newY);
+		showing = false;
+	}
+
+	override function set_x(value:Float):Float
+	{
+		var lastX:Float = x;
+		x = value;
+		if(!showing && character != null && value != lastX) @:privateAccess character.vsliceOffsetChanged(x, y);
+		return value;
+	}
+
+	override function set_y(value:Float):Float
+	{
+		var lastY:Float = y;
+		y = value;
+		if(!showing && character != null && value != lastY) @:privateAccess character.vsliceOffsetChanged(x, y);
+		return value;
+	}
+}
+
 class AtlasGhost extends FlxSprite
 {
 	var character:Character;

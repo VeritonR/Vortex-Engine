@@ -30,7 +30,7 @@ class NeneBaseCharacter extends AnimateAtlasCharacter
 
 	public function new(id:String, ?renderType:Dynamic)
 	{
-		super((id == 'UNKNOWN') ? 'nene' : id, renderType);
+		super((id == 'UNKNOWN') ? 'nene' : id);
 	}
 
 	override public function onCreate(event:ScriptEvent):Void

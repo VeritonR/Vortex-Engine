@@ -2016,6 +2016,7 @@ public var cameraSpeed:Float = 1;
 			if (startOnTime > 0) {
 				clearNotesBefore(startOnTime);
 				setSongTime(startOnTime - 350);
+				countdownSkipped();
 				return true;
 			}
 			else if (startingByScript && SONG.vslice != null)
@@ -2028,6 +2029,7 @@ public var cameraSpeed:Float = 1;
 			else if (skipCountdown)
 			{
 				setSongTime(0);
+				if(!startingByScript) countdownSkipped();
 				return true;
 			}
 			// (V-Slice's countdown doesn't move the camera: one a script already put somewhere stays there, Fruit Ninja's Versus has it on BF.
@@ -2930,6 +2932,15 @@ public var cameraSpeed:Float = 1;
 			if(ClientPrefs.data.middleScroll) return 0.35;
 		}
 		return 1;
+	}
+
+	// V-Slice's countdown always gets to its end (a song started from a point has it before that point), and its scripts undo there
+	// what they did when it started: a black frame over the screen that fades away at its end stayed. Skipped here, they're told it ended
+	function countdownSkipped():Void
+	{
+		#if HSCRIPT_ALLOWED
+		backend.VSliceScripts.onCallback('onCountdownSkipped', []);
+		#end
 	}
 
 	private function generateStaticArrows(player:Int, hidden:Bool = false):Void
@@ -4097,8 +4108,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         // (the bop's size, the same for an animated icon scaled down to fit)
         var bopP1:Float = iconP1.scale.x / iconP1.targetScale;
         var bopP2:Float = iconP2.scale.x / iconP2.targetScale;
-        if(iconP1.autoUpdate) iconP1.x = healthBar.barCenter + (150 * bopP1 - 150) / 2 - iconOffset;
-        if(iconP2.autoUpdate) iconP2.x = healthBar.barCenter - (150 * bopP2) / 2 - iconOffset * 2;
+        if(iconP1.autoUpdate && !iconP1.positionsItself) iconP1.x = healthBar.barCenter + (150 * bopP1 - 150) / 2 - iconOffset;
+        if(iconP2.autoUpdate && !iconP2.positionsItself) iconP2.x = healthBar.barCenter - (150 * bopP2) / 2 - iconOffset * 2;
+        // (V-Slice's icons of the scripts, the ones in the place of these too, place themselves: see HealthIcon.positionsItself)
+        HealthIcon.placeOwnIcons();
     }
 
 	var iconsAnimations:Bool = true;

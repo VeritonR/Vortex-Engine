@@ -59,9 +59,39 @@ class HealthIcon extends FlxSprite
 
 	override function destroy()
 	{
+		ownPlace.remove(this);
 		size = flixel.util.FlxDestroyUtil.put(size);
 		super.destroy();
 	}
+
+	/**
+	 * If it puts itself by the health bar (V-Slice's icons, see `funkin.play.components.HealthIcon`): the song places its own two,
+	 * these place themselves, the ones a script made too (a second icon on the player's side), with `updatePosition()`.
+	 */
+	public var positionsItself(default, null):Bool = false;
+	static var ownPlace:Array<HealthIcon> = [];
+
+	function placesItself():Void
+	{
+		positionsItself = true;
+		ownPlace.push(this);
+	}
+
+	/**
+	 * Puts the icons that place themselves by the health bar (see `positionsItself`), where the song puts its own: on V-Slice each
+	 * one does it as it updates, before the scripts' `onUpdate` (see `states.PlayState.updateIconsPosition()`).
+	 */
+	public static function placeOwnIcons():Void
+	{
+		if(ownPlace.length == 0) return;
+		for (icon in ownPlace.copy())
+			if(icon.exists) icon.updatePosition();
+	}
+
+	/**
+	 * If it's on the player's side (for where it's placed and which way it turns on a bop).
+	 */
+	function onPlayerSide():Bool return isPlayer;
 
 	public static function useVSliceSize(icon:String, isPixel:Bool, scale:Float):Void
 	{
@@ -238,6 +268,8 @@ class HealthIcon extends FlxSprite
 			offset.x = iconOffsets[0];
 			offset.y = iconOffsets[1];
 		}
+		// (V-Slice's: how far from its place scripts and the character's data put it, see `configure()`)
+		if(iconOffset != null) offset.add(iconOffset.x, iconOffset.y);
 	}
 
 	public function getCharacter():String {
@@ -311,12 +343,15 @@ class HealthIcon extends FlxSprite
 		changeIcon(id);
 		// (the player's faces the other way already, its animations are made flipped: the data's flipX turns it again)
 		flipX = (data != null && data.flipX == true);
-		if(data != null && data.offsets != null && data.offsets.length >= 2)
+		// (like V-Slice: how far it's moved from its place, which `updateHitbox()` adds to the offset)
+		var offsets:Array<Dynamic> = (data != null) ? data.offsets : null;
+		if(iconOffset != null)
 		{
-			iconOffsets[0] -= data.offsets[0];
-			iconOffsets[1] -= data.offsets[1];
-			updateHitbox();
+			if(offsets != null && offsets.length == 2) iconOffset.set(offsets[0], offsets[1]);
+			else iconOffset.set(0, 0);
 		}
+		updateHitbox();
+		updatePosition();
 	}
 
 	/**
@@ -327,8 +362,22 @@ class HealthIcon extends FlxSprite
 	 */
 	public function updatePosition():Void
 	{
-		if(autoUpdate && states.PlayState.instance != null && states.PlayState.instance.healthBar != null)
-			states.PlayState.instance.updateIconsPosition();
+		var game:states.PlayState = states.PlayState.instance;
+		if(!autoUpdate || game == null || game.healthBar == null) return;
+		if(!positionsItself)
+		{
+			game.updateIconsPosition();
+			return;
+		}
+
+		// (where the song puts its own, see `states.PlayState.updateIconsPosition()`)
+		var bop:Float = (targetScale != 0) ? scale.x / targetScale : 1;
+		var player:Bool = onPlayerSide();
+		if(player) x = game.healthBar.barCenter + (HEALTH_ICON_SIZE * bop - HEALTH_ICON_SIZE) / 2 - 26;
+		else x = game.healthBar.barCenter - (HEALTH_ICON_SIZE * bop) / 2 - 26 * 2;
+		y = game.healthBar.y - HEALTH_ICON_SIZE / 2;
+		// (the song shows how it's going on its own two; the ones of a script are shown here, like V-Slice's)
+		if(this != game.iconP1 && this != game.iconP2) updateHealthIcon(player ? game.health : MAXIMUM_HEALTH - game.health);
 	}
 
 	/**
@@ -340,7 +389,7 @@ class HealthIcon extends FlxSprite
 		if(bopEvery == 0 || curStep % bopEvery != 0) return;
 		scale.set(1.2 * targetScale, 1.2 * targetScale);
 		updateHitbox();
-		angle += bopAngle * (isPlayer ? 1 : -1);
+		angle += bopAngle * (onPlayerSide() ? 1 : -1);
 		updatePosition();
 	}
 

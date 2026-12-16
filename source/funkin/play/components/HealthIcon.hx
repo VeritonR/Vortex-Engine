@@ -1,7 +1,34 @@
 package funkin.play.components;
 
-// (V-Slice's HealthIcon is the engine's, scripts get the same one)
-typedef HealthIcon = objects.HealthIcon;
+/**
+ * V-Slice's health icon: the engine's own (`objects.HealthIcon`), made like V-Slice makes one. The compiled scripts of mods extend it
+ * (an icon of their own in the place of the player's), and those need a class by this name: an icon's picture isn't turned for the
+ * player's side (`flipX` does it, `initHealthIcon()` turns the player's), and it puts itself by the health bar every frame
+ * (`updatePosition()`, while `autoUpdate`), like V-Slice's.
+ *
+ * The scripts in text (.hxc) get `objects.HealthIcon` itself by this name (see `backend.VSliceScripts`), the one the song's icons are.
+ */
+class HealthIcon extends objects.HealthIcon
+{
+	/**
+	 * How far an icon goes over the middle of the health bar (V-Slice's).
+	 */
+	public static final POSITION_OFFSET:Int = 26;
+
+	/**
+	 * The side it's on: 0 the player's, 1 the opponent's (V-Slice's).
+	 */
+	public var playerId:Int = 0;
+
+	public function new(char:Null<String>, playerId:Int = 0)
+	{
+		super((char != null) ? char : 'face', false);
+		this.playerId = playerId;
+		placesItself();
+	}
+
+	override function onPlayerSide():Bool return playerId == 0;
+}
 
 // (V-Slice's, for scripts: see the import of it on V-Slice)
 /**

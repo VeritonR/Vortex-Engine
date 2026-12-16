@@ -2,11 +2,58 @@ package objects;
 
 /**
  * The group a side's receptors are kept in. It's flixel's own, with what the group V-Slice keeps its receptors in has and flixel's
- * doesn't (V-Slice's is a sprite group): an `alpha` for all of them at once, and a place (`x`, `y`) that moves them all.
+ * doesn't (V-Slice's is a sprite group): an `alpha` for all of them at once, a place (`x`, `y`) that moves them all, and a `visible`
+ * that shows or hides all of them.
  */
 @:keep
 class StrumGroup extends FlxTypedGroup<StrumNote>
 {
+	/**
+	 * Like on a sprite group, it shows or hides all of a side's receptors (the group itself isn't drawn: the one all of them are drawn
+	 * from is `states.PlayState.strumLineNotes`, which stays flixel's). V-Slice scripts hide a side's receptors with it.
+	 */
+	override function set_visible(value:Bool):Bool
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(game != null && game.strumLineNotes != this && members != null)
+			for (strum in members)
+				if(strum != null) strum.visible = value;
+		return super.set_visible(value);
+	}
+
+	/**
+	 * How the splashes and the hold covers of this side's receptors look. On V-Slice each side has them in groups of its own, which
+	 * scripts hide or fade (`strumline.noteHoldCovers.visible = false`), the ones that come later too. Here both sides' are in one
+	 * group (Psych's), and each one goes by the side of its receptor when it's drawn (see `drawsAs()`).
+	 */
+	public var splashesVisible:Bool = true;
+	public var splashesAlpha:Float = 1;
+	public var coversVisible:Bool = true;
+	public var coversAlpha:Float = 1;
+
+	/**
+	 * The group of the side a receptor is on (the player's or the opponent's), null for any other.
+	 */
+	public static function sideOf(strum:StrumNote):StrumGroup
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		if(strum == null || game == null) return null;
+		for (group in [game.playerStrums, game.opponentStrums])
+			if(group != null && group.members != null && group.members.contains(strum))
+				return Std.downcast(group, StrumGroup);
+		return null;
+	}
+
+	/**
+	 * How much of a splash or a hold cover of the receptor to draw: 0 for none, 1 as it is.
+	 */
+	public static function drawsAs(strum:StrumNote, splash:Bool):Float
+	{
+		var side:StrumGroup = sideOf(strum);
+		if(side == null) return 1;
+		if(!(splash ? side.splashesVisible : side.coversVisible)) return 0;
+		return splash ? side.splashesAlpha : side.coversAlpha;
+	}
 	public var alpha(get, set):Float;
 
 	function get_alpha():Float

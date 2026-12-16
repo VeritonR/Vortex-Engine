@@ -605,6 +605,14 @@ class AtlasPlayer
 	var finishTimer:Float = -1;
 	var plays:Int = 0;
 
+	/**
+	 * Works out again what the atlas shows and where (flixel-animate's, which V-Slice scripts call after changing it).
+	 */
+	public function updateTimelineBounds():Void
+	{
+		@:privateAccess if(sprite != null && sprite.loaded) sprite.placeByBounds();
+	}
+
 	public function new(sprite:AtlasSprite)
 	{
 		this.sprite = sprite;

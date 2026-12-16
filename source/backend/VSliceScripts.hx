@@ -665,6 +665,9 @@ class VSliceScripts
 		// the menus V-Slice mods ask about are the engine's own
 		// Classes V-Slice moved or merged into others: it still answers by their old names, for the mods made before that
 		HxcRuntime.customImports.set('funkin.play.character.CharacterDataParser', funkin.data.character.CharacterDataParser);
+		// (script files compare the place of a character with the names the engine's characters keep, see `CharacterTypeName`)
+		HxcRuntime.customImports.set('funkin.play.character.CharacterType', funkin.play.character.BaseCharacter.CharacterTypeName);
+		HxcRuntime.customImports.set('funkin.play.character.BaseCharacter.CharacterType', funkin.play.character.BaseCharacter.CharacterTypeName);
 		HxcRuntime.customImports.set('funkin.play.character.CharacterData.CharacterDataParser', funkin.data.character.CharacterDataParser);
 		HxcRuntime.customImports.set('funkin.data.character.CharacterData.CharacterDataParser', funkin.data.character.CharacterDataParser);
 		HxcRuntime.customImports.set('funkin.graphics.adobeanimate.FlxAtlasSprite', funkin.graphics.FunkinSprite);
@@ -1435,6 +1438,7 @@ class VSliceScripts
 				cached = [];
 				for (cls in HxcRuntime.listSubclasses(Module))
 				{
+					if(cls.compiled != null) continue; // (the song's mods' ones, this mod's aren't loaded here)
 					var module = sessionModule(cls);
 					if(module != null) cached.push(module);
 				}
@@ -1852,7 +1856,7 @@ class VSliceScripts
 		calmLowHealthThreat(script);
 
 		// what the script does its own way, for the character to send there
-		var overrides:Array<String> = [for (name in CHARACTER_OVERRIDES) if(script.hasMethod(name)) name];
+		var overrides:Array<String> = [for (name in CHARACTER_OVERRIDES) if(script.hasOwn(name)) name];
 		char.scriptOverrides = (overrides.length > 0) ? overrides : null;
 
 		if(created)
@@ -2123,7 +2127,7 @@ class VSliceScripts
 	static function applyAtlasSettings(char:Character, script:HxcInstance):Void
 	{
 		#if flxanimate
-		if(!char.isAnimateAtlas || !script.hasMethod('getAtlasSettings')) return;
+		if(!char.isAnimateAtlas || !script.hasOwn('getAtlasSettings')) return;
 
 		var settings:Dynamic = script.call('getAtlasSettings');
 		if(settings != null && Reflect.field(settings, 'useRenderTexture') == true) char.useRenderTexture = true;
@@ -2153,7 +2157,7 @@ class VSliceScripts
 		if(!active || char == null) return null;
 
 		var script:HxcInstance = HxcRuntime.getInstance(char);
-		if(script == null || !script.hasMethod('getDeathQuote')) return null;
+		if(script == null || !script.hasOwn('getDeathQuote')) return null;
 
 		var quote:Dynamic = script.call('getDeathQuote');
 		if(quote == null) return null;
@@ -2177,7 +2181,7 @@ class VSliceScripts
 			// (each of its atlases, when its animations are on more than one: only the one being shown plays)
 			for (atlas in char.getAtlases())
 			{
-				if(script.hasMethod('onAnimationFrame'))
+				if(script.hasOwn('onAnimationFrame'))
 				{
 					atlas.anim.onFrame.add(function(frame:Int)
 					{
@@ -2186,7 +2190,7 @@ class VSliceScripts
 						if(FrameProfile.enabled) FrameProfile.since('        ${char.curCharacter}: script onAnimationFrame', began);
 					});
 				}
-				if(script.hasMethod('onAnimationFinished'))
+				if(script.hasOwn('onAnimationFinished'))
 				{
 					atlas.anim.onComplete.add(function()
 					{
@@ -2201,14 +2205,14 @@ class VSliceScripts
 			return;
 		}
 
-		if(script.hasMethod('onAnimationFrame'))
+		if(script.hasOwn('onAnimationFrame'))
 		{
 			char.animation.callback = function(name:String, frameNumber:Int, frameIndex:Int)
 			{
 				if(active) script.call('onAnimationFrame', [name, frameNumber, frameIndex]);
 			};
 		}
-		if(script.hasMethod('onAnimationFinished'))
+		if(script.hasOwn('onAnimationFinished'))
 		{
 			char.animation.finishCallback = function(name:String)
 			{
@@ -2912,6 +2916,11 @@ class VSliceScripts
 				// V-Slice shows the HUD when the countdown starts: its cutscenes hide it and count on this to bring it back
 				if(game.camHUD != null) game.camHUD.visible = true;
 
+			case 'onCountdownSkipped':
+				// (see PlayState.countdownSkipped(). Not when a script started the song itself: it cancelled the countdown)
+				if(countdownForced) return false;
+				dispatch(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_END, 'AFTER', false));
+
 			case 'onCountdownTick':
 				var counter:Int = args[1];
 				if(counter >= 4) dispatch(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_END, 'AFTER', false));
@@ -3148,12 +3157,24 @@ class VSliceScripts
 			for (piece in note.tail)
 				piece.noAnimation = true;
 		}
+		else if(char != null && !note.noAnimation && !note.gfNote && singsOwnWay(char))
+		{
+			note.noAnimation = true;
+			for (piece in note.tail)
+				piece.noAnimation = true;
+			singOwnWay(char, event);
+		}
 
 		// (a Girlfriend's note, Psych's "GF Sing" or a Girlfriend section, is only hers: the one on that side sang along with her)
 		for (other in everyone)
 		{
 			if(note.gfNote || other == char || !singsSide(other, playerSide) || !letToSing(other, 'onNoteHit', true)) continue;
 
+			if(singsOwnWay(other))
+			{
+				singOwnWay(other, event);
+				continue;
+			}
 			other.playSingAnimation(note.noteData % game.singAnimations.length, false, note.animSuffix);
 			other.holdTimer = 0;
 		}
@@ -3304,8 +3325,51 @@ class VSliceScripts
 	{
 		var script:HxcInstance = (char != null) ? HxcRuntime.getInstance(char) : null;
 		var base:BaseCharacter = (script != null) ? Std.downcast(script.mixin, BaseCharacter) : null;
-		if(base == null || !script.hasMethod(method)) return true;
+		if(base == null || !script.hasOwn(method)) return true;
 		return hit ? base.sang : base.missed;
+	}
+
+	/**
+	 * If a character sings the notes it hits its own way: its script has 0.9's `playNoteSingAnimation()`, which V-Slice's characters
+	 * sing every hit with (a compiled one's plays an animation a note's kind names). Then that's what sings the note, not PlayState.
+	 */
+	static function singsOwnWay(char:Character):Bool
+	{
+		var script:HxcInstance = (char != null) ? HxcRuntime.getInstance(char) : null;
+		return script != null && script.mixin != null && script.hasOwn('playNoteSingAnimation');
+	}
+
+	static function singOwnWay(char:Character, event:HitNoteScriptEvent):Void
+	{
+		var script:HxcInstance = HxcRuntime.getInstance(char);
+		if(script != null && event.note != null) script.call('playNoteSingAnimation', [event.note.noteData, event.judgement, event.comboCount]);
+	}
+
+	/**
+	 * Runs what the engine's object does itself for that function, without sending it to the object's script (see `callOverride()`):
+	 * for what a compiled character's `super.dance()` and the like reach, which is the character's own.
+	 */
+	public static function runOwn(object:Dynamic, name:String, run:Void->Void):Void
+	{
+		var running:Array<String> = overrideGuards.get(object);
+		if(running == null)
+		{
+			running = [];
+			overrideGuards.set(object, running);
+		}
+		if(running.contains(name))
+		{
+			run();
+			return;
+		}
+		running.push(name);
+		try run()
+		catch(e:Dynamic)
+		{
+			running.remove(name);
+			throw e;
+		}
+		running.remove(name);
 	}
 
 	/**
@@ -3901,7 +3965,7 @@ class VSliceScripts
 			globalModulesByMod.set(mod, owned);
 			var scriptsReady:Float = haxe.Timer.stamp();
 
-			if(loaded < 1) continue;
+			if(loaded < 1 && modFiles(mod).compiled.length < 1) continue;
 
 
 			var snapshotStart:Float = haxe.Timer.stamp();
@@ -4307,7 +4371,7 @@ class VSliceScripts
 	public static function callOverride(object:Dynamic, name:String, ?args:Array<Dynamic>):Bool
 	{
 		var script:HxcInstance = HxcRuntime.getInstance(object);
-		if(script == null || !script.hasMethod(name)) return false;
+		if(script == null || !script.hasOwn(name)) return false;
 		if(script.inSuperCall(name)) return false; //the script's own is what asked for this (`super.thing()`), wherever it was called from
 
 		var running:Array<String> = overrideGuards.get(object);
@@ -4482,6 +4546,32 @@ class VSliceScripts
 	// ------------------------------------------------------------------------------------------
 	// For the classes scripts use to reach each other
 	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * All the modules there are, in V-Slice's order (by priority, then by name): the ones of this song or menu and the others of the
+	 * mods' (see `getModule()`). V-Slice's `ModuleHandler.moduleCache`, which a mod goes through to turn off the other mods' modules
+	 * while its song plays (its author knows one of them breaks it).
+	 */
+	public static function allModules():Array<Module>
+	{
+		var found:Array<HxcInstance> = [];
+		for (module in modules)
+			if(module != null && module.base != null && !found.contains(module)) found.push(module);
+		for (module in sessionModules)
+			if(module != null && module.base != null && !found.contains(module)) found.push(module);
+		found.sort(moduleOrder);
+
+		var ids:Map<String, Bool> = [];
+		var all:Array<Module> = [];
+		for (module in found)
+		{
+			var id:String = cast(module.base, Module).moduleId;
+			if(id == null || ids.exists(id)) continue;
+			ids.set(id, true);
+			all.push(getModule(id)); //(two mods with a module of the same id: the one the others reach it by)
+		}
+		return all;
+	}
 
 	public static function getModule(id:String):Module
 	{

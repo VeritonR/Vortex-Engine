@@ -222,32 +222,63 @@ class Strumline
 	 * splashes, in that order), and scripts hide a whole side by going through them: `for (part in opponentStrumline.members)
 	 * part.visible = false` takes its notes off the screen too, not only its receptors (Blazin, the LE SSERAFIM stage...).
 	 * Each one here does what its own does: the receptors' hides the receptors, the notes' the notes...
+	 * Each part is the same object as its field's (`strumlineNotes`, `notes`, `holdNotes`...), like on V-Slice: scripts tell the parts
+	 * apart with them (`part.visible = part == strumline.notes || part == strumline.strumlineNotes`).
 	 */
 	public var members(get, never):Array<Dynamic>;
 	function get_members():Array<Dynamic>
 	{
-		var receptors:NoteList = new NoteList([for (strum in strums) strum], () -> alpha, (value:Float) -> alpha = value);
-		receptors.readVisible = function() return Lambda.exists(strums, (strum) -> strum != null && strum.visible);
-		receptors.writeVisible = function(value:Bool)
+		if(holdNotesVwoosh == null)
 		{
-			for (strum in strums)
-				if(strum != null) strum.visible = value;
-		};
-		return [new NoteList([]), receptors, holdNotes, new NoteList([]), notes, new NoteList([]), noteHoldCovers, noteSplashes];
+			holdNotesVwoosh = new NoteList([]);
+			notesVwoosh = new NoteList([]);
+		}
+		return [background, strumlineNotes, holdNotes, holdNotesVwoosh, notes, notesVwoosh, noteHoldCovers, noteSplashes];
 	}
+
+	// (V-Slice's groups of the notes that fly off when the song is restarted from the chart editor, which here aren't kept apart)
+	var holdNotesVwoosh:NoteList = null;
+	var notesVwoosh:NoteList = null;
+
+	/**
+	 * Goes through the parts of the strumline, like V-Slice's (a sprite group of them, see `members`): the receptors, the long notes,
+	 * the notes, the hold covers, the splashes and the background. With `recurse`, through what's in each of them too.
+	 */
+	public function forEach(callback:Dynamic->Void, recurse:Bool = false):Void
+	{
+		for (part in members)
+		{
+			if(part == null) continue;
+			if(recurse && Std.isOfType(part, NoteList)) (part:NoteList).forEach(callback, true);
+			else if(recurse && Std.isOfType(part, flixel.group.FlxGroup)) (cast part:flixel.group.FlxGroup).forEach(callback, true);
+			callback(part);
+		}
+	}
+
+	public function forEachAlive(callback:Dynamic->Void, recurse:Bool = false):Void
+		forEach(callback, recurse);
+
+	public function forEachExists(callback:Dynamic->Void, recurse:Bool = false):Void
+		forEach(callback, recurse);
 
 	/**
 	 * This side's notes that are on the screen, in a list that's used like the group V-Slice has them in.
 	 */
 	public var notes(get, never):Dynamic;
+	var notesPart:NoteList = null;
 	function get_notes():Dynamic
 	{
-		var found:Array<NoteSprite> = [];
+		var found:Array<Dynamic> = [];
 		if(game != null && game.notes != null)
 			for (note in game.notes.members)
 				if(note != null && !note.isSustainNote && note.mustPress == isPlayer)
 					found.push(NoteSprite.get(note));
-		return new NoteList(found, () -> noteAlpha, function(value:Float)
+		if(notesPart != null)
+		{
+			notesPart.members = found;
+			return notesPart;
+		}
+		return notesPart = new NoteList(found, () -> noteAlpha, function(value:Float)
 		{
 			noteAlpha = value;
 			applyNoteAlpha(false);
@@ -258,8 +289,10 @@ class Strumline
 	// Psych's notes take the alpha of their receptor times one of their own, which is what the groups' alphas are here
 	var noteAlpha:Float = 1;
 	var holdAlpha:Float = 1;
-	var splashAlpha:Float = 1;
-	var coverAlpha:Float = 1;
+
+	// The group of this side's receptors, which has how this side's splashes and hold covers look (see objects.StrumGroup)
+	var side(get, never):objects.StrumGroup;
+	function get_side():objects.StrumGroup return Std.downcast(strumlineNotes, objects.StrumGroup);
 
 	function applyNoteAlpha(sustains:Bool):Void
 	{
@@ -330,40 +363,61 @@ class Strumline
 	 * The splashes of the notes that were hit just right. They're all on one group here, the ones of both sides.
 	 */
 	public var noteSplashes(get, never):Dynamic;
+	var splashesPart:NoteList = null;
 	function get_noteSplashes():Dynamic
 	{
+		// (Psych has both sides' in one group: this side's are the ones of its receptors)
+		var mine:objects.StrumGroup = side;
 		var found:Array<Dynamic> = [];
 		if(game != null && game.grpNoteSplashes != null)
 			for (splash in game.grpNoteSplashes.members)
-				if(splash != null) found.push(splash);
-
-		return new NoteList(found, () -> splashAlpha, function(value:Float)
+				if(splash != null && (mine == null || objects.StrumGroup.sideOf(splash.babyArrow) == mine)) found.push(splash);
+		if(splashesPart != null)
 		{
-			splashAlpha = value;
-			if(game != null && game.grpNoteSplashes != null)
-				for (splash in game.grpNoteSplashes.members)
-					if(splash != null) splash.alpha = value;
+			splashesPart.members = found;
+			return splashesPart;
+		}
+
+		splashesPart = new NoteList(found, () -> (side != null) ? side.splashesAlpha : 1, function(value:Float)
+		{
+			if(side != null) side.splashesAlpha = value;
 		});
+		splashesPart.readVisible = () -> side == null || side.splashesVisible;
+		splashesPart.writeVisible = function(value:Bool)
+		{
+			if(side != null) side.splashesVisible = value;
+		};
+		return splashesPart;
 	}
 
 	/**
 	 * The sparks on the receptors while a long note is held, like the splashes.
 	 */
 	public var noteHoldCovers(get, never):Dynamic;
+	var coversPart:NoteList = null;
 	function get_noteHoldCovers():Dynamic
 	{
+		var mine:objects.StrumGroup = side;
 		var found:Array<Dynamic> = [];
 		if(game != null && game.grpHoldCovers != null)
 			for (cover in game.grpHoldCovers.members)
-				if(cover != null) found.push(cover);
-
-		return new NoteList(found, () -> coverAlpha, function(value:Float)
+				if(cover != null && (mine == null || objects.StrumGroup.sideOf(cover.strum) == mine)) found.push(cover);
+		if(coversPart != null)
 		{
-			coverAlpha = value;
-			if(game != null && game.grpHoldCovers != null)
-				for (cover in game.grpHoldCovers.members)
-					if(cover != null) Reflect.setProperty(cover, 'alpha', value);
+			coversPart.members = found;
+			return coversPart;
+		}
+
+		coversPart = new NoteList(found, () -> (side != null) ? side.coversAlpha : 1, function(value:Float)
+		{
+			if(side != null) side.coversAlpha = value;
 		});
+		coversPart.readVisible = () -> side == null || side.coversVisible;
+		coversPart.writeVisible = function(value:Bool)
+		{
+			if(side != null) side.coversVisible = value;
+		};
+		return coversPart;
 	}
 
 	/**
@@ -371,21 +425,37 @@ class Strumline
 	 * lanes of the "Lane Underlay" option on this side, when it has them. Its `alpha` is how dark they are.
 	 */
 	public var background(get, never):NoteList;
+	var backgroundPart:NoteList = null;
 	function get_background():NoteList
 	{
-		var first:StrumNote = (game != null && strums.length > 0) ? strums[0] : null;
-		if(first == null) return new NoteList([]);
-		var mine:Bool = game.playableStrums.members.contains(first);
-		if(!mine && !game.otherStrums.members.contains(first)) return new NoteList([]);
+		if(backgroundPart == null)
+		{
+			backgroundPart = new NoteList([], () -> (backgroundLanes() != null) ? game.laneUnderlayAlpha : 1, function(value:Float)
+			{
+				if(backgroundLanes() != null) game.laneUnderlayAlpha = value;
+			});
+			backgroundPart.readVisible = () -> backgroundLanes() != null && (backgroundMine ? game.showLaneUnderlay : game.showOtherLanes);
+			backgroundPart.writeVisible = function(value:Bool)
+			{
+				if(backgroundLanes() == null) return;
+				if(backgroundMine) game.showLaneUnderlay = value;
+				else game.showOtherLanes = value;
+			};
+		}
+		var lanes:FlxTypedGroup<FlxSprite> = backgroundLanes();
+		backgroundPart.members = (lanes != null) ? [for (lane in lanes.members) lane] : [];
+		return backgroundPart;
+	}
 
-		var lanes:FlxTypedGroup<FlxSprite> = mine ? game.laneUnderlays : game.otherLanes;
-		var list:NoteList = new NoteList((lanes != null) ? [for (lane in lanes.members) lane] : [], () -> game.laneUnderlayAlpha, (value:Float) -> game.laneUnderlayAlpha = value);
-		list.readVisible = () -> lanes != null && (mine ? game.showLaneUnderlay : game.showOtherLanes);
-		list.writeVisible = function(value:Bool) {
-			if(mine) game.showLaneUnderlay = value;
-			else game.showOtherLanes = value;
-		};
-		return list;
+	// The lanes of this side, null when it has none (see `background`): the played side's or the other's
+	var backgroundMine:Bool = false;
+	function backgroundLanes():FlxTypedGroup<FlxSprite>
+	{
+		var first:StrumNote = (game != null && strums.length > 0) ? strums[0] : null;
+		if(first == null) return null;
+		backgroundMine = game.playableStrums.members.contains(first);
+		if(!backgroundMine && !game.otherStrums.members.contains(first)) return null;
+		return backgroundMine ? game.laneUnderlays : game.otherLanes;
 	}
 
 	// Psych's notes follow the alpha of their receptor, so hiding a side is done with it and the notes go along
@@ -675,11 +745,6 @@ class Strumline
 	public var length(get, never):Int;
 	function get_length():Int return strums.length;
 
-	public function forEach(callback:StrumNote->Void):Void
-	{
-		for (strum in strums)
-			if(strum != null) callback(strum);
-	}
 
 	// The receptor of a direction: 0 to 3, or its name
 	public function getByDirection(direction:Dynamic):StrumNote
@@ -736,6 +801,7 @@ class Strumline
 	 * This side's long notes on the screen, one for each whole hold like on V-Slice (Psych makes them out of many pieces).
 	 */
 	public var holdNotes(get, never):Dynamic;
+	var holdNotesPart:NoteList = null;
 	function get_holdNotes():Dynamic
 	{
 		// (by the side of the chart, like the health scripts get: with Play as Opponent "the opponent's" receptors are the computer's,
@@ -749,7 +815,12 @@ class Strumline
 					var trail:SustainTrail = SustainTrail.get(note.parent);
 					if(!found.contains(trail)) found.push(trail);
 				}
-		return new NoteList(found, () -> holdAlpha, function(value:Float)
+		if(holdNotesPart != null)
+		{
+			holdNotesPart.members = found;
+			return holdNotesPart;
+		}
+		return holdNotesPart = new NoteList(found, () -> holdAlpha, function(value:Float)
 		{
 			holdAlpha = value;
 			applyNoteAlpha(true);
@@ -1327,7 +1398,8 @@ class Strumline
 
 /**
  * A list of notes scripts can use like the group V-Slice keeps them in: `members`, `length`, `for (note in list)`, `forEach()`
- * and an `alpha` for all of them (which is kept by whoever made the list: the list itself is made again every time it's asked for).
+ * and an `alpha` for all of them (which is kept by whoever made the list). A strumline's are made once and filled again every time
+ * they're asked for, so they're the same objects: scripts compare them (see `Strumline.members`).
  */
 @:keep
 class NoteList

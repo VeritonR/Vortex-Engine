@@ -14,8 +14,24 @@ import hxc.HxcRuntime;
 @:access(states.PlayState)
 class Stage extends funkin.modding.ScriptedBase
 {
+	/**
+	 * What a stage's scripts load first (0.9 calls it to cache them, a script's own calls this one and adds its things). Nothing
+	 * here: the engine loads things as they're used.
+	 */
+	public static function queryAssets(type:Dynamic, entryId:String, ?params:Dynamic):Array<Dynamic> return [];
+
 	public var id(default, null):String;
-	public var stageName:String = null;
+
+	/**
+	 * The name the stage's file gives it ("Unknown" without one), like V-Slice's: scripts check it to know they're on their stage
+	 * (an event that changes the colors of a stage's things only does it on that one).
+	 */
+	public var stageName(get, never):String;
+	function get_stageName():String
+	{
+		var name:Dynamic = (_data != null) ? Reflect.field(_data, 'name') : null;
+		return (name != null) ? Std.string(name) : 'Unknown';
+	}
 
 	/**
 	 * V-Slice's picture its stage scripts mask characters with (they make and give it themselves).
@@ -427,7 +443,8 @@ class Stage extends funkin.modding.ScriptedBase
 	public function addCharacter(character:Character, charType:String):Void
 	{
 		if(character == null) return;
-		if(charType == null) charType = 'other';
+		// (compiled scripts give V-Slice's `CharacterType`, which comes as its name: "BF")
+		charType = (charType == null) ? 'other' : charType.toLowerCase();
 
 		character.characterType = charType;
 		settingCharacter = true;

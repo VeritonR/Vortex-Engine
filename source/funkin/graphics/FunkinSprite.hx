@@ -39,8 +39,9 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 
 	/**
 	 * @param simpleGraphic 	An image for the sprite, like the regular ones take: what `Paths.image()` gives.
+	 * @param atlasSettings 	When it's a texture atlas, its settings (V-Slice's: compiled scripts pass all four).
 	 */
-	public function new(?x:Float = 0, ?y:Float = 0, ?simpleGraphic:Dynamic)
+	public function new(?x:Float = 0, ?y:Float = 0, ?simpleGraphic:Dynamic, ?atlasSettings:Dynamic)
 	{
 		super(x, y);
 		zIndex = 0;
@@ -52,7 +53,7 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 			// (V-Slice's FlxAtlasSprite, which is this class here, takes the folder of a texture atlas:
 			// `new FlxAtlasSprite(x, y, Paths.animateAtlas('lyric'))`, YOURSELF's lyrics)
 			var key:String = simpleGraphic;
-			if(backend.Paths.fileExists('images/$key/Animation.json', TEXT)) loadTextureAtlas(key);
+			if(backend.Paths.fileExists('images/$key/Animation.json', TEXT)) loadTextureAtlas(key, null, atlasSettings);
 			else loadTexture(key);
 		}
 	}
@@ -132,6 +133,23 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	 * To scripts its animations are the sprite's own `animation` and `anim` (see backend.VSliceScripts.setupRuntime()).
 	 */
 	public var atlas(default, null):objects.AtlasSprite = null;
+
+	/**
+	 * If it's a texture atlas (V-Slice's sprites are flixel-animate's, which says it like this).
+	 */
+	public var isAnimate(get, never):Bool;
+	function get_isAnimate():Bool return atlas != null;
+
+	/**
+	 * Its texture atlas' "applyStageMatrix" (see `objects.AtlasSprite.applyStageMatrix`), which V-Slice's sprites have themselves.
+	 */
+	public var applyStageMatrix(get, set):Bool;
+	function get_applyStageMatrix():Bool return atlas != null && atlas.applyStageMatrix;
+	function set_applyStageMatrix(value:Bool):Bool
+	{
+		if(atlas != null) atlas.applyStageMatrix = value;
+		return value;
+	}
 
 	/**
 	 * If the texture atlas is drawn whole on a texture of its own before going on the screen (see `PsychFlxAnimate.useRenderTexture`).

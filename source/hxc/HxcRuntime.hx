@@ -896,11 +896,39 @@ class HxcRuntime
 
 	/**
 	 * Script classes that extend an engine's class, directly or through other script classes.
+	 * The compiled classes of the mods (.cppia) are in it too, like Polymod lists them with the others (`listScriptClasses()`): what the
+	 * engine makes of a V-Slice script class (a song's, a stage's, a character's, a module...) it makes of a compiled one the same way.
 	 */
 	public static function listSubclasses(base:Class<Dynamic>):Array<HxcClass>
 	{
 		var found:Array<HxcClass> = [for (cls in classes) if(cls.isSubclassOf(base)) cls];
+		for (cls in compiledSubclasses(base))
+			if(!Lambda.exists(found, (other) -> other.fullName == cls.fullName)) found.push(cls);
 		found.sort((a, b) -> (a.name < b.name) ? -1 : ((a.name > b.name) ? 1 : 0));
+		return found;
+	}
+
+	// The classes that stand for the compiled ones, by their names (see `HxcClass.wrapping()`)
+	static var compiledClasses:Map<String, HxcClass> = [];
+
+	static function compiledSubclasses(base:Class<Dynamic>):Array<HxcClass>
+	{
+		var found:Array<HxcClass> = [];
+		for (name in funkin.modding.CppiaScripts.list())
+		{
+			var compiled:Class<Dynamic> = funkin.modding.CppiaScripts.resolve(name);
+			var parent:Class<Dynamic> = (compiled != null) ? Type.getSuperClass(compiled) : null;
+			while(parent != null && parent != base) parent = Type.getSuperClass(parent);
+			if(parent == null) continue;
+
+			var cls:HxcClass = compiledClasses.get(name);
+			if(cls == null || cls.compiled != compiled)
+			{
+				cls = HxcClass.wrapping(compiled, funkin.modding.CppiaScripts.origin(name));
+				compiledClasses.set(name, cls);
+			}
+			found.push(cls);
+		}
 		return found;
 	}
 
@@ -1197,6 +1225,32 @@ class HxcClass
 	 * Name of the class it extends, null if it doesn't extend anything.
 	 */
 	public var superName:String = null;
+
+	/**
+	 * For a compiled class of a mod (.cppia): that class. This one is a class with nothing of its own that extends it, so the engine
+	 * makes and calls it like any script class (see `HxcRuntime.listSubclasses()`). Null for the classes of script files.
+	 */
+	public var compiled(default, null):Class<Dynamic> = null;
+
+	// (the name a compiled class is extended by here: no script class can have it, see `getParent()`)
+	static inline final COMPILED_PARENT:String = ' compiled';
+
+	public static function wrapping(compiled:Class<Dynamic>, path:String):HxcClass
+	{
+		var fullName:String = Type.getClassName(compiled);
+		var dot:Int = fullName.lastIndexOf('.');
+		var module:HxcModule = new HxcModule((path != null) ? path : fullName);
+		if(dot > -1) module.pack = fullName.substr(0, dot);
+		module.world = [];
+		module.imports.set(COMPILED_PARENT, compiled);
+
+		var cls:HxcClass = new HxcClass({name: fullName.substr(dot + 1), params: {}, meta: [], isPrivate: false, extend: null, implement: [],
+			fields: [], isExtern: false}, module);
+		cls.compiled = compiled;
+		cls.superName = cls.superPath = COMPILED_PARENT;
+		module.classes.push(cls);
+		return cls;
+	}
 
 	var superPath:String = null;
 	var statics:Map<String, Dynamic> = null;

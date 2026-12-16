@@ -14,6 +14,12 @@ import funkin.data.song.SongData.SongTimeChange;
  */
 class Song extends funkin.modding.ScriptedBase
 {
+	/**
+	 * What a song's scripts load first (0.9 calls it to cache them, a script's own calls this one and adds its things). Nothing
+	 * here: the engine loads things as they're used.
+	 */
+	public static function queryAssets(type:Dynamic, entryId:String, ?params:Dynamic):Array<Dynamic> return [];
+
 	// (V-Slice's defaults for what a song's file leaves out)
 	public static final DEFAULT_SONGNAME:String = 'Unknown';
 	public static final DEFAULT_ARTIST:String = 'Unknown';

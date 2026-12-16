@@ -4,7 +4,9 @@ package funkin.modding;
 @:keep
 #if (cpp && scriptable && MODS_ALLOWED)
 @:build(backend.macro.CppiaRuntime.build())
-@:cppFileCode('namespace hx { bool vortexCppiaExportActive(hx::Class cls) { return ::funkin::modding::CppiaScripts_obj::exportActive(cls); } }')
+@:cppFileCode('namespace hx { bool vortexCppiaExportActive(hx::Class cls) { return ::funkin::modding::CppiaScripts_obj::exportActive(cls); }
+hx::Object *vortexCppiaScriptValue(hx::Object *value) { return (value && value->_hx_isInstanceOf(::objects::Character_obj::_hx_ClassId)) ? ::funkin::modding::CppiaScripts_obj::scriptValue(value).mPtr : value; }
+hx::Object *vortexCppiaHostValue(hx::Object *value) { return (value && value->_hx_isInstanceOf(::funkin::play::character::BaseCharacter_obj::_hx_ClassId)) ? ::funkin::modding::CppiaScripts_obj::hostValue(value).mPtr : value; } }')
 #end
 class CppiaScripts
 {
@@ -13,6 +15,17 @@ class CppiaScripts
 	static var provided:Map<String, Bool> = [];
 	@:noCompletion public static function exportActive(cls:Class<Dynamic>):Bool
 		return cls != null && active.get(Type.getClassName(cls)) == cls;
+
+	/**
+	 * What compiled code and the game give each other where they don't have the same thing: a character is V-Slice's `BaseCharacter`
+	 * for compiled code, typed by it (what it reads and calls on one goes straight to that class), and the game's own `Character` here.
+	 * hxcpp calls these on what goes to the game's functions and comes back from them (only for those, see the live-classes patch).
+	 */
+	@:noCompletion public static function scriptValue(char:objects.Character):Dynamic
+		return funkin.play.character.BaseCharacter.of(char);
+
+	@:noCompletion public static function hostValue(facade:funkin.play.character.BaseCharacter):Dynamic
+		return (facade.character != null) ? facade.character : facade;
 	#if (cpp && scriptable && MODS_ALLOWED)
 	// hxcpp keeps linked modules alive. Reuse their manifests across menus and retries.
 	static var loaded:Map<String, Map<String, Class<Dynamic>>> = [];
@@ -27,6 +40,7 @@ class CppiaScripts
 	}
 
 	@:allow(backend.VSliceScripts)
+	@:allow(hxc.HxcRuntime)
 	static function origin(name:String):String return origins.get(name);
 
 	@:allow(backend.VSliceScripts)

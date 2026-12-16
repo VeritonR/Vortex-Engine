@@ -82,6 +82,7 @@ class FlxSpriteMacro
 	 * Flixel 5's `camera.setFilters([...])`, which flixel 6 took out (it only gave the list to `filters`). Psych mods' scripts call
 	 * it on their cameras all the time (`game.camGame.setFilters([new ShaderFilter(shader)])`). Also flixel 5's `_filters`, the list
 	 * itself, which flixel 6 renamed `filters`: some scripts set it straight (`game.camGame._filters = [...]`).
+	 * And V-Slice's `scrollAngle` (its flixel has it), which turns what a camera shows, see `backend.RotatedCameras`.
 	 */
 	public static macro function buildCamera():Array<Field>
 	{
@@ -111,6 +112,12 @@ class FlxSpriteMacro
 			{
 				this.filters = filters;
 			}
+
+			/**
+			 * V-Slice's (its flixel's): turns what the camera shows around its middle, in degrees, the camera itself staying where it is
+			 * (`angle` turns all of it: its effects, its shaders). V-Slice scripts turn the game upside down with it.
+			 */
+			public var scrollAngle:Float = 0;
 
 			@:noCompletion public var _filters(get, set):Array<openfl.filters.BitmapFilter>;
 			@:noCompletion function get__filters():Array<openfl.filters.BitmapFilter> return this.filters;

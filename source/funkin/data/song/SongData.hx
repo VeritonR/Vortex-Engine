@@ -263,6 +263,10 @@ class SongNoteData implements ICloneable<SongNoteData>
 		return Math.floor(data / strumlineSize);
 	}
 
+	// (V-Slice's `kind` is a property, compiled scripts call these)
+	@:keep public function get_kind():String return kind;
+	@:keep public function set_kind(value:String):String return kind = value;
+
 	public function getMustHitNote(strumlineSize:Int = 4):Bool
 	{
 		return getStrumlineIndex(strumlineSize) == 0;

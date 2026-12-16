@@ -163,6 +163,22 @@ class HoldCover extends FlxSprite
 		super.revive();
 		ending = false;
 	}
+
+	// (the side's look: a V-Slice script hid or faded its hold covers, see objects.StrumGroup)
+	override function draw():Void
+	{
+		var side:Float = StrumGroup.drawsAs(strum, false);
+		if(side == 1)
+		{
+			super.draw();
+			return;
+		}
+		if(side <= 0) return;
+		var own:Float = alpha;
+		alpha = own * side;
+		super.draw();
+		alpha = own;
+	}
 }
 
 /**

@@ -428,7 +428,16 @@ class NoteSplash extends FlxSprite
 	static var buggedKillTime:Float = 0.5; //automatically kills note splashes if they break to prevent it from flooding your HUD
 	override function draw()
 	{
-		super.draw();
+		// (the side's look: a V-Slice script hid or faded its splashes, see objects.StrumGroup)
+		var side:Float = StrumGroup.drawsAs(babyArrow, true);
+		if(side == 1) super.draw();
+		else if(side > 0)
+		{
+			var own:Float = alpha;
+			alpha = own * side;
+			super.draw();
+			alpha = own;
+		}
 		if(onlyToLoad)
 		{
 			onlyToLoad = false;

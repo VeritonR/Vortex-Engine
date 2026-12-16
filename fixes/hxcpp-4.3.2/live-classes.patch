@@ -5,6 +5,10 @@
  void cppiaClassVisit(CppiaClassInfo *inClass,hx::VisitContext *__inCtx);
  int getScriptId(hx::Class inClass);
 +CppiaClassInfo *getLiveCppiaClass(hx::Class inClass);
++// The host's own objects can stand for what the SDK has in their place (a character): these give the module
++// the SDK's one and the host its own, see CallHaxe::adaptValues.
++hx::Object *vortexCppiaScriptValue(hx::Object *inValue);
++hx::Object *vortexCppiaHostValue(hx::Object *inValue);
  
  #ifndef __has_builtin
  #define __has_builtin(x) 0
@@ -15,6 +19,8 @@
 +   // Preserve the SDK path in String contexts, and the graphic for
 +   // Flixel APIs that accept a dynamically typed image.
 +   decltype(function.execute) stringExecute = 0;
++   // The objects passed are the host's, and the one returned the module's.
++   bool adaptValues = false;
     ExprType returnType;
     bool   isStatic;
     bool   isSuper;
@@ -41,6 +47,8 @@
        }
  
        AutoStack a(ctx,pointer);
++      if (adaptValues)
++         adaptArguments(ctx, function.signature);
 +      if (wantString && stringExecute)
 +      {
 +         stringExecute(ctx);
@@ -50,6 +58,9 @@
        if (isSuper)
           function.superExecute(ctx);
        else
+          function.execute(ctx);
++      if (adaptValues && returnType==etObject)
++         ctx->returnObject(vortexCppiaScriptValue(ctx->getObjectPtr()));
 @@ -1892,7 +1903,7 @@
     String runString(CppiaCtx *ctx)
     {
@@ -65,13 +76,46 @@
        void *func = (void *) ( isSuper ? function.superExecute : function.execute);
 +      bool usePath = destType==etString && stringExecute;
 +      if (usePath) func = (void *)stringExecute;
-       compiler->callNative( (void *)tryCallHaxe, JitVal(func), sJitCtx );
+-      compiler->callNative( (void *)tryCallHaxe, JitVal(func), sJitCtx );
++      if (adaptValues && !usePath)
++         compiler->callNative( (void *)tryCallHaxeAdapted, JitVal(func), sJitCtx, JitVal((void *)this) );
++      else
++         compiler->callNative( (void *)tryCallHaxe, JitVal(func), sJitCtx );
  
 -      genFunctionResult(compiler, inDest, destType, returnType, isBoolInt());
 +      genFunctionResult(compiler, inDest, destType, usePath ? etString : returnType, isBoolInt());
     }
  
++   static void SLJIT_CALL tryCallHaxeAdapted( void (SLJIT_CALL *func)(StackContext *), StackContext *ctx, CallHaxe *call )
++   {
++      TRY_NATIVE
++      adaptArguments(ctx, call->function.signature);
++      func(ctx);
++      if (call->returnType==etObject)
++         ctx->returnObject(vortexCppiaScriptValue(ctx->getObjectPtr()));
++      CATCH_NATIVE
++   }
     #endif
++
++   // The arguments are in the call's frame, after "this", packed in the order of the signature.
++   static void adaptArguments(CppiaCtx *ctx, const char *signature)
++   {
++      unsigned char *at = ctx->frame + sizeof(hx::Object *);
++      for(const char *s = signature+1; *s; s++)
++      {
++         switch(*s)
++         {
++            case sigInt: case sigBool: at += sizeof(int); break;
++            case sigFloat: at += sizeof(Float); break;
++            case sigString: at += sizeof(String); break;
++            case sigObject:
++               *(hx::Object **)at = vortexCppiaHostValue(*(hx::Object **)at);
++               at += sizeof(hx::Object *);
++               break;
++            default: return;
++         }
++      }
++   }
  };
 +
 +// V-Slice SDK calls omit a trailing optional argument in these host APIs.
@@ -96,6 +140,7 @@
 -            replace = new CallHaxe( this, func, 0, args, true );
 +            adaptOptionalArgument(type->name, field, func.signature, args);
 +            CallHaxe *call = new CallHaxe( this, func, 0, args, true );
++            call->adaptValues = type->name!=HX_CSTRING("Std") && type->name!=HX_CSTRING("Type") && type->name!=HX_CSTRING("Reflect");
 +            if (type->name==HX_CSTRING("funkin.Paths") && field==HX_CSTRING("image"))
 +            {
 +               ScriptNamedFunction path = type->haxeBase->findStaticFunction(HX_CSTRING("imagePath"));
@@ -608,7 +653,10 @@
  
              //CPPIALOG(" found function %s\n", func.signature );
 +            adaptOptionalArgument(type->name, field, func.signature, args);
-             replace = new CallHaxe( this, func, thisExpr, args, false, callSuperField && func.superExecute);
+-            replace = new CallHaxe( this, func, thisExpr, args, false, callSuperField && func.superExecute);
++            CallHaxe *call = new CallHaxe( this, func, thisExpr, args, false, callSuperField && func.superExecute);
++            call->adaptValues = true;
++            replace = call;
           }
        }
 @@ -4677,7 +4726,12 @@
@@ -653,8 +701,11 @@
 +      // The SDK can store fields that the host computes from the current game.
 +      // Only use getters for unresolved typed facade fields, never for dynamic reflection.
 +      GetFieldByName *fallback = new GetFieldByName(this, fieldId, object, false);
-+      fallback->hostProperty = type->haxeClass.mPtr && !type->cppiaClass &&
-+         (type->name.substr(0,7)==HX_CSTRING("funkin.") || type->name.substr(0,13)==HX_CSTRING("flixel.group."));
++      // A facade name the host keeps as a typedef (funkin.play.stage.Bopper) has no class of its own: its fields are still the
++      // facade object's, getters and setters included. And what a module class gets from the facade class it extends.
++      fallback->hostProperty = !type->isDynamic && (type->cppiaClass ?
++         (type->haxeClass.mPtr && type->haxeClass->mName.substr(0,7)==HX_CSTRING("funkin.")) :
++         ((type->haxeClass.mPtr && type->name.substr(0,13)==HX_CSTRING("flixel.group.")) || type->name.substr(0,7)==HX_CSTRING("funkin.")));
 +      CppiaExpr *result = fallback;
        result = result->link(inModule);
        delete this;
@@ -1167,6 +1218,36 @@
        #else
        int result = interfaceSlots.size()+2;
        #endif
+@@ -357,10 +357,35 @@
+ 
++// With HXCPP_GC_GENERATIONAL a quick collection doesn't go into objects that are already old, and the modules in
++// gAllCppiaModules soon are. What a module keeps outside the collected memory is only reached through it: the static
++// variables and the values its expressions make the first time they run (a String used as Dynamic, a boxed number).
++// A new object kept there was taken for garbage and its memory reused, and the next use crashed. They are marked in
++// every collection, with the classes' statics.
++static void markCppiaModules(hx::MarkContext *__inCtx)
++{
++   if (!gAllCppiaModules.mPtr)
++      return;
++   for(int i=0;i<gAllCppiaModules->length;i++)
++   {
++      CppiaObject *loaded = (CppiaObject *)gAllCppiaModules[i].mPtr;
++      if (loaded && loaded->cppia)
++         loaded->cppia->mark(__inCtx);
++   }
++}
++
++static bool cppiaModulesCanCast(hx::Object *) { return false; }
++
+ CppiaLoadedModule LoadCppia(const unsigned char *inData, int inDataLength)
+ {
+    if (!gAllCppiaModules.mPtr)
+    {
+       gAllCppiaModules = Array_obj<Dynamic>::__new();
+       GCAddRoot( (hx::Object **)&gAllCppiaModules.mPtr );
++      static String none[] = { String(null()) };
++      _hx_RegisterClass(HX_CSTRING("cpp.cppia.LoadedModules"), cppiaModulesCanCast, none, none, 0, 0, 0, 0, markCppiaModules);
+    }
 @@ -503,6 +508,10 @@
     if (error.raw_ptr())
        hx::Throw(error);

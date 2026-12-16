@@ -5,6 +5,21 @@ package funkin.modding.module;
  */
 class ModuleHandler
 {
+	/**
+	 * The ids of all the modules there are, by priority (V-Slice's order of the events): mods go through it to turn off the other mods'
+	 * modules while their song plays (`for (id in ModuleHandler.modulePriorityOrder) ModuleHandler.deactivateModule(id)`).
+	 */
+	public static var modulePriorityOrder(get, never):Array<String>;
+	static function get_modulePriorityOrder():Array<String>
+		return [for (module in backend.VSliceScripts.allModules()) module.moduleId];
+
+	/**
+	 * All the modules there are by their ids, like V-Slice's.
+	 */
+	public static var moduleCache(get, never):Map<String, Module>;
+	static function get_moduleCache():Map<String, Module>
+		return [for (module in backend.VSliceScripts.allModules()) module.moduleId => module];
+
 	public static function clearModuleCache():Void
 	{
 		backend.VSliceScripts.clearModuleCache();

@@ -413,6 +413,35 @@ class HxcInstance
 		return findMethod(name) != null;
 	}
 
+	/**
+	 * If the compiled class (.cppia) this one stands for has its own version of a function: one it adds, or one it replaces (see
+	 * `HxcClass.compiled`). Those aren't the script's (`hasMethod()`): what the engine sends to the script of a character, which goes to
+	 * the character's own when the script doesn't have it, asks this too (`hasOwn()`).
+	 * (hxcpp names the functions of the engine's classes by their names, "onNoteMiss", and the compiled ones "function")
+	 */
+	public function compiledHas(name:String):Bool
+	{
+		if(cls.compiled == null) return false;
+		var target:Dynamic = (mixin != null) ? mixin : base;
+		if(target == null) return false;
+		if(compiledFunctions == null) compiledFunctions = [];
+		var known:Null<Bool> = compiledFunctions.get(name);
+		if(known == null)
+		{
+			var func:Dynamic = Reflect.field(target, name);
+			known = Reflect.isFunction(func) && Std.string(func) == 'function';
+			compiledFunctions.set(name, known);
+		}
+		return known;
+	}
+	var compiledFunctions:Map<String, Bool> = null;
+
+	/**
+	 * If the script has its own version of a function: its script's, or its compiled class' (`compiledHas()`).
+	 */
+	public inline function hasOwn(name:String):Bool
+		return hasMethod(name) || compiledHas(name);
+
 	public function hasBaseField(name:String):Bool
 	{
 		if(base == null) return false;
@@ -597,6 +626,8 @@ class HxcInstance
 		{
 			var method:Dynamic = findMethod(name);
 			if(method != null) result = Reflect.callMethod(null, method, args);
+			// (a compiled character's own functions are on the object along with the engine's character, which has them too: see `mixin`)
+			else if(mixin != null && compiledHas(name)) result = Reflect.callMethod(mixin, Reflect.field(mixin, name), args);
 			else
 			{
 				var func:Dynamic = (base != null) ? Reflect.field(base, name) : null;
