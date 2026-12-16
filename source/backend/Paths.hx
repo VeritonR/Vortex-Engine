@@ -1203,6 +1203,9 @@ class Paths
 			&& !FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
 		{
 			var fileToCheck:String = PolymodCompat.findInChangingMods(key);
+			// (or its ".astc", on the version of the mod made for phones: a character's death animation added by one of them)
+			for (compressed in compressedVersions(key))
+				if(fileToCheck == null) fileToCheck = PolymodCompat.findInChangingMods(compressed);
 			if(fileToCheck != null) return fileToCheck;
 		}
 		return 'mods/' + key;

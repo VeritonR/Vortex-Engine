@@ -120,7 +120,9 @@ class ABotVis extends FlxSpriteGroup
 	{
 		var quiet:Bool = (FlxG.sound.volume == 0 || FlxG.sound.muted);
 		#if funkin.vis
-		if(analyzer != null) levels = analyzer.getLevels(levels);
+		// (none where the song's audio can't be read, like V-Slice's funkin.vis: its end, see ABotSpeaker.canRead)
+		var reading:Bool = states.stages.objects.ABotSpeaker.canRead(analyzer);
+		if(reading) levels = analyzer.getLevels(levels);
 		#end
 
 		for (index => bar in members)
@@ -129,7 +131,7 @@ class ABotVis extends FlxSpriteGroup
 
 			var value:Float = 0;
 			#if funkin.vis
-			if(analyzer != null && !quiet && index < levels.length) value = levels[index].value;
+			if(reading && !quiet && levels != null && index < levels.length) value = levels[index].value;
 			#end
 
 			// 0 is nothing at all, the rest are the image's 6 frames from the tallest to the shortest

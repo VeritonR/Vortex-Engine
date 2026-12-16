@@ -678,6 +678,60 @@ class Stage extends funkin.modding.ScriptedBase
 		return [for (member in allMembers()) if(member != null && isLiveSprite(member) && !isSongGroup(member) && onGameCamera(member)) member];
 	}
 
+	/**
+	 * V-Slice's stage is a group of sprites with a place of its own, 0, 0 when it's made: moving it moves everything on it, like
+	 * scripts that shake the whole stage (`IntervalShake.shake(currentStage, ...)`). Here what's on it (`members`, the characters
+	 * too) is moved by as much as it's moved.
+	 */
+	public var x(default, set):Float = 0;
+	function set_x(value:Float):Float
+	{
+		var by:Float = value - x;
+		if(by != 0) for (member in members) moveMember(member, by, 0);
+		return x = value;
+	}
+
+	public var y(default, set):Float = 0;
+	function set_y(value:Float):Float
+	{
+		var by:Float = value - y;
+		if(by != 0) for (member in members) moveMember(member, 0, by);
+		return y = value;
+	}
+
+	static function moveMember(member:FlxBasic, byX:Float, byY:Float):Void
+	{
+		var object:flixel.FlxObject = Std.downcast(member, flixel.FlxObject);
+		if(object == null) return;
+		object.x += byX;
+		object.y += byY;
+	}
+
+	/**
+	 * How wide and tall what's on the stage is, from the left of what's the most to the left to the right of what's the most to the
+	 * right (V-Slice's group's size: shaking the stage moves it by a part of it).
+	 */
+	public var width(get, never):Float;
+	function get_width():Float return span(true);
+
+	public var height(get, never):Float;
+	function get_height():Float return span(false);
+
+	function span(across:Bool):Float
+	{
+		var start:Float = Math.POSITIVE_INFINITY;
+		var end:Float = Math.NEGATIVE_INFINITY;
+		for (member in members)
+		{
+			var object:flixel.FlxObject = Std.downcast(member, flixel.FlxObject);
+			if(object == null) continue;
+			var from:Float = across ? object.x : object.y;
+			start = Math.min(start, from);
+			end = Math.max(end, from + (across ? object.width : object.height));
+		}
+		return (end > start) ? end - start : 0;
+	}
+
 	// (a sprite that was destroyed has no `scale` anymore, every other one has one. Not `colorTransform`: flixel 6 keeps it)
 	static function isLiveSprite(member:FlxBasic):Bool
 	{

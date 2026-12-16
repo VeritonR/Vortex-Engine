@@ -34,6 +34,8 @@ class ScriptedState extends backend.MusicBeatState #if HSCRIPT_ALLOWED implement
 	// (on V-Slice the files of every mod are found from anywhere, here it's those of the mod that's set as the current one)
 	var __lastMod:String = null;
 	var __modSet:Bool = false;
+	// (the song's chart when it opened: one opened from here, `LoadingState.loadPlayState()`, set its own mod as the current one)
+	var __songWhenSet:Dynamic = null;
 
 	function enterMod():Void
 	{
@@ -43,6 +45,7 @@ class ScriptedState extends backend.MusicBeatState #if HSCRIPT_ALLOWED implement
 
 		__lastMod = Mods.currentModDirectory;
 		__modSet = true;
+		__songWhenSet = states.PlayState.SONG;
 		Mods.currentModDirectory = mod;
 		#end
 	}
@@ -53,9 +56,19 @@ class ScriptedState extends backend.MusicBeatState #if HSCRIPT_ALLOWED implement
 		if(!__modSet) return;
 
 		__modSet = false;
+		if(ScriptedState.openedSong(__songWhenSet)) return;
 		Mods.currentModDirectory = __lastMod;
 		#end
 	}
+
+	/**
+	 * If a song was opened from a mod's screen (`LoadingState.loadPlayState()`, its chart is another one now): it keeps its mod as the
+	 * current one when the screen closes. The screen closes as the song opens, and it put back the mod that was the current one
+	 * before it opened (another one, on the menus): the song started without its files, ended at once, and the next one of its week
+	 * wasn't found.
+	 */
+	public static function openedSong(songWhenSet:Dynamic):Bool
+		return states.PlayState.SONG != songWhenSet;
 
 	override function create():Void
 	{
@@ -147,6 +160,8 @@ class ScriptedSubState extends backend.MusicBeatSubstate #if HSCRIPT_ALLOWED imp
 	// (on V-Slice the files of every mod are found from anywhere, here it's those of the mod that's set as the current one)
 	var __lastMod:String = null;
 	var __modSet:Bool = false;
+	// (the song's chart when it opened: one opened from here, `LoadingState.loadPlayState()`, set its own mod as the current one)
+	var __songWhenSet:Dynamic = null;
 
 	function enterMod():Void
 	{
@@ -156,6 +171,7 @@ class ScriptedSubState extends backend.MusicBeatSubstate #if HSCRIPT_ALLOWED imp
 
 		__lastMod = Mods.currentModDirectory;
 		__modSet = true;
+		__songWhenSet = states.PlayState.SONG;
 		Mods.currentModDirectory = mod;
 		#end
 	}
@@ -166,6 +182,7 @@ class ScriptedSubState extends backend.MusicBeatSubstate #if HSCRIPT_ALLOWED imp
 		if(!__modSet) return;
 
 		__modSet = false;
+		if(ScriptedState.openedSong(__songWhenSet)) return;
 		Mods.currentModDirectory = __lastMod;
 		#end
 	}

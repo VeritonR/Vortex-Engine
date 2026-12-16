@@ -27,6 +27,8 @@ class BuildVSliceBase
 	static final LIBS:Array<String> = ['preload', 'shared'].concat(WEEK_LIBS);
 	static final SKIP_SONGS:Array<String> = ['test'];
 	static final SKIP_EXT:Array<String> = ['.mp3', '.fla', '.md', '.txt~'];
+	// (V-Slice's title screen's "Press Enter" texture atlases, the PC one and the phone one)
+	static final TITLE_ATLASES:Array<String> = ['title-screen-text', 'title-screen-text-mobile'];
 	static final UI_SKIP:Map<String, Bool> = ['note_assets' => true, 'strumlinenotes' => true, 'note_hold_assets' => true];
 
 	static var copied:Map<String, String> = []; // destination (relative) -> source
@@ -294,6 +296,14 @@ class BuildVSliceBase
 				if (!isFile('$imagesRoot/$file') || UI_SKIP.exists(name.substr(0, name.lastIndexOf('.')))) continue;
 				if (name.endsWith('.png') || name.endsWith('.xml') || name.endsWith('.json')) add('preload', 'images/$file', 'menu pieces');
 			}
+		// and the title screen's "Press Enter" (a texture atlas, its folder), that mods with a title screen of their own load by name
+		for (atlas in TITLE_ATLASES)
+		{
+			var folder:String = '$imagesRoot/$atlas';
+			if (isDir(folder))
+				for (file in sorted(FileSystem.readDirectory(folder)))
+					if (isFile('$folder/$file')) add('preload', 'images/$atlas/$file', 'menu pieces');
+		}
 
 		// ---------------------------------------------------------------------------------------------
 		var variationNames:Array<String> = [];

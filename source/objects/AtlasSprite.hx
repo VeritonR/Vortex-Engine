@@ -255,6 +255,26 @@ class AtlasSprite extends FlxAnimate
 	var mainBox:Array<Float> = null;
 	var symbolBoxes:Map<String, Array<Float>> = [];
 
+	/**
+	 * What a regular sprite does (its size is its frame's, scaled, and it grows from the middle of it), with the box of what the atlas
+	 * shows as its frame: V-Slice's atlases (flixel-animate's) are drawn from the corner of that box. flixel's own put the timeline's
+	 * own origin at the sprite's position: a title screen's "Press Enter" went 580 pixels to the left after `updateHitbox()`.
+	 */
+	override public function updateHitbox():Void
+	{
+		if(!loaded || mainBox == null)
+		{
+			super.updateHitbox();
+			return;
+		}
+		width = Math.abs(scale.x) * boundsWidth;
+		height = Math.abs(scale.y) * boundsHeight;
+		if(applyStageMatrix) return; //(it grows from its file's corner, which stays where the sprite is: see placeOnBox())
+
+		offset.set(boundsX - 0.5 * (width - boundsWidth), boundsY - 0.5 * (height - boundsHeight));
+		origin.set(boundsX + boundsWidth / 2, boundsY + boundsHeight / 2);
+	}
+
 	function placeOnBox():Void
 	{
 		if(applyStageMatrix)
@@ -659,12 +679,13 @@ class AtlasPlayer
 
 	// ------------------------------------------------------------------------------------------
 	// Animations added by name, like V-Slice's sprites do. They're played at the atlas' own speed.
+	// Like V-Slice's (flixel-animate's and flixel's), they loop unless they're told not to
 	// ------------------------------------------------------------------------------------------
 
 	/**
 	 * Adds one of the atlas' symbols as an animation. Its main one (see `AtlasSprite.defaultSymbol`) is the whole timeline.
 	 */
-	public function addBySymbol(animName:String, symbol:String, frameRate:Float = 0, looped:Bool = false, flipX:Bool = false, flipY:Bool = false):Void
+	public function addBySymbol(animName:String, symbol:String, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false, flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || animName == null) return;
 
@@ -684,7 +705,7 @@ class AtlasPlayer
 	/**
 	 * Adds a frame label of the main timeline as an animation with another name.
 	 */
-	public function addByFrameLabel(animName:String, label:String, frameRate:Float = 0, looped:Bool = false, flipX:Bool = false, flipY:Bool = false):Void
+	public function addByFrameLabel(animName:String, label:String, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false, flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || animName == null || label == null || !sprite.labelStarts.exists(label)) return;
 
@@ -694,7 +715,7 @@ class AtlasPlayer
 	/**
 	 * Adds some of the frames of a symbol as an animation.
 	 */
-	public function addBySymbolIndices(animName:String, symbol:String, indices:Array<Int>, frameRate:Float = 0, looped:Bool = false, flipX:Bool = false,
+	public function addBySymbolIndices(animName:String, symbol:String, indices:Array<Int>, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false,
 		flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || animName == null || indices == null || indices.length < 1) return;
@@ -711,7 +732,7 @@ class AtlasPlayer
 	/**
 	 * Adds some of the frames of a frame label as an animation.
 	 */
-	public function addByFrameLabelIndices(animName:String, label:String, indices:Array<Int>, frameRate:Float = 0, looped:Bool = false, flipX:Bool = false,
+	public function addByFrameLabelIndices(animName:String, label:String, indices:Array<Int>, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false,
 		flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || label == null || indices == null || !sprite.labelStarts.exists(label)) return;
@@ -724,7 +745,7 @@ class AtlasPlayer
 	 * Adds a frame label or a symbol of the atlas as an animation, by how its name starts (flixel's `addByPrefix()`, which V-Slice
 	 * scripts use with texture atlases too): a frame label first, then a symbol. The one named just like that comes before the rest.
 	 */
-	public function addByPrefix(animName:String, prefix:String, frameRate:Float = 0, looped:Bool = false, flipX:Bool = false, flipY:Bool = false):Void
+	public function addByPrefix(animName:String, prefix:String, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false, flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || animName == null || prefix == null) return;
 
@@ -741,7 +762,7 @@ class AtlasPlayer
 	/**
 	 * Some of the frames of a frame label or a symbol, found by how its name starts (see `addByPrefix()`).
 	 */
-	public function addByIndices(animName:String, prefix:String, indices:Array<Int>, postfix:String = '', frameRate:Float = 0, looped:Bool = false,
+	public function addByIndices(animName:String, prefix:String, indices:Array<Int>, postfix:String = '', frameRate:Float = 0, looped:Bool = true,
 		flipX:Bool = false, flipY:Bool = false):Void
 	{
 		if(!sprite.loaded || animName == null || prefix == null) return;

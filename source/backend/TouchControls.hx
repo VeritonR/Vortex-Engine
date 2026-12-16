@@ -656,7 +656,8 @@ class TouchNotes implements TouchArea
 	// If there's something the skip button can skip: a dialogue, or a video that can be skipped
 	function canSkip():Bool
 	{
-		return game.psychDialogue != null || game.conversation != null || (game.inCutscene && game.videoCutscene != null && game.videoCutscene.canSkip);
+		return game.psychDialogue != null || game.conversation != null || (game.inCutscene && game.videoCutscene != null && game.videoCutscene.canSkip)
+			|| cutscenes.CutsceneHandler.current != null; //(a cutscene made in the game, like Weekend 1's and Week 7's)
 	}
 
 	// The keys asked for recently enough to have their button, in the order they were first asked for
@@ -883,6 +884,8 @@ class TouchNotes implements TouchArea
 		if(skipPressed && !wasSkipping)
 		{
 			if(game.inCutscene && game.videoCutscene != null && game.videoCutscene.canSkip) game.videoCutscene.skipNow();
+			// (it's skipped by holding ACCEPT: BACK did nothing to it)
+			else if(cutscenes.CutsceneHandler.current != null) cutscenes.CutsceneHandler.current.skipNow();
 			else held.set('back', true);
 		}
 		draw(playing);

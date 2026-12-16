@@ -89,7 +89,7 @@ class ABotSpeaker extends FlxSpriteGroup
 	override function update(elapsed:Float):Void
 	{
 		super.update(elapsed);
-		if(analyzer == null) return;
+		if(!canRead(analyzer)) return;
 
 		levels = analyzer.getLevels(levels);
 		var oldLevelMax = levelMax;
@@ -118,6 +118,25 @@ class ABotSpeaker extends FlxSpriteGroup
 	}
 
 	#if funkin.vis
+	/**
+	 * If funkin.vis can read the analyzed sound where the song is now. It reads that sound's audio at the place FlxG.sound.music's time
+	 * is in it, with no check: a time past the end of the song (the end of 2Hot on phones), a sound with no length or no audio left read
+	 * outside the audio, and the game stopped on a RangeError. V-Slice's scripts drop the analyzer when the song ends (`dumpSound()`).
+	 */
+	public static function canRead(analyzer:SpectralAnalyzer):Bool
+	{
+		var music:FlxSound = FlxG.sound.music;
+		if(analyzer == null || music == null || !(music.length > 0)) return false;
+
+		@:privateAccess var source:lime.media.AudioSource = analyzer.audioSource;
+		@:privateAccess var clip:funkin.vis.AudioClip = analyzer.audioClip;
+		if(source == null || source.buffer == null || source.buffer.data == null || clip == null || clip.audioBuffer == null || clip.audioBuffer.data == null)
+			return false;
+
+		var start:Int = clip.currentFrame;
+		return start >= 0 && start <= source.buffer.data.length;
+	}
+
 	public function initAnalyzer()
 	{
 		@:privateAccess backend.SoundLoader.fillStreamData(snd._sound); //(it reads the song's audio, see Paths.songStreamFile)

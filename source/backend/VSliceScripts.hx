@@ -705,6 +705,11 @@ class VSliceScripts
 			if(args.length > 0 && args[0] == true) return null;
 			return new backend.GameScaleMode();
 		});
+		// (and V-Slice's, which fills a phone's screen or, made with false, is that one: "FlxG.scaleMode = new FullScreenScaleMode(false)"
+		// when the state changes. Here it isn't a scale mode (the game's own handles wide screens, see GameScaleMode), so flixel had
+		// nothing to measure the window with and the game stopped)
+		HxcRuntime.constructors.set('funkin.ui.FullScreenScaleMode', function(args:Array<Dynamic>):Dynamic
+			return new backend.GameScaleMode());
 		HxcRuntime.customImports.set('funkin.play.notes.SustainTrail', funkin.play.notes.SustainTrail);
 		// (V-Slice's typedefs of a class)
 		HxcRuntime.customImports.set('funkin.group.FunkinSpriteGroup', funkin.group.FunkinGroup);
@@ -969,6 +974,11 @@ class VSliceScripts
 		atlasAnimation.set('objects.Character', function(char:objects.Character):Dynamic
 			return (char.isAnimateAtlas && char.atlas != null) ? new funkin.play.character.AtlasCharacterAnimation(char) : null);
 		HxcRuntime.memberGetters.set('animation', atlasAnimation);
+		// and its `anim`, which is the same thing on V-Slice (flixel-animate's sprites): a title screen's "Press Enter", made with
+		// `FunkinSprite.createTextureAtlas()`, gets its animations with `anim.addByFrameLabel()`. It was the library's own (flxanimate's)
+		var atlasAnim:Map<String, Dynamic> = [];
+		atlasAnim.set('objects.AtlasSprite', function(sprite:objects.AtlasSprite):Dynamic return sprite.player);
+		HxcRuntime.memberGetters.set('anim', atlasAnim);
 
 		// A receptor's `direction` is its column on V-Slice (0 to 3), Psych's is the angle its notes come from (90): YOURSELF spreads its
 		// opponent's receptors by it (`strum.x += strum.direction * 115`), which threw them 10000 pixels away

@@ -45,7 +45,9 @@ class IntervalShake implements IFlxDestroyable
   /**
    * Internal map for looking up which objects are currently shaking and getting their shake data.
    */
-  static var _boundObjects:Map<FlxObject, IntervalShake> = new Map<FlxObject, IntervalShake>();
+  // (what shakes is anything with an x, a y and a width: a sprite, or the whole stage, which V-Slice's scripts shake and which here
+  // isn't a sprite but moves what's on it like V-Slice's group, see Stage.x)
+  static var _boundObjects:haxe.ds.ObjectMap<Dynamic, IntervalShake> = new haxe.ds.ObjectMap<Dynamic, IntervalShake>();
 
   /**
    * An effect that shakes the sprite on a set interval and a starting intensity that goes down over time.
@@ -60,7 +62,7 @@ class IntervalShake implements IFlxDestroyable
    * @param   ProgressCallback     Callback on each shake interval
    * @return The `IntervalShake` object. `IntervalShake`s are pooled internally, so beware of storing references.
    */
-  public static function shake(Object:FlxObject, Duration:Float = 1, Interval:Float = 0.04, StartIntensity:Float = 0, EndIntensity:Float = 0,
+  public static function shake(Object:Dynamic, Duration:Float = 1, Interval:Float = 0.04, StartIntensity:Float = 0, EndIntensity:Float = 0,
       Ease:EaseFunction, ?CompletionCallback:IntervalShake->Void, ?ProgressCallback:IntervalShake->Void):IntervalShake
   {
     if (isShaking(Object))
@@ -72,7 +74,7 @@ class IntervalShake implements IFlxDestroyable
       // else
       // {
       // Ignore this call if object is already flickering.
-      return _boundObjects[Object];
+      return _boundObjects.get(Object);
       // }
     }
 
@@ -83,7 +85,8 @@ class IntervalShake implements IFlxDestroyable
 
     var shake:IntervalShake = _pool.get();
     shake.start(Object, Duration, Interval, StartIntensity, EndIntensity, Ease, CompletionCallback, ProgressCallback);
-    return _boundObjects[Object] = shake;
+    _boundObjects.set(Object, shake);
+    return shake;
   }
 
   /**
@@ -91,9 +94,9 @@ class IntervalShake implements IFlxDestroyable
    *
    * @param   Object The object to test.
    */
-  public static function isShaking(Object:FlxObject):Bool
+  public static function isShaking(Object:Dynamic):Bool
   {
-    return _boundObjects.exists(Object);
+    return Object != null && _boundObjects.exists(Object);
   }
 
   /**
@@ -101,9 +104,9 @@ class IntervalShake implements IFlxDestroyable
    *
    * @param   Object The object to stop shaking.
    */
-  public static function stopShaking(Object:FlxObject):Void
+  public static function stopShaking(Object:Dynamic):Void
   {
-    var boundShake:IntervalShake = _boundObjects[Object];
+    var boundShake:IntervalShake = (Object != null) ? _boundObjects.get(Object) : null;
     if (boundShake != null)
     {
       boundShake.stop();
@@ -113,7 +116,7 @@ class IntervalShake implements IFlxDestroyable
   /**
    * The shaking object.
    */
-  public var object(default, null):FlxObject;
+  public var object(default, null):Dynamic;
 
   /**
    * The shaking timer. You can check how many seconds has passed since shaking started etc.
@@ -180,7 +183,7 @@ class IntervalShake implements IFlxDestroyable
   /**
    * Starts shaking behavior.
    */
-  function start(Object:FlxObject, Duration:Float = 1, Interval:Float = 0.04, StartIntensity:Float = 0, EndIntensity:Float = 0, Ease:EaseFunction,
+  function start(Object:Dynamic, Duration:Float = 1, Interval:Float = 0.04, StartIntensity:Float = 0, EndIntensity:Float = 0, Ease:EaseFunction,
       ?CompletionCallback:IntervalShake->Void, ?ProgressCallback:IntervalShake->Void):Void
   {
     object = Object;
@@ -189,7 +192,7 @@ class IntervalShake implements IFlxDestroyable
     completionCallback = CompletionCallback;
     startIntensity = StartIntensity;
     endIntensity = EndIntensity;
-    initialOffset = new FlxPoint(Object.x, Object.y);
+    initialOffset = new FlxPoint(read(Object, 'x'), read(Object, 'y'));
     ease = Ease;
     axes = FlxAxes.XY;
     _secondsSinceStart = 0;
@@ -203,8 +206,7 @@ class IntervalShake implements IFlxDestroyable
   {
     timer.cancel();
     // object.visible = true;
-    object.x = initialOffset.x;
-    object.y = initialOffset.y;
+    place(initialOffset.x, initialOffset.y);
     release();
   }
 
@@ -215,6 +217,22 @@ class IntervalShake implements IFlxDestroyable
   {
     _boundObjects.remove(object);
     _pool.put(this);
+  }
+
+  // (through its accessors: a group's or the stage's x moves what's on it, which a plain field set skips)
+  static function read(object:Dynamic, field:String):Float
+  {
+    var value:Dynamic = Reflect.getProperty(object, field);
+    return (value == null) ? 0 : value;
+  }
+
+  static inline function write(object:Dynamic, field:String, value:Float):Void
+    Reflect.setProperty(object, field, value);
+
+  function place(x:Float, y:Float):Void
+  {
+    write(object, 'x', x);
+    write(object, 'y', y);
   }
 
   public var _secondsSinceStart(default, null):Float = 0;
@@ -236,8 +254,9 @@ class IntervalShake implements IFlxDestroyable
     var curIntensity:Float = 0;
     curIntensity = FlxMath.lerp(endIntensity, startIntensity, scale);
 
-    if (axes.x) object.x = initialOffset.x + FlxG.random.float((-curIntensity) * object.width, (curIntensity) * object.width);
-    if (axes.y) object.y = initialOffset.y + FlxG.random.float((-curIntensity) * object.width, (curIntensity) * object.width);
+    var width:Float = read(object, 'width');
+    if (axes.x) write(object, 'x', initialOffset.x + FlxG.random.float((-curIntensity) * width, (curIntensity) * width));
+    if (axes.y) write(object, 'y', initialOffset.y + FlxG.random.float((-curIntensity) * width, (curIntensity) * width));
 
     // object.visible = !object.visible;
 
@@ -245,8 +264,7 @@ class IntervalShake implements IFlxDestroyable
 
     if (timer.loops > 0 && timer.loopsLeft == 0)
     {
-      object.x = initialOffset.x;
-      object.y = initialOffset.y;
+      place(initialOffset.x, initialOffset.y);
       if (completionCallback != null)
       {
         completionCallback(this);

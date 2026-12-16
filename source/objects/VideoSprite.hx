@@ -110,14 +110,22 @@ class VideoSprite extends FlxSpriteGroup {
 	 */
 	public function skipNow():Void
 	{
-		if(canSkip) holdingTime = _timeToSkip;
+		if(canSkip) skipAsked = true;
 	}
+	// (taken on the next update: the skip button on phones set the time held at once, and the update let go of it, like of a key
+	// that isn't held anymore, before it looked if it was enough. The video was never skipped)
+	var skipAsked:Bool = false;
 
 	override function update(elapsed:Float)
 	{
 		if(canSkip)
 		{
-			if(Controls.instance.pressed('accept'))
+			if(skipAsked)
+			{
+				skipAsked = false;
+				holdingTime = _timeToSkip;
+			}
+			else if(Controls.instance.pressed('accept'))
 			{
 				holdingTime = Math.max(0, Math.min(_timeToSkip, holdingTime + elapsed));
 			}

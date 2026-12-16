@@ -21,6 +21,20 @@ class CutsceneHandler extends FlxBasic
 
 	final _timeToSkip:Float = 1;
 	var _canSkip:Bool = false;
+
+	/**
+	 * The cutscene being played that can be skipped, for the skip button on phones (see backend.TouchControls). Null without one.
+	 */
+	public static var current(default, null):CutsceneHandler = null;
+
+	/**
+	 * Skips the cutscene on its next frame, as if the skip key had been held long enough (if it can be skipped).
+	 */
+	public function skipNow():Void
+	{
+		if(_canSkip) skipAsked = true;
+	}
+	var skipAsked:Bool = false;
 	public var holdingTime:Float = 0;
 	public var skipSprite:FlxPieDial;
 	public var finishCallback:Void->Void = null;
@@ -43,6 +57,7 @@ class CutsceneHandler extends FlxBasic
 		this._canSkip = canSkip;
 		if(canSkip)
 		{
+			current = this;
 			skipSprite = new FlxPieDial(0, 0, 40, FlxColor.WHITE, 40, true, 24);
 			skipSprite.replaceColor(FlxColor.BLACK, FlxColor.TRANSPARENT);
 			skipSprite.x = FlxG.width - (skipSprite.width + 80);
@@ -74,7 +89,12 @@ class CutsceneHandler extends FlxBasic
 		
 		if(_canSkip && cutsceneTime > 0.1)
 		{
-			if(Controls.instance.pressed('accept'))
+			if(skipAsked)
+			{
+				skipAsked = false;
+				holdingTime = _timeToSkip;
+			}
+			else if(Controls.instance.pressed('accept'))
 				holdingTime = Math.max(0, Math.min(_timeToSkip, holdingTime + elapsed));
 			else if (holdingTime > 0)
 				holdingTime = Math.max(0, FlxMath.lerp(holdingTime, -0.1, FlxMath.bound(elapsed * 3, 0, 1)));
@@ -103,6 +123,12 @@ class CutsceneHandler extends FlxBasic
 			destroy();
 			PlayState.instance.remove(this);
 		}
+	}
+
+	override function destroy()
+	{
+		if(current == this) current = null;
+		super.destroy();
 	}
 
 	function updateSkipAlpha()
