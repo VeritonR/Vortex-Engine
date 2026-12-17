@@ -615,6 +615,9 @@ class PolymodCompat
 		}
 		catch(e:Dynamic)
 		{
+			dataCache.remove(mod);
+			dataStamps.remove(mod);
+
 			noting = outerNoting;
 			throw e;
 		}

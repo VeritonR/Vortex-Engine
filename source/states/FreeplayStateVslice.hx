@@ -482,6 +482,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function loadSongs():Void
 	{
+		FreeplaySearchSubState.clearCache();
 		for (i in 0...WeekData.weeksList.length)
 		{
 			if(weekIsLocked(WeekData.weeksList[i])) continue;

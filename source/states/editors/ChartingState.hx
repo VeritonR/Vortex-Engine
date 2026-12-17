@@ -1021,6 +1021,35 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(lastBoxTab != null && !mainBox.isMinimized) mainBox.resize(340, (lastBoxTab == 'Extras') ? 322 : 280);
 	}
 
+	function writeAutoSave(path:String, data:String):Bool
+	{
+		var temporary:String = path + '.tmp';
+
+		try
+		{
+			if(!FileSystem.exists('backups'))
+				FileSystem.createDirectory('backups');
+
+			File.saveContent(temporary, data);
+			FileSystem.rename(temporary, path);
+
+			return true;
+		}
+		catch(e:Dynamic)
+		{
+			trace('Chart autosave failed: $e');
+
+			try
+			{
+				if(FileSystem.exists(temporary))
+					FileSystem.deleteFile(temporary);
+			}
+			catch(cleanupError:Dynamic) {}
+
+			return false;
+		}
+	}
+
 	override function update(elapsed:Float)
 	{
 		if(!fileDialog.completed)
@@ -1057,10 +1086,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				Reflect.setField(songCopy, '__original_path', Song.chartPath);
 				var dataToSave:String = haxe.Json.stringify(songCopy);
 				//trace(chartName, dataToSave);
-				if(!FileSystem.isDirectory('backups')) FileSystem.createDirectory('backups');
-				File.saveContent('backups/$chartName.$BACKUP_EXT', dataToSave);
+				var backupSaved:Bool = writeAutoSave('backups/$chartName.$BACKUP_EXT', dataToSave);
 
-				if(backupLimit > 0)
+				if(backupSaved && backupLimit > 0)
 				{
 					var files:Array<String> = FileSystem.readDirectory('backups/').filter((file:String) -> file.endsWith('.$BACKUP_EXT'));
 					if(files.length > backupLimit)
@@ -1105,10 +1133,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						}
 					}
 				}
-
-				FlxTween.tween(autoSaveIcon, {alpha: 1}, 0.5, {onComplete: function(_)
-					FlxTween.tween(autoSaveIcon, {alpha: 0}, 0.5, {startDelay: 2})
-				});
+				
+				if(backupSaved)
+				{
+					FlxTween.tween(autoSaveIcon, {alpha: 1}, 0.5, {onComplete: function(_)
+						FlxTween.tween(autoSaveIcon, {alpha: 0}, 0.5, {startDelay: 2})
+					});
+				}
 			}
 		}
 

@@ -90,6 +90,13 @@ class FreeplaySearchSubState extends MusicBeatSubstate
 	static var described:Map<String, {audio:Array<String>, bpm:Array<Float>}> = [];
 	static var titles:Map<String, String> = [];
 
+	public static function clearCache():Void
+	{
+		lengths.clear();
+		described.clear();
+		titles.clear();
+	}
+
 	var songs:Array<SearchSong>;
 	var onPick:(song:Int, difficulty:Int) -> Void;
 	var wantedDifficulty:String; //(the id kept from song to song: the menu's at first, then the one picked here)
@@ -207,12 +214,17 @@ class FreeplaySearchSubState extends MusicBeatSubstate
 	 */
 	public static function describe(folder:String, name:String, ids:Array<String>):{audio:Array<String>, bpm:Array<Float>}
 	{
-		var key:String = folder + '|' + name + '|' + ids.join(',');
+		var player = backend.PlayableCharacters.getCurrent();
+
+		var playerId:String = player != null ? player.id : '';
+
+		var key:String = folder + '|' + name + '|' + ids.join(',') + '|' + playerId;
 		if(described.exists(key)) return described.get(key);
 
 		var found = {audio: [], bpm: []};
 		FreeplayData.withMod(folder, function()
 		{
+			Mods.currentModDirectory = folder != null ? folder : '';
 			#if MODS_ALLOWED
 			var vslice:backend.PolymodCompat.VSliceSong = backend.PolymodCompat.getSong(folder, name);
 			#else
@@ -741,28 +753,77 @@ class FreeplaySearchSubState extends MusicBeatSubstate
 		return song.scores[index] > 0 || song.results[index] != null;
 
 	function passes(song:SearchSong):Bool
-	{
-		var index:Int = difficultyOf(song);
-		if(index < 0) return false;
+{
+    var index:Int = difficultyOf(song);
+    if(index < 0) return false;
 
-		// (with no difficulty filtered: any of the song's difficulties is enough)
-		var checked:Array<Int> = (difficultyFilter != null) ? [index] : [for (i in 0...song.ids.length) i];
-		if(engineFilter > 0 && !Lambda.exists(checked, (i) -> song.vslice[i] == (engineFilter == 2))) return false;
-		if(lengthFilter > 0)
-		{
-			var range:Array<Float> = LENGTHS[lengthFilter];
-			var seconds:Float = lengthOf(song, index);
-			if(seconds < 0 || seconds < range[0] || seconds >= range[1]) return false;
-		}
-		if(modFilter != null && (modFilter == '' ? song.mod != null : song.folder != modFilter)) return false;
-		switch(statusFilter)
-		{
-			case 1: if(!Lambda.exists(checked, (i) -> played(song, i))) return false;
-			case 2: if(Lambda.exists(checked, (i) -> played(song, i))) return false;
-			case 3: if(song.favorite != true) return false;
-		}
-		return true;
-	}
+    if(engineFilter > 0)
+    {
+        var matchesEngine:Bool = false;
+        var wantedEngine:Bool = engineFilter == 2;
+
+        if(difficultyFilter != null)
+        {
+            matchesEngine = song.vslice[index] == wantedEngine;
+        }
+        else
+        {
+            for(i in 0...song.ids.length)
+            {
+                if(song.vslice[i] == wantedEngine)
+                {
+                    matchesEngine = true;
+                    break;
+                }
+            }
+        }
+
+        if(!matchesEngine) return false;
+    }
+
+    if(lengthFilter > 0)
+    {
+        var range = LENGTHS[lengthFilter];
+        var seconds:Float = lengthOf(song, index);
+
+        if(seconds < 0 || seconds < range[0] ||
+            seconds >= range[1])
+            return false;
+    }
+
+    if(modFilter != null &&
+        (modFilter == '' ? song.mod != null : song.folder != modFilter))
+        return false;
+
+    if(statusFilter == 1 || statusFilter == 2)
+    {
+        var wasPlayed:Bool = false;
+
+        if(difficultyFilter != null)
+        {
+            wasPlayed = played(song, index);
+        }
+        else
+        {
+            for(i in 0...song.ids.length)
+            {
+                if(played(song, i))
+                {
+                    wasPlayed = true;
+                    break;
+                }
+            }
+        }
+
+        if(statusFilter == 1 && !wasPlayed) return false;
+        if(statusFilter == 2 && wasPlayed) return false;
+    }
+
+    if(statusFilter == 3 && song.favorite != true)
+        return false;
+
+    return true;
+}
 
 	// What the songs are sorted by (the biggest first; unknown, -1, goes last)
 	function sortValue(song:SearchSong):Float

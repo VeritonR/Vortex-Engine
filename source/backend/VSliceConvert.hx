@@ -365,8 +365,8 @@ class VSliceConvert
 		var playerIds:Array<Dynamic> = list(characters.playerVocals);
 		var opponentIds:Array<Dynamic> = list(characters.opponentVocals);
 
-		var player:String = resolveVoices((playerIds.length > 0) ? Std.string(playerIds[0]) : str(characters.player, ''), suffix, exists);
-		var opponent:String = resolveVoices((opponentIds.length > 0) ? Std.string(opponentIds[0]) : str(characters.opponent, ''), suffix, exists);
+		var player:String = resolveVoices((playerIds.length > 0) ? Std.string(playerIds[0]) : str(characters.player, ''), suffix, exists, playerIds.length > 0);
+		var opponent:String = resolveVoices((opponentIds.length > 0) ? Std.string(opponentIds[0]) : str(characters.opponent, ''), suffix, exists, opponentIds.length > 0);
 		if(opponent == player) opponent = null;
 
 		var voices:String = null;
@@ -385,19 +385,35 @@ class VSliceConvert
 		for (pair in [{ids: playerIds, into: extraPlayer}, {ids: opponentIds, into: extraOpponent}])
 			for (index in 1...pair.ids.length)
 			{
-				var file:String = resolveVoices(Std.string(pair.ids[index]), suffix, exists);
+				var file:String = resolveVoices(Std.string(pair.ids[index]), suffix, exists, true);
 				if(file != null && file != player && file != opponent && !pair.into.contains(file) && exists(file)) pair.into.push(file);
 			}
-
+		// Legacy unnamed vocal track fallback.
+		if(player == null && opponent == null && voices == null &&
+			extraPlayer.length == 0 && extraOpponent.length == 0)
+		{
+			if(exists('Voices-'))
+				voices = 'Voices-';
+		}
 		return {inst: inst, playerVoices: player, opponentVoices: opponent, voices: voices, extraPlayerVoices: extraPlayer, extraOpponentVoices: extraOpponent};
 	}
 
-	// "Voices-bf-car-erect" -> "Voices-bf-erect" -> "Voices-bf-car" -> "Voices-bf"
-	static function resolveVoices(charId:String, suffix:String, exists:String->Bool):String
+	// "Voices-bf-car-erect" -> "Voices-bf-erect" -> "Voices-bf-car" -> "Voices-bf" -> "Voices-"
+	static function resolveVoices(charId:String, suffix:String, exists:String->Bool, allowEmpty:Bool = false):String
 	{
-		var suffixes:Array<String> = (suffix.length > 0) ? [suffix, ''] : [''];
-		for (curSuffix in suffixes)
+		var suffixes:Array<String> =
+			(suffix.length > 0) ? [suffix, ''] : [''];
+
+		for(curSuffix in suffixes)
 		{
+			// V-Slice supports explicitly empty vocal IDs.
+			if(allowEmpty && charId == '')
+			{
+				var name:String = 'Voices-$curSuffix';
+				if(exists(name)) return name;
+				continue;
+			}
+
 			var id:String = charId;
 			while(id.length > 0)
 			{

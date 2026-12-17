@@ -192,6 +192,7 @@ class FreeplayState extends MusicBeatState
 	 */
 	function loadSongs():Void
 	{
+		FreeplaySearchSubState.clearCache();
 		songs = [];
 		var every:Array<SongMetadata> = [];
 		var picked:PlayableCharacter = PlayableCharacters.getCurrent();
@@ -485,7 +486,11 @@ class FreeplayState extends MusicBeatState
 				else if(FlxG.keys.justPressed.E) changeCharacter(1);
 			}
 
-			if((FlxG.keys.justPressed.G || searchButton.clicked()) && audioLoads == null) openSearch();
+			if((FlxG.keys.justPressed.G || searchButton.clicked()) && audioLoads == null)
+			{
+				openSearch();
+				return;
+			}
 		}
 		searchButton.visible = !player.playingMusic;
 
