@@ -411,7 +411,16 @@ class HxcParser extends Parser
 
 		if (tk != TSemicolon && tk != TEof)
 		{
-			if (isBlock(e) || tk == TBrClose)
+			// Some scripts end a statement with a block callback followed by
+			// the closing parenthesis, without a semicolon after the call.
+			var callbackBlock = switch (expr(e))
+			{
+				case ECall(_, args) if (args.length > 0):
+					var last = args[args.length - 1];
+					expr(last).match(EFunction(_, _, _, _)) && isBlock(last);
+				default: false;
+			}
+			if (isBlock(e) || tk == TBrClose || callbackBlock)
 				push(tk);
 			else
 				unexpected(tk);

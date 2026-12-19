@@ -21,6 +21,59 @@ class CrashState extends FlxState
 		this.info = info;
 	}
 
+	function addCrashArtwork(left:Float, fullWidth:Float):Float
+	{
+		try
+		{
+			var bitmap = openfl.utils.Assets.getBitmapData(
+				'assets/embed/images/bf-error.png'
+			);
+
+			if(bitmap == null) return fullWidth;
+
+			// Change the illustration color without changing its transparency.
+			bitmap = bitmap.clone();
+			bitmap.colorTransform(
+				bitmap.rect,
+				new openfl.geom.ColorTransform(
+					0, 0, 0, 1,
+					216, 216, 224, 0
+				)
+			);
+
+			var artwork = new FlxSprite().loadGraphic(bitmap);
+
+			var panelWidth:Float = Math.min(520, fullWidth * 0.42);
+			var panelHeight:Float = FlxG.height - 230;
+
+			var right:Float = FlxG.width - left - panelWidth;
+			var top:Float = 140;
+
+			var scale:Float = Math.min(
+				panelWidth / artwork.width,
+				panelHeight / artwork.height
+			);
+
+			artwork.scale.set(scale, scale);
+			artwork.updateHitbox();
+			artwork.antialiasing = true;
+			artwork.scrollFactor.set();
+
+			artwork.setPosition(
+				right + (panelWidth - artwork.width) / 2,
+				top + (panelHeight - artwork.height) / 2
+			);
+
+			add(artwork);
+
+			return fullWidth - panelWidth - 30;
+		}
+		catch(e:Dynamic)
+		{
+			return fullWidth;
+		}
+	}
+
 	override function create():Void
 	{
 		super.create();
@@ -31,6 +84,7 @@ class CrashState extends FlxState
 		var font:String = Paths.font('vcr.ttf');
 		var left:Float = 50;
 		var width:Float = FlxG.width - left * 2;
+		var logWidth:Float = addCrashArtwork(left, width);
 
 		var bar = new FlxSprite().makeGraphic(FlxG.width, 8, 0xFFE0303A);
 		add(bar);
@@ -46,7 +100,7 @@ class CrashState extends FlxState
 		// the error itself, cut if it's too long to fit
 		var errorText:String = info.error;
 		if(errorText.length > 300) errorText = errorText.substr(0, 297) + '...';
-		var error = new FlxText(left, subtitle.y + subtitle.height + 22, width, errorText, 22);
+		var error = new FlxText(left, subtitle.y + subtitle.height + 22, logWidth, errorText, 22);
 		error.setFormat(font, 22, FlxColor.WHITE, LEFT);
 		add(error);
 
@@ -56,7 +110,7 @@ class CrashState extends FlxState
 		{
 			if(entry[0] == 'Date' || entry[0] == 'Version') continue;
 			var label:String = Language.getPhrase('crash_' + entry[0].toLowerCase(), entry[0]);
-			var line = new FlxText(left, y, width, label + ': ' + entry[1], 18);
+			var line = new FlxText(left, y, logWidth, label + ': ' + entry[1], 18);
 			line.setFormat(font, 18, 0xFFD8D8E0, LEFT);
 			add(line);
 			y += line.height + 2;
@@ -65,7 +119,7 @@ class CrashState extends FlxState
 		// the first lines of the code it happened in
 		if(info.stack.length > 0)
 		{
-			var code = new FlxText(left, y + 14, width, info.stack.slice(0, 4).join('\n'), 14);
+			var code = new FlxText(left, y + 14, logWidth, info.stack.slice(0, 4).join('\n'), 14);
 			code.setFormat(font, 14, 0xFF8A8A98, LEFT);
 			add(code);
 		}

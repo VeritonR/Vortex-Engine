@@ -3615,6 +3615,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				notes.insert(0, dunceNote);
 				dunceNote.spawned = true;
 				if(backend.TouchControls.touchLayout()) backend.TouchControls.fitNote(this, dunceNote);
+				#if HSCRIPT_ALLOWED
+				// V-Slice's buildNoteSprite places the head before onNoteIncoming.
+				// Let scripts offset that position, including on touch layouts.
+				if(backend.VSliceScripts.active && !dunceNote.isSustainNote && dunceNote.copyX)
+				{
+					var receptor = strumOf(dunceNote);
+					if(receptor != null) dunceNote.x = dunceNote.laneX(receptor);
+				}
+				#end
 
 				if (dunceNote.isSustainNote) {
 					dunceNote.cameras = [sustainCamera()];

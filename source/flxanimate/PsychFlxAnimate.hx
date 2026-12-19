@@ -142,7 +142,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		anim._loadAtlas(cast normalizeAtlas(animJson));
 		if(!isXml) frames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(myData), img);
 		else frames = FlxAnimateFrames.fromSparrow(cast myData, img);
-		origin = anim.curInstance.symbol.transformationPoint;
+		// Placing an atlas by its bounds must not overwrite the file's stage pivot.
+		origin.copyFrom(anim.curInstance.symbol.transformationPoint);
 	}
 
 	public function loadAtlasParsed(img:FlxGraphicAsset, spriteMap:Dynamic, animation:Dynamic)
@@ -153,7 +154,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			cast normalizeSpriteMap(spriteMap), img
 		);
 
-		origin = anim.curInstance.symbol.transformationPoint;
+		origin.copyFrom(anim.curInstance.symbol.transformationPoint);
 	}
 
 	/**
@@ -633,6 +634,22 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		return null;
 	}
 
+	// Expand by a transformed rectangle without allocating four points for each piece.
+	static function includeBox(bounds:Array<Float>, m:FlxMatrix, left:Float, top:Float, right:Float, bottom:Float):Void
+	{
+		for (i in 0...4)
+		{
+			var x = (i & 1) == 0 ? left : right;
+			var y = i < 2 ? top : bottom;
+			var px = x * m.a + y * m.c + m.tx;
+			var py = x * m.b + y * m.d + m.ty;
+			if(px < bounds[0]) bounds[0] = px;
+			if(py < bounds[1]) bounds[1] = py;
+			if(px > bounds[2]) bounds[2] = px;
+			if(py > bounds[3]) bounds[3] = py;
+		}
+	}
+
 	// What one layer of a symbol shows on a frame
 	function addLayerBounds(layer:FlxLayer, frame:Int, matrix:FlxMatrix, bounds:Array<Float>, depth:Int):Void
 	{
@@ -656,15 +673,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 					var rotated:Bool = (limb.angle != flixel.graphics.frames.FlxFrame.FlxFrameAngle.ANGLE_0);
 					var limbWidth:Float = rotated ? limb.frame.height : limb.frame.width;
 					var limbHeight:Float = rotated ? limb.frame.width : limb.frame.height;
-					for (corner in [[0.0, 0.0], [limbWidth, 0.0], [0.0, limbHeight], [limbWidth, limbHeight]])
-					{
-						var pointX:Float = corner[0] * elementMatrix.a + corner[1] * elementMatrix.c + elementMatrix.tx;
-						var pointY:Float = corner[0] * elementMatrix.b + corner[1] * elementMatrix.d + elementMatrix.ty;
-						if(pointX < bounds[0]) bounds[0] = pointX;
-						if(pointY < bounds[1]) bounds[1] = pointY;
-						if(pointX > bounds[2]) bounds[2] = pointX;
-						if(pointY > bounds[3]) bounds[3] = pointY;
-					}
+					includeBox(bounds, elementMatrix, 0, 0, limbWidth, limbHeight);
 					continue;
 				}
 
@@ -686,7 +695,17 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 						default: (length > 0) ? (element.symbol.firstFrame + passed) % length : 0;
 					}
 				}
-				addFrameBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth + 1);
+				// flixel-animate's Timeline.getBounds transforms the child frame's combined box.
+				// Translation and axis-aligned scaling give the same result directly on its pieces.
+				if(elementMatrix.b == 0 && elementMatrix.c == 0)
+					addFrameBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth + 1);
+				else
+				{
+					var local = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
+					addFrameBounds(element.symbol.name, childFrame, new FlxMatrix(), local, depth + 1);
+					if(local[0] < local[2] && local[1] < local[3])
+						includeBox(bounds, elementMatrix, local[0], local[1], local[2], local[3]);
+				}
 			}
 		}
 	}

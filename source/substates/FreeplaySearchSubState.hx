@@ -753,77 +753,73 @@ class FreeplaySearchSubState extends MusicBeatSubstate
 		return song.scores[index] > 0 || song.results[index] != null;
 
 	function passes(song:SearchSong):Bool
-{
-    var index:Int = difficultyOf(song);
-    if(index < 0) return false;
+	{
+		var index:Int = difficultyOf(song);
+		if(index < 0) return false;
 
-    if(engineFilter > 0)
-    {
-        var matchesEngine:Bool = false;
-        var wantedEngine:Bool = engineFilter == 2;
+		if(engineFilter > 0)
+		{
+			var matchesEngine:Bool = false;
+			var wantedEngine:Bool = engineFilter == 2;
 
-        if(difficultyFilter != null)
-        {
-            matchesEngine = song.vslice[index] == wantedEngine;
-        }
-        else
-        {
-            for(i in 0...song.ids.length)
-            {
-                if(song.vslice[i] == wantedEngine)
-                {
-                    matchesEngine = true;
-                    break;
-                }
-            }
-        }
+			if(difficultyFilter != null)
+			{
+				matchesEngine = song.vslice[index] == wantedEngine;
+			}
+			else
+			{
+				for(i in 0...song.ids.length)
+				{
+					if(song.vslice[i] == wantedEngine)
+					{
+						matchesEngine = true;
+						break;
+					}
+				}
+			}
 
-        if(!matchesEngine) return false;
-    }
+			if(!matchesEngine) return false;
+		}
 
-    if(lengthFilter > 0)
-    {
-        var range = LENGTHS[lengthFilter];
-        var seconds:Float = lengthOf(song, index);
+		if(lengthFilter > 0)
+		{
+			var range = LENGTHS[lengthFilter];
+			var seconds:Float = lengthOf(song, index);
 
-        if(seconds < 0 || seconds < range[0] ||
-            seconds >= range[1])
-            return false;
-    }
+			if(seconds < 0 || seconds < range[0] ||
+				seconds >= range[1])
+				return false;
+		}
 
-    if(modFilter != null &&
-        (modFilter == '' ? song.mod != null : song.folder != modFilter))
-        return false;
+		if(modFilter != null && (modFilter == '' ? song.mod != null : song.folder != modFilter)) return false;
 
-    if(statusFilter == 1 || statusFilter == 2)
-    {
-        var wasPlayed:Bool = false;
+		if(statusFilter == 1 || statusFilter == 2)
+		{
+			var wasPlayed:Bool = false;
+			if(difficultyFilter != null)
+			{
+				wasPlayed = played(song, index);
+			}
+			else
+			{
+				for(i in 0...song.ids.length)
+				{
+					if(played(song, i))
+					{
+						wasPlayed = true;
+						break;
+					}
+				}
+			}
 
-        if(difficultyFilter != null)
-        {
-            wasPlayed = played(song, index);
-        }
-        else
-        {
-            for(i in 0...song.ids.length)
-            {
-                if(played(song, i))
-                {
-                    wasPlayed = true;
-                    break;
-                }
-            }
-        }
+			if(statusFilter == 1 && !wasPlayed) return false;
+			if(statusFilter == 2 && wasPlayed) return false;
+		}
 
-        if(statusFilter == 1 && !wasPlayed) return false;
-        if(statusFilter == 2 && wasPlayed) return false;
-    }
+		if(statusFilter == 3 && song.favorite != true) return false;
 
-    if(statusFilter == 3 && song.favorite != true)
-        return false;
-
-    return true;
-}
+		return true;
+	}
 
 	// What the songs are sorted by (the biggest first; unknown, -1, goes last)
 	function sortValue(song:SearchSong):Float

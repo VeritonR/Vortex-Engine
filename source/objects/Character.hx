@@ -1509,6 +1509,9 @@ class Character extends FlxSprite
 	public var useRenderTexture:Bool = false;
 	public override function draw()
 	{
+		#if HSCRIPT_ALLOWED
+		if(scriptOverrides != null && scriptOverrides.contains('draw') && backend.VSliceScripts.callOverride(this, 'draw')) return;
+		#end
 		syncGlobalOffsets();
 		var lastAlpha:Float = alpha;
 		var lastColor:FlxColor = color;

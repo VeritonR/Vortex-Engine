@@ -55,6 +55,8 @@ One change: it only looks when the layer has those images.
 
 `flxanimate/animate/FlxElement.hx` reads Adobe's 16 named matrix fields in row-major order. This avoids sorting field names for every element while loading an atlas. Other field layouts still use the library's numeric ordering.
 
+Each symbol keeps its own transformation point. A weak point would return to Flixel's pool as soon as the animation copied it, allowing unrelated objects to change the pivot of a scaled atlas.
+
 Fewer small objects for each part of an atlas. The garbage collector's full pass takes longer the more objects there are, and the LE SSERAFIM singers' lip sync atlases have 41 thousand parts: the game stopped for 125 ms at each pass, now 55.
 - `FlxElement.hx`: the matrix and the color are made the first time they're used. The point and rectangle that every `FlxObject` makes are given back, and `update()` does nothing (an element is never updated as an object). Names that repeat (symbol, instance and bitmap names) are kept once.
 - `SymbolParameters.hx` and `interfaces/IFilterable.hx`: the bitmap and filter matrices are made the first time they're used.

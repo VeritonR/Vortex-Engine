@@ -118,13 +118,29 @@ class PlayState
 	 * (the opponent's side of the chart). Mods hide or fade "the opponent's notes" and move "the player's" around for whoever plays
 	 * the song, which on V-Slice is always Boyfriend: without this their mechanics hide the notes being played.
 	 */
-	public var playerStrumline(get, never):Strumline;
+	public var playerStrumline(get, set):Strumline;
 	function get_playerStrumline():Strumline
 		return (game != null && game.playAsOpponent) ? chartOpponentStrumline : chartPlayerStrumline;
 
-	public var opponentStrumline(get, never):Strumline;
+	function set_playerStrumline(value:Strumline):Strumline
+		return replaceStrumline(value, game == null || !game.playAsOpponent);
+
+	public var opponentStrumline(get, set):Strumline;
 	function get_opponentStrumline():Strumline
 		return (game != null && game.playAsOpponent) ? chartPlayerStrumline : chartOpponentStrumline;
+
+	function set_opponentStrumline(value:Strumline):Strumline
+		return replaceStrumline(value, game != null && game.playAsOpponent);
+
+	function replaceStrumline(value:Strumline, player:Bool):Strumline
+	{
+		var previous = player ? chartPlayerStrumline : chartOpponentStrumline;
+		if(value == null || value == previous) return previous;
+		value.attachToSide(player);
+		if(player) chartPlayerStrumline = value;
+		else chartOpponentStrumline = value;
+		return value;
+	}
 
 	public var currentVariation:String = 'default';
 

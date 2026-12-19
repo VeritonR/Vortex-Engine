@@ -205,7 +205,13 @@ class NoteSprite
 
 	public var x(get, set):Float;
 	function get_x():Float return note.x;
-	function set_x(value:Float):Float return note.x = value;
+	function set_x(value:Float):Float
+	{
+		if(!ownNote)
+			note.copyX = false;
+
+		return note.x = value;
+	}
 
 	public var y(get, set):Float;
 	function get_y():Float return note.y;

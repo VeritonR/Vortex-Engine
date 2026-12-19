@@ -77,6 +77,9 @@ class CharacterSelectState extends MusicBeatState
 
 	// Interface
 	var barthing:FlxAnimate;
+	var curtains:FlxSprite;
+	var stageFloor:FlxSprite;
+	var stagePadding:Int = 0;
 	var dipshitBlur:FlxSprite;
 	var dipshitBacking:FlxSprite;
 	var chooseDipshit:FlxSprite;
@@ -104,6 +107,7 @@ class CharacterSelectState extends MusicBeatState
 
 		// done here instead of on super.create(), otherwise the camera that's following things would get replaced
 		initPsychCamera();
+		backend.GameScaleMode.centerMenu(FlxG.camera);
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence(Language.getPhrase('discord_char_select', 'Picking a Character'), null, 'menu');
@@ -120,6 +124,15 @@ class CharacterSelectState extends MusicBeatState
 			}
 		#end
 
+		// The speakers end before the curtains do. Continue the dark stage floor
+		// behind them even when the camera pans to the outermost slots.
+		stageFloor = new backend.MenuSurface().makeGraphic(1, 1, 0xFF102827);
+		stageFloor.scale.set(FlxG.width, FlxG.height);
+		stageFloor.updateHitbox();
+		stageFloor.scrollFactor.set();
+		stageFloor.visible = false;
+		add(stageFloor);
+
 		var bg:FlxSprite = new FlxSprite(cutoutSize - 153, -140).loadGraphic(Paths.image('charSelect/charSelectBG'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.scrollFactor.set(0.1, 0.1);
@@ -131,7 +144,7 @@ class CharacterSelectState extends MusicBeatState
 
 		add(makeAtlas(cutoutSize - 2, 1, 'charSelect/charSelectStage'));
 
-		var curtains:FlxSprite = new FlxSprite(cutoutSize - 212, -99).loadGraphic(Paths.image('charSelect/curtains'));
+		curtains = new FlxSprite(cutoutSize - 212, -99).loadGraphic(Paths.image('charSelect/curtains'));
 		curtains.antialiasing = ClientPrefs.data.antialiasing;
 		curtains.scrollFactor.set(1.4, 1.4);
 		add(curtains);
@@ -723,6 +736,20 @@ class CharacterSelectState extends MusicBeatState
 	// ------------------------------------------------------------------------------------------
 
 	var holdTimers:Array<Float> = [0, 0, 0, 0]; //left, down, up, right
+	override function draw():Void
+	{
+		var pad = backend.GameScaleMode.menuPadding;
+		if(stagePadding != pad)
+		{
+			stagePadding = pad;
+			stageFloor.visible = pad > 0;
+			// Keep the centre fixed and allow for parallax at both ends of the grid.
+			curtains.scale.x = Math.max(1, (FlxG.width + 2 * pad + 48) / Math.max(1, curtains.frameWidth));
+			barthing.x = -pad;
+		}
+		super.draw();
+	}
+
 	override function update(elapsed:Float)
 	{
 		if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
@@ -1215,6 +1242,38 @@ class CharSelectIcon extends FlxSprite
 	}
 }
 
+// V-Slice exposes the animation name and loop flag on gfChill.anim. Keep the
+// selector's beat handling in sync when a module plays another atlas label.
+@:keep
+private class CharSelectAtlasAnim
+{
+	var sprite:CharSelectAtlas;
+	public function new(sprite:CharSelectAtlas) this.sprite = sprite;
+
+	public var name(get, never):String;
+	function get_name():String return sprite.curAnim;
+	public var curAnim(get, never):CharSelectAtlasAnim;
+	function get_curAnim():CharSelectAtlasAnim return name != null ? this : null;
+	public var curFrame(get, set):Int;
+	function get_curFrame():Int return sprite.anim.curFrame;
+	function set_curFrame(value:Int):Int return sprite.anim.curFrame = value;
+	public var looped(get, set):Bool;
+	function get_looped():Bool return sprite.anim.loopType == Loop;
+	function set_looped(value:Bool):Bool
+	{
+		sprite.anim.loopType = value ? Loop : PlayOnce;
+		return value;
+	}
+
+	public function play(label:String, force:Bool = false, reversed:Bool = false, frame:Int = 0):Void
+	{
+		if(!force && label == name && !sprite.animFinished) return;
+		if(!sprite.playAnim(label)) return;
+		sprite.anim.reversed = reversed;
+		if(frame > 0) sprite.anim.curFrame = frame;
+	}
+}
+
 /**
  * Character Select's Girlfriend as V-Slice scripts know her (`gfChill`): how often she dances, and the sprite that's shown.
  */
@@ -1253,6 +1312,20 @@ class CharSelectGFProxy extends FlxTypedGroup<FlxSprite>
 	public var sprite(get, never):FlxSprite;
 	function get_sprite():FlxSprite return state.curGF;
 
+	var atlasSprite:CharSelectAtlas;
+	var atlasAnim:CharSelectAtlasAnim;
+	public var anim(get, never):Dynamic;
+	function get_anim():Dynamic
+	{
+		var current = Std.downcast(sprite, CharSelectAtlas);
+		if(current == null) return sprite?.animation;
+		if(current != atlasSprite)
+		{
+			atlasSprite = current;
+			atlasAnim = new CharSelectAtlasAnim(current);
+		}
+		return atlasAnim;
+	}
 
 	public var alpha(get, set):Float;
 	function get_alpha():Float return (state.curGF != null) ? state.curGF.alpha : 1;

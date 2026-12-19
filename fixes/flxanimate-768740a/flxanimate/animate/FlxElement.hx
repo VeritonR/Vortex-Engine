@@ -240,7 +240,9 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 
 			var trp = si.TRP;
 
-			params.transformationPoint = FlxPoint.weak(trp.x, trp.y);
+			// FlxAnim copies the stage pivot with copyFrom(), which releases weak points.
+			// Keep the point SymbolParameters already owns for the lifetime of this symbol.
+			params.transformationPoint.set(trp.x, trp.y);
 			params.filters = AnimationData.fromFilterJson(si.F);
 		}
 

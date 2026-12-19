@@ -1,6 +1,7 @@
 package states;
 
 import backend.WeekData;
+import backend.MenuSurface;
 
 import flixel.input.keyboard.FlxKey;
 import flixel.graphics.frames.FlxAtlasFrames;
@@ -141,6 +142,7 @@ class TitleState extends MusicBeatState
 
 	function startIntro()
 	{
+		backend.GameScaleMode.centerMenu(FlxG.camera);
 		persistentUpdate = true;
 		if (!initialized && FlxG.sound.music == null)
 			FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
@@ -206,10 +208,9 @@ class TitleState extends MusicBeatState
 		titleText.animation.play('idle');
 		titleText.updateHitbox();
 
-		blackScreen = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		blackScreen = new MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
 		blackScreen.scale.set(FlxG.width, FlxG.height);
 		blackScreen.updateHitbox();
-		credGroup.add(blackScreen);
 
 		credTextShit = new Alphabet(0, 0, "", true);
 		credTextShit.screenCenter();
@@ -225,6 +226,8 @@ class TitleState extends MusicBeatState
 		add(gfDance);
 		add(logoBl); //FNF Logo
 		add(titleText); //"Press Enter to Begin" text
+		// MenuSides also needs the cover at the top level for taller windows.
+		add(blackScreen);
 		add(credGroup);
 		add(ngSpr);
 
@@ -273,7 +276,7 @@ class TitleState extends MusicBeatState
 	
 					if (titleJSON.backgroundSprite != null && titleJSON.backgroundSprite.trim().length > 0)
 					{
-						var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image(titleJSON.backgroundSprite));
+						var bg:FlxSprite = new MenuSurface(0, 0, true).loadGraphic(Paths.image(titleJSON.backgroundSprite));
 						bg.antialiasing = ClientPrefs.data.antialiasing;
 						add(bg);
 					}
@@ -452,7 +455,7 @@ class TitleState extends MusicBeatState
 
 							FlxG.sound.play(Paths.sound('secret'));
 
-							var black:FlxSprite = new FlxSprite(0, 0).makeGraphic(1, 1, FlxColor.BLACK);
+							var black:FlxSprite = new MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
 							black.scale.set(FlxG.width, FlxG.height);
 							black.updateHitbox();
 							black.alpha = 0;
@@ -599,6 +602,13 @@ class TitleState extends MusicBeatState
 
 	var skippedIntro:Bool = false;
 	var increaseVolume:Bool = false;
+	function removeIntroCredits():Void
+	{
+		remove(ngSpr);
+		remove(credGroup);
+		remove(blackScreen);
+	}
+
 	function skipIntro():Void
 	{
 		if (!skippedIntro)
@@ -624,8 +634,7 @@ class TitleState extends MusicBeatState
 						sound = FlxG.sound.play(Paths.sound('JinglePessy'));
 
 					default: //Go back to normal ugly ass boring GF
-						remove(ngSpr);
-						remove(credGroup);
+						removeIntroCredits();
 						FlxG.camera.flash(FlxColor.WHITE, 2);
 						skippedIntro = true;
 
@@ -639,16 +648,14 @@ class TitleState extends MusicBeatState
 				{
 					new FlxTimer().start(3.2, function(tmr:FlxTimer)
 					{
-						remove(ngSpr);
-						remove(credGroup);
+						removeIntroCredits();
 						FlxG.camera.flash(FlxColor.WHITE, 0.6);
 						transitioning = false;
 					});
 				}
 				else
 				{
-					remove(ngSpr);
-					remove(credGroup);
+					removeIntroCredits();
 					FlxG.camera.flash(FlxColor.WHITE, 3);
 					sound.onComplete = function() {
 						FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
@@ -662,8 +669,7 @@ class TitleState extends MusicBeatState
 			}
 			else #end //Default! Edit this one!!
 			{
-				remove(ngSpr);
-				remove(credGroup);
+				removeIntroCredits();
 				FlxG.camera.flash(FlxColor.WHITE, 4);
 
 				var easteregg:String = FlxG.save.data.psychDevsEasterEgg;

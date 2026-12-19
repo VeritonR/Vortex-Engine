@@ -14,6 +14,8 @@ import funkin.play.notes.NoteSprite;
 import funkin.play.notes.notekind.NoteKind;
 import funkin.play.song.Song as VSliceSongScript;
 import funkin.play.stage.Stage;
+import funkin.graphics.ScriptTimeline;
+import funkin.graphics.ScriptTimeline.ScriptSymbol;
 
 import hxc.HxcInstance;
 import hxc.HxcRuntime;
@@ -440,6 +442,19 @@ class VSliceScripts
 		return [for (path in paths) if(path != null && path.trim().length > 0 && HxcRuntime.resolveImport(path.trim()) == null) path.trim()];
 	}
 
+	static var modulePhoneInterface:Null<Bool> = null;
+
+	// A session module retains the branches parsed with #if mobile. Reload it
+	// between screens if the player changed the HUD since the previous screen.
+	static function prepareScreenScripts():Void
+	{
+		var phone = TouchControls.phoneInterface();
+		if(modulePhoneInterface != null && modulePhoneInterface != phone) clearModuleCache();
+		modulePhoneInterface = phone;
+		setupRuntime();
+		HxcRuntime.clear();
+	}
+
 	static function setupRuntime():Void
 	{
 		// (what the modules keep stays theirs when the scripts are loaded again, see `HxcRuntime.keptObjects()`)
@@ -508,6 +523,17 @@ class VSliceScripts
 		});
 		// (the song capsules of V-Slice's Freeplay: here they're the engine's own, made the same way)
 		HxcRuntime.customImports.set('funkin.ui.freeplay.SongMenuItem', objects.freeplay.FreeplayCapsule);
+		// Reading data or replacing onConfirm on an offscreen song doesn't need its artwork.
+		for(field in ['forEachAlive', 'members', 'add', 'songText', 'capsule', 'ranking', 'favIcon', 'newText'])
+		{
+			var getters = HxcRuntime.memberGetters.get(field);
+			if(getters == null) HxcRuntime.memberGetters.set(field, getters = new Map());
+			getters.set(Type.getClassName(objects.freeplay.FreeplayCapsule), function(cap:objects.freeplay.FreeplayCapsule):Dynamic
+			{
+				if(cap.loadDisplay != null) cap.loadDisplay();
+				return null;
+			});
+		}
 		HxcRuntime.customImports.set('funkin.ui.freeplay.CapsuleNumber', objects.freeplay.FreeplayCapsule.CapsuleNumber);
 		// (V-Slice's song data has a "raw" class under each of its abstracts: here they're one class)
 		HxcRuntime.customImports.set('funkin.data.song.SongNoteDataRaw', funkin.data.song.SongData.SongNoteData);
@@ -686,6 +712,17 @@ class VSliceScripts
 		// (made the way V-Slice makes one, `new StrumlineNote(noteStyle, isPlayer, direction)`, it's a receptor of that note style)
 		// `new PlayState(params)`: V-Slice's song screen, made by scripts that open it themselves (VS Fliqpy's loading screen switches
 		// to it). The engine's facade isn't a screen: it's the engine's PlayState that's made, with the song the params ask for set up
+		#if funkin.vis
+		// A streamed instrumental has no PCM until a visualizer actually needs it.
+		// Fill it before LimeAudioClip keeps a reference to the sample data.
+		HxcRuntime.constructors.set('funkin.vis.dsp.SpectralAnalyzer', function(args:Array<Dynamic>):Dynamic
+		{
+			var music = FlxG.sound.music;
+			if(music != null && args[0] != null && @:privateAccess (music._channel != null && music._channel.__audioSource == args[0]))
+				@:privateAccess SoundLoader.fillStreamData(music._sound);
+			return null; // Continue with the library's constructor and its optional arguments.
+		});
+		#end
 		HxcRuntime.constructors.set('funkin.play.PlayState', function(args:Array<Dynamic>):Dynamic
 		{
 			var params:Dynamic = (args != null && args.length > 0) ? args[0] : null;
@@ -1100,6 +1137,13 @@ class VSliceScripts
 		#if flxanimate
 		// (its sprite class, which scripts check things against: `Std.isOfType(sprite, FlxAnimate)` is true for the texture atlases here)
 		HxcRuntime.customImports.set('animate.FlxAnimate', flxanimate.FlxAnimate);
+		HxcRuntime.customImports.set('animate.internal.Timeline', ScriptTimeline);
+		HxcRuntime.customImports.set('animate.internal.Layer', funkin.graphics.ScriptTimeline.ScriptLayer);
+		HxcRuntime.customImports.set('animate.internal.Frame', funkin.graphics.ScriptTimeline.ScriptFrame);
+		HxcRuntime.customImports.set('animate.internal.RenderTexture', funkin.graphics.ScriptTimeline.ScriptRenderTexture);
+		HxcRuntime.customImports.set('animate.internal.elements.AtlasInstance', funkin.graphics.ScriptTimeline.ScriptAtlasInstance);
+		HxcRuntime.customImports.set('animate.internal.SymbolItem', ScriptSymbol);
+		HxcRuntime.standIns.set('funkin.graphics.ScriptSymbol', function(item:ScriptSymbol):Dynamic return item.source);
 		#end
 
 		#if flxanimate
@@ -1427,8 +1471,7 @@ class VSliceScripts
 		if(!vsliceSong && everySong.length == 0) return;
 		modulesOnly = !vsliceSong;
 
-		setupRuntime();
-		HxcRuntime.clear();
+		prepareScreenScripts();
 		funkin.data.notestyle.NoteStyleRegistry.instance.clearCache(); //(read again for each song)
 		resetLog(LOG_PATH);
 
@@ -2186,7 +2229,7 @@ class VSliceScripts
 	}
 
 	// Functions of Psych's characters that go to the script's version, when it has one
-	static final CHARACTER_OVERRIDES:Array<String> = ['update', 'dance', 'playAnimation', 'playSingAnimation', 'set_alpha', 'set_visible', 'set_x', 'set_y', 'set_angle', 'set_color'];
+	static final CHARACTER_OVERRIDES:Array<String> = ['update', 'draw', 'dance', 'playAnimation', 'playSingAnimation', 'set_alpha', 'set_visible', 'set_x', 'set_y', 'set_angle', 'set_color'];
 
 	// V-Slice's characters are told about each frame of their animations and when they end
 	static function watchAnimations(char:Character, script:HxcInstance):Void
@@ -2654,7 +2697,7 @@ class VSliceScripts
 		for (module in modules)
 		{
 			var base:Module = cast module.base;
-			if(base.active && wantsState(base)) callEvent(module, event);
+			if(base.active && wantsState(base, event)) callEvent(module, event);
 		}
 		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN && missedStateChange.length > 0)
 		{
@@ -2664,7 +2707,7 @@ class VSliceScripts
 			for (module in missed)
 			{
 				var base:Module = cast module.base;
-				if(modules.contains(module) || base == null || !base.active || !wantsState(base)) continue;
+				if(modules.contains(module) || base == null || !base.active || !wantsState(base, event)) continue;
 				try callEvent(module, event) catch(e:Dynamic) {}
 			}
 			HxcRuntime.quietErrors = false;
@@ -2674,11 +2717,16 @@ class VSliceScripts
 	}
 
 	// Modules can ask to only be told about what happens on one state, by its class
-	static function wantsState(module:Module):Bool
+	static function wantsState(module:Module, ?event:ScriptEvent):Bool
 	{
 		var wanted:Dynamic = module.state;
 		if(wanted == null) return true;
 		var state = FlxG.state;
+		// V-Slice delivers Freeplay events to its parent MainMenuState too. Here
+		// the parent isn't on screen, so its regular updates would target the wrong UI.
+		if(wanted == states.MainMenuState && state == menuState && Std.isOfType(state, states.FreeplayStateVslice))
+			return event == null || Std.isOfType(event, CapsuleScriptEvent) || Std.isOfType(event, FreeplayScriptEvent)
+				|| (Std.isOfType(event, SubStateScriptEvent) && cast(event, SubStateScriptEvent).targetState == state);
 		return matchesState(state, wanted) || (state != null && matchesState(state.subState, wanted));
 	}
 
@@ -2993,7 +3041,10 @@ class VSliceScripts
 				(note.mustPress ? facade.chartPlayerStrumline : facade.chartOpponentStrumline).noteSpawned(note);
 				if(!note.isSustainNote)
 				{
-					dispatch(new NoteScriptEvent(ScriptEventType.NOTE_INCOMING, NoteSprite.get(note), 0, 0, false));
+					// A replacement line can already forward its own signal to the PlayState.
+					var line = note.mustPress ? facade.chartPlayerStrumline : facade.chartOpponentStrumline;
+					if(!line.onNoteIncoming.has(facade.onStrumlineNoteIncoming))
+						dispatch(new NoteScriptEvent(ScriptEventType.NOTE_INCOMING, NoteSprite.get(note), 0, 0, false));
 					if(facade != null) (note.mustPress ? facade.chartPlayerStrumline : facade.chartOpponentStrumline).onNoteIncoming.dispatch(NoteSprite.get(note));
 				}
 
@@ -3958,8 +4009,7 @@ class VSliceScripts
 
 		var stateName:String = Type.getClassName(Type.getClass(state));
 		var start = haxe.Timer.stamp();
-		setupRuntime();
-		HxcRuntime.clear();
+		prepareScreenScripts();
 		resetLog(MENU_LOG_PATH);
 		logHeader = 'Mods: ' + mods.join(', ') + '\n' + 'Menu: $stateName\n' + 'Date: ' + Date.now().toString() + '\n';
 
@@ -4023,7 +4073,14 @@ class VSliceScripts
 		var dispatchStart = haxe.Timer.stamp();
 
 		if(asState) dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_BEGIN, state, true));
-		else dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, state, true));
+		else
+		{
+			// V-Slice leaves the song before the main menu opens Freeplay. Vortex can go
+			// straight to Freeplay, so finish that pending change for the song's modules.
+			if(missedStateChange.length > 0 && Std.isOfType(state, states.FreeplayStateVslice))
+				dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_BEGIN, null, true));
+			dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, state, true));
+		}
 		if(DirectPlay.has('perf')) trace('MODTIME $stateName scripts=${Std.int(1000*(createStart-scriptStart))}ms onCreate=${Std.int(1000*(playerStart-createStart))}ms players=${Std.int(1000*(dispatchStart-playerStart))}ms dispatch=${Std.int(1000*(haxe.Timer.stamp()-dispatchStart))}ms');
 		#end
 	}
@@ -4202,7 +4259,7 @@ class VSliceScripts
 		// A state of one of the mods' own scripts may be next (a menu of the mod, like SKYREBORN's gallery from the main menu): on
 		// V-Slice the modules last from one state to the next, and a mod's menus count on them for what they share. Which state comes
 		// is only known right before it's made: the modules wait for it
-		if(menuIsState && FlxG.state == state && modules.length > 0)
+		if(FlxG.state == state && modules.length > 0 && (menuIsState || Std.isOfType(state, states.FreeplayStateVslice)))
 		{
 			handingOver = state;
 			FlxG.signals.preStateCreate.addOnce(takeOverMenu);
@@ -4691,20 +4748,31 @@ class VSliceScripts
 class AtlasLibrary
 {
 	var atlases:Array<Dynamic>;
+	public var frameRate(get, never):Float;
+	function get_frameRate():Float
+	{
+		for (atlas in atlases)
+		{
+			var sprite = Std.downcast(atlas, flxanimate.FlxAnimate);
+			if(sprite != null && sprite.anim != null && sprite.anim.metadata != null)
+				return sprite.anim.metadata.frameRate;
+		}
+		return 0;
+	}
 
 	public function new(atlases:Array<Dynamic>)
 	{
 		this.atlases = (atlases != null) ? atlases : [];
 	}
 
-	public function getSymbol(name:String):flxanimate.animate.FlxSymbol
+	public function getSymbol(name:String):ScriptSymbol
 	{
 		for (atlas in atlases)
 		{
-			var sprite:flxanimate.FlxAnimate = Std.downcast(atlas, flxanimate.FlxAnimate);
+			var sprite = Std.downcast(atlas, flxanimate.PsychFlxAnimate);
 			if(sprite == null || sprite.anim == null || sprite.anim.symbolDictionary == null) continue;
 			var symbol:flxanimate.animate.FlxSymbol = sprite.anim.symbolDictionary.get(name);
-			if(symbol != null) return symbol;
+			if(symbol != null) return new ScriptSymbol(sprite, symbol);
 		}
 		return null;
 	}

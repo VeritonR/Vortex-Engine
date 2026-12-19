@@ -96,7 +96,7 @@ class FreeplayStateVslice extends MusicBeatState
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * The main menu as it was when Freeplay was picked on it (a picture of the game's part of the window), shown behind Freeplay: on V-Slice
+	 * The main menu as it was when Freeplay was picked on it, shown behind Freeplay: on V-Slice
 	 * Freeplay opens over the main menu, which stays drawn under it while it comes in and goes out. Here they're two screens, and
 	 * Freeplay came in and went out over black. Null until the main menu opens it (and when the picture couldn't be taken).
 	 */
@@ -112,6 +112,16 @@ class FreeplayStateVslice extends MusicBeatState
 			var window = FlxG.stage.window;
 			var image:lime.graphics.Image = window.readPixels();
 			if(image == null || image.width < 1 || image.height < 1) return;
+
+			// Keep the whole wide menu for both transitions. A cropped snapshot
+			// would expose empty sides as the card and the DJ slide away.
+			if(ClientPrefs.data.wideScreen && FlxG.game.x >= 2)
+			{
+				var full = openfl.display.BitmapData.fromImage(image);
+				if(menuPicture != null) menuPicture.dispose();
+				menuPicture = full;
+				return;
+			}
 
 			// the game's part of the window (not the black bars around it), in the picture's pixels
 			var ratio:Float = image.width / Math.max(1, FlxG.stage.stageWidth);
@@ -159,7 +169,7 @@ class FreeplayStateVslice extends MusicBeatState
 		if(menuPicture == null) return;
 		var graphic:flixel.graphics.FlxGraphic = flixel.graphics.FlxGraphic.fromBitmapData(menuPicture, false, null, false);
 		graphic.destroyOnNoUse = false; //(the picture is kept for the next time: Freeplay comes back from the songs over it too)
-		menuBehind = new FlxSprite().loadGraphic(graphic);
+		menuBehind = new backend.MenuSurface().loadGraphic(graphic);
 		menuBehind.setGraphicSize(FlxG.width, FlxG.height);
 		menuBehind.updateHitbox();
 		menuBehind.setPosition(0, 0);
@@ -233,6 +243,16 @@ class FreeplayStateVslice extends MusicBeatState
 	var uiState:FreeplayUIState = Entering;
 
 	var curPlayer:PlayableCharacter;
+	public var currentCharacterId(default, null):String;
+	public var currentCharacter(get, never):funkin.ui.freeplay.charselect.PlayableCharacter;
+	var scriptPlayer:funkin.ui.freeplay.charselect.PlayableCharacter;
+	function get_currentCharacter():funkin.ui.freeplay.charselect.PlayableCharacter
+	{
+		// Scripted players are registered while startMenu loads the modules.
+		if(scriptPlayer == null && currentCharacterId != null)
+			scriptPlayer = funkin.data.freeplay.player.PlayerRegistry.instance.fetchEntry(currentCharacterId);
+		return scriptPlayer;
+	}
 	var style:FreeplayStyle;
 
 	var songs:Array<FreeplaySong> = []; //Every song of the player
@@ -257,10 +277,53 @@ class FreeplayStateVslice extends MusicBeatState
 	var blackOverlay:FlxSprite;
 	var grpDifficulties:FlxTypedGroup<DifficultySprite>;
 	var difficultyDots:FlxTypedGroup<DifficultyDot>;
-	var backingImage:FlxSprite;
+	public var backingImage:funkin.graphics.FunkinSprite;
+	var backingBaseScale:Float = 0;
+	var backingOverlayBaseScale:Float = 0;
+	var backingWideRight:Float = Math.NaN;
+
+	// Only resize the built-in artwork. Scripted cards own their layout.
+	public function supportsWideArtwork():Bool
+	{
+		if(backingCard == null || backingImage == null) return false;
+		#if HSCRIPT_ALLOWED
+		if(hxc.HxcRuntime.getInstance(backingCard) != null ||
+			(dj != null && hxc.HxcRuntime.getInstance(dj) != null)) return false;
+		#end
+		var type:Class<Dynamic> = Type.getClass(backingCard);
+		return type == FreeplayBackingCard
+			|| type == objects.freeplay.FreeplayBackingCard.BoyfriendCard
+			|| type == objects.freeplay.FreeplayBackingCard.PicoCard;
+	}
+
+	function fitWideArtwork():Void
+	{
+		if(!supportsWideArtwork() || backingBaseScale <= 0) return;
+
+		var right:Float = FlxG.width + backend.GameScaleMode.menuPadding;
+		if(right == backingWideRight) return;
+		var wasWide:Bool = backingWideRight > FlxG.width;
+		backingWideRight = right;
+		if(right <= FlxG.width && !wasWide) return;
+
+		// Reveal the existing image first; enlarge proportionally only if
+		// it cannot reach the wider edge. Keep the original left anchor.
+		var wanted:Float = backingBaseScale;
+		if(right > FlxG.width && backingImage.frameWidth > 0)
+			wanted = Math.max(wanted, (right - backingImage.x + 2) / backingImage.frameWidth);
+
+		backingImage.scale.set(wanted, wanted);
+		backingImage.updateHitbox();
+		var overlayScale:Float = backingOverlayBaseScale * wanted / backingBaseScale;
+		blackOverlay.scale.set(overlayScale, overlayScale);
+		blackOverlay.updateHitbox();
+	}
 	var angleMaskShader:AngleMask = null;
 	var rankBg:FlxSprite;
-	var grpCapsules:FlxTypedGroup<FreeplayCapsule>;
+	var renderedCapsules:FlxTypedGroup<FreeplayCapsule>;
+	var scriptCapsules:FlxTypedGroup<FreeplayCapsule>;
+	var menuReady:Bool = false;
+	@:keep public var grpCapsules(get, never):FlxTypedGroup<FreeplayCapsule>;
 	var capsules:Map<Int, FreeplayCapsule> = []; //By their position on the list
 	var albumRoll:FreeplayAlbumRoll;
 	var fnfHighscoreSpr:FlxSprite;
@@ -372,9 +435,14 @@ class FreeplayStateVslice extends MusicBeatState
 		FreeplayCapsule.clearIconSearch();
 		objects.HealthIcon.foundIcons = []; //(until the menu is closed)
 
+		// V-Slice picks the player before the parent announces that Freeplay is opening.
+		curPlayer = PlayableCharacters.getCurrent();
+		currentCharacterId = curPlayer.id;
+
 		#if HSCRIPT_ALLOWED
-		// The scripts of V-Slice mods: their modules, and what they have for the players, the card and the DJ
-		backend.VSliceScripts.startMenu(this, true, true);
+		// Freeplay opens over MainMenuState in V-Slice. Modules use its substate events
+		// to distinguish the first visit from a return after Character Select.
+		backend.VSliceScripts.startMenu(this);
 		profileLoadStep("Start V-Slice scripts");
 		#end
 
@@ -400,7 +468,6 @@ class FreeplayStateVslice extends MusicBeatState
 			return;
 		}
 
-		curPlayer = PlayableCharacters.getCurrent();
 		style = FreeplayData.getStyle(curPlayer);
 
 		loadSongs();
@@ -413,6 +480,8 @@ class FreeplayStateVslice extends MusicBeatState
 		rankCamera = new FlxCamera();
 		rankCamera.bgColor = FlxColor.TRANSPARENT;
 		FlxG.cameras.add(rankCamera, false);
+		backend.GameScaleMode.centerMenu(FlxG.camera);
+		backend.GameScaleMode.centerMenu(rankCamera);
 
 		addMenuBehind();
 		createCard();
@@ -442,6 +511,8 @@ class FreeplayStateVslice extends MusicBeatState
 
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.menuOpened(this);
+		menuReady = true;
+		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
 		#end
 	}
 
@@ -612,8 +683,9 @@ class FreeplayStateVslice extends MusicBeatState
 			}
 		}
 
-		for (capsule in capsules)
-			capsule.kill();
+		// Mods can still remove decorations from the old list during onDifficultySwitch.
+		var previous = detachScriptCapsules();
+		for (capsule in capsules) capsule.kill();
 		capsules.clear();
 		pendingCapsules = [];
 
@@ -634,6 +706,8 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 
 		changeSelection();
+		if(menuReady) dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
+		if(previous != null) previous.destroy();
 	}
 
 	// The base game's weeks, in V-Slice's order of its levels
@@ -769,23 +843,79 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 	}
 
+	// A script can retain a capsule, even when it scrolls out of sight. Give it a
+	// stable list on demand, keeping only the visible window in the display group.
+	@:keep function get_grpCapsules():FlxTypedGroup<FreeplayCapsule>
+	{
+		if(scriptCapsules != null || renderedCapsules == null) return scriptCapsules;
+		scriptCapsules = new FlxTypedGroup<FreeplayCapsule>();
+		for(index in 0...filteredSongs.length)
+		{
+			var cap = capsules.get(index);
+			if(cap == null)
+			{
+				cap = new FreeplayCapsule(null, null);
+				cap.bindSong(filteredSongs[index], index);
+				resetConfirm(cap);
+				cap.loadDisplay = () -> {
+					cap.loadDisplay = null;
+					FreeplayData.withMod(curPlayer.mod, () -> {
+						cap.buildDisplay(style, ClientPrefs.data.shaders ? blurShader : null);
+						return null;
+					});
+					if(cap.song != null) cap.song.refresh(currentDifficulty);
+					cap.init(cap.song, cap.songIndex, currentDifficulty);
+					cap.forcePosition();
+				};
+			}
+			scriptCapsules.add(cap);
+		}
+		return scriptCapsules;
+	}
+
+	function detachScriptCapsules():FlxTypedGroup<FreeplayCapsule>
+	{
+		var previous = scriptCapsules;
+		if(previous == null) return null;
+		for(cap in capsules) renderedCapsules.remove(cap, true);
+		capsules.clear();
+		scriptCapsules = null;
+		return previous;
+	}
+
+	function resetConfirm(cap:FreeplayCapsule):Void
+	{
+		cap.freeplayData = cap.song;
+		cap.onConfirm = () -> openCapsule(cap);
+	}
+
 	function spawnCapsule(index:Int):FreeplayCapsule
 	{
+		if(scriptCapsules != null)
+		{
+			var cap = scriptCapsules.members[index];
+			if(cap.loadDisplay != null) cap.loadDisplay();
+			cap.cameras = [FlxG.camera];
+			cap.curSelected = curSelected;
+			renderedCapsules.add(cap);
+			capsules.set(index, cap);
+			return cap;
+		}
 		// (the one that showed this song before, if it's free: its name and its icon are made already. Any other one has to make them again)
 		var capsule:FreeplayCapsule = null;
 		var wanted:FreeplaySong = filteredSongs[index];
-		for (dead in grpCapsules.members)
+		for (dead in renderedCapsules.members)
 			if(dead != null && !dead.alive && dead.song == wanted)
 			{
 				capsule = dead;
 				break;
 			}
-		if(capsule == null) capsule = grpCapsules.getFirstDead();
+		if(capsule == null) capsule = renderedCapsules.getFirstDead();
 		if(capsule != null) capsule.revive();
 		else
 		{
 			capsule = FreeplayData.withMod(curPlayer.mod, () -> new FreeplayCapsule(style, ClientPrefs.data.shaders ? blurShader : null));
-			grpCapsules.add(capsule);
+			renderedCapsules.add(capsule);
 		}
 
 		var song:FreeplaySong = filteredSongs[index];
@@ -794,6 +924,7 @@ class FreeplayStateVslice extends MusicBeatState
 		capsule.cameras = [FlxG.camera];
 		capsule.curSelected = curSelected;
 		capsule.init(song, index, currentDifficulty);
+		resetConfirm(capsule);
 		capsules.set(index, capsule);
 		return capsule;
 	}
@@ -851,7 +982,13 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			if(index >= first && index <= last) continue;
 
-			capsules.get(index).kill();
+			var cap = capsules.get(index);
+			if(scriptCapsules == null) cap.kill();
+			else
+			{
+				cap.selected = false;
+				renderedCapsules.remove(cap, true);
+			}
 			capsules.remove(index);
 		}
 
@@ -969,7 +1106,7 @@ class FreeplayStateVslice extends MusicBeatState
 		profileCard("Freeplay DJ");
 
 		var bgAsset:String = FreeplayData.withMod(curPlayer.mod, () -> Paths.fileExists('images/${style.bgAsset}.png', IMAGE) ? style.bgAsset : 'freeplay/freeplayBGweek1-bf');
-		backingImage = new FlxSprite(backingCard.pinkBack.width * 0.74, 0);
+		backingImage = new funkin.graphics.FunkinSprite(backingCard.pinkBack.width * 0.74, 0);
 		backingImage.loadGraphic(FreeplayData.withMod(curPlayer.mod, () -> Paths.image(bgAsset)));
 		backingImage.antialiasing = ClientPrefs.data.antialiasing;
 		backingImage.visible = false;
@@ -985,6 +1122,9 @@ class FreeplayStateVslice extends MusicBeatState
 		blackOverlay.setGraphicSize(0, FlxG.height + 1);
 		backingImage.updateHitbox();
 		blackOverlay.updateHitbox();
+		backingBaseScale = backingImage.scale.x;
+		backingOverlayBaseScale = blackOverlay.scale.x;
+		fitWideArtwork();
 
 		// (made even with the shaders turned off: the cards scripts make give it the image's color without asking)
 		angleMaskShader = new AngleMask();
@@ -1037,15 +1177,15 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function createSongArea():Void
 	{
-		rankBg = new FlxSprite().makeGraphic(1, 1, 0xD3000000);
+		rankBg = new backend.MenuSurface().makeGraphic(1, 1, 0xD3000000);
 		rankBg.scale.set(FlxG.width, FlxG.height);
 		rankBg.updateHitbox();
 		rankBg.cameras = [rankCamera];
 		rankBg.alpha = 0;
 		add(rankBg);
 
-		grpCapsules = new FlxTypedGroup<FreeplayCapsule>();
-		add(grpCapsules);
+		renderedCapsules = new FlxTypedGroup<FreeplayCapsule>();
+		add(renderedCapsules);
 
 		albumRoll = new FreeplayAlbumRoll();
 		albumRoll.albumId = null;
@@ -1122,7 +1262,7 @@ class FreeplayStateVslice extends MusicBeatState
 		add(diffSelRight);
 		profileTopBar("Difficulty selectors");
 
-		overhangStuff = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		overhangStuff = new backend.MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
 		overhangStuff.scale.set(FlxG.width, 164);
 		overhangStuff.updateHitbox();
 		overhangStuff.y = -164;
@@ -1191,7 +1331,9 @@ class FreeplayStateVslice extends MusicBeatState
 		add(rankVignette);
 
 		// Things the V-Slice menu doesn't have: Psych's keys, the chart errors and the song player
-		bottomBG = new FlxSprite(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF000000);
+		bottomBG = new backend.MenuSurface(0, FlxG.height - 26).makeGraphic(1, 1, 0xFF000000);
+		bottomBG.scale.set(FlxG.width, 26);
+		bottomBG.updateHitbox();
 		bottomBG.alpha = 0.6;
 		add(bottomBG);
 
@@ -1208,7 +1350,9 @@ class FreeplayStateVslice extends MusicBeatState
 			FlxTween.tween(bottomText, {y: bottomText.y - 30}, 0.5, {ease: FlxEase.quartOut, startDelay: 0.5});
 		}
 
-		missingTextBG = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		missingTextBG = new backend.MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
+		missingTextBG.scale.set(FlxG.width, FlxG.height);
+		missingTextBG.updateHitbox();
 		missingTextBG.alpha = 0.6;
 		missingTextBG.visible = false;
 		add(missingTextBG);
@@ -1435,8 +1579,11 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 
 		// The songs are the same: update the existing capsules.
-		for (capsule in capsules)
+		for (capsule in (scriptCapsules != null ? scriptCapsules.members : renderedCapsules.members))
 		{
+			if(capsule == null || !capsule.alive) continue;
+			resetConfirm(capsule);
+			if(capsule.loadDisplay != null) continue;
 			// Refresh the song's metadata for the selected difficulty.
 			if(capsule.song != null)
 				capsule.song.refresh(currentDifficulty);
@@ -1444,6 +1591,7 @@ class FreeplayStateVslice extends MusicBeatState
 			// Update the capsule without creating a new one.
 			capsule.refreshDisplay(currentDifficulty);
 		}
+		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
 
 		// Refresh the selected song's score, album, completion and other information.
 		updateSelectionInfo();
@@ -1479,7 +1627,6 @@ class FreeplayStateVslice extends MusicBeatState
 		var song:FreeplaySong = currentSong;
 		currentDifficulty = allDifficulties[newIndex];
 		rememberedDifficulty = currentDifficulty;
-		dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
 
 		var source = song != null ? sourceForDifficulty(song, currentDifficulty) : null;
 		if(source != null) rememberedSong = source.favoriteKey;
@@ -1536,7 +1683,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function onLetterChanged(filter:String):Void
 	{
-		if(grpCapsules == null) return;
+		if(renderedCapsules == null) return;
 
 		var song:FreeplaySong = currentSong;
 		generateSongList(filter, true, false);
@@ -1622,7 +1769,6 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			slideDifficulty(prevIndex, newIndex, (newIndex > prevIndex) ? 1 : -1);
 			currentDifficulty = rememberedDifficulty = id;
-			dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.DIFFICULTY_SWITCH);
 		}
 
 		rememberedSong = target.favoriteKey;
@@ -1810,6 +1956,12 @@ class FreeplayStateVslice extends MusicBeatState
 	var spamTimer:Float = 0;
 	var spamming:Bool = false;
 	var hintTimer:Float = 0;
+
+	override function draw():Void
+	{
+		if(backingWideRight != FlxG.width + backend.GameScaleMode.menuPadding) fitWideArtwork();
+		super.draw();
+	}
 
 	override function update(elapsed:Float)
 	{
@@ -2055,20 +2207,33 @@ class FreeplayStateVslice extends MusicBeatState
 	function confirmSong():Void
 	{
 		if(dj != null) dj.onPlayerAction();
+		var cap = currentCapsule;
+		if(cap != null && cap.onConfirm != null) cap.onConfirm();
+	}
 
-		if(currentSong == null)
+	function openCapsule(cap:FreeplayCapsule):Void
+	{
+		if(cap != currentCapsule || uiState == Exiting) return;
+		if(cap.songIndex == 0)
 		{
-			// "Random" goes to any of the listed songs
-			if(filteredSongs.length < 2)
+			// Mods can temporarily clear freeplayData to exclude locked songs.
+			var choices = [];
+			for(i in 1...filteredSongs.length)
+			{
+				var item = scriptCapsules != null ? scriptCapsules.members[i] : capsules.get(i);
+				if(item == null || (item.alive && item.freeplayData != null)) choices.push(i);
+			}
+			if(choices.length == 0)
 			{
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				return;
 			}
-			changeSelection(FlxG.random.int(1, filteredSongs.length - 1) - curSelected);
+			changeSelection(FlxG.random.getObject(choices) - curSelected);
 		}
 
-		var song:FreeplaySong = currentSong;
 		var capsule:FreeplayCapsule = currentCapsule;
+		if(capsule == null || capsule.freeplayData == null) return;
+		var song:FreeplaySong = capsule.freeplayData;
 		var difficulty:Int = prepareSong(song);
 		var songLowercase:String = Paths.formatToSongPath(song.name);
 
@@ -2545,7 +2710,7 @@ class FreeplayStateVslice extends MusicBeatState
 			return true;
 		}
 
-		for (capsule in grpCapsules.members)
+		for (capsule in renderedCapsules.members)
 		{
 			if(capsule == null || !capsule.exists || !capsule.visible || capsule.songIndex < 0) continue;
 			if(!backend.TouchControls.TouchMenus.under(capsule, x, y)) continue;
@@ -2576,7 +2741,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function makeTransitionGradient():FlxSprite
 	{
-		var transitionGradient:FlxSprite = new FlxSprite(0, 720).loadGraphic(Paths.image('freeplay/transitionGradient'));
+		var transitionGradient:FlxSprite = new backend.MenuSurface(0, 720).loadGraphic(Paths.image('freeplay/transitionGradient'));
 		transitionGradient.scale.set(1280, 1);
 		transitionGradient.updateHitbox();
 		transitionGradient.cameras = [rankCamera];
@@ -2706,6 +2871,7 @@ class FreeplayStateVslice extends MusicBeatState
 		fadeDots(false);
 
 		var longestTimer:Float = 0;
+		var exitPad = supportsWideArtwork() ? backend.GameScaleMode.menuPadding : 0;
 		ExitMovers.fix(exitMovers); //(what scripts added)
 		for (sprites => moveData in exitMovers)
 		{
@@ -2716,7 +2882,13 @@ class FreeplayStateVslice extends MusicBeatState
 			for (sprite in sprites)
 			{
 				if(sprite == null) continue;
-				FlxTween.tween(sprite, {x: (moveData.x != null) ? moveData.x : sprite.x, y: (moveData.y != null) ? moveData.y : sprite.y}, speed, {ease: FlxEase.expoIn});
+				var targetX = moveData.x != null ? moveData.x : sprite.x;
+				if(moveData.x != null && exitPad > 0)
+				{
+					if(targetX < 0 || sprite == dj) targetX -= exitPad;
+					else if(targetX >= FlxG.width) targetX += exitPad;
+				}
+				FlxTween.tween(sprite, {x: targetX, y: (moveData.y != null) ? moveData.y : sprite.y}, speed, {ease: FlxEase.expoIn});
 			}
 		}
 
@@ -2748,6 +2920,8 @@ class FreeplayStateVslice extends MusicBeatState
 		cancelPreviewLoad();
 		SoundLoader.cancelAll(playerLoads);
 		playerLoads = null;
+		var previous = detachScriptCapsules();
+		if(previous != null) previous.destroy();
 		super.destroy();
 
 		#if HSCRIPT_ALLOWED

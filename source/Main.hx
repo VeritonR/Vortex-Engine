@@ -212,6 +212,7 @@ class Main extends Sprite
 		backend.MobileGraphics.keepVSyncOff(); //(phones: VSync stays off, as the project asks)
 		backend.RotatedCameras.install();
 		backend.Native.WindowFocus.install();
+		backend.Native.syncFullscreenOnRestore();
 		backend.CustomCursor.init(); //(images/cursor.png, if there's one)
 		backend.OnlineChat.init(); //(the online matches' chat, over every screen)
 		backend.Screenshots.init(); //(the screenshot key, see the Controls menu)

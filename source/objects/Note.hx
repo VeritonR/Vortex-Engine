@@ -719,12 +719,19 @@ class Note extends FlxSprite
 
 	}
 
+	// Both the incoming-note event and normal scrolling use the same lane origin.
+	public inline function laneX(strum:StrumNote):Float
+	{
+		if(styleCenter == null) return strum.noteX + strum.hitboxShift.x + offsetX;
+		var scaleX = strum.touchHome != null ? strum.touchScale : 1;
+		var anchorX = strum.styleAnchor != null ? strum.styleAnchor.x : StrumNote.ENGINE_ANCHOR_X;
+		return strum.noteX + strum.width / 2 + (styleCenter.x - anchorX) * scaleX - width / 2 + offsetX;
+	}
+
 	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1)
 	{
 		// (from where the receptor's strumline put it, on V-Slice's songs: see StrumNote.notesFromHome)
-		var baseX:Float = myStrum.noteX;
 		var baseY:Float = myStrum.noteY;
-		var strumX:Float = baseX + myStrum.hitboxShift.x;
 		var strumY:Float = baseY + myStrum.hitboxShift.y;
 		var strumAngle:Float = myStrum.angle;
 		var strumAlpha:Float = myStrum.alpha;
@@ -765,7 +772,6 @@ class Note extends FlxSprite
 
 		// A note style's look goes where V-Slice puts it from its receptor's middle (see `styleCenter`), times the touch layout's size
 		var styleScale:Float = (myStrum.touchHome != null) ? myStrum.touchScale : 1;
-		var anchorX:Float = (myStrum.styleAnchor != null) ? myStrum.styleAnchor.x : StrumNote.ENGINE_ANCHOR_X;
 		var anchorY:Float = (myStrum.styleAnchor != null) ? myStrum.styleAnchor.y : StrumNote.ENGINE_ANCHOR_Y;
 
 		if(copyX)
@@ -777,10 +783,7 @@ class Note extends FlxSprite
 			else
 			#end
 			{
-				if(styleCenter != null)
-					x = baseX + myStrum.width / 2 + (styleCenter.x - anchorX) * styleScale - width / 2 + offsetX + dirCos * distance;
-				else
-					x = strumX + offsetX + dirCos * distance;
+				x = laneX(myStrum) + dirCos * distance;
 				followedX = x;
 			}
 		}

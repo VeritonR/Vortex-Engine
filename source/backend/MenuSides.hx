@@ -40,6 +40,11 @@ class MenuSides extends FlxBasic
 	var bars:Array<FlxCamera> = [];
 	var barScale:Float = 0;
 	var barArea:Rectangle = new Rectangle();
+	#if !openfl_dpi_aware
+	var trimmed:Array<FlxCamera> = [];
+	var originalClip:Rectangle = new Rectangle();
+	var menuClip:Rectangle = new Rectangle();
+	#end
 
 	// What's drawn on them this frame, in the order the screen draws them (the arrays are kept: nothing is made every frame)
 	var pickedSprites:Array<FlxSprite> = [];
@@ -75,6 +80,9 @@ class MenuSides extends FlxBasic
 		}
 
 		fitBars(area);
+		#if !openfl_dpi_aware
+		fitMenuClips(horizontal);
+		#end
 		var allCovered:Bool = true;
 		for (b in 0...bars.length)
 		{
@@ -85,7 +93,9 @@ class MenuSides extends FlxBasic
 
 			var barCovered:Bool = false;
 			for (i in 0...pickedSprites.length)
+			{
 				if(drawOn(bar, barCameras[b], pickedSprites[i], pickedCameras[i], horizontal)) barCovered = true;
+			}
 			bar.render();
 			if(!barCovered) allCovered = false;
 
@@ -99,6 +109,7 @@ class MenuSides extends FlxBasic
 		}
 		covered = allCovered;
 	}
+
 
 	/**
 	 * What's drawn on the bars: what covers the game from one side to the other, the way the bars are (and reaches past it, or
@@ -242,8 +253,74 @@ class MenuSides extends FlxBasic
 		}
 	}
 
+	#if !openfl_dpi_aware
+	// OpenFL 9.5.2 adds 1.5 device pixels to the GL scissor size in high-DPI mode.
+	// After truncation this lets the centre camera paint one column/row over the
+	// adjacent bar. Compensate only on the shared edge, without moving the canvas.
+	@:access(openfl.display.DisplayObject)
+	@:access(openfl.display3D.Context3D)
+	function fitMenuClips(horizontal:Bool):Void
+	{
+		var context = FlxG.stage.context3D;
+		if(context == null || !context.__backBufferWantsBestResolution)
+		{
+			restoreMenuClips();
+			return;
+		}
+		var scale = FlxG.scaleMode.scale;
+		var w = FlxG.width * scale.x;
+		var h = FlxG.height * scale.y;
+		// At 1.5x either edge may land halfway through a pixel. Match the
+		// integer origin of the GL scissor before removing its extra pixel.
+		var factor = Supersampling.factor;
+		var start = horizontal ? FlxG.game.x : FlxG.game.y;
+		var end = start + (horizontal ? w : h);
+		var extent = (Math.floor(end * factor) - Math.floor(start * factor) - 1) / factor;
+		var cw = horizontal ? extent : w;
+		var ch = horizontal ? h : extent;
+		if(menuClip.width != cw || menuClip.height != ch)
+		{
+			restoreMenuClips();
+			originalClip.setTo(0, 0, w, h);
+			menuClip.setTo(0, 0, cw, ch);
+		}
+
+		var i = trimmed.length;
+		while(i > 0)
+		{
+			var camera = trimmed[--i];
+			if(!FlxG.cameras.list.contains(camera) || !isGameSized(camera)) restoreMenuClip(i);
+		}
+		for(camera in FlxG.cameras.list)
+		{
+			if(!isGameSized(camera) || camera.initialZoom != 1 || camera._scrollRect == null) continue;
+			var clip = camera._scrollRect.__scrollRect;
+			if(clip == null || !clip.equals(originalClip)) continue;
+			camera._scrollRect.scrollRect = menuClip;
+			if(!trimmed.contains(camera)) trimmed.push(camera);
+		}
+	}
+
+	@:access(openfl.display.DisplayObject)
+	function restoreMenuClip(index:Int):Void
+	{
+		var mask = trimmed[index]._scrollRect;
+		if(mask != null && mask.__scrollRect != null && mask.__scrollRect.equals(menuClip))
+			mask.scrollRect = originalClip;
+		trimmed.splice(index, 1);
+	}
+
+	function restoreMenuClips():Void
+	{
+		while(trimmed.length > 0) restoreMenuClip(trimmed.length - 1);
+	}
+	#end
+
 	function hideBars():Void
 	{
+		#if !openfl_dpi_aware
+		restoreMenuClips();
+		#end
 		for (bar in bars) bar.flashSprite.visible = false;
 	}
 }

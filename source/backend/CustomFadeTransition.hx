@@ -19,20 +19,21 @@ class CustomFadeTransition extends MusicBeatSubstate {
 	override function create()
 	{
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length-1]];
-		var width:Int = Std.int(FlxG.width / Math.max(camera.zoom, 0.001));
-		var height:Int = Std.int(FlxG.height / Math.max(camera.zoom, 0.001));
-		transGradient = FlxGradient.createGradientFlxSprite(1, height, (isTransIn ? [0x0, FlxColor.BLACK] : [FlxColor.BLACK, 0x0]));
+		var width:Int = Math.ceil(camera.width / Math.max(camera.zoom, 0.001));
+		var height:Int = Math.ceil(camera.height / Math.max(camera.zoom, 0.001));
+		transGradient = new MenuSurface().loadGraphic(FlxGradient.createGradientBitmapData(1, height,
+			(isTransIn ? [0x0, FlxColor.BLACK] : [FlxColor.BLACK, 0x0])));
 		transGradient.scale.x = width;
 		transGradient.updateHitbox();
 		transGradient.scrollFactor.set();
-		transGradient.screenCenter(X);
+		transGradient.x = (camera.width - transGradient.width) / 2;
 		add(transGradient);
 
-		transBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		transBlack = new MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
 		transBlack.scale.set(width, height + 400);
 		transBlack.updateHitbox();
 		transBlack.scrollFactor.set();
-		transBlack.screenCenter(X);
+		transBlack.x = (camera.width - transBlack.width) / 2;
 		add(transBlack);
 
 		if(isTransIn)
@@ -46,7 +47,7 @@ class CustomFadeTransition extends MusicBeatSubstate {
 	override function update(elapsed:Float) {
 		super.update(elapsed);
 
-		final height:Float = FlxG.height * Math.max(camera.zoom, 0.001);
+		final height:Float = camera.height * Math.max(camera.zoom, 0.001);
 		final targetPos:Float = transGradient.height + 50 * Math.max(camera.zoom, 0.001);
 		if(duration > 0)
 			transGradient.y += (height + targetPos) * elapsed / duration;

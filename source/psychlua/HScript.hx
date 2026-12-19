@@ -16,6 +16,7 @@ import crowplexus.hscript.Expr.Error as IrisError;
 import crowplexus.hscript.Printer;
 
 import haxe.ValueException;
+import flixel.util.FlxSignal.IFlxSignal;
 
 typedef HScriptInfos = {
 	> haxe.PosInfos,
@@ -526,8 +527,18 @@ class HScript extends Iris
 
 	override public function destroy()
 	{
+		if(interp != null && Std.isOfType(interp, CustomInterp))
+		{
+			var custom:CustomInterp = cast interp;
+			custom.disposeCallbacks();
+		}
+
 		origin = null;
-		#if LUA_ALLOWED parentLua = null; #end
+
+		#if LUA_ALLOWED
+		parentLua = null;
+		#end
+
 		super.destroy();
 	}
 
@@ -636,6 +647,45 @@ class CustomFlxColor {
 
 class CustomInterp extends hxc.FlowInterp
 {
+	public var disposed:Bool = false;
+
+	var signalListeners:Array<{signal:IFlxSignal<Dynamic>, listener:Dynamic, cleanup:Dynamic}> = [];
+
+	function forgetListeners(signal:IFlxSignal<Dynamic>, ?listener:Dynamic):Void
+	{
+		var i = signalListeners.length;
+		while(i > 0)
+		{
+			var entry = signalListeners[--i];
+			if(entry.signal != signal || (listener != null && !Reflect.compareMethods(entry.listener, listener))) continue;
+			if(listener != null && entry.cleanup != null) signal.remove(entry.cleanup);
+			signalListeners.splice(i, 1);
+		}
+	}
+
+	public function disposeCallbacks():Void
+	{
+		if(disposed) return;
+
+		disposed = true;
+
+		var listeners = signalListeners;
+		signalListeners = [];
+
+		for(entry in listeners)
+		{
+			try
+			{
+				entry.signal.remove(entry.listener);
+				if(entry.cleanup != null) entry.signal.remove(entry.cleanup);
+			}
+			catch(e:Dynamic)
+			{
+				trace('Could not remove script signal: $e');
+			}
+		}
+	}
+
 	override public function getOrImportClass(name:String):Dynamic
 	{
 		var value = super.getOrImportClass(name);
@@ -689,6 +739,7 @@ class CustomInterp extends hxc.FlowInterp
 	{
 		var me = this;
 		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic {
+			if(me.disposed) return null;
 			var oldLocals = me.locals;
 			var oldDepth:Int = me.depth;
 			var oldDeclared:Int = me.declared.length;
@@ -735,6 +786,57 @@ class CustomInterp extends hxc.FlowInterp
 		if (f == null) {
 			Iris.error('Tried to call null function $funcToRun', posInfos());
 			return null;
+		}
+
+		// Track Flixel signal listeners registered by this script.
+		if((funcToRun == 'removeAll' || funcToRun == 'destroy') && Std.isOfType(o, IFlxSignal))
+		{
+			var result = Reflect.callMethod(o, f, args);
+			forgetListeners(cast o);
+			return result;
+		}
+		if((funcToRun == 'add' ||
+			funcToRun == 'addOnce' ||
+			funcToRun == 'remove') &&
+			Std.isOfType(o, IFlxSignal) &&
+			args != null &&
+			args.length > 0 &&
+			Reflect.isFunction(args[0]))
+		{
+			var signal:IFlxSignal<Dynamic> = cast o;
+			var listener:Dynamic = args[0];
+
+			if(funcToRun == 'remove')
+			{
+				var result:Dynamic = Reflect.callMethod(o, f, args);
+
+				forgetListeners(signal, listener);
+				return result;
+			}
+
+			if(disposed) return null;
+
+			var alreadyRegistered:Bool = signal.has(listener);
+
+			var result:Dynamic = Reflect.callMethod(o, f, args);
+
+			if(!alreadyRegistered)
+			{
+				var entry = {signal: signal, listener: listener, cleanup: (null:Dynamic)};
+				signalListeners.push(entry);
+				if(funcToRun == 'addOnce')
+				{
+					// Keep the original function registered so has/remove also work
+					// outside this interpreter. Flixel removes both after dispatch.
+					entry.cleanup = Reflect.makeVarArgs(function(_):Dynamic {
+						signalListeners.remove(entry);
+						return null;
+					});
+					signal.addOnce(entry.cleanup);
+				}
+			}
+
+			return result;
 		}
 
 		return Reflect.callMethod(o, f, args);

@@ -94,10 +94,10 @@ class FreeplayBackingCard extends FlxSpriteGroup
 		confirmTextGlow = makeSprite(-8, 115, 'freeplay/glowingText');
 
 		// kept out of the GPU cache, the bar is cut with its pixels
-		pinkBack = makeSprite(0, 0, 'freeplay/pinkBack', false);
+		pinkBack = makeSprite(0, 0, 'freeplay/pinkBack', false, true);
 
 		orangeBackShit = new FlxSprite(84, 440).makeGraphic(Std.int(pinkBack.width), 75, 0xFFFEDA00, true);
-		alsoOrangeLOL = new FlxSprite(0, orangeBackShit.y).makeGraphic(100, Std.int(orangeBackShit.height), 0xFFFFD400);
+		alsoOrangeLOL = new CardEdge(0, orangeBackShit.y).makeGraphic(100, Std.int(orangeBackShit.height), 0xFFFFD400);
 
 		backingTextYeah = new FreeplayAtlas(640, 370, 'freeplay/backing-text-yeah');
 
@@ -105,9 +105,10 @@ class FreeplayBackingCard extends FlxSpriteGroup
 		pinkBack.x -= pinkBack.width;
 	}
 
-	function makeSprite(x:Float, y:Float, key:String, allowGPU:Bool = true):FlxSprite
+	function makeSprite(x:Float, y:Float, key:String, allowGPU:Bool = true, extendLeft:Bool = false):FlxSprite
 	{
-		var sprite:FlxSprite = new FlxSprite(x, y).loadGraphic(Paths.image(key, null, allowGPU));
+		var sprite:FlxSprite = extendLeft ? new CardEdge(x, y) : new FlxSprite(x, y);
+		sprite.loadGraphic(Paths.image(key, null, allowGPU));
 		sprite.antialiasing = ClientPrefs.data.antialiasing;
 		return sprite;
 	}
@@ -219,8 +220,12 @@ class FreeplayBackingCard extends FlxSpriteGroup
 	{
 		cardGlow.visible = true;
 		cardGlow.alpha = 1;
-		cardGlow.scale.set(1, 1);
-		FlxTween.tween(cardGlow, {alpha: 0, "scale.x": 1.2, "scale.y": 1.2}, duration, {ease: FlxEase.sineOut});
+		// Grow towards the left edge while keeping the glow's right edge on the card.
+		var pad = backend.GameScaleMode.menuPadding;
+		var stretch = pad / Math.max(1, cardGlow.frameWidth);
+		cardGlow.x = -30 - pad * 0.5;
+		cardGlow.scale.set(1 + stretch, 1);
+		FlxTween.tween(cardGlow, {alpha: 0, "scale.x": 1.2 + stretch, "scale.y": 1.2}, duration, {ease: FlxEase.sineOut});
 	}
 
 	/**
@@ -522,7 +527,7 @@ class PicoCard extends FreeplayBackingCard
 		scrollLower.velocity.x = -110;
 		add(scrollLower);
 
-		blueBar = makeSprite(0, 239, 'freeplay/backingCards/pico/blueBar');
+		blueBar = makeSprite(0, 239, 'freeplay/backingCards/pico/blueBar', true, true);
 		blueBar.blend = BlendMode.MULTIPLY;
 		blueBar.alpha = 0.4;
 		add(blueBar);
@@ -757,6 +762,18 @@ class BGScrollingText extends FlxText
 	override function draw():Void
 	{
 		_positionCache.set(x, y);
+		var padding = backend.GameScaleMode.menuPadding;
+		if(padding > 0 && _textPositions.length > 0 && frameWidth + placementOffset > 0)
+		{
+			var left = _positionCache.x + _textPositions[0].x;
+			var step = frameWidth + placementOffset;
+			while(left > -padding && left <= step)
+			{
+				left -= step;
+				x = left;
+				super.draw();
+			}
+		}
 		for (position in _textPositions)
 		{
 			setPosition(_positionCache.x + position.x, _positionCache.y + position.y);
@@ -768,5 +785,49 @@ class BGScrollingText extends FlxText
 	function sortPositions():Void
 	{
 		_textPositions.sort((a, b) -> FlxSort.byValues(FlxSort.ASCENDING, a.x, b.x));
+	}
+}
+
+// The straight edge has a vertical gradient. Extend just its first texel
+// in the same draw stack as the card, without stretching its diagonal.
+private class CardEdge extends FlxSprite
+{
+	var source:flixel.graphics.frames.FlxFrame;
+	var edge:flixel.graphics.frames.FlxFrame;
+	var matrix = new flixel.math.FlxMatrix();
+
+	override public function draw():Void
+	{
+		var padding = backend.GameScaleMode.menuPadding;
+		if(padding > 0 && x > -padding && frame != null && frameHeight > 0 && alpha > 0)
+		{
+			if(source != frame)
+			{
+				if(edge != null) edge.destroy();
+				source = frame;
+				var rect = flixel.math.FlxRect.get(0, 0, 1, frameHeight);
+				edge = source.subFrameTo(rect);
+				rect.put();
+			}
+			for(camera in cameras)
+			{
+				if(!camera.visible || !camera.exists) continue;
+				var left = camera.viewMarginLeft;
+				var right = x - camera.scroll.x * scrollFactor.x;
+				if(right <= left) continue;
+				edge.prepareMatrix(matrix);
+				matrix.scale(right - left, scale.y);
+				matrix.translate(left, y - camera.scroll.y * scrollFactor.y);
+				camera.drawPixels(edge, null, matrix, colorTransform, blend, false, shader);
+			}
+		}
+		super.draw();
+	}
+
+	override public function destroy():Void
+	{
+		if(edge != null) edge.destroy();
+		edge = source = null;
+		super.destroy();
 	}
 }

@@ -112,6 +112,10 @@ class OptionsMenu extends MusicBeatSubstate
 	var previewWanted:Bool = false;
 	var splashesPending:Bool = false;
 
+	//Receptor for up and down scroll
+	var scrollPreview:ScrollPreview = null;
+	var scrollPreviewSkin:String = null;
+
 	// What the style of the Keystrokes looks like, shown while that setting is selected. "Custom" on a small screen of its own
 	var keysPreview:objects.Keystrokes = null;
 	var keysFrame:FlxSprite = null;
@@ -160,6 +164,7 @@ class OptionsMenu extends MusicBeatSubstate
 		// (over the main menu, which with the Widescreen option covers the whole window on its camera: this one is made for the game's
 		// 1280x720, in the middle of it, where the taps are)
 		if(inMainMenu) backend.GameScaleMode.narrowMenu(FlxG.camera);
+		backend.GameScaleMode.centerMenu(FlxG.camera);
 
 		bfBackdrop = DarkMenu.addBackground(this).icons;
 
@@ -386,6 +391,10 @@ class OptionsMenu extends MusicBeatSubstate
 	static function valueText(option:Option):String
 	{
 		var value:Dynamic = option.getValue();
+		if(option.variable == 'downScroll')
+		{
+			return value == true ? Language.getPhrase('options_downscroll', 'Downscroll') : Language.getPhrase('options_upscroll', 'Upscroll');
+		}
 		if(option.formatter != null && Reflect.isFunction(option.formatter))
 			try return Std.string(Reflect.callMethod(null, option.formatter, [value])) catch(e:Dynamic) {}
 		switch(option.type)
@@ -459,6 +468,69 @@ class OptionsMenu extends MusicBeatSubstate
 	var lastPreviewOption:Option = null;
 
 	static inline final KEYS_ZOOM:Float = 0.3; //(how big the screen of the "Custom" style is shown)
+
+	function updateScrollPreview(elapsed:Float):Void
+	{
+		var option:Option = (
+			linksOf(listName()) == null &&
+			curRow >= 0 &&
+			curRow < tabOptions.length
+		) ? tabOptions[curRow] : null;
+
+		var wanted:Bool = !exiting &&
+			subState == null &&
+			listName() == 'Gameplay' &&
+			option != null &&
+			option.variable == 'downScroll';
+
+		// Do not create a preview if it isn't needed.
+		if(wanted && (scrollPreview == null ||
+			scrollPreviewSkin != ClientPrefs.data.noteSkin))
+		{
+			if(scrollPreview != null)
+			{
+				remove(scrollPreview, true);
+				scrollPreview.destroy();
+			}
+
+			scrollPreviewSkin = ClientPrefs.data.noteSkin;
+
+			scrollPreview = new ScrollPreview();
+			scrollPreview.cameras = content.cameras;
+
+			add(scrollPreview);
+		}
+
+		if(scrollPreview == null) return;
+
+		// Nothing to animate anymore.
+		if(!wanted && !scrollPreview.visible) return;
+
+		// Use the rendered label widths, including the translated option values.
+		var right = content.x + PANEL_X + PANEL_W - 30;
+		var left = right - 4 * ScrollPreview.SPACING;
+		for(row in rows)
+			if(row.visible) left = Math.max(left, row.x + row.textField.textWidth + 24);
+		var spacing = (right - left) / 4;
+		if(spacing < 24)
+		{
+			scrollPreview.hidePreview();
+			return;
+		}
+
+		var top:Float = content.y + LIST_TOP + 60;
+		var bottom:Float = content.y + LIST_BOTTOM - 60;
+
+		scrollPreview.showPreview(
+			elapsed,
+			ClientPrefs.data.downScroll,
+			left,
+			spacing,
+			top,
+			bottom,
+			wanted
+		);
+	}
 
 	function updateKeysPreview(elapsed:Float):Void
 	{
@@ -647,6 +719,7 @@ class OptionsMenu extends MusicBeatSubstate
 		placeRows(elapsed);
 		updatePreview(elapsed);
 		updateKeysPreview(elapsed);
+		updateScrollPreview(elapsed);
 		if(ClientPrefs.data.windowMode != shownWindowMode)
 		{
 			shownWindowMode = ClientPrefs.data.windowMode;

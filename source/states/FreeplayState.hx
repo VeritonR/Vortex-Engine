@@ -107,7 +107,7 @@ class FreeplayState extends MusicBeatState
 
 		loadSongs();
 
-		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		bg = new backend.MenuSurface(0, 0, true).loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 		bg.screenCenter();
@@ -145,7 +145,7 @@ class FreeplayState extends MusicBeatState
 		add(scoreText);
 
 
-		missingTextBG = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		missingTextBG = new backend.MenuSurface().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
 		missingTextBG.alpha = 0.6;
 		missingTextBG.visible = false;
 		add(missingTextBG);
@@ -163,7 +163,7 @@ class FreeplayState extends MusicBeatState
 
 		curDifficulty = Math.round(Math.max(0, Difficulty.defaultList.indexOf(lastDifficultyName)));
 
-		bottomBG = new FlxSprite(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF000000);
+		bottomBG = new backend.MenuSurface(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF000000);
 		bottomBG.alpha = 0.6;
 		add(bottomBG);
 
@@ -185,6 +185,7 @@ class FreeplayState extends MusicBeatState
 		changeSelection();
 		updateTexts();
 		super.create();
+		backend.GameScaleMode.centerMenu(FlxG.camera);
 	}
 
 	/**

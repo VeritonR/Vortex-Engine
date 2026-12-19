@@ -77,7 +77,9 @@ class CameraBlend
 			cameras.set(camera, layer);
 		}
 		if(layer.width != camera.width || layer.height != camera.height) layer.setSize(camera.width, camera.height);
+		layer.updateFlashOffset();
 		layer.zoom = camera.zoom;
+		layer.updateFlashSpritePosition();
 		layer.scroll.copyFrom(camera.scroll);
 		layer.pixelPerfectRender = camera.pixelPerfectRender;
 		layer.antialiasing = camera.antialiasing;

@@ -55,7 +55,7 @@ class TouchControls
 
 	// Computer Interface changes song layout and mod behavior. Phone menus still need to work without a keyboard.
 	public static inline function mobileMenus():Bool
-		return #if mobile true #else phoneInterface() #end;
+		return #if mobile true #else backend.DirectPlay.has('phoneui') #end;
 
 	// Psych scripts read keyJustPressed("up") as NOTE_UP, even in their own pause menus.
 	// Translate only touch queries, so menu presses never enter the song's note input or its release queue.
@@ -113,11 +113,11 @@ class TouchControls
 	public static function touchLayout():Bool return ClientPrefs.data.touchControls != 'Off' && !ClientPrefs.data.computerInterface;
 
 	/**
-	 * If the game is shown as on a phone: on one, unless the Computer Interface option asks for a computer's. V-Slice mods' scripts
-	 * are told the same (`#if mobile`, `FlxG.onMobile`...): many have things of their own for phones, like V-Slice's on phones.
+	 * V-Slice scripts use the same interface as the song HUD, including a PC with touch controls.
+	 * Otherwise a script can draw a desktop receptor and wait for a key on a touch layout.
 	 */
 	public static function phoneInterface():Bool
-		return #if mobile !ClientPrefs.data.computerInterface #else backend.DirectPlay.has('phoneui') #end; //(tests: "--phoneui" on a computer)
+		return !ClientPrefs.data.computerInterface && (mobileMenus() || touchLayout());
 
 	/**
 	 * The player's own Downscroll while a song is played with the touch layout, which sets it (null otherwise): the arrows at the
@@ -192,6 +192,7 @@ class TouchControls
 			// (its middle: the receptor stays there whatever its look's size, see holdLayout())
 			if(strum.touchHome == null) strum.touchHome = FlxPoint.get();
 			strum.touchHome.set(strum.x + strum.width / 2, strum.y + strum.height / 2);
+			if(played) strum.useTouchWidth();
 		}
 	}
 
@@ -216,8 +217,8 @@ class TouchControls
 					strum.scale.set(wanted, wanted);
 					strum.updateHitbox();
 				}
-				// (a note style given after the layout gives it a V-Slice room again: the notes would go off its middle)
-				strum.useOwnRoom();
+				if(group == game.playableStrums) strum.useTouchWidth();
+				else strum.useOwnRoom();
 				var x:Float = strum.touchHome.x - strum.width / 2;
 				var y:Float = strum.touchHome.y - strum.height / 2;
 				if(strum.x != x) strum.x = x;
@@ -962,7 +963,8 @@ class TouchNotes implements TouchArea
 			var dx:Float = Math.abs(x - (strum.x + strum.width / 2));
 			var dy:Float = Math.abs(y - (strum.y + strum.height / 2));
 			// (as wide as the space between two arrows, and much taller than one: a finger isn't precise)
-			if(dx > Math.max(objects.Note.swagWidth, strum.width) * 0.75 || dy > strum.height * 1.75) continue;
+			var drawnWidth = strum.width - strum.hitboxShift.x * 2;
+			if(dx > Math.max(objects.Note.swagWidth, drawnWidth) * 0.75 || dy > strum.height * 1.75) continue;
 			if(dx < bestDistance)
 			{
 				bestDistance = dx;

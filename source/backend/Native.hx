@@ -53,6 +53,7 @@ void getHandle() {
 		curHandle = data.handle;
 	}
 }
+
 ')
 #end
 class Native
@@ -119,6 +120,30 @@ class Native
 	}
 
 	static var fullscreenTries:Int = 0;
+
+	// Going fullscreen from a maximized window can queue a restore event.
+	// Lime 8.3.2 clears __fullscreen on that event even though the native
+	// window is still fullscreen. Correct the flag before OpenFL reads it.
+	public static function syncFullscreenOnRestore():Void
+	{
+		#if (cpp && windows)
+		var window = Application.current.window;
+		if(window == null) return;
+		function syncMode():Void
+		{
+			if(!FlxG.fullscreen || window.fullscreen || window.borderless || window.minimized) return;
+			// Lime updates the client area synchronously when switching modes.
+			// A real exit restores the window's client area, excluding its title bar.
+			var display = window.display;
+			if(display == null) return;
+			var bounds = display.bounds;
+			if(window.width == bounds.width && window.height == bounds.height && window.x == bounds.x && window.y == bounds.y)
+				@:privateAccess window.__fullscreen = true;
+		}
+		window.onRestore.add(syncMode, false, 100);
+		window.onMaximize.add(syncMode, false, 100);
+		#end
+	}
 
 	private static var fixedScaling:Bool = false;
 	public static function fixScaling():Void

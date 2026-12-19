@@ -31,9 +31,10 @@ class FreeplayCapsule extends FlxSpriteGroup
 	 */
 	public var song(default, null):FreeplaySong = null;
 
-	// The same, by the name V-Slice scripts know it
-	public var freeplayData(get, never):FreeplaySong;
-	function get_freeplayData():FreeplaySong return song;
+	// Scripts may temporarily remove songs from Random without changing the menu's list.
+	public var freeplayData:FreeplaySong;
+	public var onConfirm:Void->Void;
+	public var loadDisplay:Void->Void;
 
 	/**
 	 * Position on the menu's list, 0 being "Random".
@@ -84,7 +85,13 @@ class FreeplayCapsule extends FlxSpriteGroup
 	public function new(style:FreeplayStyle, blurShader:GaussianBlurShader)
 	{
 		super(0, 0);
+		pixelIcon = new FlxSprite(160, 35);
+		pixelIcon.visible = false;
+		if(style != null) buildDisplay(style, blurShader);
+	}
 
+	public function buildDisplay(style:FreeplayStyle, blurShader:GaussianBlurShader):Void
+	{
 		var antialias:Bool = ClientPrefs.data.antialiasing;
 
 		capsule = new FlxSprite();
@@ -167,7 +174,6 @@ class FreeplayCapsule extends FlxSpriteGroup
 		add(songText);
 		hideGroup.push(songText);
 
-		pixelIcon = new FlxSprite(160, 35);
 		pixelIcon.makeGraphic(32, 32, FlxColor.TRANSPARENT);
 		pixelIcon.antialiasing = false;
 		pixelIcon.visible = false;
@@ -211,11 +217,15 @@ class FreeplayCapsule extends FlxSpriteGroup
 	/**
 	 * Gives the capsule another song to show.
 	 */
+	public function bindSong(song:FreeplaySong, songIndex:Int):Void
+	{
+		this.song = freeplayData = song;
+		this.songIndex = songIndex;
+	}
+
 	public function init(song:FreeplaySong, songIndex:Int, difficulty:String):Void
 	{
-		this.song = song;
-		this.songIndex = songIndex;
-
+		bindSong(song, songIndex);
 		clearUpTrail();
 		hasTrail = false;
 		fakeRanking.visible = false;
@@ -522,9 +532,13 @@ class FreeplayCapsule extends FlxSpriteGroup
 		for (sprite in hideGroup)
 			sprite.visible = value;
 
-		iconVisible = value;
-		pixelIcon.visible = (value && song != null && pixelIcon.ID == 1);
-		healthIcon.visible = (value && song != null && pixelIcon.ID == 0);
+		// Repositioning an existing capsule must preserve an icon hidden by a script.
+		if(iconVisible != value)
+		{
+			iconVisible = value;
+			pixelIcon.visible = (value && song != null && pixelIcon.ID == 1);
+			healthIcon.visible = (value && song != null && pixelIcon.ID == 0);
+		}
 
 		textAppear();
 		updateSelected();
@@ -640,7 +654,10 @@ class FreeplayCapsule extends FlxSpriteGroup
 
 				capsule.scale.x = xFrames[frameOutTypeBeat] * REAL_SCALE;
 				capsule.scale.y = (1 / xFrames[frameOutTypeBeat]) * REAL_SCALE;
-				x = FlxG.width * xPosOutLerp[Std.int(Math.min(frameOutTypeBeat, xPosOutLerp.length - 1))];
+				var progress = xPosOutLerp[Std.int(Math.min(frameOutTypeBeat, xPosOutLerp.length - 1))];
+				// Same starting point, but leave past the actual right edge.
+				var travel = (progress - xPosOutLerp[0]) / (xPosOutLerp[xPosOutLerp.length - 1] - xPosOutLerp[0]);
+				x = FlxG.width * progress + backend.GameScaleMode.menuPadding * travel;
 
 				frameOutTypeBeat++;
 			}
@@ -711,6 +728,8 @@ class FreeplayCapsule extends FlxSpriteGroup
 	{
 		super.kill();
 
+		onConfirm = null;
+		if(capsule == null) return;
 		cancelJumpTimers();
 		if(sparkleTimer != null) sparkleTimer.cancel();
 		songText.resetText();
@@ -724,6 +743,8 @@ class FreeplayCapsule extends FlxSpriteGroup
 
 	override function destroy():Void
 	{
+		onConfirm = loadDisplay = null;
+		if(capsule == null && pixelIcon != null) pixelIcon.destroy();
 		cancelJumpTimers();
 		if(sparkleTimer != null) sparkleTimer.cancel();
 		super.destroy();

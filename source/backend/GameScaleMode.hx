@@ -36,6 +36,8 @@ class GameScaleMode extends RatioScaleMode
 			hudCameras = null;
 			menuCameras = [];
 			pausedMenus = [];
+			centeredMenus = [];
+			menuPadding = 0;
 			if(!Std.isOfType(state, states.PlayState) && Std.isOfType(FlxG.scaleMode, GameScaleMode))
 				cast(FlxG.scaleMode, GameScaleMode).restoreSize();
 		});
@@ -46,6 +48,7 @@ class GameScaleMode extends RatioScaleMode
 		});
 		FlxG.signals.postUpdate.add(openZoomedCameras);
 		FlxG.signals.postUpdate.add(undoGameMask);
+		FlxG.signals.preDraw.add(fitCenteredMenus);
 		Supersampling.listen(); //(where the bars are filled)
 	}
 
@@ -143,12 +146,10 @@ class GameScaleMode extends RatioScaleMode
 		var wide:FlxCamera = wideCamera;
 		if(wide == null || !FlxG.cameras.list.contains(wide)) return;
 
-		var scale = FlxG.scaleMode.scale;
 		for (camera in FlxG.cameras.list)
 		{
 			if(camera == null || camera == wide || camera.width != FlxG.width || camera.height != FlxG.height) continue;
-			var rect = (camera._scrollRect != null) ? camera._scrollRect.scrollRect : null;
-			if(rect == null || camera.initialZoom <= 0 || camera.scaleX <= 0 || camera.scaleY <= 0) continue;
+			if(camera.initialZoom <= 0 || camera.scaleX <= 0 || camera.scaleY <= 0) continue;
 
 			// (how far the zoom pushes the game's edges out, in the game's pixels, as far as the window goes. The HUD's cameras show
 			// all of the window, whatever their zoom)
@@ -158,23 +159,55 @@ class GameScaleMode extends RatioScaleMode
 			var extraX:Float = wholeWindow ? padX : (zoomX > 1) ? Math.min(padX, 0.5 * camera.width * (zoomX - 1)) : 0;
 			var extraY:Float = wholeWindow ? padY : (zoomY > 1) ? Math.min(padY, 0.5 * camera.height * (zoomY - 1)) : 0;
 
-			var width:Float = (camera.width + extraX * 2) * camera.initialZoom * scale.x;
-			var height:Float = (camera.height + extraY * 2) * camera.initialZoom * scale.y;
-			var left:Float = -extraX * camera.initialZoom * scale.x;
-			var top:Float = -extraY * camera.initialZoom * scale.y;
-			if(rect.x != left || rect.y != top || rect.width != width || rect.height != height)
-			{
-				// (flixel sets it back to the game's size every time the zoom changes)
-				rect.setTo(left, top, width, height);
-				camera._scrollRect.scrollRect = rect;
-				camera._scrollRect.x = -0.5 * width;
-				camera._scrollRect.y = -0.5 * height;
-			}
-			// and what's there is drawn (flixel skips what's outside of what the camera shows)
-			camera.viewMarginX = 0.5 * camera.width * (camera.scaleX - camera.initialZoom) / camera.scaleX - extraX * camera.initialZoom / camera.scaleX;
-			camera.viewMarginY = 0.5 * camera.height * (camera.scaleY - camera.initialZoom) / camera.scaleY - extraY * camera.initialZoom / camera.scaleY;
+			setViewport(camera, extraX, extraY);
 		}
 	}
+
+	@:access(flixel.FlxCamera)
+	@:access(openfl.display.DisplayObject)
+	static function setViewport(camera:FlxCamera, extraX:Float, extraY:Float):Void
+	{
+		var rect = camera._scrollRect != null ? camera._scrollRect.__scrollRect : null;
+		if(rect == null) return;
+		var scale = FlxG.scaleMode.scale;
+		var width:Float = (camera.width + extraX * 2) * camera.initialZoom * scale.x;
+		var height:Float = (camera.height + extraY * 2) * camera.initialZoom * scale.y;
+		// OpenFL includes scrollRect.x/y in the bounds it allocates for filters.
+		// A negative origin cut off the right edge unless the cursor extended
+		// the game's bounds. Keep the clip local and centre the drawing inside it.
+		var moveCanvas = FlxG.renderTile && camera.canvas != null;
+		var insetX = extraX * camera.initialZoom * scale.x;
+		var insetY = extraY * camera.initialZoom * scale.y;
+		var left = moveCanvas ? 0.0 : -insetX;
+		var top = moveCanvas ? 0.0 : -insetY;
+		if(rect.x != left || rect.y != top || rect.width != width || rect.height != height)
+		{
+			// (flixel sets it back to the game's size every time the zoom changes)
+			viewport.setTo(left, top, width, height);
+			camera._scrollRect.scrollRect = viewport;
+			camera._scrollRect.x = -0.5 * width;
+			camera._scrollRect.y = -0.5 * height;
+			if(moveCanvas)
+			{
+				// Rebuild Flixel's zoom offset first so repeated resizes never accumulate.
+				camera.updateInternalSpritePositions();
+				camera.canvas.x += insetX;
+				camera.canvas.y += insetY;
+				#if FLX_DEBUG
+				if(camera.debugLayer != null)
+				{
+					camera.debugLayer.x = camera.canvas.x;
+					camera.debugLayer.y = camera.canvas.y;
+				}
+				#end
+			}
+		}
+		// and what's there is drawn (flixel skips what's outside of what the camera shows)
+		camera.viewMarginX = 0.5 * camera.width * (camera.scaleX - camera.initialZoom) / camera.scaleX - extraX * camera.initialZoom / camera.scaleX;
+		camera.viewMarginY = 0.5 * camera.height * (camera.scaleY - camera.initialZoom) / camera.scaleY - extraY * camera.initialZoom / camera.scaleY;
+	}
+
+	static final viewport = new openfl.geom.Rectangle();
 
 	/**
 	 * Some V-Slice mods cut the game to its own area so nothing shows on the black bars around it, with
@@ -313,6 +346,7 @@ class GameScaleMode extends RatioScaleMode
 		// (a pixel or two isn't a bar: fullscreen on Windows has the window a pixel past the monitor above and under it, see
 		// Native.keepFullscreenCapturable(), and the game 1 pixel down in it)
 		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 2 && game.y < 2)) return null;
+		if(menuPadding > 0) return null;
 		for (menu in menuCameras) if(FlxG.cameras.list.contains(menu.camera)) return null; //(a menu made for wider screens fills them)
 		var camera:FlxCamera = wideCamera;
 		if(camera != null && FlxG.cameras.list.contains(camera) && (padX > 0 || padY > 0)) return null; //(a song's own camera fills them)
@@ -393,6 +427,34 @@ class GameScaleMode extends RatioScaleMode
 
 	static var menuCameras:Array<{camera:FlxCamera, height:Float}> = []; //(and how many times the window's height each one is)
 
+	// A single wider view, with the centre still at (640, 360) for scripts, input
+	// and animations. Open it before the first draw and after zoom/resize changes.
+	static var centeredMenus:Array<FlxCamera> = [];
+	public static var menuPadding(default, null):Int = 0;
+
+	public static function centerMenu(camera:FlxCamera):Void
+	{
+		if(camera == null || centeredMenus.contains(camera)) return;
+		centeredMenus.push(camera);
+		fitCenteredMenus();
+	}
+
+	static function fitCenteredMenus():Void
+	{
+		if(centeredMenus.length == 0) return;
+		var scale = FlxG.scaleMode.scale.x;
+		var pad = ClientPrefs.data.wideScreen && FlxG.game.x >= 2 && scale > 0 ? Math.ceil(FlxG.game.x / scale) : 0;
+		if(pad == 0 && menuPadding == 0) return;
+		menuPadding = 0;
+		for(camera in centeredMenus)
+		{
+			if(!FlxG.cameras.list.contains(camera) || camera.width != FlxG.width || camera.height != FlxG.height
+				|| camera.scaleX <= 0 || camera.scaleY <= 0) continue;
+			setViewport(camera, pad, 0);
+			menuPadding = pad;
+		}
+	}
+
 	/**
 	 * For a menu made to fill wider screens, with the Widescreen option on: its camera covers the whole window, starting at the
 	 * window's top left corner, and the menu places its things on the camera's width and height instead of FlxG's (what's
@@ -430,6 +492,11 @@ class GameScaleMode extends RatioScaleMode
 	 */
 	public static function widenMenuAgain(camera:FlxCamera):Void
 	{
+		if(centeredMenus.remove(camera))
+		{
+			setViewport(camera, 0, 0);
+			if(centeredMenus.length == 0) menuPadding = 0;
+		}
 		for (menu in pausedMenus.copy())
 		{
 			if(menu.camera != camera) continue;

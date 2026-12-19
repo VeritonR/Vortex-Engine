@@ -37,6 +37,25 @@ class Strumline
 	 */
 	var detached:Bool = false;
 
+	// Scripts can replace a side with a subclass, even in botplay. The chart
+	// side owns the receptors and notes independently of who controls them.
+	@:allow(funkin.play.PlayState)
+	function attachToSide(player:Bool):Void
+	{
+		@:bypassAccessor isPlayer = player;
+		detached = false;
+		_noteData = null;
+		noteDataOf = null;
+	}
+
+	public function destroy():Void
+	{
+		detached = true;
+		_noteData = null;
+		noteDataOf = null;
+		onNoteIncoming.removeAll();
+	}
+
 	var hidden:Bool = false;
 	var alphas:Array<Null<Float>> = [];
 	// The receptors `visible = false` hid. Only they come back with `visible = true`: the countdown applies it again, and it showed

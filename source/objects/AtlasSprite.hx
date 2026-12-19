@@ -133,6 +133,9 @@ class AtlasSprite extends FlxAnimate
 	 */
 	public var defaultSymbol(get, never):String;
 	function get_defaultSymbol():String return (loaded && mainName != null) ? mainName : '';
+
+	// createTextureAtlas returns this sprite directly to V-Slice scripts.
+	@:keep public function getDefaultSymbol():String return defaultSymbol;
 	var labelStarts:Map<String, Int> = [];
 	var labelLengths:Map<String, Int> = [];
 	var labelsAt:Map<Int, String> = [];

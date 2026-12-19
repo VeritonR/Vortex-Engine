@@ -196,17 +196,27 @@ class StrumNote extends FlxSprite
 	public var psychY(get, never):Float;
 	inline function get_psychY():Float return y + hitboxShift.y;
 
-	/**
-	 * The touch layout (see `backend.TouchControls.holdLayout()`): the receptor's room is its picture's own, the size the notes are
-	 * made at too. With a V-Slice room left on it, the notes went from where the room's `hitboxShift` said and were drawn that far
-	 * to the right of the receptor (27 pixels with V-Slice's own note style), with their long notes and splashes.
-	 */
+	// Measure the actual scaled picture before placing a touch receptor.
 	public function useOwnRoom():Void
 	{
 		if(hitboxShift.x == 0 && hitboxShift.y == 0) return;
 		// (only when a room was given: the size of the picture it has now, which changes on its confirm animation, isn't taken otherwise)
 		updateHitbox();
 		hitboxShift.set(0, 0);
+	}
+
+	// V-Slice scales the artwork without changing the width scripts use to
+	// place notes relative to the receptor's left edge. Keep Psych's origin
+	// at the edge of the scaled picture, and both centers at touchHome.
+	public function useTouchWidth():Void
+	{
+		if(vsliceSize == null || (width == vsliceSize.x && hitboxShift.y == 0)) return;
+		if(width == vsliceSize.x) updateHitbox();
+		hitboxShift.set((vsliceSize.x - width) / 2, 0);
+		width = vsliceSize.x;
+		x = touchHome.x - width / 2;
+		centerOffsets();
+		centerOrigin();
 	}
 
 	public var useRGBShader:Bool = true;

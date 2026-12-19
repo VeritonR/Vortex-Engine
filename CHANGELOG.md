@@ -2,6 +2,23 @@
 
 ## v1.8.2 (Unreleased)
 
+### Gameplay options
+
+- Notes Direction previews Upscroll and Downscroll with your note skin and colors. The preview fits beside the translated option labels. Notes pass over the receptors, which keep their size during the hit animation.
+
+### Widescreen
+
+- The title screen background now fills wide windows. The opening credits cover both edges even when the window is resized.
+- Resizing the window with Sharpness enabled no longer cuts off the right side of Freeplay when the mouse moves.
+- Fixed a thin line where the menu background met the sides of a wide window or the bottom of a taller one.
+- Both Freeplay layouts, Character Select and Options now draw across the full width from the first frame. Returning from Freeplay reveals the entire main menu throughout the animation.
+
+### V-Slice Freeplay
+
+- Mods can customize what happens when you confirm a song. Locked mixes stay locked after scrolling, filtering or changing difficulty, and mods can exclude them from Random.
+- A custom lock icon now stays in place of the song icon when you scroll away and back.
+- Freeplay sends opening and closing events to the main menu scripts that need them. Mods that set a starting character can now keep your Character Select choice when you return to Freeplay.
+
 ### Freeplay search
 
 - Both Freeplay menus have a search: press G, or click the "Search" button (next to "Tutorial" on the V-Slice one, in the top left corner on the classic one; a "Search" key on phones). Type part of a song's name (or of its mod's) and the songs that have it show up, each with all of its difficulties (a song and its Erect mix share one line). UP/DOWN pick a song, LEFT/RIGHT a difficulty, and ENTER (or a click on a difficulty) takes the menu to it, ready to play. On the V-Slice Freeplay the letters go back to "ALL" when the one picked doesn't show the song.
@@ -31,11 +48,26 @@
 
 - A main menu script can turn a button off: `freeplay.active = false;`. The button is hidden, can't be picked with the keys, the mouse or a touch, and the list closes up without it, so going down from Story Mode goes straight to the next button. The buttons in the corners work the same way (`options`, `achievements`, `close`), and `true` turns a button back on. Useful for a mod that leaves out a menu or a feature.
 
+### Crash screen
+
+- The crash screen shows new Boyfriend artwork beside the error details. If the artwork is unavailable, the report uses the full width.
+
 ### Source code
 
 - 21 small files of `source/` were moved into the file of the class that uses them, or into the file V-Slice keeps them in (`CountdownStep` in `Countdown.hx`, `ButtonStyle` in `Prompt.hx`...). Their names don't change: scripts find them as before, by `package.Type` or `package.File.Type`. The scripts' stand-ins (`StringTools`, `BlendMode`, `FlxTweenType`, `haxe.Json`...) are in `hxc/ScriptStandIns.hx`.
 
 ### Fixes
+
+- On Windows, switching from a maximized window to fullscreen during a song now keeps the results screen in fullscreen.
+- Fixed a V-Slice script parsing error when a call ending with a block callback has no trailing semicolon. It could also show up on the results screen.
+- V-Slice scripts can play the main atlas animation at its original frame rate, capture frames and replace symbol timelines. Character scripts can draw audio visualizers with streamed songs.
+- Replacing a V-Slice strumline from a script now keeps the chart's notes and receptors on the correct side.
+- Character Select scripts can now read, play and loop the current Girlfriend's atlas animations through `gfChill.anim`.
+- Scaled character animations on the results screen keep their position when other sprites load or update. Rotated and skewed groups now use the same bounds as V-Slice.
+- V-Slice scripts that move incoming notes now start from the correct lane, including the touch layout.
+- With the touch HUD enabled on PC, V-Slice mods now use their touch positions and input for extra notes. Desktop menus still keep their keyboard options.
+- V-Slice scripts that place notes and holds from a receptor's left edge now get the original layout width on touch screens, keeping them aligned with the arrows.
+- HScript releases one-shot Flixel signal listeners after they run and removes pending listeners when the script closes.
 - V-Slice scripts can change the symbols of a texture atlas character, like V-Slice 0.8's: `anim.hasAnimateAtlas`, `getSymbolElements` (hide or move them) and `replaceSymbolGraphic` (a mod's stage puts its own speaker under GF)
 - On phones, a mod's own fonts are used: they weren't found, and their texts had the phone's font (the Freeplay of a V-Slice mod with its own copy of a font)
 - With the touch controls, V-Slice scripts read the player's strumline as V-Slice has it on phones (its x, width, getXPos and scale): what a script puts between the receptors goes there, and a note it makes goes on the camera it gives it (note.camera)

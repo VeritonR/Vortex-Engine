@@ -23,13 +23,13 @@ class DarkMenu
 	 */
 	public static function addBackground(holder:FlxGroup):{picture:FlxSprite, icons:FlxBackdrop}
 	{
-		var ink:FlxSprite = new FlxSprite().makeGraphic(1, 1, Style.INK);
+		var ink:FlxSprite = new backend.MenuSurface().makeGraphic(1, 1, Style.INK);
 		ink.setGraphicSize(FlxG.width, FlxG.height);
 		ink.updateHitbox();
 		ink.scrollFactor.set();
 		holder.add(ink);
 
-		var picture:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		var picture:FlxSprite = new backend.MenuSurface(0, 0, true).loadGraphic(Paths.image('menuDesat'));
 		picture.antialiasing = ClientPrefs.data.antialiasing;
 		picture.color = Style.BACKGROUND;
 		picture.alpha = 0.55;
@@ -39,8 +39,8 @@ class DarkMenu
 		holder.add(picture);
 
 		// (darker at the top and the bottom)
-		// (one pixel wide, stretched: the same all along, so it's drawn on the bars of a wider window too, see backend.MenuSides)
-		var shade:FlxSprite = flixel.util.FlxGradient.createGradientFlxSprite(1, FlxG.height, [0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]);
+		var shade:FlxSprite = new backend.MenuSurface().loadGraphic(flixel.util.FlxGradient.createGradientBitmapData(1, FlxG.height,
+			[0xDD0A0A0B, 0x660A0A0B, 0x660A0A0B, 0xDD0A0A0B]));
 		shade.scale.x = FlxG.width;
 		shade.updateHitbox();
 		shade.scrollFactor.set();
