@@ -279,6 +279,10 @@ figcaption { font-size: 0.84rem; color: var(--text-faint); padding: 9px 12px; }
 	color: var(--text-faint);
 }
 .feature-list strong { color: var(--text); font-weight: 500; }
+/* numbered steps */
+ol.feature-list { counter-reset: step; }
+ol.feature-list li { counter-increment: step; padding-left: 26px; }
+ol.feature-list li::before { content: counter(step) '.'; color: var(--text-faint); }
 
 .shots-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 26px; }
 

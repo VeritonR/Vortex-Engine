@@ -89,7 +89,8 @@ class HxcInstance
 				{
 					case KVar(decl):
 						interp.level = level;
-						fields.set(field.name, (decl.expr != null) ? interp.evaluate(decl.expr) : null);
+						var empty:Dynamic = FlowInterp.typedEmptyMap(decl.expr, decl.type); //(`var list:Map<String, Int> = [];`)
+						fields.set(field.name, (empty != null) ? empty : ((decl.expr != null) ? interp.evaluate(decl.expr) : null));
 					default:
 				}
 			}

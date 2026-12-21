@@ -375,16 +375,34 @@ class FileUtilSandboxed
    * @param path The path to check.
    * @return Whether the path is protected.
    */
-  public static function isProtected(path:String, sanitizeFirst:Bool = true):Bool
+  public static function isProtected(path:String, sanitizeFirst:Bool = true, checkRoot:Bool = true):Bool
   {
     if (sanitizeFirst) path = sanitizePath(path);
-    @:privateAccess for (protected in FileUtilBase.PROTECTED_PATHS)
+    // (as 0.9: names are the same in any case on Windows and macOS)
+    #if (windows || mac)
+    path = path.toLowerCase();
+    #end
+    @:privateAccess for (entry in FileUtilBase.PROTECTED_PATHS)
     {
+      var protected:String = #if (windows || mac) entry.toLowerCase() #else entry #end;
       if (path == protected || (protected.contains('*') && path.startsWith(protected.substring(0, protected.indexOf('*')))))
       {
         return true;
       }
     }
+
+    #if sys
+    if (!checkRoot) return false;
+
+    // (0.9: files right in the game's folder are blocked, so a script can't put a DLL there, like version.dll)
+    var root:String = Path.removeTrailingSlashes(Path.normalize(FileUtilBase.gameDirectory));
+    var parent:String = Path.removeTrailingSlashes(Path.normalize(Path.directory(path)));
+    #if (windows || mac)
+    root = root.toLowerCase();
+    parent = parent.toLowerCase();
+    #end
+    if (parent == root && !(FileSystem.exists(path) && FileSystem.isDirectory(path))) return true;
+    #end
 
     return false;
   }
@@ -463,9 +481,9 @@ class FileUtilSandboxed
     return FileUtilBase.readBytesFromPath(sanitizePath(path));
   }
 
-  public static function browseFileReference(callback:(FileReference) -> Void):Void
+  public static function browseFileReference(callback:(FileReference) -> Void, ?typeFilter:Array<FileFilter>):Void
   {
-    FileUtilBase.browseFileReference(callback);
+    FileUtilBase.browseFileReference(callback, typeFilter);
   }
 
   public static function writeFileReference(path:String, data:String, callback:String->Void):Void

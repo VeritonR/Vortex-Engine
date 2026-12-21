@@ -61,6 +61,34 @@ class VSliceScripts
 	static var facade:funkin.play.PlayState = null;
 
 	/**
+	 * If a mod says it was made for a V-Slice older than 0.9 (its api_version), or has none: what some values changed meaning since.
+	 */
+	public static function madeBefore09(mod:String):Bool
+	{
+		#if MODS_ALLOWED
+		if(mod == null || mod.length < 1) return true;
+		var metadata:Dynamic = @:privateAccess funkin.modding.PolymodHandler.modFileSystem.getMetadata(mod);
+		if(metadata == null || metadata.apiVersion == null) return true;
+		var version:thx.semver.Version = metadata.apiVersion;
+		return version.major == 0 && version.minor < 9;
+		#else
+		return true;
+		#end
+	}
+
+	/**
+	 * If the song's V-Slice scripts let the player pause now (0.9 Preview 5's `gameplayState.mayPauseGame`). Its rules are for V-Slice
+	 * songs; a script turning `allowPause` off is listened to on any song. It never lets pause what the engine doesn't.
+	 */
+	public static function mayPause():Bool
+	{
+		if(facade == null) return true;
+		var state:funkin.play.GameplayStateMachine = @:privateAccess facade._gameplayState;
+		if(!active || modulesOnly) return state == null || state.allowPause;
+		return facade.gameplayState.mayPauseGame;
+	}
+
+	/**
 	 * The player of V-Slice 0.9's cutscenes while it's playing a queue of them (see `funkin.play.cutscene.CutscenePlayer`), null otherwise:
 	 * the pause menu has their options then.
 	 */
@@ -315,11 +343,8 @@ class VSliceScripts
 	static function loadModScripts(mod:String):Int
 	{
 		#if MODS_ALLOWED
-		var count = 0;
 		var files = modFiles(mod);
-		for(path in files.source) if(HxcRuntime.isImportFile(path)) HxcRuntime.loadFile(path);
-		for(path in files.source) if(!HxcRuntime.isImportFile(path)) count += HxcRuntime.loadFile(path);
-		return count;
+		return HxcRuntime.loadFiles(files.source, mod == PolymodCompat.BASE_MOD ? baseSources : null);
 		#else
 		return 0;
 		#end
@@ -328,6 +353,27 @@ class VSliceScripts
 	static var scriptFiles:Map<String, {source:Array<String>, compiled:Array<String>}> = [];
 
 	#if MODS_ALLOWED
+	// Only the generated pack is constant between module reloads. A worker owns
+	// its local copy until publication. A late result can only reach its own queue.
+	static var baseSources:Map<String, String>;
+	static var pendingBase:sys.thread.Deque<Map<String, String>>;
+
+	public static function prepareBase(pool:sys.thread.FixedThreadPool):Void
+	{
+		if(baseSources == null && pendingBase == null)
+		{
+			var paths = modFiles(PolymodCompat.BASE_MOD).source;
+			var ready = pendingBase = new sys.thread.Deque<Map<String, String>>();
+			pool.run(() -> {
+				var sources:Map<String, String> = [];
+				for(path in paths)
+					try sources.set(path, File.getContent(path)) catch(_:Dynamic) {} // Normal loader retries and reports errors.
+				ready.add(sources);
+			});
+		}
+		#if lime_cffi ModFonts.prepareBase(pool); #end
+	}
+
 	static function modFiles(mod:String)
 	{
 		var files = scriptFiles.get(mod);
@@ -335,9 +381,12 @@ class VSliceScripts
 		{
 			var compiled = [];
 			var source = HxcRuntime.findFiles(Paths.mods('$mod/scripts'), null, null, compiled);
-			HxcRuntime.findFiles(Paths.mods(mod), ['scripts'], source, compiled);
+			// (the rest of the mod's folders too: V-Slice reads scripts wherever they are. Not the base game's own V-Slice content, made by
+			// art/tools/BuildVSliceBase.hx with all of its scripts in "scripts": its 228 other folders took 32 ms to go through for none)
+			if(mod != PolymodCompat.BASE_MOD) HxcRuntime.findFiles(Paths.mods(mod), ['scripts'], source, compiled);
 			compiled.sort(Reflect.compare);
-			files = {source: source, compiled: compiled};
+			// (one file per name, the one made for this platform: see `CppiaTarget`)
+			files = {source: source, compiled: CppiaTarget.select(compiled)};
 			scriptFiles.set(mod, files);
 		}
 		return files;
@@ -731,6 +780,12 @@ class VSliceScripts
 			if(!states.LoadingState.songFromParams(params)) return null;
 			return new states.PlayState();
 		});
+		// (V-Slice 0.8's took `cancelable` third, 0.9's `typing` then `cancelable`: three of them from a mod made for 0.8 are the old way)
+		HxcRuntime.constructors.set('funkin.modding.events.DialogueScriptEvent', function(args:Array<Dynamic>):Dynamic
+		{
+			if(args.length != 3 || !madeBefore09(HxcRuntime.constructingMod)) return null;
+			return new funkin.modding.events.ScriptEvent.DialogueScriptEvent(args[0], args[1], false, args[2]);
+		});
 		HxcRuntime.constructors.set('objects.StrumNote', function(args:Array<Dynamic>):Dynamic
 		{
 			if(args.length < 3 || !Std.isOfType(args[0], funkin.play.notes.notestyle.NoteStyle)) return null;
@@ -962,8 +1017,9 @@ class VSliceScripts
 		{
 			var sprite:FlxSprite = args[0];
 			var color:FlxColor = (args.length > 3 && args[3] != null) ? args[3] : FlxColor.WHITE;
-			sprite.makeGraphic(1, 1, color);
-			sprite.scale.set(args[1], args[2]);
+			// (as `FunkinSprite.makeSolidColor()`: V-Slice's 2x2 graphic at half the scale)
+			sprite.frames = funkin.graphics.FunkinSprite.solidColorGraphic(color).imageFrame;
+			sprite.scale.set(args[1] / 2.0, args[2] / 2.0);
 			sprite.updateHitbox();
 			return sprite;
 		}));
@@ -1501,6 +1557,11 @@ class VSliceScripts
 		// loaded for the mod's songs too (the V-Slice content that comes with the engine), and the mod's own take the place of the ones
 		// that have the same name. A mod with no scripts at all still has V-Slice's own song events to be run by this.
 		songMod = modulesOnly ? null : mod;
+		if(!modulesOnly && pendingBase != null)
+		{
+			baseSources = pendingBase.pop(false);
+			pendingBase = null;
+		}
 		loadCompiled(everySong.concat(modulesOnly || everySong.contains(mod) ? [] : [mod]));
 		#if lime_cffi
 		ModFonts.use((modulesOnly ? [] : [mod]).concat(everySong));
@@ -1530,7 +1591,7 @@ class VSliceScripts
 			modulesOnly = false;
 			return;
 		}
-		if(!modulesOnly && mod != PolymodCompat.BASE_MOD) HxcRuntime.loadFolder(Paths.mods(PolymodCompat.BASE_MOD + '/scripts'));
+		if(!modulesOnly && mod != PolymodCompat.BASE_MOD) loadModScripts(PolymodCompat.BASE_MOD);
 		// Utility mods can also provide shared song scripts.
 		for (other in owners.shared)
 		{
@@ -2460,6 +2521,11 @@ class VSliceScripts
 		missedStateChange = [];
 		globalModulesByMod.clear();
 		scriptFiles.clear();
+		#if MODS_ALLOWED
+		pendingBase = null;
+		baseSources = null;
+		#if lime_cffi ModFonts.clearCache(); #end
+		#end
 		addedModules = new haxe.ds.ObjectMap();
 		var previous = sessionModules;
 		sessionModules = [];
@@ -2704,6 +2770,10 @@ class VSliceScripts
 
 		// then the dialogue being shown, its script if it has one, like on V-Slice
 		if(game != null && game.conversation != null) tellObject(game.conversation, event);
+
+		// (0.9 Preview 5: what happens to a queue of cutscenes, to the queue itself, after the scripts above could cancel it)
+		if(facade != null && @:privateAccess facade._cutscenePlayer != null && Std.isOfType(event, CutsceneQueueScriptEvent))
+			@:privateAccess facade._cutscenePlayer.callEvent(event);
 
 		// (0.9: and the cutscene it's playing. What happens to a cutscene it's told by itself, see funkin.play.cutscene.Cutscene)
 		if(facade != null && @:privateAccess facade._cutscenePlayer != null && !Std.isOfType(event, CutsceneScriptEvent) && !Std.isOfType(event, DialogueScriptEvent))

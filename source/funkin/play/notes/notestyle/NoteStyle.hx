@@ -86,6 +86,17 @@ class NoteStyle
 		return funkin.assets.Paths.file(id, 'png', false, library).orNull();
 	}
 
+	/**
+	 * The receptors' picture as the style file has it (library included), its fallback's when it has none, "" when none has one
+	 * (0.9 Preview 5).
+	 */
+	public function getStrumlineAssetPathRaw():String
+	{
+		var path:String = rawAssetPath('noteStrumline');
+		if(path == null || StringTools.trim(path) == '') return (fallback != null) ? fallback.getStrumlineAssetPathRaw() : '';
+		return path;
+	}
+
 	public function getStrumlineAssetPath(raw:Bool = false):String
 	{
 		var path:String = rawAssetPath('noteStrumline');
@@ -749,12 +760,30 @@ class NoteStyle
 	 * Adds "static", "press", "confirm" and "confirm-hold" of a direction to a sprite with the strumline's frames. The engine's receptors
 	 * already get them with their frames, by `applyStrumlineFrames()`.
 	 */
-	public function applyStrumlineAnimations(target:Dynamic, ?direction:Dynamic):Void
+	public function applyStrumlineAnimations(target:Dynamic, ?direction:Dynamic, ?renderType:String):Void
 	{
 		if(Std.isOfType(target, objects.StrumNote)) return;
+		// (0.9: the kind of picture the receptor has, "sparrow" or "animateatlas". 0.8 didn't give it: the style's own)
+		if(renderType == null) renderType = getStrumlineRenderType();
+		var animations:Array<Dynamic> = getStrumlineAnimationData(directionOf(direction));
+		if(renderType == 'animateatlas')
+		{
+			funkin.util.assets.FlxAnimationUtil.addTextureAtlasAnimations(target, animations);
+			return;
+		}
+		if(renderType != 'sparrow') return;
 		var sprite:FlxSprite = Std.downcast(target, FlxSprite);
 		if(sprite == null || sprite.frames == null) return;
-		funkin.util.assets.FlxAnimationUtil.addAtlasAnimations(sprite, getStrumlineAnimationData(directionOf(direction)));
+		funkin.util.assets.FlxAnimationUtil.addAtlasAnimations(sprite, animations);
+	}
+
+	/**
+	 * The kind of picture of the receptors (0.9): "sparrow" (a spritesheet) or "animateatlas", the fallback's when the style has none.
+	 */
+	public function getStrumlineRenderType():String
+	{
+		var type:Dynamic = partValue('noteStrumline', 'renderType');
+		return (type != null) ? Std.string(type) : 'sparrow';
 	}
 
 	// A direction given as its number or its name ("left", "down", "up", "right")
@@ -913,6 +942,26 @@ class NoteStyle
 
 	public function isSplashAnimated():Bool return partValue('noteSplash', 'animated') == true;
 	public function getSplashScale():Float return partScale('noteSplash');
+
+	// (0.9 Preview 5: each part's own value, then its fallback's, then the default)
+	public function isNotePixel():Bool return isPartPixel('note');
+	public function isStrumlinePixel():Bool return isPartPixel('noteStrumline');
+	public function isSplashPixel():Bool return isPartPixel('noteSplash');
+	public function isHoldCoverPixel():Bool return isPartPixel('holdNoteCover');
+	public function getHoldCoverScale():Float return partScale('holdNoteCover');
+
+	public function getSplashAlpha():Float
+	{
+		var alpha:Dynamic = partValue('noteSplash', 'alpha');
+		return (alpha != null) ? alpha : 1.0;
+	}
+
+	// (in the splash's "data", like its animations)
+	public function getSplashBlendMode():String
+	{
+		var mode:Dynamic = partAnimation('noteSplash', 'blendMode');
+		return (mode != null) ? Std.string(mode) : 'normal';
+	}
 	public function getSplashOffsets():Array<Float> return offsetsOf('noteSplash');
 	public function getSplashFramerate():Int
 	{

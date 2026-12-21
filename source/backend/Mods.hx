@@ -191,13 +191,15 @@ class Mods
 	private static function updateModList()
 	{
 		#if MODS_ALLOWED
-		PolymodCompat.refresh();
+		PolymodCompat.refresh(true);
 
 		// Find all that are already ordered
 		var list:Array<Array<Dynamic>> = [];
 		var added:Array<String> = [];
+		var previous:String = null;
 		try {
-			for (mod in CoolUtil.coolTextFile('modsList.txt'))
+			if(FileSystem.exists('modsList.txt')) previous = File.getContent('modsList.txt');
+			for (mod in (previous == null ? [] : CoolUtil.listFromString(previous)))
 			{
 				var dat:Array<String> = mod.split("|");
 				var folder:String = dat[0];
@@ -231,7 +233,7 @@ class Mods
 			fileStr += values[0] + '|' + (values[1] ? '1' : '0');
 		}
 
-		File.saveContent('modsList.txt', fileStr);
+		if(fileStr != previous) File.saveContent('modsList.txt', fileStr);
 		updatedOnState = true;
 		//trace('Saved modsList.txt');
 		#end

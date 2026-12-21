@@ -177,6 +177,7 @@ class ScriptTypesMacro
 
 		Sys.println('ScriptTypesMacro: ' + Lambda.count(made) + ' abstracts and ' + typedefs.length + ' typedefs for scripts');
 		var pos:Position = Context.currentPos();
+		var optional:String = optionalArgs(types);
 		var values:Array<Expr> = [for (entry in entries) {expr: EConst(CString(entry)), pos: pos}];
 		var list:Expr = {expr: EArrayDecl(values), pos: pos};
 		Context.defineType({
@@ -190,8 +191,54 @@ class ScriptTypesMacro
 				 * Paths of types scripts import, each followed by what it is: "class:(name)", "enum:(name)" or "type" (only a type).
 				 */
 				public static function list():Array<String> return $list;
+
+				/**
+				 * The functions of the game's classes whose last arguments can be left out, for compiled scripts (see
+				 * `funkin.modding.CppiaScripts.requiredArgs()`): "class.function:how many it needs" between ";".
+				 */
+				public static function optionalArgs():String return $v{optional};
 			}).fields
 		});
+	}
+
+	// Each public function (static or not) of the classes of V-Slice's and Flixel's packages whose last arguments are optional, with
+	// how many come before those: a module compiled with another version of a function (V-Slice 0.8 passing one more, 0.9 one less)
+	// can be given the ones it left out.
+	static function optionalArgs(types:Array<ModuleType>):String
+	{
+		var entries:Array<String> = [];
+		for (type in types)
+		{
+			var c:ClassType = switch(type) { case TClassDecl(ref): ref.get(); default: null; }
+			if(c == null || c.isPrivate || c.isExtern || c.isInterface || !(c.pack[0] == 'funkin' || c.pack[0] == 'flixel')) continue;
+			var name:String = c.pack.concat([c.name]).join('.');
+			// (a class's own constructor is always listed, even with nothing optional: one that has none uses the one it extends,
+			// found by going up the classes, see CppiaScripts.requiredArgs)
+			var constructor:ClassField = (c.constructor != null) ? c.constructor.get() : null;
+			if(constructor != null && constructor.isPublic)
+				switch(constructor.type.follow())
+				{
+					case TFun(args, _):
+						var needed:Int = args.length;
+						while(needed > 0 && args[needed - 1].opt) needed--;
+						entries.push(name + '.new:' + needed);
+					default:
+				}
+			for (fields in [c.fields.get(), c.statics.get()])
+				for (field in fields)
+				{
+					if(!field.isPublic || !field.kind.match(FMethod(MethNormal | MethInline | MethDynamic))) continue;
+					switch(field.type.follow())
+					{
+						case TFun(args, _):
+							var needed:Int = args.length;
+							while(needed > 0 && args[needed - 1].opt) needed--;
+							if(needed < args.length) entries.push(name + '.' + field.name + ':' + needed);
+						default:
+					}
+				}
+		}
+		return entries.join(';');
 	}
 
 	// The values and static functions of an abstract, for its class

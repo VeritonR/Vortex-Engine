@@ -267,10 +267,15 @@ class DialogueScriptEvent extends ScriptEvent
 	 */
 	public var typing:Bool = false;
 
-	public function new(type:String, conversation:Dynamic, cancelable:Bool = true)
+	/**
+	 * Made like on V-Slice 0.9 (`typing`, then `cancelable`). A 0.8 script gave `cancelable` third: see the constructor
+	 * VSliceScripts puts for its scripts, which looks at the mod's api_version.
+	 */
+	public function new(type:String, conversation:Dynamic, ?typing:Null<Bool>, ?cancelable:Null<Bool>)
 	{
-		super(type, cancelable);
+		super(type, cancelable != false);
 		this.conversation = conversation;
+		this.typing = typing == true;
 	}
 
 	override public function toString():String
@@ -292,6 +297,23 @@ class CutsceneScriptEvent extends ScriptEvent
 
 	override public function toString():String
 		return 'CutsceneScriptEvent(type=$type, cutscene=$cutscene)';
+}
+
+/**
+ * What happens to a queue of cutscenes (0.9 Preview 5): it starts, goes to its next cutscene or ends. Canceling it stops that.
+ */
+class CutsceneQueueScriptEvent extends ScriptEvent
+{
+	public var queue(default, null):funkin.play.cutscene.CutsceneQueue;
+
+	public function new(type:String, queue:funkin.play.cutscene.CutsceneQueue, cancelable:Bool = true)
+	{
+		super(type, cancelable);
+		this.queue = queue;
+	}
+
+	override public function toString():String
+		return 'CutsceneQueueScriptEvent(type=$type, cutscene=$queue)';
 }
 
 class FocusScriptEvent extends ScriptEvent

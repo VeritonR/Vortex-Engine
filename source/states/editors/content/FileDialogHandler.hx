@@ -143,7 +143,7 @@ class FileDialogHandler extends FlxBasic
 	{
 		removeEvents();
 		this.completed = true;
-		if(onCancel != null) onError();
+		if(onCancel != null) onCancel(); //(it called onError, which may not be there, and onCancel never)
 	}
 
 	function onErrorFn(_)

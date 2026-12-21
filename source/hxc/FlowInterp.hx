@@ -24,10 +24,52 @@ class FlowInterp extends Interp
 	static inline final CONTINUE:Int = 2;
 	static inline final RETURN:Int = 3;
 
+	/**
+	 * The empty map a declaration with a Map type starts with when it's given `[]` (`var list:Map<String, Int> = [];`), as Haxe and
+	 * Polymod do (its `exprWithType`): Int keys make an IntMap, String keys a StringMap, the others an ObjectMap. Null when it isn't one
+	 * (then `[]` is an empty array, as without the type).
+	 */
+	public static function typedEmptyMap(value:Expr, type:CType):Dynamic
+	{
+		if(value == null || type == null) return null;
+		switch(Tools.expr(value))
+		{
+			case EArrayDecl(items) if(items.length == 0):
+			default: return null;
+		}
+		switch(type)
+		{
+			case CTPath(path) if(path.name == 'Map' || path.sub == 'Map'):
+				var key:String = null;
+				if(path.params != null && path.params.length > 0)
+					switch(path.params[0])
+					{
+						case CTPath(keyPath): key = keyPath.name;
+						default:
+					}
+				return switch(key)
+				{
+					case 'Int': new Map<Int, Dynamic>();
+					case 'String': new Map<String, Dynamic>();
+					default: new haxe.ds.ObjectMap<Dynamic, Dynamic>();
+				}
+			default:
+				return null;
+		}
+	}
+
 	override public function expr(e:Expr):Dynamic
 	{
 		switch(Tools.expr(e))
 		{
+			// `var list:Map<String, Int> = [];` (see `typedEmptyMap()`)
+			case EVar(name, type, value, isConst) if(type != null && value != null && Tools.expr(value).match(EArrayDecl([]))):
+				var empty:Dynamic = typedEmptyMap(value, type);
+				if(empty == null) return super.expr(e);
+				declared.push({n: name, old: locals.get(name)});
+				locals.set(name, {r: empty, const: (isConst == true)});
+				return null;
+
 			case EReturn(value):
 				#if hscriptPos curExpr = e; #end
 				var result:Dynamic = (value == null) ? null : expr(value);
@@ -108,11 +150,12 @@ class FlowInterp extends Interp
 			case EMeta(name, _, declaration) if(name == STATIC_LOCAL):
 				switch(Tools.expr(declaration))
 				{
-					case EVar(name, _, value, isConst):
+					case EVar(name, type, value, isConst):
 						var shared:LocalVar = staticLocals.get(declaration);
 						if(shared == null)
 						{
-							shared = {r: (value == null) ? null : expr(value), const: (isConst == true)};
+							var empty:Dynamic = typedEmptyMap(value, type);
+							shared = {r: (empty != null) ? empty : ((value == null) ? null : expr(value)), const: (isConst == true)};
 							staticLocals.set(declaration, shared);
 						}
 						declared.push({n: name, old: locals.get(name)});

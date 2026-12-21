@@ -104,7 +104,7 @@ class PolymodCompat
 	/**
 	 * Looks for the Polymod mods inside the mods folder again.
 	 */
-	public static function refresh():Void
+	public static function refresh(reuseBase:Bool = false):Void
 	{
 		var found:Map<String, Array<String>> = [];
 		var ids:Map<String, String> = [];
@@ -133,7 +133,11 @@ class PolymodCompat
 				found.set(folder, [for (library in libraryFolders) if(FileSystem.exists(path + library) && FileSystem.isDirectory(path + library)) library]);
 			}
 		}
-		baseLibraries = indexBaseLibraries(found.get(BASE_MOD));
+		// State changes still rescan external mods. Only the generated pack has a fixed layout.
+		var previous = mods == null ? null : mods.get(BASE_MOD);
+		var libraries = found.get(BASE_MOD);
+		if(!reuseBase || baseLibraries == null || previous == null || libraries == null || previous.join('/') != libraries.join('/'))
+			baseLibraries = indexBaseLibraries(libraries);
 		mods = found;
 		modIds = ids;
 		modNeeds = needs;
@@ -189,6 +193,7 @@ class PolymodCompat
 		#if HSCRIPT_ALLOWED funkin.data.story.level.LevelRegistry.instance.clearCache(); #end
 		contextNow = null;
 		baseWeekSongs = null;
+		if(!keepUnchanged) baseLibraries = null; // Full lookup until the next refresh after a hot reload.
 		var kept:Map<String, PolymodData> = [];
 		if(keepUnchanged)
 		{
@@ -1220,9 +1225,13 @@ class PolymodCompat
 			var chartPath:String = source.variation.chartPath;
 			var metadataPath:String = source.variation.metadataPath;
 
-			// as they are on the disk right now
-			var chart:Dynamic = parseFile(chartPath);
-			var original:Dynamic = parseFile(metadataPath);
+			// as they are on the disk right now, and as they were loaded to be edited: with what other mods add to them (`_merge`,
+			// see PolymodMerge). The changes are worked out on the second one, but only written on the first: what the other mods add
+			// is theirs and stays out of the file
+			var chartText:String = readText(chartPath);
+			var metadataText:String = readText(metadataPath);
+			var chart:Dynamic = parseText(PolymodMerge.applyToPath(chartPath, chartText));
+			var original:Dynamic = parseText(PolymodMerge.applyToPath(metadataPath, metadataText));
 			var metadata:Dynamic = migrateMetadata(original, metadataPath);
 			if(chart == null || metadata == null) return {message: 'Could not read the V-Slice files of the song!', error: true};
 
@@ -1233,20 +1242,46 @@ class PolymodCompat
 			var result = VSliceConvert.updateChart(metadata, chart, source.difficultyId, fresh, song);
 			if(!result.chartChanged && !result.metadataChanged) return {message: 'Nothing was changed, the V-Slice files were left as they are.', error: false};
 
-			var saved:Array<String> = [];
-			if(result.chartChanged)
+			var chartOut:String = result.chartChanged ? printChart(chart) : null;
+			if(result.metadataChanged && original != metadata) metadata = legacyEditorMetadata(original, metadata, priorPlayer, result.changes);
+			var metadataOut:String = result.metadataChanged ? printMetadata(metadata) : null;
+
+			var patchedBy:Array<String> = [];
+			for (owner in PolymodMerge.patchOwners(chartPath).concat(PolymodMerge.patchOwners(metadataPath)))
+				if(!patchedBy.contains(owner)) patchedBy.push(owner);
+			if(patchedBy.length > 0)
 			{
-				backupFile(chartPath);
-				File.saveContent(chartPath, states.editors.content.PsychJsonPrinter.print(chart, ['events', 'notes', 'scrollSpeed']));
-				saved.push(haxe.io.Path.withoutDirectory(chartPath));
+				// the same changes made again on the files without what the other mods add
+				var rawChart:Dynamic = parseText(chartText);
+				var rawOriginal:Dynamic = parseText(metadataText);
+				var rawMetadata:Dynamic = migrateMetadata(rawOriginal, metadataPath);
+				var rawPlayer:String = (rawMetadata != null && rawMetadata.playData != null && rawMetadata.playData.characters != null) ? rawMetadata.playData.characters.player : null;
+				var rawResult = (rawChart != null && rawMetadata != null) ? VSliceConvert.updateChart(rawMetadata, rawChart, source.difficultyId, fresh, song) : null;
+				if(rawResult != null)
+				{
+					chartOut = rawResult.chartChanged ? printChart(rawChart) : null;
+					if(rawResult.metadataChanged && rawOriginal != rawMetadata) rawMetadata = legacyEditorMetadata(rawOriginal, rawMetadata, rawPlayer, rawResult.changes);
+					metadataOut = rawResult.metadataChanged ? printMetadata(rawMetadata) : null;
+				}
+
+				// only if, with what the others add put on top again, they are what was edited: otherwise the change can't be told
+				// apart from what the other mods add (like a note one of them adds, moved), and nothing is saved
+				var chartAfter:Dynamic = parseText(PolymodMerge.applyToPath(chartPath, (chartOut != null) ? chartOut : chartText));
+				var metadataAfter:Dynamic = parseText(PolymodMerge.applyToPath(metadataPath, (metadataOut != null) ? metadataOut : metadataText));
+				if(rawResult == null || !sameJson(chartAfter, chart) || !sameJson(metadataAfter, metadata))
+					return {message: 'Not saved: these V-Slice files are also changed by ' + patchedBy.join(', ') + ' (with "_merge"), and the changes ('
+						+ result.changes.join(', ') + ') could not be put apart from theirs. The files were left as they are.', error: true};
+				if(chartOut == null && metadataOut == null)
+					return {message: 'Nothing was changed, the V-Slice files were left as they are.', error: false};
 			}
-			if(result.metadataChanged)
-			{
-				if(original != metadata) metadata = legacyEditorMetadata(original, metadata, priorPlayer, result.changes);
-				backupFile(metadataPath);
-				File.saveContent(metadataPath, states.editors.content.PsychJsonPrinter.print(metadata, ['characters', 'difficulties', 'timeChanges']));
-				saved.push(haxe.io.Path.withoutDirectory(metadataPath));
-			}
+
+			var writes:Array<{path:String, text:String}> = [];
+			if(chartOut != null) writes.push({path: chartPath, text: chartOut});
+			if(metadataOut != null) writes.push({path: metadataPath, text: metadataOut});
+			for (write in writes) backupFile(write.path);
+			var failed:String = CoolUtil.saveFilesTogether(writes);
+			if(failed != null) return {message: 'Error saving the V-Slice files, they were left as they were: $failed', error: true};
+			var saved:Array<String> = [for (write in writes) haxe.io.Path.withoutDirectory(write.path)];
 
 			clearCache();
 			return {message: 'Saved to the V-Slice files of "${source.mod}": ' + saved.join(' and ') + ' (' + result.changes.join(', ') + ')', error: false};
@@ -1257,6 +1292,74 @@ class PolymodCompat
 			return {message: 'Error saving the V-Slice files: $e', error: true};
 		}
 	}
+
+	static function printChart(chart:Dynamic):String
+		return states.editors.content.PsychJsonPrinter.print(chart, ['events', 'notes', 'scrollSpeed']);
+
+	static function printMetadata(metadata:Dynamic):String
+		return states.editors.content.PsychJsonPrinter.print(metadata, ['characters', 'difficulties', 'timeChanges']);
+
+	// A file's text, without the UTF-8 BOM
+	static function readText(path:String):String
+	{
+		try
+		{
+			var raw:String = File.getContent(path);
+			if(raw != null && raw.fastCodeAt(0) == 0xFEFF) raw = raw.substr(1);
+			return raw;
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not read "$path": $e');
+		}
+		return null;
+	}
+
+	static function parseText(raw:String):Dynamic
+	{
+		if(raw == null) return null;
+		try
+		{
+			return Json.parse(raw);
+		}
+		catch(e:Dynamic)
+		{
+			try
+			{
+				return tjson.TJSON.parse(raw); //more forgiving with hand written files
+			}
+			catch(e:Dynamic) {}
+		}
+		return null;
+	}
+
+	/**
+	 * If two parsed JSON values are the same (the order of the fields doesn't matter, 1 and 1.0 are the same number).
+	 */
+	public static function sameJson(a:Dynamic, b:Dynamic):Bool
+	{
+		if(a == null || b == null) return a == b;
+		if(isNumber(a) || isNumber(b)) return isNumber(a) && isNumber(b) && Math.abs((a:Float) - (b:Float)) < 0.0000001;
+		if(Std.isOfType(a, String) || Std.isOfType(a, Bool)) return a == b;
+		if(Std.isOfType(a, Array))
+		{
+			if(!Std.isOfType(b, Array)) return false;
+			var first:Array<Dynamic> = a;
+			var second:Array<Dynamic> = b;
+			if(first.length != second.length) return false;
+			for (i in 0...first.length) if(!sameJson(first[i], second[i])) return false;
+			return true;
+		}
+		if(Std.isOfType(b, Array) || Std.isOfType(b, String) || Std.isOfType(b, Bool)) return false;
+		var fields:Array<String> = Reflect.fields(a);
+		if(fields.length != Reflect.fields(b).length) return false;
+		for (field in fields)
+			if(!Reflect.hasField(b, field) || !sameJson(Reflect.field(a, field), Reflect.field(b, field))) return false;
+		return true;
+	}
+
+	static inline function isNumber(value:Dynamic):Bool
+		return Std.isOfType(value, Int) || Std.isOfType(value, Float);
 
 	static function backupFile(path:String):Void
 	{

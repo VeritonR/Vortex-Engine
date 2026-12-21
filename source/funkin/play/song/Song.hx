@@ -621,7 +621,10 @@ class SongDifficulty
 	public var loadingScreen:Null<String> = null;
 	public var discordRPCImage:Null<String> = null;
 
-	public function new(song:Song, difficulty:String, variation:String, notes:Array<SongNoteData>)
+	/**
+	 * (`notes`: V-Slice 0.9 makes one with three arguments, its notes put later)
+	 */
+	public function new(song:Song, difficulty:String, variation:String, ?notes:Array<SongNoteData>)
 	{
 		this.song = song;
 		this.difficulty = difficulty;
@@ -676,8 +679,15 @@ class SongDifficulty
 	/**
 	 * Plays an instrumental as the music (`instId` "erect" is "Inst-erect.ogg").
 	 */
-	public function playInst(volume:Float = 1.0, instId:String = '', looped:Bool = false):Void
+	public function playInst(?volume:Dynamic, instId:String = '', looped:Bool = false):Void
 	{
+		// (0.9's is `playInst(instId)`, at full volume and not looped; 0.8's `(volume, instId, looped)`)
+		if(Std.isOfType(volume, String))
+		{
+			instId = volume;
+			volume = null;
+		}
+		if(volume == null) volume = 1.0;
 		var suffix:String = (instId != null && instId != '') ? '-$instId' : '';
 		var sound:openfl.media.Sound = (suffix != '') ? funkin.Paths.inst(song.id, suffix) : getInstPath();
 		if(sound == null) return;

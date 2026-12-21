@@ -15,6 +15,25 @@ import sys.io.File;
  */
 class ModFonts
 {
+	static inline final BASE = PolymodCompat.BASE_FOLDER + '/fonts';
+	static var pending:sys.thread.Deque<Array<FontInfo>>;
+
+	// Only read names on the worker. OpenFL objects and the registry stay on the main thread.
+	public static function prepareBase(pool:sys.thread.FixedThreadPool):Void
+	{
+		if(folders.exists(BASE) || pending != null) return;
+		var ready = pending = new sys.thread.Deque<Array<FontInfo>>();
+		pool.run(() -> {
+			try ready.add(read(BASE)) catch(_:Dynamic) {} // Fall back to normal discovery.
+		});
+	}
+
+	public static function clearCache():Void
+	{
+		pending = null;
+		folders.clear();
+	}
+
 	// By the folder they're in, which is looked at once
 	static var folders:Map<String, Array<ModFont>> = [];
 	static var used:Array<ModFont> = [];
@@ -25,12 +44,18 @@ class ModFonts
 	public static function use(mods:Array<String>):Void
 	{
 		var paths:Array<String> = [for (mod in mods) Paths.mods('$mod/fonts')];
-		paths.push(PolymodCompat.BASE_FOLDER + '/fonts');
+		if(!paths.contains(BASE)) paths.push(BASE);
+		var prepared = pending == null ? null : pending.pop(false);
+		pending = null;
 
 		var fonts:Array<ModFont> = [];
 		for (folder in paths)
 		{
-			if(!folders.exists(folder)) folders.set(folder, read(folder));
+			if(!folders.exists(folder))
+			{
+				var names = (folder == BASE && prepared != null) ? prepared : read(folder);
+				folders.set(folder, [for(info in names) new ModFont(info.family, info.path)]);
+			}
 			for (font in folders.get(folder)) fonts.push(font);
 		}
 		// (after the ones there are: the engine's own come first)
@@ -42,9 +67,9 @@ class ModFonts
 		used = fonts;
 	}
 
-	static function read(folder:String):Array<ModFont>
+	static function read(folder:String):Array<FontInfo>
 	{
-		var fonts:Array<ModFont> = [];
+		var fonts:Array<FontInfo> = [];
 		if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) return fonts;
 
 		for (file in FileSystem.readDirectory(folder))
@@ -63,7 +88,7 @@ class ModFonts
 			}
 			if(name == null || name.family == null || name.family.length < 1) continue;
 
-			var font:ModFont = new ModFont(name.family, path);
+			var font:FontInfo = {family: name.family, path: path};
 			// (several files can be of one family: its regular one is the one called just like it)
 			if(name.style == null || name.style.toLowerCase() == 'regular') fonts.unshift(font);
 			else fonts.push(font);
@@ -91,7 +116,11 @@ class ModFonts
 				input.readInt32();
 				var offset:Int = input.readInt32();
 				input.readInt32();
-				if(tag == 'name') start = offset;
+				if(tag == 'name')
+				{
+					start = offset;
+					break;
+				}
 			}
 			if(start < 0)
 			{
@@ -174,4 +203,6 @@ class ModFont extends Font
 		return __initialized;
 	}
 }
+
+private typedef FontInfo = {family:String, path:String};
 #end

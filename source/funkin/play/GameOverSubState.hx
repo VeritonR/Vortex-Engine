@@ -112,7 +112,15 @@ class GameOverSubState
 		var end:String = find('music', s -> ['gameplay/gameover/gameOverEnd$s', 'gameOverEnd$s', '$own/game-over$s/game-over$s-end'], suffix);
 		GameOverSubstate.loopSoundName = givenLoop = (loop != null && (suffix.length > 0 || loop.startsWith('gameplay/'))) ? loop : defaultLoop;
 		GameOverSubstate.endSoundName = givenEnd = (end != null && (suffix.length > 0 || end.startsWith('gameplay/'))) ? end : defaultEnd;
+		// (played once before the loop, like V-Slice's "gameOverStart(suffix)", 0.9's "game-over(suffix)-start")
+		var start:String = find('music', s -> ['gameplay/gameover/gameOverStart$s', 'gameOverStart$s', '$own/game-over$s/game-over$s-start'], suffix);
+		startMusicName = (start != null && (suffix.length > 0 || start.startsWith('gameplay/'))) ? start : null;
 	}
+
+	/**
+	 * The music played once before the game over's loop, null when it has none (V-Slice's "starting" music).
+	 */
+	public static var startMusicName:String = null;
 
 	/**
 	 * Suffix of the sound of the character dying: "fnf_loss_sfx(suffix)", 0.9's "loss-sfx(suffix)" of the player the character is of.
@@ -145,6 +153,8 @@ class GameOverSubState
 		#if HSCRIPT_ALLOWED
 		if(!backend.VSliceScripts.active) return;
 		if(givenLoop == null || (GameOverSubstate.loopSoundName == givenLoop && GameOverSubstate.endSoundName == givenEnd)) findMusic();
+		// (a script chose the loop itself: it's played from its start)
+		else startMusicName = null;
 		if(givenDeath == null || GameOverSubstate.deathSoundName == givenDeath) findDeathSound();
 		#end
 	}
@@ -161,6 +171,7 @@ class GameOverSubState
 		}
 		if(defaultDeath != null) GameOverSubstate.deathSoundName = defaultDeath;
 		defaultLoop = defaultEnd = defaultDeath = null;
+		startMusicName = null;
 		givenLoop = givenEnd = givenDeath = null;
 
 		animationSuffix = '';

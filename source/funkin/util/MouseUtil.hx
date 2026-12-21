@@ -47,8 +47,19 @@ class MouseUtil
    * @param intensityMult The intensity multiplier, defaults to 0.1
    * @param customWheel If specified, use a custom override value for the scroll wheel.
    */
-  public static function mouseWheelZoom():Void
+  public static function mouseWheelZoom(?intensityMult:Float, customWheel:Float = 0):Void
   {
-    if (FlxG.mouse.wheel != 0) FlxG.camera.zoom += FlxG.mouse.wheel * (0.1 * FlxG.camera.zoom);
+    FlxG.camera.zoom += mouseWheelZoomData(intensityMult, customWheel);
+  }
+
+  /**
+   * How much the zoom goes up with the mouse wheel (0.9), with an intensity multiplier and a value to use instead of the wheel's.
+   */
+  public static function mouseWheelZoomData(?intensityMult:Float, customWheel:Float = 0):Float
+  {
+    if (intensityMult == null) intensityMult = 0.1;
+    if (customWheel == 0) customWheel = FlxG.mouse.wheel;
+    if (customWheel != 0) customWheel *= (intensityMult * FlxG.camera.zoom);
+    return customWheel;
   }
 }

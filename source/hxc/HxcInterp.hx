@@ -1072,7 +1072,12 @@ class HxcInterp extends FlowInterp
 		var maker:Array<Dynamic>->Dynamic = Std.isOfType(type, Class) ? HxcRuntime.constructors.get(Type.getClassName(type)) : null;
 		if(maker != null)
 		{
-			var made:Dynamic = maker(plainArgs(args));
+			var module:HxcModule = (instance != null && level > 0) ? instance.getClassAt(level).module : (cls != null ? cls.module : null);
+			var before:String = HxcRuntime.constructingMod;
+			HxcRuntime.constructingMod = (module != null) ? HxcRuntime.modOfPath(module.path) : '';
+			var made:Dynamic = null;
+			try made = maker(plainArgs(args)) catch(e:Dynamic) { HxcRuntime.constructingMod = before; throw e; }
+			HxcRuntime.constructingMod = before;
 			if(made != null) return made;
 		}
 		return Type.createInstance(type, plainArgs(args));

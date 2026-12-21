@@ -45,7 +45,12 @@ class PolymodMerge
 		var changing:Array<String> = [];
 		for (mod in Mods.parseList().enabled)
 		{
-			if(!PolymodCompat.isPolymod(mod)) continue;
+			// (a Psych mod can give players characters the same way, see the Character Select editor's "Merge" tab: only those files)
+			if(!PolymodCompat.isPolymod(mod))
+			{
+				scan(found, Paths.mods('$mod/_merge/data/players'), 'data/players/', false);
+				continue;
+			}
 
 			scan(found, Paths.mods('$mod/_append'), '', true);
 			scan(found, Paths.mods('$mod/_merge'), '', false);

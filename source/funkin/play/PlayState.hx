@@ -542,7 +542,8 @@ class PlayState
 	public var customEvents:funkin.play.event.CustomSongEvent.CustomEventRunner = new funkin.play.event.CustomSongEvent.CustomEventRunner();
 
 	public var mayPauseGame(get, set):Bool;
-	function get_mayPauseGame():Bool return game.canPause;
+	// (0.8's scripts set it; 0.9's read it, and it says what `gameplayState` lets too)
+	function get_mayPauseGame():Bool return game.canPause && gameplayState.mayPauseGame;
 	function set_mayPauseGame(value:Bool):Bool return game.canPause = value;
 
 	// Psych ignores the keys while the player's character is stunned
@@ -1217,6 +1218,9 @@ class PlayState
 	 */
 	public function moveToGameOver():Void
 	{
+		// (V-Slice's goes to the game over whatever the health is. The engine's check only skips the health with "instakill on miss":
+		// the health is emptied first. Practice mode still keeps the player alive)
+		game.health = 0;
 		@:privateAccess game.doDeathCheck(true);
 	}
 

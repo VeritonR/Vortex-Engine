@@ -104,6 +104,8 @@ class FunkinHint extends FunkinButton
   var alphaTween:Null<FlxTween>;
 
   var followTarget:Null<FunkinSprite>;
+  // (0.9 Preview 5's: a whole strumline, the hint stands over the lane of its direction)
+  var followStrumline:Null<funkin.play.notes.Strumline>;
   var followTargetSize:Bool = false;
   public var columnWidth:Float = 0;
 
@@ -168,15 +170,16 @@ class FunkinHint extends FunkinButton
   }
 
   /**
-   * Makes the hitbox follow the specified sprite.
+   * Makes the hitbox follow a strumline (0.9 Preview 5: the lane of the hint's direction) or a sprite (0.8: a receptor).
    *
-   * @param sprite The FunkinSprite instance that the hitbox should follow.
+   * @param target The Strumline, or the FunkinSprite, the hitbox should follow.
    * @param followTargetSize A boolean indicating whether the hitbox should adjust to the target's size. Default is true.
    */
-  public function follow(sprite:FunkinSprite, followTargetSize:Bool = true):Void
+  public function follow(target:Dynamic, followTargetSize:Bool = true):Void
   {
     this.followTargetSize = followTargetSize;
-    followTarget = sprite;
+    followStrumline = Std.downcast(target, funkin.play.notes.Strumline);
+    followTarget = (followStrumline == null) ? Std.downcast(target, FunkinSprite) : null;
   }
 
   /**
@@ -201,7 +204,21 @@ class FunkinHint extends FunkinButton
   {
     super.update(elapsed);
 
-    if (followTarget != null)
+    if (followStrumline != null)
+    {
+      // (0.9 Preview 5: as wide as the lane and a bit more, from 220 above the receptor to the bottom of the screen. The receptors
+      // here are the engine's, so the lane's middle is the receptor's)
+      final strum = followStrumline.getByDirection(noteDirection);
+      if (strum != null)
+      {
+        final spacing:Float = funkin.play.notes.Strumline.NOTE_SPACING * followStrumline.noteSpacingScale * followStrumline.strumlineScale.x;
+        final hintCenterX:Float = strum.x + strum.width / 2;
+        final hintTop:Float = strum.y - 220;
+        if (followTargetSize) setSize(spacing * 1.18, FlxG.height - hintTop);
+        setPosition(hintCenterX - width / 2, hintTop);
+      }
+    }
+    else if (followTarget != null)
     {
       final widthMultiplier:Float = 1.3875;
       final heightMultiplier:Float = 8;

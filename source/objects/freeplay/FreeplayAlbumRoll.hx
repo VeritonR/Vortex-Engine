@@ -221,6 +221,7 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 			}
 			albumTitle.animation.play('idle');
 		}
+		else if(Paths.fileExists('images/$assetKey.png', IMAGE)) albumTitle.loadGraphic(Paths.image(assetKey)); //(a title that's only a picture)
 		else albumTitle.makeGraphic(1, 1, FlxColor.TRANSPARENT);
 
 		albumTitle.visible = wasVisible;

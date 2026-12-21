@@ -1746,7 +1746,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			anim.curInstance = FlxDestroyUtil.destroy(anim.curInstance);
 			anim.stageInstance = FlxDestroyUtil.destroy(anim.stageInstance);
 			//anim.metadata = FlxDestroyUtil.destroy(anim.metadata);
-			anim.metadata.destroy();
+			if(anim.metadata != null) anim.metadata.destroy(); //(none when no atlas was loaded: a spritesheet DJ)
 			anim.symbolDictionary = null;
 		}
 	}

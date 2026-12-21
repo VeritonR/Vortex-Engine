@@ -138,6 +138,8 @@ class CutscenePlayer
 
 	function play(queue:CutsceneQueue, ?finishCallback:Void->Void):Void
 	{
+		// (0.9 Preview 5: the queues it's asked to play tell the song's scripts about themselves first)
+		queue.parent = this;
 		queue.onCutsceneQueueEnded.add((finishCallback != null) ? finishCallback : onCutsceneFinish);
 		currentCutsceneQueue = queue;
 		queue.startQueue();
@@ -201,8 +203,33 @@ class CutscenePlayer
 		if(queue != null && queue.playing)
 		{
 			if(queue.onCutsceneQueueEnded != null) queue.onCutsceneQueueEnded.removeAll();
-			queue.endQueue();
+			// (the song is left: scripts can't keep it going)
+			queue.finishQueue();
 		}
 		autoPlayQueues.clear();
+	}
+
+	/**
+	 * Tells the song's scripts about something that happens to a queue or a cutscene (modules, the song, the stage... can cancel it),
+	 * then the queue itself (0.9 Preview 5's `CutscenePlayer.dispatchEvent`).
+	 */
+	public function dispatchEvent(event:funkin.modding.events.ScriptEvent, finish:Bool = true):Void
+	{
+		#if HSCRIPT_ALLOWED
+		if(backend.VSliceScripts.active) backend.VSliceScripts.dispatch(event);
+		else
+		#end
+		callEvent(event);
+		if(finish) event.finish();
+	}
+
+	/**
+	 * The queue the event is about (or the one playing) gets it.
+	 */
+	public function callEvent(event:funkin.modding.events.ScriptEvent):Void
+	{
+		var queue:CutsceneQueue = Std.isOfType(event, funkin.modding.events.ScriptEvent.CutsceneQueueScriptEvent)
+			? cast(event, funkin.modding.events.ScriptEvent.CutsceneQueueScriptEvent).queue : currentCutsceneQueue;
+		if(queue != null) queue.receive(event);
 	}
 }

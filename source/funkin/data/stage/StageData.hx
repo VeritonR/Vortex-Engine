@@ -78,13 +78,38 @@ class StageData
   /**
    * Convert this StageData into a JSON string.
    */
-  public function serialize(pretty:Bool = true):String
+  public function serialize(pretty:Bool = true, ?params:Dynamic):String
   {
     // Update generatedBy and version before writing.
     updateVersionToLatest();
+    fillNullArrayDefaults();
 
-    var writer = new json2object.JsonWriter<StageData>();
+    var writer = new json2object.JsonWriter<StageData>(funkin.util.SerializerUtil.ignoresNulls(params, false));
     return writer.write(this, pretty ? ' ' : null);
+  }
+
+  // (0.9 Preview 5: what a script or the editor left null is written as its default, not as null, so the file reads back)
+  function fillNullArrayDefaults():Void
+  {
+    if (props != null) for (prop in props)
+    {
+      if (prop == null) continue;
+      if (prop.scroll == null) prop.scroll = [1, 1];
+      if (prop.animations == null) prop.animations = [];
+      for (anim in prop.animations)
+      {
+        if (anim == null) continue;
+        if (anim.offsets == null) anim.offsets = [0, 0];
+        if (anim.frameIndices == null) anim.frameIndices = [];
+      }
+    }
+
+    if (characters != null) for (character in [characters.bf, characters.dad, characters.gf])
+    {
+      if (character == null) continue;
+      if (character.position == null) character.position = [0, 0];
+      if (character.scroll == null) character.scroll = [1, 1];
+    }
   }
 
   public function updateVersionToLatest():Void

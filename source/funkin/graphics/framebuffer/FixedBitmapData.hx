@@ -53,15 +53,24 @@ class BitmapDataUtil
 	 * Draws what a camera is showing on an image.
 	 *
 	 * @param drawFlashSprite 	If the camera's filters are drawn as well.
+	 * @param allowSmoothing 	(0.9) If it's drawn smoothed when it's scaled.
+	 * @param renderCamera 		(0.9) If the camera is rendered first: false when it already was this frame, so it isn't done twice.
+	 * @param drawWidth 		(0.9) How wide the camera is drawn on the image, from its left: the image's width when left out.
+	 * @param drawHeight 		(0.9) How tall, from its top: the image's height when left out.
 	 */
-	public static function drawCameraScreen(bitmap:BitmapData, camera:FlxCamera, clearBitmap:Bool = true, drawFlashSprite:Bool = false):BitmapData
+	public static function drawCameraScreen(bitmap:BitmapData, camera:FlxCamera, clearBitmap:Bool = true, drawFlashSprite:Bool = false,
+		allowSmoothing:Bool = false, renderCamera:Bool = true, ?drawWidth:Int, ?drawHeight:Int):BitmapData
 	{
 		if(clearBitmap) bitmap.fillRect(bitmap.rect, 0);
 
 		try
 		{
-			@:privateAccess camera.render();
-			bitmap.draw(drawFlashSprite ? camera.flashSprite : camera.canvas, new openfl.geom.Matrix(1, 0, 0, 1, camera.flashSprite.x, camera.flashSprite.y));
+			// (as 0.9: the camera fills the size it's drawn at)
+			var scaleX:Float = ((drawWidth != null) ? drawWidth : bitmap.width) / camera.width;
+			var scaleY:Float = ((drawHeight != null) ? drawHeight : bitmap.height) / camera.height;
+			if(renderCamera) @:privateAccess camera.render();
+			bitmap.draw(drawFlashSprite ? camera.flashSprite : camera.canvas,
+				new openfl.geom.Matrix(scaleX, 0, 0, scaleY, camera.flashSprite.x * scaleX, camera.flashSprite.y * scaleY), null, null, null, allowSmoothing);
 		}
 		catch(e:Dynamic)
 		{

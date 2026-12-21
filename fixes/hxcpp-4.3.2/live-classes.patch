@@ -9,6 +9,8 @@
 +// the SDK's one and the host its own, see CallHaxe::adaptValues.
 +hx::Object *vortexCppiaScriptValue(hx::Object *inValue);
 +hx::Object *vortexCppiaHostValue(hx::Object *inValue);
++// How many arguments a host function needs before its optional ones, -1 when unknown (CppiaScripts.requiredArgs).
++int vortexCppiaRequiredArgs(String owner, String field);
  
  #ifndef __has_builtin
  #define __has_builtin(x) 0
@@ -626,6 +628,9 @@
     }
  
  };
+@@ -3341,1 +3389,2 @@
++      adaptOptionalArgument(type->name, HX_CSTRING("new"), superReg->construct.signature, args);
+       CppiaExpr *replace = new CallHaxe( this, superReg->construct,0, args );
 @@ -3379,18 +3427,18 @@
           if (callSuperField)
           {
@@ -717,12 +722,28 @@
 +
 +static void adaptOptionalArgument(String owner, String field, const char *signature, Expressions &args)
 +{
-+   if (strlen(signature) != args.size()+2 || signature[args.size()+1] != sigObject)
++   int expected = (int)strlen(signature) - 1;
++   int passed = (int)args.size();
++   if (passed >= expected)
 +      return;
++   // Only arguments the host takes as objects or strings can be left out: an optional basic one is a hx::Null there,
++   // and a null string gets its default.
++   for (int i = passed; i < expected; i++)
++      if (signature[i+1] != sigObject && signature[i+1] != sigString)
++         return;
 +   bool sound = owner == HX_CSTRING("funkin.audio.FunkinSound");
-+   if ((sound && field == HX_CSTRING("load") && args.size() == 8) ||
-+       ((sound || owner == HX_CSTRING("flixel.sound.FlxSound")) && field == HX_CSTRING("play") && args.size() == 2) ||
-+       (owner == HX_CSTRING("funkin.ui.transition.Transition") && field == HX_CSTRING("openPlayState") && args.size() == 3))
++   bool known = passed + 1 == expected && ((sound && field == HX_CSTRING("load") && passed == 8) ||
++       ((sound || owner == HX_CSTRING("flixel.sound.FlxSound")) && field == HX_CSTRING("play") && passed == 2) ||
++       (owner == HX_CSTRING("funkin.ui.transition.Transition") && field == HX_CSTRING("openPlayState") && passed == 3));
++   // A module made with another version of the function (V-Slice 0.9 dropped arguments 0.8 had): the ones it left out are
++   // optional ones of the host's, which get their default from null.
++   if (!known)
++   {
++      int required = vortexCppiaRequiredArgs(owner, field);
++      if (required < 0 || passed < required)
++         return;
++   }
++   while ((int)args.size() < expected)
 +      args.push_back(new NullVal());
 +}
  

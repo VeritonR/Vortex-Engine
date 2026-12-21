@@ -63,10 +63,16 @@ class CharacterUnlockState extends MusicBeatState
 
   var busy:Bool = false;
 
-  public function new(targetPlayableCharacter:String, ?nextState:FlxState)
+  /**
+   * V-Slice 0.9's: what the next screen needs loaded (`(AssetType) -> Array<AssetPath>`), kept for scripts.
+   */
+  public var nextQueryAssetsFunc:Dynamic = null;
+
+  public function new(targetPlayableCharacter:String, ?nextState:FlxState, ?nextQueryAssetsFunc:Dynamic)
   {
     super();
 
+    this.nextQueryAssetsFunc = nextQueryAssetsFunc;
     this.targetCharacterId = targetPlayableCharacter;
     this.targetCharacterData = PlayerRegistry.instance.fetchEntry(targetCharacterId);
     this.nextState = nextState == null ? new MainMenuState() : nextState;

@@ -1315,7 +1315,7 @@ public var cameraSpeed:Float = 1;
 			if(ratio != 1)
 			{
 				for (note in notes.members) note.resizeByRatio(ratio);
-				for (note in unspawnNotes) note.resizeByRatio(ratio);
+				for (note in unspawnNotes) if(note != null) note.resizeByRatio(ratio);
 			}
 		}
 		songSpeed = value;
@@ -1343,7 +1343,7 @@ public var cameraSpeed:Float = 1;
 			if(ratio != 1)
 			{
 				for (note in notes.members) note.resizeByRatio(ratio);
-				for (note in unspawnNotes) note.resizeByRatio(ratio);
+				for (note in unspawnNotes) if(note != null) note.resizeByRatio(ratio);
 			}
 		}
 		playbackRate = value;
@@ -3498,7 +3498,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (!paused && backend.VSliceScripts.playingCutscenes() != null) backend.VSliceScripts.playingCutscenes().processQueuedSkip();
 		#end
 
-		if (controls.PAUSE && startedCountdown && canPause)
+		if (controls.PAUSE && startedCountdown && canPause && scriptsLetPause())
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
 			if(ret != LuaUtils.Function_Stop) {
@@ -3507,7 +3507,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 		#if HSCRIPT_ALLOWED
 		// (V-Slice 0.9: a mod's cutscenes before the countdown or at the end can be paused, to skip one or start it over)
-		else if (controls.PAUSE && canPause && !paused && !backend.NetworkManager.connected && backend.VSliceScripts.playingCutscenes() != null)
+		else if (controls.PAUSE && canPause && !paused && !backend.NetworkManager.connected && backend.VSliceScripts.playingCutscenes() != null && scriptsLetPause())
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
 			if(ret != LuaUtils.Function_Stop) openPauseMenu(false, true);
@@ -3594,14 +3594,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		backend.FrameProfile.mark('hud and song time');
 
 		updateVelocityLanes();
-		if (unspawnNotes[0] != null)
+		if (unspawnNotes.length > 0) //(the first one may be a null a script left: it is taken out below)
 		{
 			var time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) time /= songSpeed;
-			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
-			// (a lane slowed down or stopped by a "ScrollVelocity" shows the notes further ahead: they come in sooner)
-			if(velocityLaneList != null)
-				for (lane in velocityLaneList) time = Math.max(time, lane.spawnTime(time) - Conductor.songPosition);
+			if(unspawnNotes[0] != null && unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
+			// (a lane slowed down or stopped by a "ScrollVelocity" shows the notes further ahead: they come in sooner. Each side as far
+			// as the slowest of its own lanes goes with the usual distance, like V-Slice 0.9's Strumline.updateNotes(): every lane gets
+			// the same distance, not the one the lane before made longer)
+			var sideTimes:Array<Float> = null;
+			if(velocityLanes != null)
+			{
+				sideTimes = [time, time];
+				for (side in 0...2)
+					if(velocityLanes[side] != null)
+						for (lane in velocityLanes[side])
+							if(lane != null) sideTimes[side] = Math.max(sideTimes[side], lane.spawnTime(time) - Conductor.songPosition);
+			}
 
 			// (a V-Slice strumline a script gave a distance of its own: its notes come in that long before their time, the others'
 			// as usual. The list is in order of time: what's further than the longest of them waits)
@@ -3616,17 +3625,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						ownTimes[side] = own;
 					}
 			var longest:Float = time;
+			if(sideTimes != null) for (side in sideTimes) if(side > longest) longest = side;
 			if(ownTimes != null) for (own in ownTimes) if(own != null && own > longest) longest = own;
 			var at:Int = 0;
-			while (at < unspawnNotes.length && unspawnNotes[at].strumTime - Conductor.songPosition < longest)
+			while (at < unspawnNotes.length)
 			{
 				var dunceNote:Note = unspawnNotes[at];
 				if(dunceNote == null || !dunceNote.exists || !dunceNote.alive)
 				{
-					unspawnNotes.splice(at, 1); //(killed by a script before it came in)
+					unspawnNotes.splice(at, 1); //(killed or taken out by a script before it came in)
 					continue;
 				}
-				var own:Null<Float> = (ownTimes != null) ? ownTimes[dunceNote.mustPress ? 1 : 0] : null;
+				if(dunceNote.strumTime - Conductor.songPosition >= longest) break;
+				var side:Int = dunceNote.mustPress ? 1 : 0;
+				var own:Null<Float> = (ownTimes != null) ? ownTimes[side] : null;
+				if(own == null && sideTimes != null) own = sideTimes[side];
 				if(dunceNote.strumTime - Conductor.songPosition >= ((own != null) ? own : time))
 				{
 					at++;
@@ -3657,8 +3670,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
 				callOnHScript('onSpawnNote', [dunceNote]);
 
+				// (a script may have taken it out of the list itself, or moved it: -1 would take out the song's last note)
 				var index:Int = unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(index, 1);
+				if(index > -1) unspawnNotes.splice(index, 1);
 			}
 		}
 		backend.FrameProfile.mark('note spawn');
@@ -4071,6 +4085,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		restportrait.y = startY - 32;
 	}
 
+	var breakNextNote:Note = null;
+	var breakNextFrames:Int = 0;
+	var breakNextListLength:Int = 0;
+
+	inline function countsForBreak(note:Note, songPos:Float):Bool
+		return note != null && note.alive && note.playable && !note.ignoreNote && !note.hitCausesMiss && note.strumTime > songPos;
+
 	function computeBreak(elapsed:Float)
 	{
 		// (the notes that have to be hit: not the ones that are there to be avoided)
@@ -4084,15 +4105,30 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		if (nextNoteTime == -1)
 		{
-			for (note in unspawnNotes)
+			// (the one found last time while it's still the next one: an opponent's solo has hundreds of notes before it, that were looked
+			// at again every frame. Looked for again when the list grows (going back in the song, notes added by a script), when it stops
+			// being one, and every 30 frames anyway, for what a script changes on the notes before it)
+			var next:Note = breakNextNote;
+			if (next == null || breakNextFrames >= 30 || unspawnNotes.length > breakNextListLength || next.spawned || !countsForBreak(next, songPos))
 			{
-				if (note.playable && !note.ignoreNote && !note.hitCausesMiss && note.strumTime > songPos)
+				next = null;
+				for (note in unspawnNotes)
 				{
-					nextNoteTime = note.strumTime;
-					break;
+					// (the same notes as above: one a script killed or left null on the list isn't one)
+					if (countsForBreak(note, songPos))
+					{
+						next = note;
+						break;
+					}
 				}
+				breakNextFrames = 0;
 			}
+			else breakNextFrames++;
+			breakNextNote = next;
+			breakNextListLength = unspawnNotes.length;
+			if (next != null) nextNoteTime = next.strumTime;
 		}
+		else breakNextNote = null;
 
 		// in real seconds: the song's own ones go faster or slower with the playback rate
 		var timeLeft:Float = (nextNoteTime != -1) ? (nextNoteTime - songPos) / 1000 / playbackRate : 0;
@@ -4160,6 +4196,16 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		health = FlxMath.roundDecimal(value, 5);
 		return health;
+	}
+
+	// If a V-Slice song's scripts let the player pause now (`gameplayState.allowPause`...): only ever stops a pause
+	inline function scriptsLetPause():Bool
+	{
+		#if HSCRIPT_ALLOWED
+		return backend.VSliceScripts.mayPause();
+		#else
+		return true;
+		#end
 	}
 
 	function openPauseMenu(fromNetwork:Bool = false, cutscene:Bool = false)
@@ -8507,6 +8553,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var limit:Float = Conductor.songPosition + 1500 * playbackRate;
 		for (note in unspawnNotes)
 		{
+			if(note == null) continue;
 			if(note.strumTime > limit) break;
 			if(note.playable) return true;
 		}

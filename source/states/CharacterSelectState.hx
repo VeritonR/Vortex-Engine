@@ -768,10 +768,20 @@ class CharacterSelectState extends MusicBeatState
 
 	public static function getNametag(player:PlayableCharacter):FlxGraphic
 	{
-		var key:String = 'charSelect/lockedNametag';
-		if(player != null) key = 'charSelect/' + ((player.id == PlayableCharacters.DEFAULT) ? 'boyfriend' : player.id) + 'Nametag';
+		var key:String = nametagKey(player);
+		return (key != null) ? Paths.image(key) : null;
+	}
 
-		return Paths.fileExists('images/$key.png', IMAGE) ? Paths.image(key) : null;
+	/**
+	 * Where the name card of a player is (null: it has none): "charSelect/(id)Nametag" (V-Slice 0.8, "boyfriendNametag" for bf),
+	 * or "ui/character-select/characters/nametag-(id)" (V-Slice 0.9's).
+	 */
+	public static function nametagKey(player:PlayableCharacter):String
+	{
+		var id:String = (player != null) ? player.id : 'locked';
+		var keys:Array<String> = ['charSelect/' + ((id == PlayableCharacters.DEFAULT) ? 'boyfriend' : id) + 'Nametag', 'ui/character-select/characters/nametag-$id'];
+		for (key in keys) if(Paths.fileExists('images/$key.png', IMAGE)) return key;
+		return null;
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1143,6 +1153,11 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 	var onFinish:CharSelectSprite->String->Void;
 	var loopCurrent:Bool = false;
 
+	// V-Slice 0.9's "offsets" and "looped" of each animation (by the name it's played as here), and the offset `updateHitbox()` gave
+	var animOffsets:Map<String, Array<Float>> = [];
+	var loopedAnims:Map<String, Bool> = [];
+	var baseOffset:FlxPoint = FlxPoint.get();
+
 	/**
 	 * The sprite of a sheet of a player's file, null if its image isn't there.
 	 */
@@ -1184,8 +1199,12 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 				if(role == null || prefix.length < 1) continue;
 				var rate:Float = backend.VSliceConvert.num(data.frameRate, fps);
 				var indices:Array<Int> = [for (i in backend.VSliceConvert.list(data.frameIndices)) Std.int(i)];
-				if(indices.length > 0) animation.addByIndices(role, prefix, indices, '', rate, false);
-				else animation.addByPrefix(role, prefix, rate, false);
+				if(indices.length > 0) animation.addByIndices(role, prefix, indices, '', rate, false, data.flipX == true, data.flipY == true);
+				else animation.addByPrefix(role, prefix, rate, false, data.flipX == true, data.flipY == true);
+				if(!animation.exists(role)) continue;
+				// (0.9 draws it that much up and to the left, `getScreenPosition()` of its `CharSelectCharacter`)
+				if(data.offsets != null) animOffsets.set(role, backend.VSliceConvert.pair(data.offsets, 0, 0));
+				if(data.looped == true) loopedAnims.set(role, true);
 			}
 		}
 		else
@@ -1201,6 +1220,7 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 		var size:Float = backend.VSliceConvert.num(sheet.scale, 1);
 		scale.set(size, size);
 		updateHitbox();
+		baseOffset.set(offset.x, offset.y);
 		var offsets:Array<Float> = backend.VSliceConvert.pair(sheet.offsets, 0, 0);
 		this.x += offsets[0];
 		this.y += offsets[1];
@@ -1213,10 +1233,33 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 	{
 		if(!hasAnim(name)) return false;
 		animation.play(name, true);
-		loopCurrent = looped;
+		loopCurrent = looped || loopedAnims.exists(name);
 		curAnim = name;
 		animFinished = false;
+		var animOffset:Array<Float> = animOffsets.get(name);
+		offset.set(baseOffset.x + ((animOffset != null) ? animOffset[0] : 0), baseOffset.y + ((animOffset != null) ? animOffset[1] : 0));
 		return true;
+	}
+
+	/**
+	 * The offsets of an animation (V-Slice 0.9's "offsets" of it), for the editor to move it: it's drawn that much up and to the left.
+	 */
+	public function setAnimOffset(name:String, x:Float, y:Float):Void
+	{
+		animOffsets.set(name, [x, y]);
+		if(curAnim == name) offset.set(baseOffset.x + x, baseOffset.y + y);
+	}
+
+	public function getAnimOffset(name:String):Array<Float>
+	{
+		var found:Array<Float> = animOffsets.get(name);
+		return (found != null) ? found.copy() : [0, 0];
+	}
+
+	override function destroy():Void
+	{
+		baseOffset = flixel.util.FlxDestroyUtil.put(baseOffset);
+		super.destroy();
 	}
 
 	override function update(elapsed:Float)

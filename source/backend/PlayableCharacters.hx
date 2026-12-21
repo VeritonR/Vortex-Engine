@@ -28,6 +28,7 @@ typedef PlayableCharacter =
 	var results:Dynamic; //"results" of the player's file as it is: what the results screen shows and plays for each rank, null for nothing
 	var stickerPack:String; //Stickers of the transition back to the menus ("data/stickerpacks"), null for the default ones
 	var mod:String; //Mod folder it comes from, empty for the base game
+	@:optional var character:String; //Vortex: the character that plays songs not made for it, from "data/vortex/players/(id).json" (see `getMainCharacter()`)
 }
 
 typedef CharSelectArt =
@@ -50,6 +51,14 @@ typedef PlayerOverride =
  * The characters that can be picked on Character Select, same idea as V-Slice's player registry.
  *
  * They come from the "data/players/(id).json" files of the base game and of the enabled mods (V-Slice format).
+ *
+ * What only Vortex Engine uses goes in a file of its own, "data/vortex/players/(id).json", because V-Slice doesn't load a player's
+ * file with anything it doesn't know in it (its parser is told not to let unknown fields through):
+ *
+ *     {"character": "my-character", "playerScale": 0.8, "gfScale": 1}
+ *
+ * `character` is who plays the songs that weren't made for the player, `playerScale` and `gfScale` the size of their spritesheets
+ * on Character Select (V-Slice has no size for them: the editor can make a copy of a sheet at its size instead).
  *
  * The picked one is saved on `ClientPrefs.data.playerSkin`, empty meaning the default one.
  */
@@ -170,6 +179,7 @@ class PlayableCharacters
 	public static function getMainCharacter(player:PlayableCharacter):String
 	{
 		var candidates:Array<String> = [player.id + '-playable', player.id + '-player', player.id].concat(player.ownedChars);
+		if(player.character != null && player.character.length > 0) candidates.unshift(player.character);
 		for (character in candidates)
 			if(characterExists(player, character))
 				return character;
@@ -230,7 +240,7 @@ class PlayableCharacters
 				if(!FileSystem.exists(path)) path = root + '${VSliceLayout.dataFolder('data/players').now}/$id/$id.json';
 				if(!FileSystem.exists(path)) continue;
 
-				var player:PlayableCharacter = parsePlayer(id, path, entry[1]);
+				var player:PlayableCharacter = parsePlayer(id, path, entry[1], root);
 				if(player == null) continue;
 
 				var old:PlayableCharacter = get(player.id);
@@ -267,17 +277,54 @@ class PlayableCharacters
 	}
 
 	#if MODS_ALLOWED
-	static function parsePlayer(id:String, path:String, mod:String):PlayableCharacter
+	/**
+	 * What only Vortex Engine reads of a player, "data/vortex/players/(id).json" next to its mod's "data" (see the top). Null without one.
+	 */
+	public static function vortexFile(root:String, id:String):Dynamic
+	{
+		var path:String = root + 'data/vortex/players/$id.json';
+		if(!FileSystem.exists(path)) return null;
+		try
+		{
+			var raw:String = File.getContent(path);
+			if(raw.fastCodeAt(0) == 0xFEFF) raw = raw.substr(1);
+			var data:Dynamic = haxe.Json.parse(raw);
+			return Reflect.isObject(data) ? data : null;
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not read "$path": $e');
+		}
+		return null;
+	}
+
+	static function parsePlayer(id:String, path:String, mod:String, ?root:String):PlayableCharacter
 	{
 		try
 		{
+			var extra:Dynamic = (root != null) ? vortexFile(root, id) : null;
 			var raw:String = File.getContent(path);
 			if(raw.fastCodeAt(0) == 0xFEFF) raw = raw.substr(1);
 
 			// V-Slice mods give their characters to a player by adding them to its file, with a file of their "_merge" folder
 			raw = PolymodMerge.apply('data/players/$id.json', raw);
-			var data:Dynamic = haxe.Json.parse(raw);
+			return fromData(id, haxe.Json.parse(raw), mod, extra);
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not read the player file "$path": $e');
+		}
+		return null;
+	}
+	#end
 
+	/**
+	 * A player out of the data of its file (and of its "data/vortex/players" one, `extra`): what the editor shows of a player it's
+	 * making, before it's saved.
+	 */
+	public static function fromData(id:String, data:Dynamic, mod:String, ?extra:Dynamic):PlayableCharacter
+	{
+		{
 			var charSelect:Dynamic = data.charSelect;
 			var gfAsset:String = null;
 			if(charSelect != null && charSelect.gf != null) gfAsset = VSliceConvert.str(charSelect.gf.assetPath, null);
@@ -286,6 +333,8 @@ class PlayableCharacters
 			// V-Slice 0.9 (player 1.1.0): the art of each one in "characterData", a texture atlas or a spritesheet
 			var playerArt:CharSelectArt = (charSelect != null) ? charSelectArt(charSelect) : null;
 			var gfArt:CharSelectArt = (charSelect != null && charSelect.gf != null) ? charSelectArt(charSelect.gf) : null;
+			if(extra != null && playerArt != null && playerArt.sheet != null && extra.playerScale != null) playerArt.sheet.scale = VSliceConvert.num(extra.playerScale, 1);
+			if(extra != null && gfArt != null && gfArt.sheet != null && extra.gfScale != null) gfArt.sheet.scale = VSliceConvert.num(extra.gfScale, 1);
 			if(gfArt != null && gfArt.atlas != null) gfAsset = gfArt.atlas;
 
 			return {
@@ -312,16 +361,11 @@ class PlayableCharacters
 				freeplayDJ: data.freeplayDJ,
 				results: data.results,
 				stickerPack: VSliceConvert.str(data.stickerPack, null),
-				mod: mod
+				mod: mod,
+				character: (extra != null) ? VSliceConvert.str(extra.character, null) : null
 			};
 		}
-		catch(e:Dynamic)
-		{
-			trace('Could not read the player file "$path": $e');
-		}
-		return null;
 	}
-	#end
 
 	/**
 	 * The Character Select art of a player (its "charSelect") or of its girlfriend ("charSelect.gf") as V-Slice 0.9 has it: the

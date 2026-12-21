@@ -19,7 +19,8 @@ class PlayerFreeplayDJData
 	 */
 	public var raw(default, null):Dynamic;
 
-	public function new(raw:Dynamic)
+	// (V-Slice 0.9 makes one with nothing, its values read later)
+	public function new(?raw:Dynamic)
 	{
 		this.raw = (raw != null) ? raw : {};
 	}

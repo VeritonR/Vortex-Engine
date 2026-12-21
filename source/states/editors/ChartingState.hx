@@ -6393,8 +6393,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var chartData:String = PsychJsonPrinter.print(songToSave, ['sectionNotes', 'events']);
 		if(canQuickSave && Song.chartPath != null)
 		{
-			File.saveContent(Song.chartPath, chartData);
-			showOutput('Chart saved successfully to: ${Song.chartPath}');
+			// (written next to it first: a write that fails half way leaves the chart as it was)
+			var failed:String = CoolUtil.saveFilesTogether([{path: Song.chartPath, text: chartData}]);
+			if(failed != null) showOutput('Error on saving chart, it was left as it was: $failed', true);
+			else showOutput('Chart saved successfully to: ${Song.chartPath}');
 		}
 		else
 		{

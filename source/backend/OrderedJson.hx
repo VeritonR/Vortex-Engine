@@ -35,6 +35,15 @@ class OrderedJson
 		return result;
 	}
 
+	/**
+	 * Gives a new object the order its fields are written in (fields it doesn't have are skipped, the ones it gets later go there).
+	 */
+	public static function ordered(object:Dynamic, order:Array<String>):Dynamic
+	{
+		remember(object, order);
+		return object;
+	}
+
 	@:allow(backend.OrderedJsonParser)
 	static function remember(object:Dynamic, order:Array<String>):Void
 		orders.set(object, order);

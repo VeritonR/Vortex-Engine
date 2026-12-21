@@ -10,10 +10,18 @@ import flixel.math.FlxMatrix;
 /**
  * Texture atlas with named animations, made out of the frame labels of its main timeline or out of its symbols.
  * It also tells when an animation ends or changes frame, which the library doesn't do reliably by itself.
+ *
+ * It can be a spritesheet instead (an image with its .xml, V-Slice 0.9's "sparrow" DJs): a sprite of its own is drawn in its place,
+ * with the same position, size, colors and offset, and the animations are the sheet's (see `addSheetAnim()`).
  */
 class FreeplayAtlas extends FlxAnimate
 {
 	public var loaded(default, null):Bool = false;
+
+	/**
+	 * The spritesheet this is drawn with instead of a texture atlas, null for an atlas.
+	 */
+	public var sheet(default, null):FlxSprite = null;
 	public var curAnim(default, null):String = null;
 	public var animFinished(default, null):Bool = true;
 
@@ -58,11 +66,16 @@ class FreeplayAtlas extends FlxAnimate
 		}
 	}
 
-	public function new(x:Float, y:Float, key:String)
+	public function new(x:Float, y:Float, key:String, sparrow:Bool = false)
 	{
 		super(x, y);
 		antialiasing = ClientPrefs.data.antialiasing;
 		if(key == null || key.length < 1) return;
+		if(sparrow)
+		{
+			loadSheet(key);
+			return;
+		}
 
 		try
 		{
@@ -75,8 +88,41 @@ class FreeplayAtlas extends FlxAnimate
 		}
 	}
 
+	function loadSheet(key:String):Void
+	{
+		try
+		{
+			if(!Paths.fileExists('images/$key.png', IMAGE))
+			{
+				trace('The spritesheet "$key" is not there (images/$key.png)');
+				return;
+			}
+			sheet = new FlxSprite();
+			sheet.frames = Paths.getSparrowAtlas(key);
+			loaded = (sheet.frames != null && sheet.frames.frames.length > 0);
+		}
+		catch(e:Dynamic)
+		{
+			trace('Could not load the spritesheet "$key": $e');
+			loaded = false;
+		}
+	}
+
+	/**
+	 * Adds an animation of the spritesheet, out of the frames whose names start with the prefix (and only the ones given, when
+	 * there are indices). False if the sheet has no such frames, or this is a texture atlas.
+	 */
+	public function addSheetAnim(name:String, prefix:String, frameRate:Float = 24, looped:Bool = false, ?indices:Array<Int>, flipX:Bool = false, flipY:Bool = false):Bool
+	{
+		if(sheet == null || !loaded) return false;
+		if(indices != null && indices.length > 0) sheet.animation.addByIndices(name, prefix, indices, '', frameRate, looped, flipX, flipY);
+		else sheet.animation.addByPrefix(name, prefix, frameRate, looped, flipX, flipY);
+		return sheet.animation.exists(name);
+	}
+
 	public function hasAnim(name:String):Bool
 	{
+		if(sheet != null) return loaded && sheet.animation.exists(name);
 		@:privateAccess
 		return loaded && anim.animsMap.exists(name);
 	}
@@ -86,13 +132,13 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function addLabelAnim(name:String, label:String):Bool
 	{
-		if(!loaded || !getLabels().contains(label)) return false;
+		if(sheet != null || !loaded || !getLabels().contains(label)) return false;
 		return addAnimByFrameLabel(name, label);
 	}
 
 	public function addSymbolAnim(name:String, symbol:String):Bool
 	{
-		if(!loaded || !anim.symbolDictionary.exists(symbol))
+		if(sheet != null || !loaded || !anim.symbolDictionary.exists(symbol))
 			return false;
 
 		var params = new FlxElement(
@@ -116,7 +162,7 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function getLabels():Array<String>
 	{
-		if(!loaded || anim.stageInstance == null) return [];
+		if(sheet != null || !loaded || anim.stageInstance == null) return [];
 
 		var mainSymbol = anim.symbolDictionary.get(anim.stageInstance.symbol.name);
 		return (mainSymbol != null) ? mainSymbol.getFrameLabelNames() : [];
@@ -127,7 +173,7 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function getSymbolLabelFrame(symbol:String, label:String):Int
 	{
-		if(!loaded) return -1;
+		if(sheet != null || !loaded) return -1;
 
 		var symbolData = anim.symbolDictionary.get(symbol);
 		if(symbolData == null || !symbolData.getFrameLabelNames().contains(label)) return -1;
@@ -142,6 +188,18 @@ class FreeplayAtlas extends FlxAnimate
 	public function playAnim(name:String, looped:Bool = false, frame:Int = 0):Bool
 	{
 		if(!hasAnim(name)) return false;
+
+		if(sheet != null)
+		{
+			sheet.animation.play(name, true, false, frame);
+			if(sheet.animation.curAnim != null) sheet.animation.curAnim.looped = looped;
+			curAnim = name;
+			curLooped = looped;
+			animFinished = false;
+			finishTimer = -1;
+			lastFrame = getAnimFrame();
+			return true;
+		}
 
 		anim.play(name, true, false, 0);
 		anim.loopType = looped ? Loop : PlayOnce;
@@ -166,7 +224,7 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function replaceSymbolGraphic(symbol:String, graphic:FlxGraphic):Bool
 	{
-		if(!loaded || graphic == null || frames == null) return false;
+		if(sheet != null || !loaded || graphic == null || frames == null) return false;
 
 		var symbolData = anim.symbolDictionary.get(symbol);
 		if(symbolData == null) return false;
@@ -209,7 +267,7 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function playMain(looped:Bool = false, frame:Int = 0):Void
 	{
-		if(!loaded) return;
+		if(sheet != null || !loaded) return;
 
 		anim.curInstance = anim.stageInstance;
 		anim.play('', true, false, 0);
@@ -225,7 +283,54 @@ class FreeplayAtlas extends FlxAnimate
 	 */
 	public function getAnimFrame():Int
 	{
+		if(sheet != null) return (loaded && sheet.animation.curAnim != null) ? sheet.animation.curAnim.curFrame : 0;
 		return loaded ? anim.curFrame : 0;
+	}
+
+	override public function updateAnimation(elapsed:Float):Void
+	{
+		if(sheet != null)
+		{
+			if(loaded) sheet.animation.update(elapsed);
+			return;
+		}
+		super.updateAnimation(elapsed);
+	}
+
+	override public function draw():Void
+	{
+		if(sheet == null)
+		{
+			super.draw();
+			return;
+		}
+		if(!loaded) return;
+
+		// (the sheet in this one's place, as it is)
+		sheet.setPosition(x, y);
+		sheet.offset.copyFrom(offset);
+		sheet.scale.copyFrom(scale);
+		sheet.scrollFactor.copyFrom(scrollFactor);
+		sheet.angle = angle;
+		sheet.flipX = flipX;
+		sheet.flipY = flipY;
+		sheet.antialiasing = antialiasing;
+		sheet.shader = shader;
+		sheet.blend = blend;
+		sheet.cameras = cameras;
+		sheet.setColorTransform(colorTransform.redMultiplier, colorTransform.greenMultiplier, colorTransform.blueMultiplier, colorTransform.alphaMultiplier,
+			colorTransform.redOffset, colorTransform.greenOffset, colorTransform.blueOffset, colorTransform.alphaOffset);
+		sheet.draw();
+		width = sheet.width;
+		height = sheet.height;
+		frameWidth = sheet.frameWidth;
+		frameHeight = sheet.frameHeight;
+	}
+
+	override function destroy():Void
+	{
+		sheet = flixel.util.FlxDestroyUtil.destroy(sheet);
+		super.destroy();
 	}
 
 	override function update(elapsed:Float)
@@ -234,7 +339,7 @@ class FreeplayAtlas extends FlxAnimate
 		if(!loaded || curAnim == null) return;
 
 		var name:String = curAnim;
-		var frame:Int = anim.curFrame;
+		var frame:Int = getAnimFrame();
 		if(frame != lastFrame)
 		{
 			var startedOver:Bool = (curLooped && frame < lastFrame);
@@ -245,10 +350,11 @@ class FreeplayAtlas extends FlxAnimate
 		}
 
 		// the callbacks above could have played something else
-		if(curAnim != name || curLooped || animFinished || !anim.finished) return;
+		if(curAnim != name || curLooped || animFinished) return;
+		if(sheet != null ? (sheet.animation.curAnim == null || !sheet.animation.curAnim.finished) : !anim.finished) return;
 
-		// the last frame has to stay on screen for as long as the others
-		if(finishTimer < 0) finishTimer = (anim.framerate > 0) ? 1 / anim.framerate : 0;
+		// the last frame has to stay on screen for as long as the others (a sheet's animation ends after its last frame was shown)
+		if(finishTimer < 0) finishTimer = (sheet == null && anim.framerate > 0) ? 1 / anim.framerate : 0;
 		else finishTimer -= elapsed;
 
 		if(finishTimer <= 0)

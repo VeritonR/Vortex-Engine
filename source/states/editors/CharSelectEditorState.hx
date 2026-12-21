@@ -16,18 +16,26 @@ import states.CharacterSelectState.CharSelectAtlas;
 import states.CharacterSelectState.CharSelectSheet;
 import states.CharacterSelectState.CharSelectSprite;
 import states.editors.content.Prompt;
+import states.editors.content.CharSelectFiles;
+import states.editors.content.CharSelectFiles.CheckLine;
+import states.editors.content.SheetAnimFields;
+import states.editors.content.SpritesheetScale;
 
 /**
  * Editor of the players of Character Select ("data/players/(id).json", V-Slice's format), with the menu as it shows them:
  *
- * - Player: its name, its place on the grid (with its icon there), if songs of nobody show up for it, if it can be picked
- *   and the characters it owns.
- * - Girlfriend: who sits with it (a texture atlas), and the other values of hers.
- * - Freeplay DJ: who's on the turntable of the V-Slice Freeplay menu, and where each of its animations is drawn.
+ * - Player: its name, its place on the grid (with its icon there), if songs of nobody show up for it, if it can be picked,
+ *   the characters it owns and the one that plays the other songs. "New..." makes a player: empty, a copy, or from a Psych character.
+ * - Art and GF: how the player and the girlfriend next to it are drawn, a texture atlas or a spritesheet (V-Slice 0.9's
+ *   "characterData"), with each animation's prefix picked from the .xml.
+ * - DJ: who's on the turntable of the V-Slice Freeplay menu (an atlas or a spritesheet), and where each of its animations is drawn.
  * - The animations of the player, the girlfriend and the DJ can be watched one by one, frame by frame.
  * - Results: what the results screen shows for each rank (the animations, where they are and when they start) and its music.
+ * - Merge: the "_merge" file a mod gives a player that's already there (more characters, a name, a place) with.
+ * - Check: what works on Vortex, V-Slice 0.8 and V-Slice 0.9. F1 explains the tab that's open.
  *
- * Saving gives the player's file with what was changed, as it is otherwise (what the engine doesn't use stays in it).
+ * "Save" puts the player's file (as it is otherwise: what the engine doesn't use stays in it), its icon and what only Vortex reads
+ * ("data/vortex/players", see PlayableCharacters) into the picked mod.
  * Same idea as P-Slice's Character Select editor.
  */
 class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
@@ -36,7 +44,8 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	static inline final VIEW_CHAR_SELECT:Int = 0;
 	static inline final VIEW_DJ:Int = 1;
 	static inline final VIEW_RESULTS:Int = 2;
-	static final VIEW_TABS:Array<String> = ['Player', 'Freeplay DJ', 'Results'];
+	static final VIEW_TABS:Array<String> = ['Player', 'DJ', 'Results'];
+	static final TABS:Array<String> = ['Player', 'Art', 'GF', 'DJ', 'Results', 'Icon', 'Merge', 'Check'];
 
 	var playerId:String;
 	var player:PlayableCharacter;
@@ -44,6 +53,10 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	var filePath:String;
 	var lineBreak:String = '\n'; //(the file's own, kept when it's saved)
 	var unsaved:Bool = false;
+	var extra:Dynamic = {}; //(what only Vortex reads: "data/vortex/players/(id).json")
+	var targetMod:String = ''; //(where "Save" puts it, '' for the mods folder)
+	var created:Dynamic = null; //(a new player: {data, extra, mod, fromPsych})
+	var upgraded:Bool = false; //(an old "vortexSheet" was made into 0.9's format)
 
 	var view:Int = VIEW_CHAR_SELECT;
 	var charSelectScene:FlxTypedGroup<FlxBasic>;
@@ -70,11 +83,15 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	var iconStatusText:FlxText;
 	var iconSaveText:FlxText;
 	var iconDialog:states.editors.content.FileDialogHandler;
+	var pendingNametag:openfl.display.BitmapData = null; //(a new name card, saved with "Save")
+	var pendingNametagGraphic:flixel.graphics.FlxGraphic = null;
+	var nametagText:FlxText;
 
-	public function new(?playerId:String)
+	public function new(?playerId:String, ?created:Dynamic)
 	{
 		super();
 		this.playerId = playerId;
+		this.created = created;
 	}
 
 	override function create()
@@ -94,7 +111,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 		PlayableCharacters.clearCache();
 		if(playerId == null) playerId = PlayableCharacters.getCurrent().id;
-		player = PlayableCharacters.get(playerId);
+		player = (created != null) ? PlayableCharacters.fromData(playerId, created.data, created.mod, created.extra) : PlayableCharacters.get(playerId);
 		if(player == null)
 		{
 			playerId = PlayableCharacters.DEFAULT;
@@ -128,7 +145,13 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 		makeMainBox();
 		makePreviewBox();
+		showKinds();
 		setView(VIEW_CHAR_SELECT);
+		if(created != null)
+		{
+			unsaved = true;
+			if(created.fromPsych == true) iconFromHealthIcon();
+		}
 
 		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
@@ -141,7 +164,21 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	function loadData():Void
 	{
 		data = null;
+		if(created != null)
+		{
+			data = created.data;
+			extra = (created.extra != null) ? created.extra : {};
+			filePath = null;
+			targetMod = VSliceConvert.str(created.mod, '');
+			if(data.charSelect == null) data.charSelect = {position: 4};
+			return;
+		}
+		targetMod = defaultMod();
 		filePath = PlayableCharacters.getFile(playerId);
+		#if MODS_ALLOWED
+		var own:Dynamic = PlayableCharacters.vortexFile(modRoot(defaultMod()), playerId);
+		if(own != null) extra = own;
+		#end
 		#if sys
 		if(filePath != null && sys.FileSystem.exists(filePath))
 		{
@@ -176,6 +213,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			if(player.gfAsset != null) data.charSelect.gf = {assetPath: player.gfAsset, animInfoPath: 'charSelect/gfAnimInfo', visualizer: false};
 		}
 		if(data.charSelect == null) data.charSelect = {position: player.position};
+		upgraded = CharSelectFiles.upgradeSheets(data, extra);
 	}
 
 	var gfData(get, never):Dynamic;
@@ -251,13 +289,14 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			gfSprite = null;
 		}
 
-		var sheet:CharSelectSheet = CharSelectSheet.make(0, 0, PlayableCharacters.validSheet(gfData.vortexSheet), CharSelectSheet.GF_ROLES);
+		var made:PlayableCharacter = edited();
+		var sheet:CharSelectSheet = (made.gfSheet != null) ? CharSelectSheet.make(0, 0, made.gfSheet, CharSelectSheet.GF_ROLES) : null;
 		if(sheet != null) gfSprite = sheet;
 		else
 		{
-			var key:String = VSliceConvert.stripLibrary(VSliceConvert.str(gfData.assetPath, ''));
-			if(key.length < 1 || !Paths.fileExists('images/$key/Animation.json', TEXT)) return;
-			gfSprite = new CharSelectAtlas(0, 0, key);
+			var key:String = made.gfAsset;
+			if(key == null || key.length < 1 || !Paths.fileExists('images/$key/Animation.json', TEXT)) return;
+			gfSprite = new CharSelectAtlas(0, 0, key, null, made.gfAtlasAnims, true, made.gfOffsets);
 		}
 		animated(gfSprite).playAnim('idle', true); //(looped)
 		// (behind the player, in front of the stage)
@@ -273,13 +312,14 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			playerSprite = null;
 		}
 
-		var sheet:CharSelectSheet = CharSelectSheet.make(0, 0, PlayableCharacters.validSheet(data.charSelect.vortexSheet), CharSelectSheet.PLAYER_ROLES);
+		var made:PlayableCharacter = edited();
+		var sheet:CharSelectSheet = (made.playerSheet != null) ? CharSelectSheet.make(0, 0, made.playerSheet, CharSelectSheet.PLAYER_ROLES) : null;
 		if(sheet != null) playerSprite = sheet;
 		else
 		{
-			var key:String = 'charSelect/${playerId}Chill';
+			var key:String = (made.playerAtlas != null) ? made.playerAtlas : 'charSelect/${playerId}Chill';
 			if(!Paths.fileExists('images/$key/Animation.json', TEXT)) return;
-			playerSprite = new CharSelectAtlas(0, 0, key);
+			playerSprite = new CharSelectAtlas(0, 0, key, null, made.playerAtlasAnims, false, made.playerOffsets);
 		}
 		animated(playerSprite).playAnim('idle', true);
 		var place:Int = (gfSprite != null) ? charSelectScene.members.indexOf(gfSprite) + 1 : Std.int(Math.min(3, charSelectScene.length));
@@ -288,7 +328,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 	function reloadNametag():Void
 	{
-		var graphic:flixel.graphics.FlxGraphic = CharacterSelectState.getNametag(player);
+		var graphic:flixel.graphics.FlxGraphic = (pendingNametagGraphic != null) ? pendingNametagGraphic : CharacterSelectState.getNametag(edited());
 		nametag.visible = (graphic != null);
 		if(graphic == null) return;
 
@@ -367,13 +407,13 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		djScene.visible = djScene.active = (view == VIEW_DJ);
 		resultsScene.visible = resultsScene.active = (view == VIEW_RESULTS);
 		if(previewBox != null) previewBox.visible = previewBox.active = (view != VIEW_RESULTS && mainBox.visible);
-		if(mainBox != null && (view != VIEW_CHAR_SELECT || mainBox.selectedName == 'Freeplay DJ' || mainBox.selectedName == 'Results'))
+		if(mainBox != null && (view != VIEW_CHAR_SELECT || mainBox.selectedName == 'DJ' || mainBox.selectedName == 'Results'))
 			mainBox.selectedName = VIEW_TABS[view];
 
 		if(view == VIEW_RESULTS)
 		{
 			helpText.text = 'ARROWS: move the selected animation (hold SHIFT for 10) | SPACE: play the screen | R: from the start\n'
-				+ 'TAB: switch view | H: hide the boxes | CTRL+S: save | ESC: back';
+				+ 'TAB: switch view | H: hide the boxes | F1: help | CTRL+S: save | ESC: back';
 			playResults(false);
 		}
 		else
@@ -381,7 +421,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			stopResults();
 			if(FlxG.sound.music != null) FlxG.sound.music.volume = 0; //(the results' music, if it was played)
 			helpText.text = 'UP/DOWN: animation | LEFT/RIGHT: frame (pauses, hold SHIFT for 10) | SPACE: play\n'
-				+ 'I/J/K/L: DJ animation offsets (hold SHIFT for 10) | TAB: switch view | H: hide the boxes | CTRL+S: save | ESC: back';
+				+ 'I/J/K/L: move the animation (hold SHIFT for 10) | TAB: switch view | H: hide the boxes | F1: help | CTRL+S: save | ESC: back';
 		}
 		reloadPreviewTargets();
 	}
@@ -399,6 +439,10 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	var positionStepper:PsychUINumericStepper;
 	var unownedCheck:PsychUICheckBox;
 	var unlockedCheck:PsychUICheckBox;
+	var characterInput:PsychUIInputText;
+	var characterText:FlxText;
+	var fileText:FlxText;
+	var modDropDown:PsychUIDropDownMenu;
 
 	var gfAssetInput:PsychUIInputText;
 	var gfAnimInfoInput:PsychUIInputText;
@@ -413,13 +457,14 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 	function makeMainBox():Void
 	{
-		mainBox = new PsychUIBox(FlxG.width - 320, 10, 310, 400, ['Player', 'Icon', 'Player Sheet', 'Girlfriend', 'Freeplay DJ', 'Results']);
+		mainBox = new PsychUIBox(FlxG.width - 410, 10, 400, 440, TABS);
 		mainBox.scrollFactor.set();
 		add(mainBox);
 
 		// ---- Player
 		var tab = mainBox.getTab('Player').menu;
 		var ids:Array<String> = [for (one in PlayableCharacters.list()) one.id];
+		if(!ids.contains(playerId)) ids.push(playerId); //(a new one, not saved yet)
 		playerDropDown = new PsychUIDropDownMenu(10, 25, ids, function(index:Int, id:String)
 		{
 			if(id == playerId) return;
@@ -433,34 +478,55 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		unownedCheck.checked = (data.showUnownedChars == true);
 		unlockedCheck = new PsychUICheckBox(10, 165, 'Unlocked', 200);
 		unlockedCheck.checked = (data.unlocked != false);
-		ownedInput = new PsychUIInputText(10, 210, 280, [for (char in VSliceConvert.list(data.ownedChars)) Std.string(char)].join(', '), 8);
+		ownedInput = new PsychUIInputText(10, 210, 380, [for (char in VSliceConvert.list(data.ownedChars)) Std.string(char)].join(', '), 8);
+		characterInput = new PsychUIInputText(10, 252, 180, VSliceConvert.str(extra.character, ''), 8);
+		characterText = new FlxText(200, 248, 190, '', 8);
+		characterText.wordWrap = true;
 
-		var reloadButton:PsychUIButton = new PsychUIButton(160, 25, 'Reload', function() leaveFor(new CharSelectEditorState(playerId)));
-		var saveButton:PsychUIButton = new PsychUIButton(10, 250, 'Save', saveFile);
-		var viewButton:PsychUIButton = new PsychUIButton(110, 250, 'Switch view', nextView, 100);
-
-		var fileText:FlxText = new FlxText(10, 280, 280, 'File: ' + ((filePath != null) ? filePath : '(none yet, the default one)'), 8);
-		fileText.wordWrap = true;
+		var mods:Array<String> = [MODS_FOLDER];
+		#if MODS_ALLOWED
+		for (mod in Mods.parseList().enabled) if(mod != backend.PolymodCompat.BASE_MOD) mods.push(mod);
+		#end
+		if(targetMod.length > 0 && !mods.contains(targetMod)) mods.push(targetMod);
+		modDropDown = new PsychUIDropDownMenu(10, 297, mods, function(_, mod:String)
+		{
+			targetMod = (mod == MODS_FOLDER) ? '' : mod;
+			describeFile();
+			describeIcon();
+			if(mergeOwnedInput != null) loadMerge();
+		}, 200);
+		modDropDown.selectedLabel = (targetMod.length > 0) ? targetMod : MODS_FOLDER;
 
 		tab.add(new FlxText(10, 7, 0, 'Player (id):'));
 		tab.add(new FlxText(10, 52, 0, 'Name:'));
 		tab.add(new FlxText(10, 92, 0, 'Place on the grid (0 to 8):'));
-		tab.add(new FlxText(10, 192, 0, 'Characters it owns (separated by commas):'));
+		tab.add(new FlxText(10, 192, 0, 'Characters it owns (their songs are its songs, separated by commas):'));
+		tab.add(new FlxText(10, 234, 0, 'Plays the other songs as (a character, empty: found by itself):'));
+		tab.add(new FlxText(10, 279, 0, 'Save into the mod:'));
 		tab.add(nameInput);
 		tab.add(positionStepper);
 		tab.add(unownedCheck);
 		tab.add(unlockedCheck);
 		tab.add(ownedInput);
-		tab.add(reloadButton);
-		tab.add(saveButton);
-		tab.add(viewButton);
+		tab.add(characterInput);
+		tab.add(characterText);
+		tab.add(new PsychUIButton(160, 25, 'Reload', function() leaveFor(new CharSelectEditorState(playerId)), 60));
+		tab.add(new PsychUIButton(230, 25, 'New...', openNewPlayer, 70));
+		tab.add(new PsychUIButton(10, 327, 'Save', saveFile, 80));
+		tab.add(new PsychUIButton(100, 327, 'Save as...', saveAs, 80));
+		tab.add(new PsychUIButton(190, 327, 'V-Slice copy of the character', function() saveCharacterCopy(), 180));
+		fileText = new FlxText(10, 355, 380, '', 8);
+		fileText.wordWrap = true;
 		tab.add(fileText);
+		tab.add(modDropDown);
 		tab.add(playerDropDown);
+		describeCharacter();
+		describeFile();
 
 		// ---- Icon
 		var tab = mainBox.getTab('Icon').menu;
-		tab.add(new FlxText(10, 7, 290, 'Icon on the grid and in Freeplay (V-Slice\'s pixel icon):'));
-		iconStatusText = new FlxText(10, 27, 290, '', 8);
+		tab.add(new FlxText(10, 7, 380, 'Icon on the grid and in Freeplay (V-Slice\'s pixel icon):'));
+		iconStatusText = new FlxText(10, 27, 380, '', 8);
 		iconStatusText.wordWrap = true;
 		tab.add(iconStatusText);
 		tab.add(new PsychUIButton(10, 100, 'Load image...', loadIconImage, 100));
@@ -468,54 +534,220 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		tab.add(new FlxText(10, 132, 0, 'Play its animation (animated icons):'));
 		tab.add(new PsychUIButton(10, 147, 'Idle', function() playIconAnim('idle'), 60));
 		tab.add(new PsychUIButton(80, 147, 'Confirm', function() playIconAnim('confirm'), 70));
-		iconSaveText = new FlxText(10, 182, 290, '', 8);
+		iconSaveText = new FlxText(10, 182, 380, '', 8);
 		iconSaveText.wordWrap = true;
 		tab.add(iconSaveText);
-		var iconHelp:FlxText = new FlxText(10, 232, 290, 'A .png, with its .xml next to it for an animated icon (animations "idle", "confirm" and "confirm-hold", '
+		var iconHelp:FlxText = new FlxText(10, 232, 380, 'A .png, with its .xml next to it for an animated icon (animations "idle", "confirm" and "confirm-hold", '
 			+ 'like the base game\'s, 50x50 frames). "Save" puts it where V-Slice looks for it (images/freeplay/icons/' + playerId + 'pixel.png), '
 			+ 'so it works there too. V-Slice draws it twice as big, and shows no icon for a player that has none (Vortex shows its health icon).', 8);
 		iconHelp.wordWrap = true;
 		tab.add(iconHelp);
 		describeIcon();
 
-		// ---- Girlfriend
-		var tab = mainBox.getTab('Girlfriend').menu;
-		gfAssetInput = new PsychUIInputText(10, 30, 280, VSliceConvert.str(gfData.assetPath, ''), 8);
-		gfAnimInfoInput = new PsychUIInputText(10, 75, 280, VSliceConvert.str(gfData.animInfoPath, ''), 8);
-		visualizerCheck = new PsychUICheckBox(10, 105, 'Visualizer (her speakers follow the music)', 250);
-		visualizerCheck.checked = (gfData.visualizer == true);
-		var gfReload:PsychUIButton = new PsychUIButton(10, 135, 'Reload GF', function() withPlayerMod(function()
-		{
-			reloadGF();
-			reloadPreviewTargets();
-		}));
-		tab.add(new FlxText(10, 12, 0, 'Texture atlas folder (inside "images"):'));
-		tab.add(new FlxText(10, 57, 0, 'Animation info folder (In.txt and Out.txt):'));
-		tab.add(gfAssetInput);
-		tab.add(gfAnimInfoInput);
-		tab.add(visualizerCheck);
-		tab.add(gfReload);
-		gfSheetFields = makeSheetFields(tab, 175, CharSelectSheet.GF_ROLES, sheetOf(gfData, false));
+		tab.add(new FlxText(10, 305, 380, 'Name card (its name, a picture, at the top right of Character Select):'));
+		tab.add(new PsychUIButton(10, 322, 'Load image...', loadNametagImage, 100));
+		nametagText = new FlxText(10, 352, 380, '', 8);
+		nametagText.wordWrap = true;
+		tab.add(nametagText);
+		describeNametag();
 
-		// ---- Player Sheet
-		var tab = mainBox.getTab('Player Sheet').menu;
-		playerSheetFields = makeSheetFields(tab, 10, CharSelectSheet.PLAYER_ROLES, sheetOf(data.charSelect, false));
-		var sheetReload:PsychUIButton = new PsychUIButton(10, 300, 'Reload player', function() withPlayerMod(function()
+		makeArtTab();
+		makeGFTab();
+		makeDJTab();
+		makeResultsTab();
+		makeMergeTab();
+		makeCheckTab();
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Character Select art: a texture atlas, or a spritesheet as V-Slice 0.9 has it ("characterData")
+	// ------------------------------------------------------------------------------------------
+
+	static final KINDS:Array<String> = ['Texture atlas', 'Spritesheet (.xml)'];
+
+	var playerArtFields:SheetAnimFields;
+	var gfArtFields:SheetAnimFields;
+	var djSheetFields:SheetAnimFields;
+	var playerKindDropDown:PsychUIDropDownMenu;
+	var gfKindDropDown:PsychUIDropDownMenu;
+	var djKindDropDown:PsychUIDropDownMenu;
+	var playerAtlasInput:PsychUIInputText;
+	var playerAtlasParts:Array<FlxSprite> = [];
+	var gfAtlasParts:Array<FlxSprite> = [];
+	var playerScaleStepper:PsychUINumericStepper;
+	var gfScaleStepper:PsychUINumericStepper;
+	var playerScaleParts:Array<FlxSprite> = [];
+	var gfScaleParts:Array<FlxSprite> = [];
+	var artText:FlxText;
+
+	// The "characterData" of the player or of its girlfriend, made (a spritesheet) when asked to
+	function artData(gf:Bool, make:Bool):Dynamic
+	{
+		var owner:Dynamic = gf ? ((make || data.charSelect.gf != null) ? gfData : null) : data.charSelect;
+		if(owner == null) return null;
+		if(owner.characterData == null && make) owner.characterData = OrderedJson.ordered({assetPath: '', renderType: 'sparrow', animations: []}, CharSelectFiles.ART_ORDER);
+		return Reflect.isObject(owner.characterData) ? owner.characterData : null;
+	}
+
+	function isSheet(gf:Bool):Bool
+	{
+		var art:Dynamic = artData(gf, false);
+		return art != null && VSliceConvert.str(art.renderType, 'animateatlas') == 'sparrow';
+	}
+
+	function setKind(gf:Bool, sheet:Bool):Void
+	{
+		if(sheet == isSheet(gf)) return;
+		if(sheet) artData(gf, true).renderType = 'sparrow';
+		// (back to a texture atlas at the usual place, which needs no "characterData": the file is one V-Slice 0.8 loads again)
+		else Reflect.deleteField(gf ? data.charSelect.gf : data.charSelect, 'characterData');
+		if(!gf && playerAtlasInput != null) playerAtlasInput.text = '';
+		(gf ? gfArtFields : playerArtFields).refresh();
+		unsaved = true;
+		showKinds();
+		reloadArt();
+	}
+
+	function showKinds():Void
+	{
+		var playerSheet:Bool = isSheet(false);
+		playerArtFields.visible = playerSheet;
+		for (part in playerAtlasParts) part.visible = part.active = !playerSheet;
+		for (part in playerScaleParts) part.visible = part.active = playerSheet;
+		playerKindDropDown.selectedLabel = KINDS[playerSheet ? 1 : 0];
+		var gfSheet:Bool = isSheet(true);
+		gfArtFields.visible = gfSheet;
+		for (part in gfAtlasParts) part.visible = part.active = !gfSheet;
+		for (part in gfScaleParts) part.visible = part.active = gfSheet;
+		gfKindDropDown.selectedLabel = KINDS[gfSheet ? 1 : 0];
+		var djSheet:Bool = (data.freeplayDJ != null && VSliceConvert.str(data.freeplayDJ.renderType, 'animateatlas') == 'sparrow');
+		djSheetFields.visible = djSheet;
+		djKindDropDown.selectedLabel = KINDS[djSheet ? 1 : 0];
+	}
+
+	function reloadArt():Void
+	{
+		withPlayerMod(function()
 		{
 			reloadGF();
 			reloadPlayerSprite();
 			reloadPreviewTargets();
-		}));
-		tab.add(sheetReload);
-		var sheetHelp:FlxText = new FlxText(10, 325, 290, 'Leave the spritesheet empty to use the texture atlas ("charSelect/' + playerId + 'Chill"). Only Vortex Engine shows spritesheets here: V-Slice uses the texture atlas.', 8);
-		sheetHelp.wordWrap = true;
-		tab.add(sheetHelp);
+		});
+	}
 
-		// ---- Freeplay DJ
-		var tab = mainBox.getTab('Freeplay DJ').menu;
+	function makeSheetFields(tab:FlxSpriteGroup, y:Float, gf:Bool):SheetAnimFields
+	{
+		var fields:SheetAnimFields = new SheetAnimFields(tab, y, function(make:Bool) return artData(gf, make), gf ? CharSelectFiles.GF_ANIMS : CharSelectFiles.PLAYER_ANIMS);
+		fields.withMod = withPlayerMod;
+		fields.onChanged = function() unsaved = true;
+		fields.onReload = reloadArt;
+		fields.onOffset = function(name:String, offsets:Array<Float>)
+		{
+			var sprite:CharSelectSheet = Std.downcast(gf ? gfSprite : playerSprite, CharSelectSheet);
+			var role:String = CharSelectSheet.roleOf09(name, gf);
+			if(sprite != null && role != null) sprite.setAnimOffset(role, offsets[0], offsets[1]);
+		}
+		fields.readPrefixes(); //(again: now with the player's mod, where its .xml is)
+		return fields;
+	}
+
+	function makeScaleStepper(tab:FlxSpriteGroup, y:Float, gf:Bool):PsychUINumericStepper
+	{
+		var field:String = gf ? 'gfScale' : 'playerScale';
+		var parts:Array<FlxSprite> = gf ? gfScaleParts : playerScaleParts;
+		function add(part:FlxSprite)
+		{
+			parts.push(part);
+			tab.add(part);
+		}
+		add(new FlxText(10, y, 0, 'Size (Vortex only):'));
+		var stepper:PsychUINumericStepper = new PsychUINumericStepper(10, y + 15, 0.05, VSliceConvert.num(Reflect.field(extra, field), 1), 0.05, 10, 2, 60);
+		stepper.onValueChange = function()
+		{
+			if(stepper.value == 1) Reflect.deleteField(extra, field);
+			else Reflect.setField(extra, field, stepper.value);
+			unsaved = true;
+			reloadArt();
+		}
+		add(new PsychUIButton(80, y + 12, 'Copy at this size', function() copyAtSize(gf), 110));
+		add(new PsychUIButton(200, y + 12, 'Reload', function()
+		{
+			(gf ? gfArtFields : playerArtFields).readPrefixes();
+			reloadArt();
+		}, 60));
+		add(stepper);
+		return stepper;
+	}
+
+	function makeArtTab():Void
+	{
+		var tab = mainBox.getTab('Art').menu;
+		tab.add(new FlxText(10, 7, 0, 'How the player is drawn on Character Select:'));
+
+		var atlas:Dynamic = artData(false, false);
+		var atlasText:FlxText = new FlxText(10, 57, 380, 'Texture atlas folder (inside "images"; empty: "charSelect/${playerId}Chill", '
+			+ 'where V-Slice 0.8 looks for it):', 8);
+		atlasText.wordWrap = true;
+		playerAtlasInput = new PsychUIInputText(10, 85, 280, (atlas != null && !isSheet(false)) ? VSliceConvert.str(atlas.assetPath, '') : '', 8);
+		playerAtlasInput.onChange = function(_, text:String)
+		{
+			text = text.trim();
+			if(text.length > 0)
+			{
+				// (0.9's "characterData" of a texture atlas somewhere else: its animations are its frame labels)
+				var art:Dynamic = artData(false, true);
+				art.assetPath = text;
+				art.renderType = 'animateatlas';
+				if(VSliceConvert.list(art.animations).length < 1) Reflect.deleteField(art, 'animations');
+			}
+			else if(artData(false, false) != null) Reflect.deleteField(data.charSelect, 'characterData');
+			unsaved = true;
+		}
+		var atlasReload:PsychUIButton = new PsychUIButton(10, 110, 'Reload', reloadArt, 60);
+		playerAtlasParts = [atlasText, playerAtlasInput, atlasReload];
+		for (part in playerAtlasParts) tab.add(part);
+
+		playerArtFields = makeSheetFields(tab, 55, false);
+		playerScaleStepper = makeScaleStepper(tab, 330, false);
+		artText = new FlxText(10, 370, 380, 'A spritesheet works on Vortex and V-Slice 0.9; V-Slice 0.8 only shows texture atlases here. '
+			+ 'Move the animation that is playing with I/J/K/L.', 8);
+		artText.wordWrap = true;
+		tab.add(artText);
+
+		playerKindDropDown = new PsychUIDropDownMenu(10, 25, KINDS, function(index:Int, _) setKind(false, index == 1), 150);
+		tab.add(playerKindDropDown);
+	}
+
+	function makeGFTab():Void
+	{
+		var tab = mainBox.getTab('GF').menu;
+		tab.add(new FlxText(10, 7, 0, 'How the girlfriend next to it is drawn:'));
+
+		var gf:Dynamic = data.charSelect.gf; //(not made by just looking at it)
+		gfAssetInput = new PsychUIInputText(10, 72, 280, (gf != null) ? VSliceConvert.str(gf.assetPath, '') : '', 8);
+		gfAnimInfoInput = new PsychUIInputText(10, 112, 280, (gf != null) ? VSliceConvert.str(gf.animInfoPath, '') : '', 8);
+		var assetText:FlxText = new FlxText(10, 57, 0, 'Texture atlas folder (inside "images", empty: nobody):');
+		var infoText:FlxText = new FlxText(10, 97, 0, 'Animation info folder (In.txt and Out.txt):');
+		var gfReload:PsychUIButton = new PsychUIButton(10, 135, 'Reload GF', reloadArt);
+		gfAtlasParts = [assetText, infoText, gfAssetInput, gfAnimInfoInput, gfReload];
+		for (part in gfAtlasParts) tab.add(part);
+
+		gfArtFields = makeSheetFields(tab, 55, true);
+		gfScaleStepper = makeScaleStepper(tab, 330, true);
+		visualizerCheck = new PsychUICheckBox(10, 375, 'Visualizer (her speakers follow the music)', 250);
+		visualizerCheck.checked = (data.charSelect.gf != null && data.charSelect.gf.visualizer == true);
+		tab.add(visualizerCheck);
+
+		gfKindDropDown = new PsychUIDropDownMenu(10, 25, KINDS, function(index:Int, _) setKind(true, index == 1), 150);
+		tab.add(gfKindDropDown);
+	}
+
+	function makeDJTab():Void
+	{
+		var tab = mainBox.getTab('DJ').menu;
 		var djData:Dynamic = data.freeplayDJ;
 		djAssetInput = new PsychUIInputText(10, 30, 280, (djData != null) ? VSliceConvert.str(djData.assetPath, '') : '', 8);
-		tab.add(new FlxText(10, 12, 0, 'Texture atlas folder (inside "images"):'));
+		tab.add(new FlxText(10, 12, 0, 'Its texture atlas folder, or its image (inside "images"):'));
 		tab.add(djAssetInput);
 
 		for (i in 0...3)
@@ -536,105 +768,286 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 		djOffsetX = new PsychUINumericStepper(10, 165, 1, 0, -9999, 9999, 0, 70);
 		djOffsetY = new PsychUINumericStepper(90, 165, 1, 0, -9999, 9999, 0, 70);
-		tab.add(new FlxText(10, 147, 0, 'Offsets of the animation being previewed:'));
+		tab.add(new FlxText(10, 147, 0, 'Offsets of the animation being previewed (I/J/K/L):'));
 		tab.add(djOffsetX);
 		tab.add(djOffsetY);
 
-		var djReload:PsychUIButton = new PsychUIButton(10, 200, 'Reload DJ', function() withPlayerMod(function()
+		var djReload:PsychUIButton = new PsychUIButton(10, 197, 'Reload DJ', function()
+		{
+			djSheetFields.readPrefixes();
+			withPlayerMod(function()
+			{
+				reloadDJ();
+				reloadPreviewTargets();
+			});
+		});
+		tab.add(djReload);
+		if(djData == null) tab.add(new FlxText(100, 200, 290, 'No DJ yet: write its folder or image above and reload.'));
+
+		djSheetFields = new SheetAnimFields(tab, 225, function(make:Bool) return make ? this.djData() : data.freeplayDJ, CharSelectFiles.DJ_ANIMS, false, false, false);
+		djSheetFields.withMod = withPlayerMod;
+		djSheetFields.readPrefixes();
+		djSheetFields.onChanged = function() unsaved = true;
+		djSheetFields.onReload = function() withPlayerMod(function()
 		{
 			reloadDJ();
 			reloadPreviewTargets();
-		}));
-		tab.add(djReload);
-		if(djData == null) tab.add(new FlxText(10, 230, 280, 'This player has no Freeplay DJ: write the folder of its atlas above and reload.'));
+		});
 
-		makeResultsTab();
+		djKindDropDown = new PsychUIDropDownMenu(240, 6, KINDS, function(index:Int, _)
+		{
+			if(index == 1) this.djData().renderType = 'sparrow';
+			else if(data.freeplayDJ != null) Reflect.deleteField(data.freeplayDJ, 'renderType');
+			unsaved = true;
+			showKinds();
+			djSheetFields.readPrefixes();
+		}, 150);
+		tab.add(djKindDropDown);
+	}
+
+	// Makes a copy of the spritesheet at the size it's shown at: V-Slice has no size for them, the copy is that big there too
+	public function copyAtSize(gf:Bool):Void
+	{
+		#if sys
+		var art:Dynamic = artData(gf, false);
+		var scale:Float = VSliceConvert.num(Reflect.field(extra, gf ? 'gfScale' : 'playerScale'), 1);
+		if(art == null || !isSheet(gf))
+		{
+			artText.text = 'Only a spritesheet can be copied at a size.';
+			return;
+		}
+		if(scale == 1)
+		{
+			artText.text = 'It\'s already at its own size (1).';
+			return;
+		}
+		var key:String = VSliceConvert.stripLibrary(VSliceConvert.str(art.assetPath, ''));
+		var pngPath:String = null;
+		var xmlText:String = null;
+		withPlayerMod(function()
+		{
+			pngPath = Paths.getPath('images/$key.png', IMAGE);
+			xmlText = Paths.getTextFromFile('images/$key.xml');
+		});
+		if(pngPath == null || !sys.FileSystem.exists(pngPath) || xmlText == null)
+		{
+			artText.text = 'images/$key.png or its .xml was not found.';
+			return;
+		}
+		var newKey:String = key + '-' + Std.string(Math.round(scale * 100));
+		var folder:String = modRoot(targetMod) + 'images/' + haxe.io.Path.directory(newKey);
+		var made = SpritesheetScale.scale(pngPath, xmlText, scale);
+		if(made == null)
+		{
+			artText.text = 'Could not make the copy.';
+			return;
+		}
+		ask('Make a copy at ${scale}x?\n' + shortPath(modRoot(targetMod) + 'images/$newKey.png'), function()
+		{
+			if(!sys.FileSystem.exists(folder)) sys.FileSystem.createDirectory(folder);
+			sys.io.File.saveBytes(modRoot(targetMod) + 'images/$newKey.png', made.png);
+			sys.io.File.saveContent(modRoot(targetMod) + 'images/$newKey.xml', made.xml);
+			// (the offsets stay: they're pixels of the screen, and the copy at its own size has its corner where the scaled one had it)
+			art.assetPath = newKey;
+			Reflect.deleteField(extra, gf ? 'gfScale' : 'playerScale');
+			(gf ? gfScaleStepper : playerScaleStepper).value = 1;
+			(gf ? gfArtFields : playerArtFields).refresh();
+			unsaved = true;
+			artText.text = 'Made images/$newKey.png, the player uses it now. Save to keep it.';
+			reloadArt();
+		});
+		#end
 	}
 
 	// ------------------------------------------------------------------------------------------
-	// Spritesheets instead of texture atlases (Vortex only, see CharSelectSheet)
+	// "_merge": a mod gives a player that's already there characters (and their songs), a name or a place
 	// ------------------------------------------------------------------------------------------
 
-	var playerSheetFields:SheetFields;
-	var gfSheetFields:SheetFields;
+	var mergePlayerDropDown:PsychUIDropDownMenu;
+	var mergeOwnedInput:PsychUIInputText;
+	var mergeNameInput:PsychUIInputText;
+	var mergePositionCheck:PsychUICheckBox;
+	var mergePositionStepper:PsychUINumericStepper;
+	var mergeText:FlxText;
+	var mergePlayer:String = PlayableCharacters.DEFAULT;
 
-	static final ROLE_LABELS:Map<String, String> = ['start' => 'Start:', 'loop' => 'Loop:', 'confirm' => 'Confirm:', 'cancel' => 'Cancel:', 'leave' => 'Leave:'];
-
-	// The "vortexSheet" of the player's "charSelect" or of its girlfriend, made when asked to
-	static function sheetOf(owner:Dynamic, make:Bool):Dynamic
+	function makeMergeTab():Void
 	{
-		if(owner.vortexSheet == null && make) owner.vortexSheet = {assetPath: '', scale: 1, offsets: [0, 0], fps: 24, animations: {}};
-		return owner.vortexSheet;
-	}
+		var tab = mainBox.getTab('Merge').menu;
+		var intro:FlxText = new FlxText(10, 7, 380, 'A mod can give a player that\'s already there (Boyfriend, Pico...) more characters, and so their songs, '
+			+ 'without replacing its file: a "_merge" file, like V-Slice mods do. It\'s saved in the mod picked on the Player tab.', 8);
+		intro.wordWrap = true;
+		tab.add(intro);
 
-	function makeSheetFields(tab:FlxSpriteGroup, y:Float, roles:Array<Array<String>>, sheet:Dynamic):SheetFields
-	{
-		var fields:SheetFields = {asset: null, scale: null, x: null, y: null, fps: null, names: []};
-		var offsets:Array<Float> = (sheet != null) ? VSliceConvert.pair(sheet.offsets, 0, 0) : [0, 0];
-
-		tab.add(new FlxText(10, y, 0, 'Spritesheet instead (inside "images", Vortex only):'));
-		fields.asset = new PsychUIInputText(10, y + 15, 280, (sheet != null) ? VSliceConvert.str(sheet.assetPath, '') : '', 8);
-		tab.add(new FlxText(10, y + 37, 0, 'Scale:'));
-		tab.add(new FlxText(80, y + 37, 0, 'X:'));
-		tab.add(new FlxText(150, y + 37, 0, 'Y:'));
-		tab.add(new FlxText(220, y + 37, 0, 'FPS:'));
-		fields.scale = new PsychUINumericStepper(10, y + 52, 0.05, (sheet != null) ? VSliceConvert.num(sheet.scale, 1) : 1, 0.05, 10, 2, 60);
-		fields.x = new PsychUINumericStepper(80, y + 52, 1, offsets[0], -9999, 9999, 0, 60);
-		fields.y = new PsychUINumericStepper(150, y + 52, 1, offsets[1], -9999, 9999, 0, 60);
-		fields.fps = new PsychUINumericStepper(220, y + 52, 1, (sheet != null) ? VSliceConvert.num(sheet.fps, 24) : 24, 1, 120, 0, 60);
-		tab.add(new FlxText(10, y + 75, 0, 'Animations (their names in the .xml):'));
-
-		var row:Float = y + 92;
-		for (role in roles)
+		tab.add(new FlxText(10, 47, 0, 'Player to change:'));
+		mergeOwnedInput = new PsychUIInputText(10, 102, 380, '', 8);
+		tab.add(new FlxText(10, 85, 0, 'Characters it gets (separated by commas):'));
+		mergeNameInput = new PsychUIInputText(10, 142, 200, '', 8);
+		tab.add(new FlxText(10, 125, 0, 'New name (optional):'));
+		mergePositionCheck = new PsychUICheckBox(10, 167, 'Move it to the place:', 120);
+		mergePositionStepper = new PsychUINumericStepper(150, 167, 1, 4, 0, GRID_SIZE - 1, 0);
+		tab.add(new PsychUIButton(10, 197, 'Save merge', function() saveMerge(true), 90));
+		tab.add(new PsychUIButton(110, 197, 'Delete merge', function() deleteMerge(true), 90));
+		tab.add(new PsychUIButton(210, 197, 'Add this player', function()
 		{
-			var name:String = (sheet != null && sheet.animations != null) ? VSliceConvert.str(Reflect.field(sheet.animations, role[0]), '') : '';
-			tab.add(new FlxText(10, row + 3, 0, ROLE_LABELS.get(role[0])));
-			var input:PsychUIInputText = new PsychUIInputText(70, row, 220, name, 8);
-			fields.names.set(role[0], input);
-			row += 23;
-		}
+			var owned:Array<String> = [for (char in mergeOwnedInput.text.split(',')) if(char.trim().length > 0) char.trim()];
+			for (char in VSliceConvert.list(data.ownedChars)) if(!owned.contains(Std.string(char))) owned.push(Std.string(char));
+			mergeOwnedInput.text = owned.join(', ');
+		}, 110));
+		mergeText = new FlxText(10, 227, 380, '', 8);
+		mergeText.wordWrap = true;
+		tab.add(mergeText);
+		tab.add(mergeOwnedInput);
+		tab.add(mergeNameInput);
+		tab.add(mergePositionCheck);
+		tab.add(mergePositionStepper);
 
-		// (the inputs last, over the texts)
-		for (stepper in [fields.scale, fields.x, fields.y, fields.fps]) tab.add(stepper);
-		for (role in roles) tab.add(fields.names.get(role[0]));
-		tab.add(fields.asset);
-		return fields;
-	}
-
-	// What a text field or stepper of a sheet changes: true if it was one of them
-	function sheetFieldChanged(sender:Dynamic, ?typed:Null<Float>):Bool
-	{
-		for (pair in [{fields: playerSheetFields, owner: data.charSelect}, {fields: gfSheetFields, owner: gfData}])
+		var ids:Array<String> = [for (one in PlayableCharacters.list()) if(one.id != playerId) one.id];
+		if(ids.length < 1) ids = [PlayableCharacters.DEFAULT];
+		mergePlayer = ids.contains(PlayableCharacters.DEFAULT) ? PlayableCharacters.DEFAULT : ids[0];
+		mergePlayerDropDown = new PsychUIDropDownMenu(10, 62, ids, function(_, id:String)
 		{
-			var fields:SheetFields = pair.fields;
-			if(fields == null) continue;
-			var sheet:Dynamic = null;
-			// (a stepper's value is what was typed on it, it only becomes its value when it's left)
-			inline function valueOf(stepper:PsychUINumericStepper):Float return (sender == stepper && typed != null) ? typed : stepper.value;
-			if(sender == fields.asset) (sheet = sheetOf(pair.owner, true)).assetPath = fields.asset.text.trim();
-			else if(sender == fields.scale) (sheet = sheetOf(pair.owner, true)).scale = valueOf(fields.scale);
-			else if(sender == fields.x || sender == fields.y) (sheet = sheetOf(pair.owner, true)).offsets = [valueOf(fields.x), valueOf(fields.y)];
-			else if(sender == fields.fps) (sheet = sheetOf(pair.owner, true)).fps = Std.int(valueOf(fields.fps));
-			else
-			{
-				for (role => input in fields.names)
-				{
-					if(sender != input) continue;
-					sheet = sheetOf(pair.owner, true);
-					if(sheet.animations == null) sheet.animations = {};
-					Reflect.setField(sheet.animations, role, input.text.trim());
-				}
-			}
-			if(sheet != null) return true;
-		}
-		return false;
+			mergePlayer = id;
+			loadMerge();
+		}, 140);
+		mergePlayerDropDown.selectedLabel = mergePlayer;
+		tab.add(mergePlayerDropDown);
+		loadMerge();
 	}
 
-	// If the player or its girlfriend is shown from a spritesheet when it's saved
-	function usesSheets():Bool
+	inline function mergePath():String
+		return modRoot(targetMod) + '_merge/data/players/$mergePlayer.json';
+
+	function loadMerge():Void
 	{
-		return PlayableCharacters.validSheet(data.charSelect.vortexSheet) != null
-			|| (data.charSelect.gf != null && PlayableCharacters.validSheet(data.charSelect.gf.vortexSheet) != null);
+		var found = CharSelectFiles.readMerge('');
+		#if sys
+		if(targetMod.length > 0 && sys.FileSystem.exists(mergePath())) found = CharSelectFiles.readMerge(sys.io.File.getContent(mergePath()));
+		#end
+		mergeOwnedInput.text = found.owned.join(', ');
+		mergeNameInput.text = (found.name != null) ? found.name : '';
+		mergePositionCheck.checked = (found.position != null);
+		mergePositionStepper.value = (found.position != null) ? found.position : 4;
+		describeMerge(found.others);
+	}
+
+	function mergeFileText():String
+	{
+		var owned:Array<String> = [for (char in mergeOwnedInput.text.split(',')) if(char.trim().length > 0) char.trim()];
+		var list:Array<Dynamic> = CharSelectFiles.mergeOperations(owned, mergeNameInput.text.trim(), mergePositionCheck.checked ? Std.int(mergePositionStepper.value) : null);
+		return OrderedJson.stringify(list);
+	}
+
+	function describeMerge(others:Int = 0):Void
+	{
+		if(mergeText == null) return;
+		var lines:Array<String> = [];
+		if(targetMod.length < 1) lines.push('Pick a mod on the Player tab: only a mod\'s "_merge" folder is read.');
+		else lines.push('File: ' + shortPath(mergePath()));
+		var owners:Array<String> = backend.PolymodMerge.patchOwners('data/players/$mergePlayer.json');
+		lines.push('Mods that change "$mergePlayer" now: ' + ((owners.length > 0) ? owners.join(', ') : 'none'));
+		if(others > 0) lines.push('(the file has $others more changes this tab doesn\'t show: they\'re lost when it\'s saved here)');
+		lines.push('');
+		lines.push(mergeFileText());
+		mergeText.text = lines.join('\n');
+	}
+
+	/**
+	 * Writes the "_merge" file of the player picked on the Merge tab into the mod picked on the Player tab.
+	 */
+	public function saveMerge(confirm:Bool = true):Void
+	{
+		#if sys
+		if(targetMod.length < 1)
+		{
+			describeMerge();
+			return;
+		}
+		var text:String = mergeFileText();
+		if(text.trim() == '[]')
+		{
+			mergeText.text = 'Nothing to save: write the characters it gets, a name or a place.';
+			return;
+		}
+		function write()
+		{
+			var path:String = mergePath();
+			var folder:String = haxe.io.Path.directory(path);
+			if(!sys.FileSystem.exists(folder)) sys.FileSystem.createDirectory(folder);
+			sys.io.File.saveContent(path, text);
+			forgetPlayers();
+			describeMerge();
+			mergeText.text = 'Saved.\n' + mergeText.text;
+		}
+		if(confirm) ask('Save the merge of "$mergePlayer"?\n' + shortPath(mergePath()), write);
+		else write();
+		#end
+	}
+
+	public function deleteMerge(confirm:Bool = true):Void
+	{
+		#if sys
+		if(targetMod.length < 1 || !sys.FileSystem.exists(mergePath())) return;
+		function remove()
+		{
+			sys.FileSystem.deleteFile(mergePath());
+			forgetPlayers();
+			loadMerge();
+		}
+		if(confirm) ask('Delete the merge of "$mergePlayer"?\n' + shortPath(mergePath()), remove);
+		else remove();
+		#end
+	}
+
+	// The players and the "_merge" files are read again the next time
+	function forgetPlayers():Void
+	{
+		backend.PolymodMerge.clearCache();
+		PlayableCharacters.clearCache();
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// What works where
+	// ------------------------------------------------------------------------------------------
+
+	var checkText:FlxText;
+
+	function makeCheckTab():Void
+	{
+		var tab = mainBox.getTab('Check').menu;
+		tab.add(new PsychUIButton(10, 7, 'Check again', runChecks, 90));
+		var legend:FlxText = new FlxText(110, 7, 280, 'What this player has and lacks, on Vortex and on V-Slice 0.8 and 0.9 ("--": not needed there).', 8);
+		legend.wordWrap = true;
+		tab.add(legend);
+		checkText = new FlxText(10, 37, 380, '', 8);
+		checkText.wordWrap = true;
+		tab.add(checkText);
+		runChecks();
+	}
+
+	public var checkLines(default, null):Array<CheckLine> = [];
+
+	public function runChecks():Void
+	{
+		var made:PlayableCharacter = edited();
+		var main:String = null;
+		withPlayerMod(function() main = PlayableCharacters.getMainCharacter(made));
+		checkLines = [];
+		withPlayerMod(function()
+		{
+			checkLines = CharSelectFiles.check(playerId, data, extra, main, function(path:String) return Paths.fileExists(path, TEXT),
+				backend.PolymodMerge.patchOwners('data/players/$playerId.json'));
+		});
+		// (what's made on the Icon tab and not saved yet counts: "Save" writes it)
+		for (line in checkLines)
+		{
+			var pending:Bool = (line.what == 'Pixel icon' && pendingIcon != null) || (line.what == 'Name on Character Select' && pendingNametag != null);
+			if(!pending) continue;
+			line.vortex = line.v08 = line.v09 = 'OK';
+			line.why = 'A new one, written by "Save".';
+		}
+		if(checkText == null) return;
+		checkText.text = [for (line in checkLines) '${line.what}: Vortex ${line.vortex} | 0.8 ${line.v08} | 0.9 ${line.v09}\n   ${line.why}'].join('\n');
 	}
 
 	static inline function animated(sprite:FlxSprite):CharSelectSprite
@@ -650,7 +1063,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 	function makePreviewBox():Void
 	{
-		previewBox = new PsychUIBox(FlxG.width - 320, 420, 310, 110, ['Animation preview']);
+		previewBox = new PsychUIBox(FlxG.width - 320, 460, 310, 110, ['Animation preview']);
 		previewBox.scrollFactor.set();
 		add(previewBox);
 
@@ -719,7 +1132,10 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			var offset:Array<Float> = dj.getAnimationOffset(previewAnims[previewAnim]);
 			djOffsetX.value = offset[0];
 			djOffsetY.value = offset[1];
+			if(djSheetFields != null && djSheetFields.visible) djSheetFields.select(previewAnims[previewAnim]);
 		}
+		var fields:SheetAnimFields = previewFields();
+		if(fields != null) fields.select(name09(previewAnims[previewAnim], previewTarget == 'Girlfriend'));
 		if(play) playPreview();
 	}
 
@@ -749,20 +1165,38 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		}
 	}
 
-	// The spritesheet being previewed (see the "Player Sheet" tab)
-	function previewSheet():CharSelectSheet
+	// The spritesheet being previewed (see the "Art" tab), or the DJ's
+	function previewSheet():FlxSprite
 	{
 		return switch(previewTarget)
 		{
 			case 'Player': Std.downcast(playerSprite, CharSelectSheet);
 			case 'Girlfriend': Std.downcast(gfSprite, CharSelectSheet);
+			case 'Freeplay DJ': (dj != null) ? dj.sheet : null;
 			default: null;
 		}
 	}
 
+	// The fields of the spritesheet being previewed, and the name 0.9 gives its animation
+	function previewFields():SheetAnimFields
+	{
+		return switch(previewTarget)
+		{
+			case 'Player': isSheet(false) ? playerArtFields : null;
+			case 'Girlfriend': isSheet(true) ? gfArtFields : null;
+			default: null;
+		}
+	}
+
+	function name09(role:String, gf:Bool):String
+	{
+		for (name => one in (gf ? CharSelectSheet.NAMES_09_GF : CharSelectSheet.NAMES_09)) if(one == role) return name;
+		return role;
+	}
+
 	function stepFrame(change:Int):Void
 	{
-		var sheet:CharSelectSheet = previewSheet();
+		var sheet:FlxSprite = previewSheet();
 		if(sheet != null && sheet.animation.curAnim != null)
 		{
 			sheet.animation.curAnim.pause();
@@ -777,6 +1211,18 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		if(length < 1) return;
 		atlas.anim.curFrame = FlxMath.wrap(atlas.anim.curFrame + change, 0, length - 1);
 		atlas.anim.update(0);
+	}
+
+	// Moves the animation being previewed (x and y are where it goes on the screen)
+	function moveOffset(x:Float, y:Float):Void
+	{
+		var fields:SheetAnimFields = previewFields();
+		if(fields != null && previewAnims.length > 0)
+		{
+			fields.moveOffset(-x, -y); //(offsets move it up and to the left)
+			return;
+		}
+		moveDJOffset(x, y);
 	}
 
 	function moveDJOffset(x:Float, y:Float):Void
@@ -814,7 +1260,19 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			else if(sender == gfAnimInfoInput) gfData.animInfoPath = gfAnimInfoInput.text.trim();
 			else if(sender == djAssetInput) djData().assetPath = djAssetInput.text.trim();
 			else if(djTextInputs.contains(sender)) Reflect.setField(djData(), 'text${djTextInputs.indexOf(sender) + 1}', sender.text);
-			else if(sheetFieldChanged(sender)) {}
+			else if(sender == characterInput)
+			{
+				var text:String = characterInput.text.trim();
+				if(text.length > 0) extra.character = text;
+				else Reflect.deleteField(extra, 'character');
+				describeCharacter();
+				describeFile();
+			}
+			else if(sender == mergeOwnedInput || sender == mergeNameInput)
+			{
+				describeMerge();
+				return;
+			}
 			else if(!resultsTextChanged(sender)) return;
 			unsaved = true;
 		}
@@ -823,6 +1281,11 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			if(sender == unownedCheck) data.showUnownedChars = unownedCheck.checked;
 			else if(sender == unlockedCheck) data.unlocked = unlockedCheck.checked;
 			else if(sender == visualizerCheck) gfData.visualizer = visualizerCheck.checked;
+			else if(sender == mergePositionCheck)
+			{
+				describeMerge();
+				return;
+			}
 			else if(sender == propLoopedCheck)
 			{
 				var prop:Dynamic = selectedPropData();
@@ -837,7 +1300,11 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	// Returns true if it was one of the editor's
 	function stepperChanged(stepper:PsychUINumericStepper, value:Float):Bool
 	{
-		if(sheetFieldChanged(stepper, value)) return true;
+		if(stepper == mergePositionStepper)
+		{
+			describeMerge();
+			return false;
+		}
 		if(stepper == positionStepper)
 		{
 			data.charSelect.position = Std.int(value);
@@ -894,6 +1361,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 				return;
 			}
 			if(FlxG.keys.justPressed.TAB) nextView();
+			if(FlxG.keys.justPressed.F1) toggleHelp();
 			if(FlxG.keys.justPressed.H)
 			{
 				mainBox.visible = mainBox.active = !mainBox.visible;
@@ -914,13 +1382,48 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			if(FlxG.keys.justPressed.SPACE) playPreview();
 
 			var amount:Float = shift ? 10 : 1;
-			if(FlxG.keys.justPressed.J) moveDJOffset(-amount, 0);
-			if(FlxG.keys.justPressed.L) moveDJOffset(amount, 0);
-			if(FlxG.keys.justPressed.I) moveDJOffset(0, -amount);
-			if(FlxG.keys.justPressed.K) moveDJOffset(0, amount);
+			// (dragging with the mouse on the preview, away from the boxes, moves it too)
+			if(FlxG.mouse.justPressed) draggingPreview = !overBoxes() && onPreview();
+			if(FlxG.mouse.justReleased) draggingPreview = false;
+			if(draggingPreview && FlxG.mouse.pressed && (FlxG.mouse.deltaViewX != 0 || FlxG.mouse.deltaViewY != 0))
+				moveOffset(FlxG.mouse.deltaViewX, FlxG.mouse.deltaViewY);
+
+			if(FlxG.keys.justPressed.J) moveOffset(-amount, 0);
+			if(FlxG.keys.justPressed.L) moveOffset(amount, 0);
+			if(FlxG.keys.justPressed.I) moveOffset(0, -amount);
+			if(FlxG.keys.justPressed.K) moveOffset(0, amount);
 		}
 
 		updateStatus();
+	}
+
+	var draggingPreview:Bool = false;
+
+	// If the mouse is on the sprite being previewed (so a click elsewhere, on a list that's open, doesn't move it)
+	function onPreview():Bool
+	{
+		var sprite:FlxSprite = switch(previewTarget)
+		{
+			case 'Player': playerSprite;
+			case 'Girlfriend': gfSprite;
+			case 'Freeplay DJ': (dj != null && dj.sheet != null) ? dj.sheet : dj;
+			default: null;
+		}
+		if(sprite == null || !sprite.visible) return false;
+		var bounds:flixel.math.FlxRect = sprite.getScreenBounds(null, sprite.camera);
+		var mouse:flixel.math.FlxPoint = FlxG.mouse.getViewPosition(sprite.camera);
+		// (a texture atlas may not know how big it's drawn: then anywhere away from the boxes counts)
+		var inside:Bool = (bounds.width < 2 || bounds.height < 2) || bounds.containsPoint(mouse);
+		bounds.put();
+		mouse.put();
+		return inside;
+	}
+
+	function overBoxes():Bool
+	{
+		for (box in [mainBox, previewBox])
+			if(box != null && box.visible && FlxG.mouse.overlaps(box.bg, box.cameras[0])) return true;
+		return helpBox != null && helpBox.visible;
 	}
 
 	function updateStatus():Void
@@ -934,12 +1437,16 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			statusText.text = lines.join('\n');
 			return;
 		}
-		var sheet:CharSelectSheet = previewSheet();
+		var sheet:FlxSprite = previewSheet();
 		var atlas:FlxAnimate = previewAtlas();
 		if(sheet != null && previewAnims.length > 0 && sheet.animation.curAnim != null)
 		{
 			var anim = sheet.animation.curAnim;
-			lines.push('$previewTarget (spritesheet): ${previewAnims[previewAnim]}, frame ${anim.curFrame + 1}/${anim.numFrames}' + (anim.paused ? ' (paused)' : ''));
+			var line:String = '$previewTarget (spritesheet): ${previewAnims[previewAnim]}, frame ${anim.curFrame + 1}/${anim.numFrames}' + (anim.paused ? ' (paused)' : '');
+			var fields:SheetAnimFields = previewFields();
+			if(previewTarget == 'Freeplay DJ') line += ' | offsets: ${djOffsetX.value}, ${djOffsetY.value}';
+			else if(fields != null) line += ' | offsets: ${fields.offsetX.value}, ${fields.offsetY.value}';
+			lines.push(line);
 		}
 		else if(atlas != null && previewAnims.length > 0 && atlas.anim.curSymbol != null)
 		{
@@ -1433,23 +1940,14 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	// ------------------------------------------------------------------------------------------
 
 	var file:FileReference = null;
-	var sheetWarningAccepted:Bool = false;
 
 	// ------------------------------------------------------------------------------------------
 	// The icon: "images/freeplay/icons/(id)pixel.png" (+ .xml), V-Slice's pixel icon of the player
 	// ------------------------------------------------------------------------------------------
 
-	// Where "Save" puts it: the player's mod (V-Slice finds it there too), or the mods folder for the game's own players
+	// Where "Save" puts it: the mod picked on the Player tab (V-Slice finds it there too)
 	function iconFolder():String
-	{
-		#if MODS_ALLOWED
-		var mod:String = (player != null) ? player.mod : null;
-		if(mod != null && mod.length > 0 && mod != backend.PolymodCompat.BASE_MOD) return Paths.mods('$mod/images/freeplay/icons');
-		return Paths.mods('images/freeplay/icons');
-		#else
-		return 'mods/images/freeplay/icons';
-		#end
-	}
+		return modRoot(targetMod) + 'images/freeplay/icons';
 
 	function describeIcon():Void
 	{
@@ -1591,6 +2089,98 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		unsaved = true;
 		reloadIcons();
 		describeIcon();
+		runChecks();
+	}
+
+	// ---- The name card: "images/charSelect/(id)Nametag.png" (V-Slice 0.8 and Vortex), "images/ui/character-select/characters/nametag-(id).png" (0.9)
+
+	// Where "Save" puts it: 0.9's place for a player only 0.9 loads, 0.8's otherwise (Vortex reads both)
+	function nametagSavePath():String
+	{
+		if(CharSelectFiles.needs09(data)) return modRoot(targetMod) + 'images/ui/character-select/characters/nametag-$playerId.png';
+		return modRoot(targetMod) + 'images/charSelect/' + ((playerId == PlayableCharacters.DEFAULT) ? 'boyfriend' : playerId) + 'Nametag.png';
+	}
+
+	function describeNametag():Void
+	{
+		if(nametagText == null) return;
+		var key:String = null;
+		withPlayerMod(function() key = CharacterSelectState.nametagKey(edited()));
+		var now:String = (pendingNametag != null) ? 'New one, not saved yet (${pendingNametag.width}x${pendingNametag.height}).'
+			: ((key != null) ? 'Uses images/$key.png.' : 'None yet: V-Slice shows a broken picture without one.');
+		nametagText.text = now + '
+Saving puts it in: ' + shortPath(nametagSavePath()) + '
+(Boyfriend\'s is 503x163, shown at 0.77 of its size)';
+	}
+
+	function loadNametagImage():Void
+	{
+		var direct:String = DirectPlay.editorOpen();
+		if(direct != null)
+		{
+			takeNametagImage(direct);
+			return;
+		}
+		if(nametagDialog == null) nametagDialog = new states.editors.content.FileDialogHandler();
+		if(!nametagDialog.completed) return;
+		nametagDialog.open(null, 'Pick the name card (.png)', [new openfl.net.FileFilter('PNG image', 'png')], function() takeNametagImage(nametagDialog.path));
+	}
+	var nametagDialog:states.editors.content.FileDialogHandler;
+
+	public function takeNametagImage(path:String):Void
+	{
+		#if sys
+		if(path == null) return;
+		var bitmap:openfl.display.BitmapData = null;
+		try
+		{
+			bitmap = openfl.display.BitmapData.fromFile(backend.MobileStorage.forLime(path));
+		}
+		catch(e:Dynamic) {}
+		if(bitmap == null)
+		{
+			nametagText.text = 'Could not read "$path" as an image.';
+			return;
+		}
+		if(pendingNametagGraphic != null) pendingNametagGraphic.destroy();
+		pendingNametag = bitmap;
+		pendingNametagGraphic = flixel.graphics.FlxGraphic.fromBitmapData(bitmap, true);
+		pendingNametagGraphic.persist = true;
+		unsaved = true;
+		withPlayerMod(reloadNametag);
+		describeNametag();
+		runChecks();
+		#end
+	}
+
+	// Writes the new name card. False if it couldn't be written
+	function savePendingNametag():Bool
+	{
+		#if sys
+		if(pendingNametag == null) return true;
+		var path:String = nametagSavePath();
+		try
+		{
+			var folder:String = haxe.io.Path.directory(path);
+			if(!sys.FileSystem.exists(folder)) sys.FileSystem.createDirectory(folder);
+			sys.io.File.saveBytes(path, pendingNametag.encode(pendingNametag.rect, new openfl.display.PNGEncoderOptions()));
+		}
+		catch(e:Dynamic)
+		{
+			nametagText.text = 'Could not save the name card: $e';
+			return false;
+		}
+		// (read again from the file next time)
+		for (key in [for (key in Paths.currentTrackedAssets.keys()) key])
+			if(key.endsWith('Nametag.png') || key.indexOf('nametag-') > -1)
+			{
+				Paths.currentTrackedAssets.remove(key);
+				if(FlxG.bitmap.checkCache(key)) FlxG.bitmap.removeByKey(key);
+			}
+		pendingNametag = null;
+		describeNametag();
+		#end
+		return true;
 	}
 
 	function playIconAnim(name:String):Void
@@ -1649,24 +2239,185 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		return true;
 	}
 
-	function saveFile():Void
+	// ------------------------------------------------------------------------------------------
+	// Where it's saved
+	// ------------------------------------------------------------------------------------------
+
+	static inline final MODS_FOLDER:String = '(the mods folder)';
+
+	// The folder of a mod ('' is the mods folder itself), with a slash at the end
+	static function modRoot(mod:String):String
 	{
-		if(file != null) return;
-		if(usesSheets() && !sheetWarningAccepted)
+		#if MODS_ALLOWED
+		return (mod == null || mod.length < 1) ? Paths.mods('') : Paths.mods('$mod/');
+		#else
+		return 'mods/';
+		#end
+	}
+
+	// The mod a player is saved into at first: its own, the mods folder for the game's
+	function defaultMod():String
+	{
+		#if MODS_ALLOWED
+		var mod:String = (player != null) ? player.mod : null;
+		if(mod != null && mod.length > 0 && mod != backend.PolymodCompat.BASE_MOD && sys.FileSystem.exists(Paths.mods(mod))) return mod;
+		#end
+		return '';
+	}
+
+	// A path from the game's folder, short enough to be read on a prompt
+	static function shortPath(path:String):String
+	{
+		path = path.replace('\\', '/');
+		var cwd:String = #if sys Sys.getCwd().replace('\\', '/') #else '' #end;
+		if(cwd.length > 0 && path.startsWith(cwd)) path = path.substr(cwd.length);
+		return path;
+	}
+
+	// Asks first, unless a test said yes to everything (`autoConfirm`)
+	function ask(question:String, yes:Void->Void):Void
+	{
+		if(autoConfirm)
 		{
-			openSubState(new Prompt('Spritesheets only work\nin Vortex Engine!\nV-Slice shows the texture\natlas instead. Save?',
-				function() { sheetWarningAccepted = true; saveFile(); }, null, 'Save', 'Cancel'));
+			yes();
 			return;
 		}
-		sheetWarningAccepted = false;
-		if(!savePendingIcon()) return; //(the icon first: it goes straight into the mod's folder)
-		// (an empty spritesheet isn't kept in the file)
-		for (owner in [data.charSelect, data.charSelect.gf])
-			if(owner != null && owner.vortexSheet != null && PlayableCharacters.validSheet(owner.vortexSheet) == null)
-				Reflect.deleteField(owner, 'vortexSheet');
+		var lines:Array<String> = question.split('\n');
+		var title:String = lines.shift();
+		openSubState(new states.editors.content.Prompt.BasePrompt(620, 240, title, function(prompt)
+		{
+			var body:FlxText = new FlxText(prompt.bg.x + 20, prompt.bg.y + 62, 580, lines.join('\n'), 12);
+			body.color = states.editors.content.ChartEditorStyle.TEXT;
+			var yesButton:PsychUIButton = new PsychUIButton(prompt.bg.x + 210, prompt.bg.y + 200, 'Yes', function()
+			{
+				yes();
+				prompt.close();
+			});
+			yesButton.normalStyle.bgColor = FlxColor.RED;
+			yesButton.normalStyle.textColor = FlxColor.WHITE;
+			var noButton:PsychUIButton = new PsychUIButton(prompt.bg.x + 330, prompt.bg.y + 200, 'No', prompt.close);
+			for (item in ([body, yesButton, noButton]:Array<FlxSprite>))
+			{
+				item.cameras = prompt.cameras;
+				prompt.add(item);
+			}
+		}));
+	}
 
+	/** Tests say yes to every question by themselves (see `ask()`). */
+	public var autoConfirm:Bool = false;
+
+	// The player as the game would read it, with what's changed: what the previews and the checks use
+	function edited():PlayableCharacter
+	{
+		return PlayableCharacters.fromData(playerId, data, (player != null) ? player.mod : '', extra);
+	}
+
+	function jsonPath():String
+	{
+		var root:String = modRoot(targetMod);
+		// (its own file when it's in that mod: a V-Slice 0.9 mod keeps it in "gameplay/playable-characters")
+		if(filePath != null && filePath.replace('\\', '/').startsWith(root.replace('\\', '/'))) return filePath;
+		return root + 'data/players/$playerId.json';
+	}
+
+	inline function extraPath():String
+		return modRoot(targetMod) + 'data/vortex/players/$playerId.json';
+
+	function describeFile():Void
+	{
+		if(fileText == null) return;
+		var lines:Array<String> = ['Saves to: ' + shortPath(jsonPath())];
+		if(Reflect.fields(extra).length > 0) lines.push('and ' + shortPath(extraPath()) + ' (what only Vortex reads)');
+		if(filePath != null && jsonPath() != filePath) lines.push('Its file now: ' + shortPath(filePath));
+		if(upgraded) lines.push('Its spritesheet was made into V-Slice 0.9\'s format: saving keeps it that way.');
+		fileText.text = lines.join('\n');
+	}
+
+	function describeCharacter():Void
+	{
+		if(characterText == null) return;
+		var made:PlayableCharacter = edited();
+		var main:String = null;
+		var mod:String = null;
+		withPlayerMod(function()
+		{
+			main = PlayableCharacters.getMainCharacter(made);
+			if(main != null) mod = PlayableCharacters.getCharacterMod(made, main);
+		});
+		characterText.text = (main == null) ? 'No character found: songs not made for it keep Boyfriend.'
+			: 'Uses "$main"' + ((mod != null && mod.length > 0) ? ' (from $mod)' : '') + '.';
+	}
+
+	/**
+	 * "Save": the player's file in the mod picked on the Player tab, what only Vortex reads next to it, and the new icon.
+	 */
+	public function saveFile():Void
+		saveIntoMod(true);
+
+	public function saveIntoMod(confirm:Bool = true):Void
+	{
+		#if sys
+		var text:String = playerText();
+		var path:String = jsonPath();
+		var files:Array<String> = [shortPath(path)];
+		var extraText:String = (Reflect.fields(extra).length > 0) ? OrderedJson.stringify(extra) : null;
+		if(extraText != null) files.push(shortPath(extraPath()));
+		if(pendingIcon != null) files.push(shortPath(iconFolder() + '/${playerId}pixel.png'));
+		if(pendingNametag != null) files.push(shortPath(nametagSavePath()));
+
+		function write()
+		{
+			try
+			{
+				var folder:String = haxe.io.Path.directory(path);
+				if(!sys.FileSystem.exists(folder)) sys.FileSystem.createDirectory(folder);
+				sys.io.File.saveContent(path, text);
+				if(extraText != null)
+				{
+					var extraFolder:String = haxe.io.Path.directory(extraPath());
+					if(!sys.FileSystem.exists(extraFolder)) sys.FileSystem.createDirectory(extraFolder);
+					sys.io.File.saveContent(extraPath(), extraText);
+				}
+				else if(sys.FileSystem.exists(extraPath())) sys.FileSystem.deleteFile(extraPath());
+			}
+			catch(e:Dynamic)
+			{
+				fileText.text = 'Could not save: $e';
+				return;
+			}
+			if(!savePendingIcon() || !savePendingNametag()) return;
+			filePath = path;
+			if(player != null) player.mod = targetMod;
+			unsaved = false;
+			upgraded = false;
+			forgetPlayers();
+			describeFile();
+			fileText.text = 'Saved.\n' + fileText.text;
+			runChecks();
+		}
+		if(confirm) ask('Save these files?\n' + files.join('\n'), write);
+		else write();
+		#end
+	}
+
+	// The text of the player's file as it's saved
+	function playerText():String
+	{
+		// (a file with what only V-Slice 0.9 has says it's 0.9's version: 0.8 wouldn't load it anyway)
+		if(CharSelectFiles.needs09(data)) data.version = '1.1.0';
 		var text:String = OrderedJson.stringify(data);
 		if(lineBreak != '\n') text = text.split('\n').join(lineBreak);
+		return text;
+	}
+
+	/**
+	 * "Save as...": only the player's file, wherever it's put.
+	 */
+	public function saveAs():Void
+	{
+		if(file != null) return;
+		var text:String = playerText();
 		if(DirectPlay.editorSave('$playerId.json', text))
 		{
 			unsaved = false;
@@ -1677,6 +2428,216 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		file.addEventListener(Event.CANCEL, onSaveEnd);
 		file.addEventListener(IOErrorEvent.IO_ERROR, onSaveEnd);
 		file.save(text, '$playerId.json');
+	}
+
+	/**
+	 * A V-Slice character ("data/characters/(id).json") of the Psych character that plays the songs, in the picked mod: what a
+	 * V-Slice mod needs to use it (V-Slice plays the songs made for a player with it).
+	 */
+	public function saveCharacterCopy(confirm:Bool = true):Void
+	{
+		#if sys
+		var made:PlayableCharacter = edited();
+		var main:String = null;
+		var characterMod:String = null;
+		withPlayerMod(function()
+		{
+			main = PlayableCharacters.getMainCharacter(made);
+			if(main != null) characterMod = PlayableCharacters.getCharacterMod(made, main);
+		});
+		if(main == null)
+		{
+			fileText.text = 'No character plays its songs: write one above.';
+			return;
+		}
+
+		var lastMod:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = (characterMod != null) ? characterMod : '';
+		var result:Dynamic = null;
+		try
+		{
+			var path:String = Paths.getPath('characters/$main.json', TEXT);
+			if(path == null || !sys.FileSystem.exists(path))
+				result = '"$main" is a V-Slice character already, or has no Psych file (characters/$main.json).';
+			else
+			{
+				var psych:Dynamic = haxe.Json.parse(sys.io.File.getContent(path));
+				result = CharSelectFiles.vsliceCharacter(psych, main, function(image:String)
+				{
+					var xml:String = Paths.getTextFromFile('images/$image.xml');
+					return (xml != null) ? SheetAnimFields.prefixesOf(xml) : null;
+				});
+			}
+		}
+		catch(e:Dynamic)
+		{
+			result = 'Could not read the character: $e';
+		}
+		Mods.currentModDirectory = lastMod;
+		if(Std.isOfType(result, String))
+		{
+			fileText.text = result;
+			return;
+		}
+
+		var target:String = modRoot(targetMod) + 'data/characters/$main.json';
+		var text:String = OrderedJson.stringify(result);
+		function write()
+		{
+			var folder:String = haxe.io.Path.directory(target);
+			if(!sys.FileSystem.exists(folder)) sys.FileSystem.createDirectory(folder);
+			sys.io.File.saveContent(target, text);
+			fileText.text = 'Saved ' + shortPath(target) + '. Its image goes with it (images/' + VSliceConvert.str(result.assetPath, '') + ').';
+		}
+		if(confirm) ask('Save a V-Slice copy of "$main"?\n' + shortPath(target), write);
+		else write();
+		#end
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// A new player
+	// ------------------------------------------------------------------------------------------
+
+	static final STARTS:Array<String> = ['Empty', 'A copy of this one', 'A Psych character'];
+
+	function openNewPlayer():Void
+	{
+		var idInput:PsychUIInputText = null;
+		var nameField:PsychUIInputText = null;
+		var startDropDown:PsychUIDropDownMenu = null;
+		var charField:PsychUIInputText = null;
+		var info:FlxText = null;
+		var start:Int = 0;
+		openSubState(new states.editors.content.Prompt.BasePrompt(420, 330, 'New player', function(prompt)
+		{
+			var x:Float = prompt.bg.x + 20;
+			var y:Float = prompt.bg.y + 60;
+			function label(text:String, dy:Float)
+			{
+				var made:FlxText = new FlxText(x, y + dy, 380, text, 8);
+				made.cameras = prompt.cameras;
+				prompt.add(made);
+			}
+			label('Id (lowercase letters, numbers, "-" and "_"; the name of its files):', 0);
+			label('Name:', 40);
+			label('Start from:', 80);
+			label('The Psych character (its file in "characters" of the picked mod):', 120);
+			idInput = new PsychUIInputText(x, y + 15, 200, '', 8);
+			nameField = new PsychUIInputText(x, y + 55, 200, '', 8);
+			charField = new PsychUIInputText(x, y + 135, 200, '', 8);
+			info = new FlxText(x, y + 160, 380, 'It\'s saved into the mod picked on the Player tab ('
+				+ ((targetMod.length > 0) ? targetMod : 'the mods folder') + ').', 8);
+			info.wordWrap = true;
+			var create:PsychUIButton = new PsychUIButton(x, y + 220, 'Create', function()
+			{
+				var error:String = startNewPlayer(idInput.text.trim(), nameField.text.trim(), ['empty', 'copy', 'psych'][start], charField.text.trim());
+				if(error != null) info.text = error;
+			});
+			var cancel:PsychUIButton = new PsychUIButton(x + 100, y + 220, 'Cancel', prompt.close);
+			startDropDown = new PsychUIDropDownMenu(x, y + 95, STARTS, function(index:Int, _) start = index, 200);
+			for (item in ([idInput, nameField, charField, info, create, cancel, startDropDown]:Array<FlxSprite>))
+			{
+				item.cameras = prompt.cameras;
+				prompt.add(item);
+			}
+		}));
+	}
+
+	/**
+	 * Opens the editor on a new player (not saved yet: "Save" puts it in the mod picked on the Player tab). Null when it was made,
+	 * what went wrong otherwise.
+	 *
+	 * @param from 'empty', 'copy' (of the player being edited) or 'psych' (made from the Psych character `character`).
+	 */
+	public function startNewPlayer(id:String, name:String, from:String, character:String):String
+	{
+		if(!CharSelectFiles.validId(id)) return 'The id can only have lowercase letters, numbers, "-" and "_".';
+		if(PlayableCharacters.get(id) != null) return 'There\'s a player "$id" already: pick it on the list to edit it.';
+		var newExtra:Dynamic = (from == 'copy') ? Reflect.copy(extra) : {};
+		Reflect.deleteField(newExtra, 'character');
+		// (with the picked mod as the current one: the character and its image are found there)
+		var lastMod:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = targetMod;
+		var made:Dynamic = null;
+		try
+		{
+			made = CharSelectFiles.newPlayer(id, (name.length > 0) ? name : id, from, data, character, newExtra, function(character:String)
+			{
+				var text:String = null;
+				#if sys
+				var path:String = Paths.getPath('characters/$character.json', TEXT);
+				if(path != null && sys.FileSystem.exists(path)) text = sys.io.File.getContent(path);
+				#end
+				return text;
+			});
+		}
+		catch(e:Dynamic)
+		{
+			made = 'Could not make it: $e';
+		}
+		Mods.currentModDirectory = lastMod;
+		if(Std.isOfType(made, String)) return made;
+		FlxG.state.closeSubState();
+		MusicBeatState.switchState(new CharSelectEditorState(id, {data: made, extra: newExtra, mod: targetMod, fromPsych: (from == 'psych')}));
+		return null;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Help (F1)
+	// ------------------------------------------------------------------------------------------
+
+	static final TAB_HELP:Map<String, String> = [
+		'Player' => 'A player is someone you can pick on Character Select: its file is "data/players/(id).json", the same as V-Slice\'s.\n\n'
+			+ '- "Characters it owns": the songs whose player is one of these are its songs on Freeplay (V-Slice shows only those).\n'
+			+ '- "Plays the other songs as": on songs not made for it, Vortex swaps Boyfriend for this character (a Psych or V-Slice one). '
+			+ 'Empty: "(id)-playable", "(id)-player", "(id)" or the first one it owns.\n'
+			+ '- "Save into the mod": where "Save" puts its files. A Psych mod works too.\n'
+			+ '- "New...": a new player, empty, a copy of this one, or made from a Psych character (its image and animations).\n'
+			+ '- "V-Slice copy of the character": a V-Slice file of the Psych character that plays its songs, for V-Slice mods.',
+		'Art' => 'How the player is drawn on Character Select.\n\n'
+			+ '- Texture atlas: a folder made by Adobe Animate (Animation.json, spritemap). It works on V-Slice 0.8 and 0.9.\n'
+			+ '- Spritesheet: an image with its .xml, like Psych characters. Pick each animation\'s prefix from the list of the .xml. '
+			+ 'It works on Vortex and V-Slice 0.9 (0.8 doesn\'t load such a file).\n\n'
+			+ 'The animations: idle (looped), select (it\'s picked), deselect (another is picked), slideIn and slideOut (it comes in and goes away). '
+			+ 'Offsets move each one up and to the left, like on V-Slice; I/J/K/L, or dragging it with the mouse, move the one that is playing.\n'
+			+ 'Size only works on Vortex: "Copy at this size" makes a copy of the image that big, for V-Slice.',
+		'GF' => 'Who sits next to the player on Character Select: a texture atlas (with its In.txt and Out.txt) or a spritesheet, like the player.\n\n'
+			+ 'Spritesheet animations: idle (looped), select and deselect.',
+		'DJ' => 'Who\'s on the turntable of the V-Slice Freeplay menu: a texture atlas folder, or an image with its .xml (V-Slice 0.9).\n\n'
+			+ 'Its animations: intro, idle, confirm (a song was picked), fistPump and loss (after the results), cartoon, charSelect... '
+			+ 'Move the one being previewed with I/J/K/L.',
+		'Results' => 'What the results screen shows for each rank: its animations (texture atlas or spritesheet), where they are, when they start, '
+			+ 'and the music. SPACE plays the screen.',
+		'Icon' => 'The pixel icon on the grid and in Freeplay: a .png (50x50, drawn twice as big), with its .xml for an animated one.\n\n'
+			+ 'The name card: a picture of its name, at the top right of Character Select. V-Slice shows a broken picture for a player without one.',
+		'Merge' => 'A mod can change a player that\'s already there without replacing its file: "_merge/data/players/(id).json", a list of changes '
+			+ '(JSON Patch, like V-Slice mods have). Use it to give Boyfriend or Pico more characters, and so their songs. '
+			+ 'It works on Vortex (Psych mods too) and on V-Slice.',
+		'Check' => 'What the player has and lacks for Vortex, V-Slice 0.8 and V-Slice 0.9, and why.'
+	];
+
+	var helpBox:FlxSprite;
+	var helpBoxText:FlxText;
+
+	function toggleHelp():Void
+	{
+		if(helpBox == null)
+		{
+			helpBox = new FlxSprite(40, 60).makeGraphic(1, 1, 0xE0101018);
+			helpBox.scrollFactor.set();
+			helpBoxText = new FlxText(60, 80, 760, '', 14);
+			helpBoxText.setFormat(Paths.font('vcr.ttf'), 14, FlxColor.WHITE, LEFT);
+			helpBoxText.scrollFactor.set();
+			add(helpBox);
+			add(helpBoxText);
+			helpBox.visible = helpBoxText.visible = false;
+		}
+		helpBox.visible = helpBoxText.visible = !helpBox.visible;
+		if(!helpBox.visible) return;
+		var tab:String = mainBox.selectedName;
+		helpBoxText.text = '$tab (F1 closes this)\n\n' + (TAB_HELP.exists(tab) ? TAB_HELP.get(tab) : '');
+		helpBox.scale.set(800, helpBoxText.height + 40);
+		helpBox.updateHitbox();
 	}
 
 	function onSaveComplete(_):Void
@@ -1694,14 +2655,4 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveEnd);
 		file = null;
 	}
-}
-
-typedef SheetFields =
-{
-	var asset:PsychUIInputText;
-	var scale:PsychUINumericStepper;
-	var x:PsychUINumericStepper;
-	var y:PsychUINumericStepper;
-	var fps:PsychUINumericStepper;
-	var names:Map<String, PsychUIInputText>;
 }

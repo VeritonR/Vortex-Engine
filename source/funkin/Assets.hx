@@ -280,7 +280,8 @@ class Assets
 
 	public static function loadMusic(path:String):lime.app.Future<Sound> return lime.app.Future.withValue(getMusic(path));
 
-	public static function loadBitmapData(path:String):lime.app.Future<BitmapData> return lime.app.Future.withValue(getBitmapData(path));
+	public static function loadBitmapData(path:String, useCache:Null<Bool> = true, allowCompressedTextures:Bool = true, allowHardwareTextures:Bool = true):lime.app.Future<BitmapData>
+		return lime.app.Future.withValue(getBitmapData(path, useCache != false, allowCompressedTextures, allowHardwareTextures));
 
 	/**
 	 * What's already loaded, by the path it came from (OpenFL's cache on V-Slice): scripts put another sound or image in the place of

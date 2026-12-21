@@ -422,8 +422,17 @@ class HealthIcon extends FlxSprite
 	/**
 	 * Shows one of the icon's looks by its name, like V-Slice's icons: "idle", "losing" or "winning" (and any other an animated icon has).
 	 */
-	public function playAnimation(name:String, restart:Bool = false):Void
+	public function playAnimation(name:String, ?fallback:Dynamic, restart:Dynamic = false):Void
 	{
+		// (V-Slice's is `(name, fallback, restart)`: the one to play when the icon has no `name`. An older call of the engine's own
+		// gave `(name, restart)`)
+		if(Std.isOfType(fallback, Bool))
+		{
+			restart = fallback;
+			fallback = null;
+		}
+		if(fallback != null && !hasLook(name) && hasLook(fallback)) name = fallback;
+		restart = (restart == true);
 		if(!vsliceAnimated && animatedByScript())
 		{
 			if(animation.exists(name)) animation.play(name, restart);
@@ -443,6 +452,19 @@ class HealthIcon extends FlxSprite
 			case 'losing', 'toLosing': 1;
 			case 'winning', 'toWinning': hasWinningIcon ? 2 : 0;
 			default: 0;
+		}
+	}
+
+	// If the icon has a look of that name (see `playAnimation()`)
+	function hasLook(name:String):Bool
+	{
+		if(name == null) return false;
+		if(isAnimated || (!vsliceAnimated && animatedByScript())) return animation.exists(name) || (name == 'idle' && animation.exists('normal'));
+		return switch(name)
+		{
+			case 'idle', 'losing', 'toLosing': true;
+			case 'winning', 'toWinning': hasWinningIcon;
+			default: false;
 		}
 	}
 

@@ -677,6 +677,9 @@ class VSliceConvert
 		}
 		if(mainImage.length > 0) images.push(mainImage);
 
+		// (V-Slice's MultiAnimateAtlasCharacter joins the atlases and the spritesheets its animations name: those of a spritesheet are
+		// played as frames of it, see `Character.sheetAnimations`)
+		var multiAtlas:Bool = str(char.renderType, '').toLowerCase() == 'multianimateatlas';
 		var animations:Array<Dynamic> = [];
 		for (anim in list(char.animations))
 		{
@@ -688,15 +691,21 @@ class VSliceConvert
 			// and the character gets an atlas for each (see `Character.getExtraAtlas()`)
 			var extraImage:String = stripLibrary(str(anim.assetPath, ''));
 			var otherAtlas:String = null;
+			var sheet:String = null;
 			// (on an atlas character, a spritesheet animation of the mix and match isn't on the atlas: left out too)
 			if(isAtlas && str(anim.renderType, '').toLowerCase() == 'sparrow' && extraImage.length < 1 && str(char.renderType, '').toLowerCase().indexOf('sparrow') > -1) continue;
 			if(extraImage.length > 0 && extraImage != mainImage)
 			{
 				if(isAtlas)
 				{
-					// (a spritesheet on a texture atlas character can't be shown: the character is drawn by its atlas)
-					if(str(anim.renderType, '').toLowerCase() == 'sparrow') continue;
-					otherAtlas = extraImage;
+					// (a spritesheet on a texture atlas character can't be shown: the character is drawn by its atlas.
+					// A "multianimateatlas" one has them too)
+					if(str(anim.renderType, '').toLowerCase() == 'sparrow')
+					{
+						if(!multiAtlas) continue;
+						sheet = extraImage;
+					}
+					else otherAtlas = extraImage;
 				}
 				else if(!images.contains(extraImage)) images.push(extraImage);
 			}
@@ -719,8 +728,9 @@ class VSliceConvert
 			if(anim.flipY == true) psychAnim.flipY = true;
 
 			// atlas animations are frame labels of the main timeline unless told otherwise
-			if(isAtlas && str(anim.animType, 'framelabel').toLowerCase() != 'symbol') psychAnim.frameLabel = true;
+			if(isAtlas && sheet == null && str(anim.animType, 'framelabel').toLowerCase() != 'symbol') psychAnim.frameLabel = true;
 			if(otherAtlas != null) psychAnim.atlas = otherAtlas;
+			if(sheet != null) psychAnim.sheet = sheet;
 			animations.push(psychAnim);
 		}
 

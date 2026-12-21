@@ -542,8 +542,14 @@ class PsychUIInputText extends FlxSpriteGroup
 
 	override public function destroy()
 	{
+		// (still selected while its screen is left, like a number box clicked by mistake right before: let go of without doing what
+		// letting go does, which puts what was typed on it after its pieces were gone and crashed the game)
+		if(focusOn == this)
+		{
+			unfocus = null;
+			focusOn = null;
+		}
 		_boundaries = null;
-		if(focusOn == this) focusOn = null;
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
 		super.destroy();
 	}

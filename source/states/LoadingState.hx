@@ -437,6 +437,7 @@ class LoadingState extends MusicBeatState
 
 	static function _loaded()
 	{
+		preparation++; //(finished, or given up on: what's still being found for it is thrown away)
 		loaded = 0;
 		loadMax = 0;
 		initialThreadCompleted = true;
@@ -668,10 +669,34 @@ class LoadingState extends MusicBeatState
 	static var musicToPrepare:Array<String> = [];
 	static var songsToPrepare:Array<String> = [];
 	public static function prepare(images:Array<String> = null, sounds:Array<String> = null, music:Array<String> = null)
+		prepareFor(preparation, images, sounds, music);
+
+	static function prepareFor(id:Int, images:Array<String> = null, sounds:Array<String> = null, music:Array<String> = null)
 	{
-		if (images != null) imagesToPrepare = imagesToPrepare.concat(images);
-		if (sounds != null) soundsToPrepare = soundsToPrepare.concat(sounds);
-		if (music != null) musicToPrepare = musicToPrepare.concat(music);
+		// (added to the same lists, which belong to the song being prepared: see `preparation`)
+		mutex.acquire();
+		if (id != preparation)
+		{
+			mutex.release();
+			return;
+		}
+		if (images != null) for (image in images) imagesToPrepare.push(image);
+		if (sounds != null) for (sound in sounds) soundsToPrepare.push(sound);
+		if (music != null) for (track in music) musicToPrepare.push(track);
+		mutex.release();
+	}
+
+	/**
+	 * Which time `prepareToSong()` was called is the one that counts: what an older one (a song left behind, or one whose loading
+	 * screen gave up on its threads) finds later is thrown away, so it doesn't end up on the next song's lists or start its loading again.
+	 */
+	static var preparation:Int = 0;
+
+	static function prepareSong(id:Int, track:String)
+	{
+		mutex.acquire();
+		if (id == preparation) songsToPrepare.push(track);
+		mutex.release();
 	}
 
 	static var initialThreadCompleted:Bool = true;
@@ -844,6 +869,7 @@ class LoadingState extends MusicBeatState
 	public static function prepareToSong()
 	{
 		futureImages = null;
+		var id:Int = ++preparation;
 		if(PlayState.SONG == null)
 		{
 			imagesToPrepare = [];
@@ -858,6 +884,9 @@ class LoadingState extends MusicBeatState
 		}
 
 		_startPool();
+		#if (MODS_ALLOWED && HSCRIPT_ALLOWED)
+		if(PlayState.SONG.vslice != null) backend.VSliceScripts.prepareBase(threadPool);
+		#end
 		imagesToPrepare = [];
 		soundsToPrepare = [];
 		musicToPrepare = [];
@@ -873,7 +902,7 @@ class LoadingState extends MusicBeatState
 		function finishPreparing()
 		{
 			mutex.acquire();
-			var first:Bool = !startedLoading;
+			var first:Bool = !startedLoading && id == preparation;
 			startedLoading = true;
 			mutex.release();
 			if(!first) return;
@@ -907,20 +936,21 @@ class LoadingState extends MusicBeatState
 		var folder:String = Paths.formatToSongPath(Song.loadedSongName);
 		backend.StepLog.add('Preparing the song: the notes\' images and the preload file');
 		new Future<Bool>(() -> {
+			if(id != preparation) return false;
 			// LOAD NOTE IMAGE
 			var noteSkin:String = Note.defaultNoteSkin;
 			if(PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) noteSkin = PlayState.SONG.arrowSkin;
 	
 			var customSkin:String = noteSkin + Note.getNoteSkinPostfix();
 			if(Paths.fileExists('images/$customSkin.png', IMAGE)) noteSkin = customSkin;
-			imagesToPrepare.push(noteSkin);
+			prepareFor(id, [noteSkin]);
 			//
 
 			// LOAD NOTE SPLASH IMAGE
 			var noteSplash:String = NoteSplash.defaultNoteSplash;
 			if(PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) noteSplash = PlayState.SONG.splashSkin;
 			else noteSplash += NoteSplash.getSplashSkinPostfix();
-			imagesToPrepare.push(noteSplash);
+			prepareFor(id, [noteSplash]);
 
 			try
 			{
@@ -955,13 +985,14 @@ class LoadingState extends MusicBeatState
 								mscs.push(asset.substr('music/'.length));
 						}
 					}
-					prepare(imgs, snds, mscs);
+					prepareFor(id, imgs, snds, mscs);
 				}
 			}
 			catch(e:Dynamic) {}
 			return true;
 		}, isIntrusive)
 		.then((_) -> new Future<Bool>(() -> {
+			if(id != preparation) return false;
 			backend.StepLog.add('Preparing the song: the stage, the tracks and the player');
 			if (song.stage == null || song.stage.length < 1)
 				song.stage = StageData.vanillaSongStage(folder);
@@ -1000,11 +1031,11 @@ class LoadingState extends MusicBeatState
 								imgs.push(sprite.image);
 					}
 				}
-				prepare(imgs, snds, mscs);
+				prepareFor(id, imgs, snds, mscs);
 			}
 			// (and the ones it changes to while it plays, with the characters)
 			var keys = findFutureImages(song);
-			prepare(keys);
+			prepareFor(id, keys);
 			plan.keys = keys;
 
 			// V-Slice songs have other file names (Inst-erect, Voices-bf...), already found by the chart loader
@@ -1013,9 +1044,9 @@ class LoadingState extends MusicBeatState
 			{
 				var tracks:Array<String> = [vsliceAudio.inst, vsliceAudio.playerVoices, vsliceAudio.opponentVoices, vsliceAudio.voices];
 				for (track in tracks)
-					if (track != null) songsToPrepare.push(track);
+					if (track != null) prepareSong(id, track);
 			}
-			else songsToPrepare.push('$folder/Inst');
+			else prepareSong(id, '$folder/Inst');
 
 			var player1:String = song.player1;
 			var player2:String = song.player2;
@@ -1024,16 +1055,16 @@ class LoadingState extends MusicBeatState
 			if (gfVersion == null) gfVersion = 'gf';
 
 			dontPreloadDefaultVoices = false;
-			preloadCharacter(player1, prefixVocals);
+			preloadCharacter(player1, prefixVocals, id, true);
 			if (!dontPreloadDefaultVoices && prefixVocals != null)
 			{
 				if(Paths.fileExists('$prefixVocals-Player.${Paths.SOUND_EXT}', SOUND, false, 'songs') && Paths.fileExists('$prefixVocals-Opponent.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
 				{
-					songsToPrepare.push('$prefixVocals-Player');
-					songsToPrepare.push('$prefixVocals-Opponent');
+					prepareSong(id, '$prefixVocals-Player');
+					prepareSong(id, '$prefixVocals-Opponent');
 				}
 				else if(Paths.fileExists('$prefixVocals.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
-					songsToPrepare.push(prefixVocals);
+					prepareSong(id, prefixVocals);
 			}
 
 			// how many there are is known before the first one starts, or a quick one could finish thinking it was the last
@@ -1045,7 +1076,10 @@ class LoadingState extends MusicBeatState
 			{
 				threadPool.run(() -> {
 					backend.StepLog.add('Loading thread: reading the opponent $player2');
-					try { preloadCharacter(player2, prefixVocals); } catch (e:Dynamic) {}
+					#if sys
+					if(id == 1 && backend.DirectPlay.has('slowprepare')) Sys.sleep(Std.parseFloat(backend.DirectPlay.option('slowprepare'))); //(for the tests)
+					#end
+					try { preloadCharacter(player2, prefixVocals, id); } catch (e:Dynamic) {}
 					backend.StepLog.add('Loading thread: the opponent was read');
 					completedThread();
 				});
@@ -1054,7 +1088,7 @@ class LoadingState extends MusicBeatState
 			{
 				threadPool.run(() -> {
 					backend.StepLog.add('Loading thread: reading the girlfriend $gfVersion');
-					try { preloadCharacter(gfVersion); } catch (e:Dynamic) {}
+					try { preloadCharacter(gfVersion, null, id); } catch (e:Dynamic) {}
 					backend.StepLog.add('Loading thread: the girlfriend was read');
 					completedThread();
 				});
@@ -1223,9 +1257,9 @@ class LoadingState extends MusicBeatState
 		return images;
 	}
 
-	inline private static function preloadCharacter(char:String, ?prefixVocals:String)
+	inline private static function preloadCharacter(char:String, ?prefixVocals:String, id:Int, isPlayer:Bool = false)
 	{
-		if(char == null || char.length < 1) return; //(a song without that character)
+		if(char == null || char.length < 1 || id != preparation) return; //(a song without that character, or one left behind)
 		try
 		{
 			var path:String = Paths.getPath('characters/$char.json', TEXT);
@@ -1246,44 +1280,49 @@ class LoadingState extends MusicBeatState
 				isAnimateAtlas = true;
 			#end
 
+			var images:Array<String> = [];
 			if(!isAnimateAtlas)
 			{
-				var split:Array<String> = img.split(',');
-				// the other characters are being read by other threads at the same time
-				mutex.acquire();
-				for (file in split)
-				{
-					imagesToPrepare.push(file.trim());
-				}
-				mutex.release();
+				for (file in img.split(',')) images.push(file.trim());
 			}
 			#if flxanimate
-			else
-			{
-				for (i in 0...10)
+			else images = atlasPages(img);
+
+			// The other atlases and spritesheets its animations are on (V-Slice's "multianimateatlas" characters, like Boyfriend with his
+			// deaths): the song itself read them as it made the character, on the game's thread (77 ms on Bopeebo). V-Slice 0.9 asks
+			// for them too (MultiAnimateAtlasCharacter.queryAssets). The ones that don't exist are taken out by clearInvalids()
+			var animations:Array<Dynamic> = character.animations;
+			if(animations != null)
+				for (anim in animations)
 				{
-					var st:String = '$i';
-					if(i == 0) st = '';
-	
-					if(Paths.fileExists('images/$img/spritemap$st.png', IMAGE))
-					{
-						//trace('found Sprite PNG');
-						mutex.acquire();
-						imagesToPrepare.push('$img/spritemap$st');
-						mutex.release();
-						break;
-					}
+					if(anim == null) continue;
+					var other:Dynamic = Reflect.field(anim, 'atlas');
+					if(Std.isOfType(other, String) && other.length > 0 && other != img)
+						for (page in atlasPages(other)) if(!images.contains(page)) images.push(page);
+					var sheet:Dynamic = Reflect.field(anim, 'sheet');
+					if(Std.isOfType(sheet, String) && sheet.length > 0)
+						for (one in (sheet:String).split(','))
+							if(one.trim().length > 0 && !images.contains(one.trim())) images.push(one.trim());
 				}
-			}
 			#end
+
+			// the other characters are being read by other threads at the same time
+			mutex.acquire();
+			if(id == preparation)
+				for (image in images)
+					if(!imagesToPrepare.contains(image)) imagesToPrepare.push(image);
+			mutex.release();
 	
 			if (prefixVocals != null && character.vocals_file != null && character.vocals_file.length > 0
 				&& Paths.fileExists(prefixVocals + '-' + character.vocals_file + '.' + Paths.SOUND_EXT, SOUND, false, 'songs')) //(a song without it uses the usual tracks)
 			{
 				mutex.acquire();
-				songsToPrepare.push(prefixVocals + "-" + character.vocals_file);
+				if(id == preparation)
+				{
+					songsToPrepare.push(prefixVocals + "-" + character.vocals_file);
+					if(isPlayer) dontPreloadDefaultVoices = true;
+				}
 				mutex.release();
-				if(char == PlayState.SONG.player1) dontPreloadDefaultVoices = true;
 			}
 		}
 		catch(e:haxe.Exception)
@@ -1291,6 +1330,28 @@ class LoadingState extends MusicBeatState
 			trace(e.details());
 		}
 	}
+
+	#if flxanimate
+	// The images of a texture atlas' folder: its first "spritemap" and the ones after it of an atlas that didn't fit in one
+	// (see Paths.readAtlasFiles)
+	static function atlasPages(folder:String):Array<String>
+	{
+		var pages:Array<String> = [];
+		for (i in 0...10)
+		{
+			var name:String = (i == 0) ? 'spritemap' : 'spritemap$i';
+			if(!Paths.fileExists('images/$folder/$name.png', IMAGE)) continue;
+			pages.push('$folder/$name');
+			for (page in (i + 1)...10)
+			{
+				if(!Paths.fileExists('images/$folder/spritemap$page.png', IMAGE)) break;
+				pages.push('$folder/spritemap$page');
+			}
+			break;
+		}
+		return pages;
+	}
+	#end
 
 	// Workers read the sound. The game thread constructs it in finishSound().
 	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true):ReadFile

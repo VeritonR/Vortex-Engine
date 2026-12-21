@@ -17,6 +17,21 @@
 
 - Switching characters briefly pixelates the name card. The selected pixel icon now uses V-Slice's white outline and offset black shadow, including during animated frames.
 
+### Character Select editor
+
+- New characters: **New...** makes a player that's empty, a copy of another one, or made from a Psych character (its image and animations, with a pixel icon from its health icon). **Save** puts every file in the mod you pick, a Psych mod included, and asks first.
+- Spritesheets (an image with its .xml) for the player, its girlfriend and its Freeplay DJ, saved in V-Slice 0.9's format so they work there too. Each animation's prefix is picked from a list of the .xml, with its FPS, loop, frames and offsets (I/J/K/L move it). Old files with Vortex's own spritesheet are converted when saved.
+- **Copy at this size** makes a copy of a spritesheet at the size it's shown at, because V-Slice has no size for it.
+- The Icon tab also takes the player's name card (its name at the top of Character Select), saved where V-Slice looks for it. Animations made from a Psych character keep their offsets, and dragging with the mouse only moves the character when it's grabbed.
+- A **Merge** tab gives a player that's already there (Boyfriend, Pico...) more characters and songs, a new name or a new place, with a `_merge` file like V-Slice mods have. Psych mods can do this too.
+- A **Check** tab shows what works and what's missing on Vortex, V-Slice 0.8 and V-Slice 0.9. **F1** explains the open tab.
+- The Player tab shows which character plays the songs that aren't the player's own, lets you pick another one, and can save a V-Slice copy of that Psych character.
+
+### Playable characters
+
+- Psych mods can have their own players: `data/players/ID.json`, plus `data/vortex/players/ID.json` for what only Vortex reads (the character that plays the songs and the size of the spritesheets on Character Select).
+- The V-Slice Freeplay shows V-Slice 0.9 DJs made as spritesheets. Character Select spritesheets use the offsets and loop of each animation, as on V-Slice 0.9. Name cards in V-Slice 0.9's folder (`images/ui/character-select/characters`) are shown too.
+
 ### V-Slice Freeplay
 
 - Changing difficulty keeps the selected song's animated icon working even when the list changes length or order.
@@ -26,6 +41,10 @@
 - Mods can customize what happens when you confirm a song. Locked mixes stay locked after scrolling, filtering or changing difficulty, and mods can exclude them from Random.
 - A custom lock icon now stays in place of the song icon when you scroll away and back.
 - Freeplay sends opening and closing events to the main menu scripts that need them. Mods that set a starting character can now keep your Character Select choice when you return to Freeplay.
+
+### Freeplay albums for Psych mods
+
+- Psych songs can have an album cover and difficulty stars on the V-Slice Freeplay, without making a V-Slice mod: a `data/ui/freeplay/songs.json` with each song's album and stars, and the cover at `images/freeplay/albumRoll/NAME.png`. An album file and a title are optional, and a title can be a plain picture. The mod template explains it in `data/ui/freeplay/readme.txt`.
 
 ### Freeplay search
 
@@ -62,8 +81,13 @@
 
 ### Performance
 
+- V-Slice songs read the built-in script files and font names during loading. Retries reuse the script text, and changing screens reuses the built-in asset index. External mod scripts still load from disk.
 - Scripts that make a shader again on every frame take much less time. What shaders with the same code share is worked out once, and no internal errors are thrown for each one: about 20 microseconds per shader instead of 175 on a computer. Each shader keeps its own colors and images. It helps V-Slice, Lua and HScript mods without changing them.
 - With the Shaders option off, the shaders scripts make are no longer compiled while the song loads.
+- Songs open faster: the extra atlases and spritesheets of V-Slice characters (Boyfriend's deaths, for example) are loaded with the rest on the loading screen, as V-Slice 0.9 does, and the scripts of the game's own V-Slice content are found without going through all of its folders. Bopeebo took 370 ms to make instead of 470 on a computer.
+- V-Slice "ScrollVelocity" events no longer bring the notes in far earlier than needed when both sides (or several columns) slow down: each side looks as far ahead as its own slowest lane, as on V-Slice 0.9. Two sides at half speed brought them in 7.5 seconds early instead of 4.
+- The break timer no longer looks through every opponent note of a long solo on every frame to find your next note.
+- The Gallery decodes each picture once, on a single thread, and only keeps the pixels of the pictures next to the one shown. Going through many pictures quickly could decode one twice and keep the pixels of the ones passed by (8 MB for a 1920x1080 picture).
 
 ### Source code
 
@@ -71,6 +95,29 @@
 
 ### Fixes
 
+- Compiled V-Slice scripts (`.cppia`) with platform variants (`.windows`, `.desktop`, `.android`, `.mobile`...) load only the one made for this platform, as on V-Slice 0.9. Before, every variant loaded together.
+- Compiled V-Slice scripts made with the V-Slice 0.9 Preview 5 kit now link when they call functions whose number of arguments changed in it (scoring, note styles, sprites with `modId`, waveforms, saving JSON...). Scripts made for 0.8 still link too.
+- A compiled V-Slice script that changed on disk is linked again the next time scripts load, and so are the scripts that use it. One that failed is tried again once it's fixed, without restarting the game. A script made for another script version, or two scripts with the same class, are reported in `hxc_errors.txt`.
+- V-Slice 0.9 queues of cutscenes tell scripts when they start, go to the next cutscene and end (`onCutsceneQueueStart`, `onCutsceneQueueCycled`, `onCutsceneQueueEnd`), and a script can cancel each of them, as on V-Slice 0.9.
+- V-Slice 0.9 scripts can turn pausing off (`gameplayState.allowPause`), as the base game's Senpai and Thorns do in their cutscenes. A cutscene played the old way isn't paused unless the script asks for it (`forceCutscenePausing`).
+- V-Slice 0.9 note styles answer what scripts ask about them (`isNotePixel()`, `getSplashAlpha()`, `getSplashBlendMode()`, `getHoldCoverScale()`...), with the values of the style they're based on when they don't have one.
+- V-Slice 0.9 touch hints can follow a whole strumline (`hint.follow(strumline)`), standing over the lane of their direction.
+- V-Slice beat and step events are called `SONG_BEAT_HIT` and `SONG_STEP_HIT`, as on V-Slice. Scripts that checked the event's name never saw them.
+- A V-Slice game over music with a starting part (`gameOverStart` plus the suffix, or 0.9's `-start`) plays it once before the loop, as on V-Slice.
+- V-Slice scripts that send the player to the game over themselves (`moveToGameOver()`, a stage's hazard) now do it. It only worked with "instakill on miss".
+- Saving a V-Slice stage with a list left empty by a script no longer fails.
+- V-Slice 0.9 compiled scripts whose classes extend the game's (song events, voices, difficulties) with 0.9's arguments now load.
+- V-Slice 0.9 dialogue events made by a script keep "typing" and "cancelable" in 0.9's order. Scripts of 0.8 mods keep the old one.
+- V-Slice characters that mix a texture atlas with spritesheets ("multianimateatlas") play their spritesheet animations. Before, they only had the atlas ones and could stay stuck on them. They also draw faster while on the spritesheet.
+- Picking something on an editor's list that sits over a text or number box no longer crashes the game when the editor changes screen (the Character Select editor's player list).
+- Saving a V-Slice chart while another mod changes its files (`_merge`) only writes your change. The other mod's additions were written into the chart and added again on top the next time it loaded. An edit that can't be told apart from theirs is not saved, with a message, and the files stay as they were.
+- A V-Slice chart and its metadata are saved together or not at all: if the second file can't be written, the first one gets back what it had. Quick-saving a Psych chart can no longer leave it half written.
+- A script that removes the note coming in (`onSpawnNote`) from the notes still to come no longer makes the song's last note disappear. A null left on that list by a script no longer stops the notes or crashes the break timer.
+- A song whose loading screen gave up waiting for a slow load no longer has that load start again in the background while it plays, or mix its files into the next song's.
+- Cancelling a file window in the editors calls what was set for cancelling. It called the error one, which crashed when there was none.
+- V-Slice's `makeSolidColor()` makes a 2x2 graphic, as V-Slice does. Scripts that change the scale of these sprites themselves, like cinematic bars, got half the size.
+- V-Slice song events whose Open/Close choice is `true`/`false` and read by their script as a number now close again, as on V-Slice. A camera panel that slides in to show the opponent stayed on screen until the end of the song.
+- A V-Slice script variable declared as a Map and started empty (`var list:Map<String, Int> = [];`) is an empty map, as on V-Slice. It was an empty list, and the script stopped with an error the first time it used `set`: a stage that adds reflections of its characters broke when it loaded.
 - V-Slice songs whose script replaces the countdown with its own and starts the song itself no longer stay stuck before the first note, with no music and no pause.
 - A health icon that a V-Slice script gives another animated picture now plays its animations. It showed the first frame of the whole spritesheet, often another character's.
 - When a V-Slice script changes the health bar, the bar goes where V-Slice has it (7 pixels lower), so frames made by mods fit around it. Colors with transparency are no longer painted solid.

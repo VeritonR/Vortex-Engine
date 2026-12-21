@@ -47,7 +47,9 @@ class FreeplayDJStates
  * - `fistPump`: frames of the "fistPump" and "loss" animations to repeat while waiting for the rank to show up, and where to go on from.
  * - `charSelect.transitionDelay`: seconds of the "charSelect" animation to show before the menu leaves.
  *
- * Only texture atlases are supported. What the base game's script for Boyfriend does while he watches TV was made part of this class.
+ * A texture atlas, or a spritesheet with its .xml when its `renderType` is "sparrow" (V-Slice 0.9's `SparrowFreeplayDJ`): its animations
+ * are then the frames of the sheet whose names start with `prefix`, with `frameRate`, `looped` and `frameIndices` like V-Slice's.
+ * What the base game's script for Boyfriend does while he watches TV was made part of this class.
  *
  * The scripts mods make for their DJs (`scriptClass`) do run: this class is what they get for V-Slice's `BaseFreeplayDJ` and the ones that extend it,
  * with the same names. Scripts know the animations by their `prefix` instead of by what they're for, both are taken here.
@@ -170,7 +172,7 @@ class FreeplayDJ extends FreeplayAtlas
 	public function new(player:Dynamic, ?y:Float, ?characterId:String)
 	{
 		var player:PlayableCharacter = findPlayer(player, characterId);
-		super(0, 0, getAssetPath((player != null) ? player.freeplayDJ : null));
+		super(0, 0, getAssetPath((player != null) ? player.freeplayDJ : null), isSparrow((player != null) ? player.freeplayDJ : null));
 
 		this.characterId = (player != null) ? player.id : characterId;
 		playableCharData = new PlayerFreeplayDJData((player != null) ? player.freeplayDJ : null);
@@ -188,6 +190,19 @@ class FreeplayDJ extends FreeplayAtlas
 			if(name.length < 1 || prefix.length < 1) continue;
 
 			var added:Bool = false;
+			if(sheet != null)
+			{
+				var indices:Array<Int> = [for (index in VSliceConvert.list(animation.frameIndices)) Std.int(VSliceConvert.num(index, 0))];
+				added = addSheetAnim(name, prefix, VSliceConvert.num(animation.frameRate, 24), animation.looped == true, indices,
+					animation.flipX == true, animation.flipY == true);
+				if(!added)
+				{
+					trace('Freeplay DJ of "${player.id}": its spritesheet has no "$prefix" for the animation "$name"');
+					continue;
+				}
+				animOffsets.set(name, VSliceConvert.pair(animation.offsets, 0, 0));
+				continue;
+			}
 			// (V-Slice 0.8 takes an animation with no "animType" as a label of the main timeline: Spooky Mix's DJ has labels and symbols
 			// of the same names, and its symbols are each placed by their own size, so the DJ jumped after its intro. Atlases with no
 			// label of that name, like the older ones, have it as a symbol)
@@ -234,7 +249,7 @@ class FreeplayDJ extends FreeplayAtlas
 
 		// Labels of a DJ that isn't placed by its atlas' stage: V-Slice puts the top left of what the whole main timeline shows where the
 		// DJ is (without its "applyStageMatrix" the timeline is as it is, not where the file had it), plus the animations' offsets
-		if(!placedByStage() && labelAnims.length > 0)
+		if(sheet == null && !placedByStage() && labelAnims.length > 0)
 		{
 			labelsOnDocument = false;
 			var box:flixel.math.FlxRect = getWholeBox();
@@ -263,7 +278,7 @@ class FreeplayDJ extends FreeplayAtlas
 
 		if(data.charSelect != null) charSelectDelay = VSliceConvert.num(data.charSelect.transitionDelay, charSelectDelay);
 
-		if(hasAnim('cartoon')) findCartoonFrames();
+		if(sheet == null && hasAnim('cartoon')) findCartoonFrames();
 
 		onAnimFinish = finishedAnim;
 		onFrameChange = onAnimFrame;
@@ -275,13 +290,17 @@ class FreeplayDJ extends FreeplayAtlas
 	static function getAssetPath(data:Dynamic):String
 	{
 		var renderType:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas').trim().toLowerCase() : '';
-		if(data == null || renderType != 'animateatlas')
+		if(data == null || (renderType != 'animateatlas' && renderType != 'sparrow'))
 		{
-			if(data != null) trace('Freeplay DJs of the type "$renderType" are not supported, only texture atlases are');
+			if(data != null) trace('Freeplay DJs of the type "$renderType" are not supported, only texture atlases and spritesheets ("sparrow") are');
 			return '';
 		}
 		return VSliceConvert.stripLibrary(VSliceConvert.str(data.assetPath, ''));
 	}
+
+	// If the DJ is a spritesheet with its .xml (V-Slice 0.9's "sparrow" ones) instead of a texture atlas
+	static function isSparrow(data:Dynamic):Bool
+		return data != null && VSliceConvert.str(data.renderType, '').trim().toLowerCase() == 'sparrow';
 
 	inline static function frameValue(value:Dynamic, defaultValue:Int):Int
 	{

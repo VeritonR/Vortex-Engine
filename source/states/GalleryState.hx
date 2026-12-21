@@ -62,9 +62,17 @@ class GalleryState extends MusicBeatState
     var cacheOrder:Array<String> = [];
     static inline var CACHE_SIZE:Int = 5;
     #if sys
+    // A single thread decodes them, one at a time, only the ones next to the picture on the screen (`wanted`): going through many
+    // pictures quickly made a thread for each one, and the pixels of the ones passed by stayed in memory (8 MB for a 1920x1080 one)
     var decoded:Map<String, backend.PngDecoder.PngPixels> = [];
-    var decoding:Map<String, Bool> = [];
+    var wanted:Array<String> = [];
+    var decodingNow:String = null; //(the one the thread is on)
+    var waitingFor:String = null; //(the one the screen is waiting for: kept when the thread is done with it, even if not next anymore)
+    var decoderRunning:Bool = false;
+    var closed:Bool = false;
     var decodeMutex:sys.thread.Mutex = new sys.thread.Mutex();
+    /** How many times each picture was decoded since the gallery was opened (for the tests). */
+    public var decodeCounts:Map<String, Int> = [];
     #end
 
     override function create()
@@ -386,8 +394,25 @@ class GalleryState extends MusicBeatState
         decodeMutex.acquire();
         var pixels = decoded.get(path);
         decoded.remove(path);
+        var busy:Bool = (pixels == null && decodingNow == path);
+        if (busy) waitingFor = path;
+        decodeMutex.release();
+        // (the thread is on it already: waiting for it is shorter than reading it again, and the pixels aren't made twice)
+        var until:Float = Sys.time() + 5;
+        while (busy && Sys.time() < until)
+        {
+            Sys.sleep(0.002);
+            decodeMutex.acquire();
+            pixels = decoded.get(path);
+            decoded.remove(path);
+            busy = (pixels == null && decodingNow == path);
+            decodeMutex.release();
+        }
+        decodeMutex.acquire();
+        if (waitingFor == path) waitingFor = null;
         decodeMutex.release();
         if (pixels != null) bitmap = backend.PngDecoder.toBitmapData(pixels);
+        if (bitmap == null) countDecode(path);
         #end
         if (bitmap == null) bitmap = openfl.display.BitmapData.fromFile(backend.MobileStorage.forLime(path));
         if (bitmap == null) return null;
@@ -426,31 +451,72 @@ class GalleryState extends MusicBeatState
         return imagesList[next].path == path || imagesList[previous].path == path;
     }
 
-    // The pictures next to this one are read and decoded on a thread of their own, for the arrows to show them at once
+    // The pictures next to this one are read and decoded on a thread, for the arrows to show them at once
     function preloadAround()
     {
         #if sys
         if (imagesList.length < 2) return;
+        var next:Array<String> = [];
         for (change in [1, -1])
         {
             var path:String = imagesList[(curSelected + change + imagesList.length) % imagesList.length].path;
-            decodeMutex.acquire();
-            var busy:Bool = graphics.exists(path) || decoded.exists(path) || decoding.exists(path);
-            if (!busy) decoding.set(path, true);
-            decodeMutex.release();
-            if (busy) continue;
-
-            sys.thread.Thread.create(function() {
-                var pixels = null;
-                try pixels = backend.PngDecoder.decode(sys.io.File.getBytes(path)) catch (e:Dynamic) {}
-                decodeMutex.acquire();
-                decoding.remove(path);
-                if (pixels != null) decoded.set(path, pixels);
-                decodeMutex.release();
-            });
+            if (!graphics.exists(path) && !next.contains(path)) next.push(path);
         }
+
+        decodeMutex.acquire();
+        wanted = next;
+        // (the ones decoded for a picture that isn't next to this one anymore go: they are big)
+        for (path in [for (key in decoded.keys()) key]) if (!wanted.contains(path)) decoded.remove(path);
+        var start:Bool = !decoderRunning && !closed && wanted.length > 0;
+        if (start) decoderRunning = true;
+        decodeMutex.release();
+        if (start) sys.thread.Thread.create(decodeWanted);
         #end
     }
+
+    #if sys
+    // On the thread: the wanted pictures that aren't ready, one at a time, until there's none left
+    function decodeWanted()
+    {
+        while (true)
+        {
+            decodeMutex.acquire();
+            var path:String = null;
+            if (!closed) for (one in wanted) if (!decoded.exists(one)) { path = one; break; }
+            decodingNow = path;
+            if (path == null) decoderRunning = false;
+            decodeMutex.release();
+            if (path == null) return;
+
+            countDecode(path);
+            var pixels = null;
+            try pixels = backend.PngDecoder.decode(sys.io.File.getBytes(path)) catch (e:Dynamic) {}
+
+            decodeMutex.acquire();
+            decodingNow = null;
+            // (only if it's still wanted: a picture gone by quickly is thrown away right here)
+            if (pixels != null && !closed && (wanted.contains(path) || waitingFor == path)) decoded.set(path, pixels);
+            decodeMutex.release();
+        }
+    }
+
+    function countDecode(path:String)
+    {
+        decodeMutex.acquire();
+        decodeCounts.set(path, (decodeCounts.exists(path) ? decodeCounts.get(path) : 0) + 1);
+        decodeMutex.release();
+    }
+
+    /** The bytes of the decoded pixels waiting to become graphics (for the tests). */
+    public function decodedBytes():Int
+    {
+        var total:Int = 0;
+        decodeMutex.acquire();
+        for (pixels in decoded) if (pixels != null) total += pixels.width * pixels.height * 4;
+        decodeMutex.release();
+        return total;
+    }
+    #end
 
     // ------------------------------------------------------------------------------------------
     // Saving a copy
@@ -501,6 +567,14 @@ class GalleryState extends MusicBeatState
         bgImage.loadGraphic(new openfl.display.BitmapData(1, 1, true, 0));
         for (graphic in graphics) graphic.destroy();
         graphics.clear();
+        #if sys
+        // (a picture the thread is still decoding is thrown away when it's done)
+        decodeMutex.acquire();
+        closed = true;
+        wanted = [];
+        decoded.clear();
+        decodeMutex.release();
+        #end
         super.destroy();
     }
 

@@ -55,8 +55,32 @@ class GameplayStateMachine
 	public var isGamePaused(get, never):Bool;
 	function get_isGamePaused():Bool return parent != null && parent.isGamePaused;
 
+	/**
+	 * If the player may pause at all (0.9 Preview 5: Senpai's and Thorns' scripts turn it off for their cutscenes). Off wins over
+	 * everything else.
+	 */
+	public var allowPause:Bool = true;
+
+	/**
+	 * If pausing works in a cutscene that isn't one of the queue's (one played the old way).
+	 */
+	public var forceCutscenePausing:Bool = false;
+
+	/**
+	 * If the player may pause now (0.9 Preview 5's rules): not with `allowPause` off, not in the game over or once the song ended
+	 * (out of a cutscene), and in a cutscene only if it's one of the queue's or pausing is forced.
+	 */
 	public var mayPauseGame(get, never):Bool;
-	function get_mayPauseGame():Bool return !isGameOver();
+	function get_mayPauseGame():Bool
+	{
+		if(!allowPause) return false;
+		var cutscene:Bool = isCutscene();
+		if(!cutscene && (isGameOver() || isSongEnding())) return false;
+		if(!forceCutscenePausing && cutscene && (parent == null || parent.cutscenePlayer.currentCutscene == null)) return false;
+		return true;
+	}
+
+	function isSongEnding():Bool return parent != null && (parent.songEndCutscene || @:privateAccess parent.game.endingSong);
 
 	public function enterCutscene():Bool
 	{

@@ -451,7 +451,7 @@ class FileUtilBase
    *
    * @param	callback The function to call when the file is loaded.
    */
-  public static function browseFileReference(callback:(FileReference) -> Void):Void
+  public static function browseFileReference(callback:(FileReference) -> Void, ?typeFilter:Array<FileFilter>):Void
   {
     var file = new FileReference();
     file.addEventListener(Event.SELECT, function(e)
@@ -470,7 +470,8 @@ class FileUtilBase
       selectedFileRef.load();
     });
 
-    file.browse();
+    // (0.9: the kinds of files the window shows)
+    file.browse(typeFilter);
   }
 
   /**

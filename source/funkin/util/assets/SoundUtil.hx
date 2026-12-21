@@ -39,9 +39,11 @@ class SoundUtil
    * @param input The byte data.
    * @return The playable sound, or `null` if loading failed.
    */
-  public static function buildSoundFromBytes(input:Null<Bytes>):Null<FunkinSound>
+  public static function buildSoundFromBytes(input:Null<Bytes>, stream:Bool = false):Null<FunkinSound>
   {
     if (input == null) return null;
+    // (`stream`, 0.9: only with its streamed audio, FEATURE_STREAMED_AUDIO, which the engine's Lime doesn't have: 0.9 without it
+    // decodes the sound whole too)
 
     var openflSound:OpenFLSound = OpenFLSound.fromAudioBuffer(AudioBuffer.fromBytes(input));
     if (openflSound == null) return null;

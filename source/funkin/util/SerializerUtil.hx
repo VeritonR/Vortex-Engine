@@ -21,9 +21,21 @@ class SerializerUtil
    * @param pretty Whether to format the output with indentation.
    * @return The JSON string representation of the input object.
    */
-  public static function toJSON(input:Dynamic, pretty:Bool = true):String
+  public static function toJSON(input:Dynamic, pretty:Bool = true, ?params:Dynamic):String
   {
+    // (0.9: an object with a serializer of its own writes itself, with the writer's options)
+    if (Std.isOfType(input, funkin.util.tools.ISerializable)) return (input : funkin.util.tools.ISerializable).serialize(pretty, params);
     return Json.stringify(input, replacer, pretty ? INDENT_CHAR : null);
+  }
+
+  /**
+   * The `ignoreNullOptionals` of the options a `serialize()` is given (0.9's json2object `JsonWriterParams`), or what it does
+   * without them. (The json2object of the engine has no `ignoreDefaults`: fields with their default value are always written.)
+   */
+  public static function ignoresNulls(params:Dynamic, fallback:Bool):Bool
+  {
+    var given:Dynamic = (params != null) ? Reflect.field(params, 'ignoreNullOptionals') : null;
+    return (given != null) ? (given == true) : fallback;
   }
 
   /**

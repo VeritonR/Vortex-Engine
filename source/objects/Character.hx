@@ -216,6 +216,7 @@ class Character extends FlxSprite
 	{
 		#if flxanimate atlasLoads++; #end
 		isAnimateAtlas = false;
+		sheetAnimations = null;
 		cornerPosition = false;
 		hitboxOffsetX = 0;
 		hitboxOffsetY = 0;
@@ -253,6 +254,7 @@ class Character extends FlxSprite
 				trace(e.stack);
 			}
 			mainAtlas = atlas;
+			loadSheetFrames(json.animations);
 
 			// V-Slice's texture atlases are placed and flipped by the box of what they play: see `cornerPosition`
 			if(isVSlice)
@@ -336,6 +338,24 @@ class Character extends FlxSprite
 				#if flxanimate
 				else
 				{
+					// (one of a spritesheet: see `sheetAnimations`)
+					var sheet:String = Reflect.field(anim, 'sheet');
+					if(sheet != null && sheet.length > 0)
+					{
+						if(sheetAnimations == null) continue; //its spritesheet wasn't found
+						var animFlipX:Bool = (Reflect.field(anim, 'flipX') == true);
+						var animFlipY:Bool = (Reflect.field(anim, 'flipY') == true);
+						if(animIndices != null && animIndices.length > 0)
+							animation.addByIndices(animAnim, animName, animIndices, "", animFps, animLoop, animFlipX, animFlipY);
+						else
+							animation.addByPrefix(animAnim, animName, animFps, animLoop, animFlipX, animFlipY);
+						if(!animation.exists(animAnim)) continue;
+						sheetAnimations.set(animAnim, true);
+						if(anim.offsets != null && anim.offsets.length > 1) addOffset(anim.anim, anim.offsets[0], anim.offsets[1]);
+						else addOffset(anim.anim, 0, 0);
+						continue;
+					}
+
 					// Animations that are on another atlas (V-Slice's "multianimateatlas" characters): the character has one more atlas for each,
 					// and shows the one that has what it's playing
 					var target:FlxAnimate = atlas;
@@ -1407,6 +1427,10 @@ class Character extends FlxSprite
 		#end
 
 		specialAnim = false;
+		#if flxanimate
+		// (an atlas character with animations of a spritesheet is drawn as one while it plays them)
+		if(sheetAnimations != null && hasAnimation(AnimName)) showSheet(sheetAnimations.exists(AnimName));
+		#end
 		if(!isAnimateAtlas)
 		{
 			animation.play(AnimName, Force, Reversed, Frame);
@@ -1512,6 +1536,52 @@ class Character extends FlxSprite
 	// special thanks ne_eo for the references, you're the goat!!
 	@:allow(states.editors.CharacterEditorState)
 	public var isAnimateAtlas(default, null):Bool = false;
+
+	/**
+	 * The animations of a texture atlas character that are on a spritesheet instead (V-Slice's "multianimateatlas" characters, whose
+	 * MultiAnimateAtlasCharacter joins both: P-Bot's start is on the atlas, his idle and singing on a spritesheet). The character has
+	 * that spritesheet as its own frames and is drawn as a sprite while it plays one of them (`isAnimateAtlas` is false then).
+	 * Null on the others.
+	 */
+	public var sheetAnimations(default, null):Map<String, Bool> = null;
+
+	#if flxanimate
+	// The spritesheets the animations name, as the character's frames
+	function loadSheetFrames(list:Array<Dynamic>):Void
+	{
+		if(list == null) return;
+		var sheets:Array<String> = [];
+		for (anim in list)
+		{
+			var sheet:String = Reflect.field(anim, 'sheet');
+			if(sheet != null && sheet.length > 0 && !sheets.contains(sheet)) sheets.push(sheet);
+		}
+		if(sheets.length < 1) return;
+
+		var loaded:flixel.graphics.frames.FlxAtlasFrames = null;
+		try loaded = Paths.getVSliceMultiAtlas(sheets) catch(e:Dynamic) {}
+		if(loaded == null || loaded.frames.length < 1) return;
+
+		// (giving it frames gives it their size: the atlas's are the ones it goes by, see `updateHitbox()`)
+		var keepWidth:Float = width;
+		var keepHeight:Float = height;
+		var keepOriginX:Float = origin.x;
+		var keepOriginY:Float = origin.y;
+		frames = loaded;
+		width = keepWidth;
+		height = keepHeight;
+		origin.set(keepOriginX, keepOriginY);
+		sheetAnimations = [];
+	}
+
+	// Draws the character as its spritesheet (true) or its atlas (false)
+	function showSheet(sheet:Bool):Void
+	{
+		if(isAnimateAtlas != sheet) return;
+		isAnimateAtlas = !sheet;
+		if(!sheet) copyAtlasValues();
+	}
+	#end
 	#if flxanimate
 	public var atlas:FlxAnimate;
 

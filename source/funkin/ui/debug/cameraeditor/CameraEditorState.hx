@@ -12,4 +12,15 @@ class CameraEditorState extends flixel.FlxState
 	 * The editor's camera box (`cameraRect.setFocusPoint(x, y, instant)`), never there.
 	 */
 	public var cameraRect:Dynamic = null;
+
+	/**
+	 * V-Slice 0.9's: what the editor was opened with (`CameraEditorParams`).
+	 */
+	public var params:Dynamic = null;
+
+	public function new(?params:Dynamic)
+	{
+		super();
+		this.params = params;
+	}
 }

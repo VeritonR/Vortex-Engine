@@ -504,8 +504,27 @@ class GameOverSubstate extends MusicBeatSubstate
 	}
 
 	var isEnding:Bool = false;
+	var startMusicPlayed:Bool = false;
 	function coolStartDeath(?volume:Float = 1):Void
 	{
+		#if HSCRIPT_ALLOWED
+		// (V-Slice: a music played once first, then the loop)
+		var start:String = funkin.play.GameOverSubState.startMusicName;
+		if(start != null && !startMusicPlayed)
+		{
+			startMusicPlayed = true;
+			FlxG.sound.music.loadEmbedded(funkin.Paths.ofAnyMod('music/$start', () -> Paths.streamMusic(start)), false);
+			FlxG.sound.music.onComplete = function()
+			{
+				FlxG.sound.music.onComplete = null;
+				if(isEnding) return;
+				var playing:Float = FlxG.sound.music.volume;
+				FlxG.sound.music.loadEmbedded(funkin.Paths.ofAnyMod('music/$loopSoundName', () -> Paths.streamMusic(loopSoundName)), true);
+				FlxG.sound.music.play(true);
+				FlxG.sound.music.volume = playing;
+			};
+		}
+		#end
 		FlxG.sound.music.play(true);
 		FlxG.sound.music.volume = volume;
 	}

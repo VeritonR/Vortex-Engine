@@ -1516,7 +1516,7 @@ class FreeplayStateVslice extends MusicBeatState
 	{
 		// songs from mods aren't from the game's soundtrack, unless they come with an album that says otherwise
 		var song:FreeplaySong = currentSong;
-		var newName:String = (song != null && song.folder.length > 0 && song.album == null) ? 'NOT OFFICIAL OST' : albumRoll.getOSTName();
+		var newName:String = (song != null && song.folder.length > 0 && song.album == null) ? FreeplayData.NOT_OFFICIAL_OST : albumRoll.getOSTName();
 		if(ostName.text == newName) return;
 
 		ostName.text = newName;

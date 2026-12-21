@@ -242,4 +242,61 @@ class CoolUtil
 				text.borderStyle = NONE;
 		}
 	}
+
+	#if sys
+	/**
+	 * Writes some files all or none: what they will have is written next to them first, then they are changed one at a time, and
+	 * if one of them can't be, the ones changed before it get back what they had.
+	 *
+	 * @return Null if all of them were written, or what went wrong.
+	 */
+	/** For the tests: saveFilesTogether() fails when it gets to changing the file of this number (from 0), as a full disk would. */
+	@:noCompletion public static var failSavingAt:Int = -1;
+
+	public static function saveFilesTogether(files:Array<{path:String, text:String}>):String
+	{
+		var before:Array<haxe.io.Bytes> = [];
+		var made:Array<String> = [];
+		var done:Int = -1; //(-1: none was touched yet)
+		var problem:String = null;
+		try
+		{
+			for (file in files)
+			{
+				before.push(sys.FileSystem.exists(file.path) ? sys.io.File.getBytes(file.path) : null);
+				var next:String = file.path + '.vortex-new';
+				made.push(next);
+				sys.io.File.saveContent(next, file.text);
+				if(sys.io.File.getContent(next) != file.text) throw 'Could not write "$next"';
+			}
+			// (all of them could be written in the same folders, so the disk isn't full and they aren't read only there)
+			done = 0;
+			for (num => file in files)
+			{
+				if(num == failSavingAt) throw 'Could not write "${file.path}" (on purpose, for a test)';
+				sys.io.File.saveContent(file.path, file.text);
+				done = num + 1;
+			}
+		}
+		catch(e:Dynamic)
+		{
+			problem = Std.string(e);
+			trace('Error writing files: $problem');
+			// (the one that failed may have been written in part, so it gets what it had too)
+			if(done > -1) for (num in 0...Std.int(Math.min(done + 1, files.length)))
+			{
+				if(num >= before.length) break;
+				try
+				{
+					if(before[num] != null) sys.io.File.saveBytes(files[num].path, before[num]);
+					else if(sys.FileSystem.exists(files[num].path)) sys.FileSystem.deleteFile(files[num].path);
+				}
+				catch(e:Dynamic) trace('Could not put "${files[num].path}" back: $e');
+			}
+		}
+		for (next in made)
+			try {if(sys.FileSystem.exists(next)) sys.FileSystem.deleteFile(next);} catch(e:Dynamic) {}
+		return problem;
+	}
+	#end
 }

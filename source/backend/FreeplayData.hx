@@ -150,13 +150,20 @@ class FreeplayData
 
 	/**
 	 * Looks for the album on the current mod and on the base game, null if there's none with that id.
+	 * An album can be only a picture, with no file of its own: "images/freeplay/albumRoll/ID.png" (and "ID-text.png" and ".xml" for
+	 * its title, if it has one), so a Psych mod gives its songs an album with "data/ui/freeplay/songs.json" and that picture.
 	 */
 	public static function getAlbum(id:String):FreeplayAlbum
 	{
 		if(id == null || id.length < 1) return null;
 
 		var data:Dynamic = parse('data/ui/freeplay/albums/$id.json');
-		if(data == null) return null;
+		if(data == null)
+		{
+			var art:String = 'freeplay/albumRoll/$id';
+			if(!Paths.fileExists('images/$art.png', IMAGE)) return null;
+			return {id: id, artAsset: art, titleAsset: '$art-text', titleOffsets: [0, 0], ostName: NOT_OFFICIAL_OST};
+		}
 
 		var offsets:Array<Dynamic> = VSliceConvert.list(data.albumTitleOffsets);
 		return {
@@ -167,6 +174,11 @@ class FreeplayData
 			ostName: VSliceConvert.str(data.albumOSTName, null)
 		};
 	}
+
+	/**
+	 * What the top of the V-Slice Freeplay says for the songs of mods, which aren't from the game's soundtrack.
+	 */
+	public static inline var NOT_OFFICIAL_OST:String = 'NOT OFFICIAL OST';
 
 	static var songInfo:Map<String, Dynamic> = [];
 

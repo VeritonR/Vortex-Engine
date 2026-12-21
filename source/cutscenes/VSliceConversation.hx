@@ -158,9 +158,7 @@ class VSliceConversation extends FlxSpriteGroup
 		if(type.startsWith('CUTSCENE_')) event = new funkin.modding.events.ScriptEvent.CutsceneScriptEvent(type, this, cancelable);
 		else
 		{
-			var dialogueEvent = new funkin.modding.events.ScriptEvent.DialogueScriptEvent(type, this, cancelable);
-			dialogueEvent.typing = (state == SPEAKING);
-			event = dialogueEvent;
+			event = new funkin.modding.events.ScriptEvent.DialogueScriptEvent(type, this, state == SPEAKING, cancelable);
 		}
 		backend.VSliceScripts.dispatch(event);
 		// (its own script, when it isn't the song's dialogue, which gets everything already: see VSliceScripts.dispatch())
@@ -897,13 +895,14 @@ class VSliceDialogueBox extends FlxSpriteGroup
 		if(textDisplay != null) textDisplay.paused = true;
 	}
 
-	public function playAnimation(name:String, restart:Bool = false):Void
+	public function playAnimation(name:String, restart:Bool = false, reversed:Bool = false):Void
 	{
-		if(byScript('playAnimation', [name, restart, false])) return;
+		if(byScript('playAnimation', [name, restart, reversed])) return;
 		var found:String = findAnimation(boxSprite, name);
 		if(found == null) return;
 
-		boxSprite.animation.play(found, restart);
+		// (`reversed`, V-Slice's: backwards from the last frame)
+		boxSprite.animation.play(found, restart, reversed);
 
 		var offsets:Array<Float> = animOffsetMap.get(found);
 		setPosition(baseX + ((offsets != null) ? offsets[0] : 0), baseY + ((offsets != null) ? offsets[1] : 0));

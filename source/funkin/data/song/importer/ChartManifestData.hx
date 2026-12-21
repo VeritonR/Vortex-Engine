@@ -89,12 +89,12 @@ class ChartManifestData
    * Serialize this ChartManifestData into a JSON string.
    * @return The JSON string.
    */
-  public function serialize(pretty:Bool = true):String
+  public function serialize(pretty:Bool = true, ?params:Dynamic):String
   {
     // Update generatedBy and version before writing.
     updateVersionToLatest();
 
-    var writer = new json2object.JsonWriter<ChartManifestData>();
+    var writer = new json2object.JsonWriter<ChartManifestData>(funkin.util.SerializerUtil.ignoresNulls(params, false));
     return writer.write(this, pretty ? ' ' : null);
   }
 

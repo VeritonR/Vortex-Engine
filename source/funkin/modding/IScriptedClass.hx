@@ -263,3 +263,13 @@ interface IDialogueScriptedClass extends IScriptedClass
 	public function onDialogueSkip(event:DialogueScriptEvent):Void;
 	public function onDialogueEnd(event:DialogueScriptEvent):Void;
 }
+
+/**
+ * What a queue of cutscenes is told (0.9 Preview 5, see funkin.play.cutscene.CutsceneQueue).
+ */
+interface ICutsceneQueueScriptedClass extends IScriptedClass
+{
+	public function onCutsceneQueueStart(event:CutsceneQueueScriptEvent):Void;
+	public function onCutsceneQueueCycled(event:CutsceneQueueScriptEvent):Void;
+	public function onCutsceneQueueEnd(event:CutsceneQueueScriptEvent):Void;
+}

@@ -111,10 +111,30 @@ class Paths
 		return fromItsMod('images/$name.png', () -> backend.Paths.getSparrowAtlas(name));
 	}
 
-	public static function getPackerAtlas(key:String, ?library:String):FlxAtlasFrames
+	public static function getPackerAtlas(key:String, ?library:String, modId:String = ''):FlxAtlasFrames
 	{
 		var name:String = stripLibrary(key);
+		// (0.9: from the mod of that id, like `getSparrowAtlas()`)
+		if(modId != null && modId.length > 0)
+		{
+			var frames:FlxAtlasFrames = fromMod(modId, () -> backend.Paths.getPackerAtlas(name));
+			if(frames == null) throw 'Could not load Packer atlas "$key" from mod "$modId"';
+			return frames;
+		}
 		return fromItsMod('images/$name.png', () -> backend.Paths.getPackerAtlas(name));
+	}
+
+	/**
+	 * Loads something with the mod of that id (V-Slice 0.9's `modId` arguments) as the one files are looked for in first. With no
+	 * such mod enabled it's loaded as usual.
+	 */
+	public static function fromMod<T>(modId:String, load:Void->T):T
+	{
+		#if MODS_ALLOWED
+		var folder:String = (modId != null && modId.length > 0) ? backend.PolymodCompat.folderForModId(modId) : null;
+		if(folder != null) return withModFolder(folder, load);
+		#end
+		return load();
 	}
 
 	/**
@@ -161,7 +181,8 @@ class Paths
 	 * A song's instrumental. With a suffix it's that file exactly, like on V-Slice ("-erect" is "Inst-erect.ogg"), null if the song
 	 * doesn't have it; without one, the one the song being played uses.
 	 */
-	public static function inst(song:String, ?suffix:String):Sound
+	// (`withExtension`: V-Slice gives the path, with or without ".ogg". Here it's the sound itself, so there's no extension to leave out)
+	public static function inst(song:String, ?suffix:String, withExtension:Bool = true):Sound
 	{
 		if(suffix == null || suffix.length < 1) return backend.Paths.inst(song);
 		return songFile(song, 'Inst' + suffix);
@@ -308,7 +329,11 @@ class Paths
 	{
 		var owner:String = itsMod(file);
 		if(owner == null) return load();
+		return withModFolder(owner, load);
+	}
 
+	static function withModFolder<T>(owner:String, load:Void->T):T
+	{
 		var before:String = backend.Paths.scriptModDirectory;
 		backend.Paths.scriptModDirectory = owner;
 		var result:T = null;

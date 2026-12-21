@@ -181,7 +181,9 @@ class SongEventData implements ICloneable<SongEventData>
 		if(result == null) return null;
 		if(Std.isOfType(result, Int)) return result;
 		if(Std.isOfType(result, Float)) return Std.int(result);
-		return Std.parseInt(Std.string(result));
+		if(Std.isOfType(result, String)) return Std.parseInt(result);
+		// (anything else as it is, like V-Slice: a `true`/`false` field read with getInt() stays true/false, not null)
+		return result;
 	}
 
 	public function getFloat(key:String):Null<Float>
@@ -189,8 +191,9 @@ class SongEventData implements ICloneable<SongEventData>
 		var result:Dynamic = getDynamic(key);
 		if(result == null) return null;
 		if(Std.isOfType(result, Float)) return result;
+		if(!Std.isOfType(result, String)) return result; //(as it is, like V-Slice)
 
-		var parsed:Float = Std.parseFloat(Std.string(result));
+		var parsed:Float = Std.parseFloat(result);
 		return Math.isNaN(parsed) ? null : parsed;
 	}
 
@@ -399,7 +402,7 @@ class SongMetadata implements ICloneable<SongMetadata>
    * or formatted with tabs (true)
    * @return The JSON string.
    */
-  public function serialize(pretty:Bool = true):String
+  public function serialize(pretty:Bool = true, ?params:Dynamic):String
   {
     // Update generatedBy and version before writing.
     updateVersionToLatest();
@@ -416,7 +419,7 @@ class SongMetadata implements ICloneable<SongMetadata>
     }
     #end
 
-    var ignoreNullOptionals = true;
+    var ignoreNullOptionals = funkin.util.SerializerUtil.ignoresNulls(params, true);
     var writer = new json2object.JsonWriter<SongMetadata>(ignoreNullOptionals);
     // I believe @:jignored should be ignored by the writer?
     // var output = this.clone();
@@ -745,12 +748,12 @@ class SongChartData implements ICloneable<SongChartData>
   /**
    * Convert this SongChartData into a JSON string.
    */
-  public function serialize(pretty:Bool = true):String
+  public function serialize(pretty:Bool = true, ?params:Dynamic):String
   {
     // Update generatedBy and version before writing.
     updateVersionToLatest();
 
-    var ignoreNullOptionals = true;
+    var ignoreNullOptionals = funkin.util.SerializerUtil.ignoresNulls(params, true);
     var writer = new json2object.JsonWriter<SongChartData>(ignoreNullOptionals);
     return writer.write(this, pretty ? ' ' : null);
   }

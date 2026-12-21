@@ -78,6 +78,11 @@ class HxcRuntime
 	public static var constructors:Map<String, Array<Dynamic>->Dynamic> = [];
 
 	/**
+	 * The folder of the mod whose script is making something with one of `constructors`, while it does (empty when not known).
+	 */
+	public static var constructingMod:String = '';
+
+	/**
 	 * What scripts find by name when they use something they didn't import, after everything else was tried.
 	 */
 	public static var fallbacks:Map<String, Dynamic> = [];
@@ -397,7 +402,7 @@ class HxcRuntime
 	}
 
 	// The folder of the mod a file is in ("mods/YOURSELF/scripts/x.hx": "YOURSELF"), empty for the game's own
-	static function modOfPath(path:String):String
+	public static function modOfPath(path:String):String
 	{
 		if(path == null) return '';
 		var clean:String = path.split(String.fromCharCode(92)).join('/');
@@ -414,11 +419,16 @@ class HxcRuntime
 	 */
 	public static function loadFolder(folder:String):Int
 	{
+		return loadFiles(findFiles(folder));
+	}
+
+	// Import declarations apply to the entire package. Always evaluate the original paths
+	// in discovery order, even when the file contents were read ahead of time.
+	public static function loadFiles(files:Array<String>, ?sources:Map<String, String>):Int
+	{
 		var count:Int = 0;
-		// (the "import.hxc" files first: what they import is for the scripts of their package, see `packageImports`)
-		var files:Array<String> = findFiles(folder);
-		for (path in files) if(isImportFile(path)) loadFile(path);
-		for (path in files) if(!isImportFile(path)) count += loadFile(path);
+		for (path in files) if(isImportFile(path)) loadFile(path, sources);
+		for (path in files) if(!isImportFile(path)) count += loadFile(path, sources);
 		return count;
 	}
 
@@ -490,11 +500,12 @@ class HxcRuntime
 	/**
 	 * Loads one .hxc file, returns how many classes it had.
 	 */
-	public static function loadFile(path:String):Int
+	public static function loadFile(path:String, ?sources:Map<String, String>):Int
 	{
 		try
 		{
-			return loadSource(File.getContent(path), path);
+			var code = sources == null ? null : sources.get(path);
+			return loadSource(code == null ? File.getContent(path) : code, path);
 		}
 		catch(e:Dynamic)
 		{
@@ -1401,7 +1412,8 @@ class HxcClass
 					case KFunction(func): statics.set(field.name, staticInterp.makeFunction(func, 0, field.name));
 					case KVar(decl):
 						if(decl.get == 'get' || decl.set == 'set') staticProperties.set(field.name, decl);
-						statics.set(field.name, (decl.expr != null) ? staticInterp.evaluate(decl.expr) : null);
+						var empty:Dynamic = FlowInterp.typedEmptyMap(decl.expr, decl.type); //(`static var list:Map<String, Int> = [];`)
+						statics.set(field.name, (empty != null) ? empty : ((decl.expr != null) ? staticInterp.evaluate(decl.expr) : null));
 				}
 			}
 			catch(e:Dynamic)

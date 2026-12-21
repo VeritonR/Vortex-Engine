@@ -39,7 +39,8 @@ class PolymodHandler
 		return found;
 	}
 
-	public static function getAllMods():Array<Dynamic> return readMetadata(backend.Mods.getModDirectories());
+	// (`force`, 0.9: read the mods folder again. Here it's read every time)
+	public static function getAllMods(force:Bool = false):Array<Dynamic> return readMetadata(backend.Mods.getModDirectories());
 	public static function getAllModIds():Array<String> return [for (metadata in getAllMods()) metadata.id];
 	public static function getAllModDirs():Array<String> return [for (metadata in getAllMods()) metadata.dirName];
 

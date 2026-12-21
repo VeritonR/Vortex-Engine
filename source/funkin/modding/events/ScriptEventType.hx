@@ -11,8 +11,9 @@ class ScriptEventType
 	public static var UPDATE:String = 'UPDATE';
 	public static var PAUSE:String = 'PAUSE';
 	public static var RESUME:String = 'RESUME';
-	public static var SONG_BEAT_HIT:String = 'BEAT_HIT';
-	public static var SONG_STEP_HIT:String = 'STEP_HIT';
+	// (V-Slice's own names: scripts compare `event.type` with them as text too)
+	public static var SONG_BEAT_HIT:String = 'SONG_BEAT_HIT';
+	public static var SONG_STEP_HIT:String = 'SONG_STEP_HIT';
 	public static var NOTE_INCOMING:String = 'NOTE_INCOMING';
 	public static var NOTE_HIT:String = 'NOTE_HIT';
 	public static var NOTE_MISS:String = 'NOTE_MISS';
@@ -59,6 +60,11 @@ class ScriptEventType
 	public static var CUTSCENE_RESTART:String = 'CUTSCENE_RESTART';
 	public static var CUTSCENE_END:String = 'CUTSCENE_END';
 
+	// A queue of cutscenes (0.9 Preview 5: funkin.play.cutscene.CutsceneQueue). Cancelable: the queue doesn't start, go on or end then
+	public static var CUTSCENE_QUEUE_START:String = 'CUTSCENE_QUEUE_START';
+	public static var CUTSCENE_QUEUE_CYCLE:String = 'CUTSCENE_QUEUE_CYCLE';
+	public static var CUTSCENE_QUEUE_END:String = 'CUTSCENE_QUEUE_END';
+
 	// The Freeplay menu and Character Select
 	public static var CAPSULE_SELECTED:String = 'CAPSULE_SELECTED';
 	public static var DIFFICULTY_SWITCH:String = 'DIFFICULTY_SWITCH';
@@ -83,6 +89,9 @@ class ScriptEventType
 		'UPDATE' => 'onUpdate',
 		'PAUSE' => 'onPause',
 		'RESUME' => 'onResume',
+		'SONG_BEAT_HIT' => 'onBeatHit',
+		'SONG_STEP_HIT' => 'onStepHit',
+		// (the names these had here before)
 		'BEAT_HIT' => 'onBeatHit',
 		'STEP_HIT' => 'onStepHit',
 		'NOTE_INCOMING' => 'onNoteIncoming',
@@ -126,6 +135,9 @@ class ScriptEventType
 		'CUTSCENE_SKIP' => 'onCutsceneSkip',
 		'CUTSCENE_RESTART' => 'onCutsceneRestart',
 		'CUTSCENE_END' => 'onCutsceneEnd',
+		'CUTSCENE_QUEUE_START' => 'onCutsceneQueueStart',
+		'CUTSCENE_QUEUE_CYCLE' => 'onCutsceneQueueCycled',
+		'CUTSCENE_QUEUE_END' => 'onCutsceneQueueEnd',
 		'CAPSULE_SELECTED' => 'onCapsuleSelected',
 		'DIFFICULTY_SWITCH' => 'onDifficultySwitch',
 		'SONG_SELECTED' => 'onSongSelected',

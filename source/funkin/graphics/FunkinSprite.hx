@@ -81,8 +81,14 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	/**
 	 * Makes a texture atlas, out of its folder inside the images folder. They're a class of their own here: see `objects.AtlasSprite`.
 	 */
-	public static function createTextureAtlas(x:Float = 0, y:Float = 0, path:String, ?library:String, ?settings:Dynamic):objects.AtlasSprite
+	public static function createTextureAtlas(x:Float = 0, y:Float = 0, path:String, ?library:Dynamic, ?settings:Dynamic):objects.AtlasSprite
 	{
+		// (0.9 took the library out: `createTextureAtlas(x, y, key, settings)`, and 0.8's `(x, y, key, library, settings)` still works)
+		if(library != null && !Std.isOfType(library, String) && settings == null)
+		{
+			settings = library;
+			library = null;
+		}
 		var sprite:objects.AtlasSprite = new objects.AtlasSprite(x, y);
 		sprite.loadTextureAtlas(path, library, settings);
 		return sprite;
@@ -118,16 +124,17 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 		return this;
 	}
 
-	public function loadSparrow(key:String):FunkinSprite
+	public function loadSparrow(key:String, modId:String = ''):FunkinSprite
 	{
-		var sparrow = funkin.Paths.getSparrowAtlas(key);
+		// (`modId`, 0.9: the atlas of that mod)
+		var sparrow = funkin.Paths.getSparrowAtlas(key, null, modId);
 		if(sparrow != null) frames = sparrow;
 		return this;
 	}
 
-	public function loadPacker(key:String):FunkinSprite
+	public function loadPacker(key:String, modId:String = ''):FunkinSprite
 	{
-		var packer = funkin.Paths.getPackerAtlas(key);
+		var packer = funkin.Paths.getPackerAtlas(key, null, modId);
 		if(packer != null) frames = packer;
 		return this;
 	}
@@ -179,12 +186,19 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	/**
 	 * Makes the sprite a texture atlas, out of its folder inside of the images one.
 	 */
-	public function loadTextureAtlas(path:String, ?library:String, ?settings:Dynamic):FunkinSprite
+	public function loadTextureAtlas(path:String, ?library:Dynamic, ?settings:Dynamic, modId:String = ''):FunkinSprite
 	{
 		if(path == null) return this;
+		// (as `createTextureAtlas()`: settings where the library was)
+		if(library != null && !Std.isOfType(library, String) && settings == null)
+		{
+			settings = library;
+			library = null;
+		}
 
 		if(atlas == null) atlas = new objects.AtlasSprite();
-		atlas.loadTextureAtlas(path, library, settings);
+		// (`modId`, 0.9: the atlas of that mod)
+		funkin.Paths.fromMod(modId, () -> atlas.loadTextureAtlas(path, library, settings));
 		if(settings != null && Reflect.field(settings, 'useRenderTexture') == true) useRenderTexture = true;
 		if(atlas.loaded)
 		{
@@ -243,10 +257,20 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 
 	public function makeSolidColor(width:Int, height:Int, color:FlxColor = FlxColor.WHITE):FunkinSprite
 	{
-		makeGraphic(1, 1, color);
-		scale.set(width, height);
+		// (like V-Slice's: a 2x2 graphic scaled to half the size. Scripts that change the scale afterwards count on it, their
+		// "scale.y = FlxG.height / 2" covering the whole screen)
+		frames = solidColorGraphic(color).imageFrame;
+		scale.set(width / 2.0, height / 2.0);
 		updateHitbox();
 		return this;
+	}
+
+	/**
+	 * The 2x2 graphic of a color `makeSolidColor()` uses, shared by every sprite of that color as on V-Slice.
+	 */
+	public static function solidColorGraphic(color:FlxColor):flixel.graphics.FlxGraphic
+	{
+		return FlxG.bitmap.create(2, 2, color, false, 'solid#${color.toHexString(true, false)}');
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -607,14 +631,14 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	public function loadTextureAtlasAsync(key:String, ?settings:Dynamic, modId:String = ''):lime.app.Future<FunkinSprite>
 	{
 		if(key == null) return cast lime.app.Future.withError('Null path specified for loadTextureAtlasAsync()!');
-		return lime.app.Future.withValue(loadTextureAtlas(key, null, settings));
+		return lime.app.Future.withValue(loadTextureAtlas(key, null, settings, modId));
 	}
 
 	public function loadSparrowAsync(key:String, modId:String = ''):lime.app.Future<FunkinSprite>
-		return lime.app.Future.withValue(loadSparrow(key));
+		return lime.app.Future.withValue(loadSparrow(key, modId));
 
 	public function loadPackerAsync(key:String, modId:String = ''):lime.app.Future<FunkinSprite>
-		return lime.app.Future.withValue(loadPacker(key));
+		return lime.app.Future.withValue(loadPacker(key, modId));
 
 	/**
 	 * How many frames an animation has (0.9), 0 when there's no such animation.

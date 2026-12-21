@@ -43,6 +43,7 @@ import backend.Native.AppExit;
  * --pref=NAME=VALUE    One of the game's options as this run should have it ("--pref=songCredits=false", more separated by commas).
  * --menu=options       Opens the options menu instead of a song (--select=NUMBER picks which of its entries is selected, from 0).
  * --menu=main          Opens another menu instead: "main", "story", "credits", "charselect", "charselecteditor", "modconfigs" (and "freeplay", "boot", "options").
+ *                      "charselecteditor:(id)" opens the Character Select editor on that player.
  * --menufirst=SECONDS  Opens the Freeplay menu first and the song from there after that long, like someone picking it: the mods' menu
  *                      scripts get to run, and the song is loaded over a menu instead of over the title screen.
  * --phoneui           V-Slice mods' scripts see a phone (`#if mobile`, `FlxG.onMobile`...), to try what they do there on a computer.
@@ -55,6 +56,7 @@ import backend.Native.AppExit;
  * --onlineskin=FOLDER/ID  With --online: the skin this player picked (a character, and the mod it's from: "/pico" is one of the game's).
  * --onlineintro      With --online: the room's intro (the stage's lights going on) is played, which test runs skip otherwise.
  * --events             Each screen that opens and each sound that starts, with its time.
+ * --slowprepare=SECONDS The first song prepared (LoadingState.prepareToSong) reads its opponent that much later, as a slow phone would.
  * --checkpng=FOLDER,FOLDER,FILE  Compares the engine's PNG decoder with lime's on every PNG of those folders, and writes it on that file.
  * --gcprobe=SECONDS   That long after the song (or menu) opens, how long a full garbage collection takes, written on the output.
  * --gccount            Every 10 seconds, how many times the garbage collector ran, and how long it held the game: without --perf and
@@ -362,14 +364,22 @@ class DirectPlay
 		}
 		#end
 		// (one of the other menus, to see what the mods' scripts do on it: "main", "story", "credits", "charselect")
-		var otherMenu:Void->flixel.FlxState = switch(options.get('menu'))
+		// ("charselecteditor:(id)" opens the editor on that player)
+		var menuName:String = options.get('menu');
+		var menuArg:String = null;
+		if(menuName != null && menuName.indexOf(':') > 0)
+		{
+			menuArg = menuName.substr(menuName.indexOf(':') + 1);
+			menuName = menuName.substr(0, menuName.indexOf(':'));
+		}
+		var otherMenu:Void->flixel.FlxState = switch(menuName)
 		{
 			case 'main': () -> new states.MainMenuState();
 			case 'story': () -> new states.StoryMenuState();
 			case 'credits': () -> new states.CreditsState();
 			case 'charselect': () -> new states.CharacterSelectState();
 			case 'modconfigs': () -> funkin.ui.options.OptionsState.modConfigs(); //(V-Slice's options menu, with the mods' settings)
-			case 'charselecteditor': () -> new states.editors.CharSelectEditorState();
+			case 'charselecteditor': () -> new states.editors.CharSelectEditorState(menuArg);
 			case 'editors': () -> new states.editors.MasterEditorMenu();
 			case 'gallery': () -> new states.GalleryState();
 			case 'mods': () -> new states.ModsMenuState(options.get('mod')); //("--mod" picks the one selected)

@@ -227,6 +227,7 @@ class BuildVSliceBase
 				}
 		}
 
+		// (all of them in "scripts": the game looks for the scripts of this content only there, see VSliceScripts.modFiles)
 		for (path in sorted([for (p in wanted.keys()) p]))
 		{
 			add('preload', path.substr('$SRC/preload/'.length), 'scripts', true);

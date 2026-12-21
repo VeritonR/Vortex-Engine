@@ -2,6 +2,8 @@ package funkin.play.cutscene;
 
 import flixel.util.FlxSignal;
 import funkin.modding.events.ScriptEvent;
+import funkin.modding.events.ScriptEvent.CutsceneQueueScriptEvent;
+import funkin.modding.events.ScriptEventType;
 import funkin.play.cutscene.type.CutsceneType;
 
 /**
@@ -16,8 +18,14 @@ import funkin.play.cutscene.type.CutsceneType;
  * A dialogue is the engine's (`cutscenes.VSliceConversation`) and a video is played like `VideoCutscene.play()` does: each one goes in
  * the list as a cutscene that plays it (`ConversationCutscene`, `VideoQueueCutscene`), so the list's signals and order are 0.9's.
  */
-class CutsceneQueue
+class CutsceneQueue implements funkin.modding.IScriptedClass.ICutsceneQueueScriptedClass
 {
+	/**
+	 * The player playing it (set by its `playQueue()`, `playCutscene()`...): what happens to it then goes to the song's scripts first,
+	 * which can cancel it (0.9 Preview 5). Without one only the queue is told.
+	 */
+	public var parent:CutscenePlayer = null;
+
 	public var id:String;
 
 	public var cutsceneList:Array<Cutscene> = [];
@@ -49,9 +57,70 @@ class CutsceneQueue
 		playing = false;
 	}
 
-	public function startQueue():Void
+	/**
+	 * Tells everyone about something that happens to it (its player's song first, when it has one), then finishes the event.
+	 */
+	public function dispatchEvent(event:ScriptEvent, finish:Bool = true):Void
 	{
-		if(cutsceneList.length == 0) return;
+		if(parent != null)
+		{
+			parent.dispatchEvent(event, finish);
+			return;
+		}
+		receive(event);
+		if(finish) event.finish();
+	}
+
+	/**
+	 * The queue gets an event: its script's function for it (or this one's, when it has none), like 0.9's `ScriptEventDispatcher`.
+	 */
+	public function receive(event:ScriptEvent):Void
+	{
+		if(event == null) return;
+
+		#if HSCRIPT_ALLOWED
+		if(hxc.HxcRuntime.getInstance(this) != null)
+		{
+			backend.VSliceScripts.tellObject(this, event);
+			return;
+		}
+		#end
+
+		onScriptEvent(event);
+		if(!event.shouldPropagate) return;
+		switch(event.type)
+		{
+			case 'CUTSCENE_QUEUE_START': onCutsceneQueueStart(cast event);
+			case 'CUTSCENE_QUEUE_CYCLE': onCutsceneQueueCycled(cast event);
+			case 'CUTSCENE_QUEUE_END': onCutsceneQueueEnd(cast event);
+			case 'CREATE': onCreate(event);
+			case 'UPDATE': onUpdate(cast event);
+			case 'DESTROY': onDestroy(event);
+			default:
+		}
+	}
+
+	/**
+	 * Starts it (scripts can cancel `onCutsceneQueueStart`).
+	 */
+	public function startQueue():Void
+		dispatchEvent(new CutsceneQueueScriptEvent(ScriptEventType.CUTSCENE_QUEUE_START, this, true));
+
+	/**
+	 * Goes to its next cutscene, or ends when it was the last (scripts can cancel `onCutsceneQueueCycled`).
+	 */
+	public function cycleQueue():Void
+		dispatchEvent(new CutsceneQueueScriptEvent(ScriptEventType.CUTSCENE_QUEUE_CYCLE, this, true));
+
+	/**
+	 * Ends it now, the cutscene playing is skipped (scripts can cancel `onCutsceneQueueEnd`).
+	 */
+	public function endQueue():Void
+		dispatchEvent(new CutsceneQueueScriptEvent(ScriptEventType.CUTSCENE_QUEUE_END, this, true));
+
+	public function onCutsceneQueueStart(event:CutsceneQueueScriptEvent):Void
+	{
+		if(event.eventCanceled || cutsceneList.length == 0) return;
 
 		var player:CutscenePlayer = currentPlayer();
 		if(player != null && player.currentCutsceneQueue != this) player.currentCutsceneQueue = this;
@@ -66,6 +135,36 @@ class CutsceneQueue
 		currentCutsceneIndex = 0;
 		playCurrentCutscene();
 	}
+
+	public function onCutsceneQueueCycled(event:CutsceneQueueScriptEvent):Void
+	{
+		if(event.eventCanceled || ended) return;
+
+		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
+		var last:Cutscene = currentCutscene;
+		if(facade != null && last != null) facade.remove(last);
+
+		currentCutsceneIndex++;
+		if(currentCutsceneIndex >= cutsceneList.length)
+		{
+			endQueue();
+			return;
+		}
+
+		playCurrentCutscene();
+		if(onCutsceneQueueCycle != null) onCutsceneQueueCycle.dispatch();
+	}
+
+	public function onCutsceneQueueEnd(event:CutsceneQueueScriptEvent):Void
+	{
+		if(event.eventCanceled) return;
+		finishQueue();
+	}
+
+	public function onScriptEvent(event:ScriptEvent):Void {}
+	public function onCreate(event:ScriptEvent):Void {}
+	public function onDestroy(event:ScriptEvent):Void {}
+	public function onUpdate(event:funkin.modding.events.ScriptEvent.UpdateScriptEvent):Void {}
 
 	static function currentPlayer():CutscenePlayer
 	{
@@ -125,7 +224,7 @@ class CutsceneQueue
 		var next:Cutscene = currentCutscene;
 		if(next == null || !next.mayPlayCutscene())
 		{
-			onCutsceneQueueCycled();
+			cycleQueue();
 			return;
 		}
 
@@ -133,7 +232,7 @@ class CutsceneQueue
 
 		next.receive(new ScriptEvent(funkin.modding.events.ScriptEventType.CREATE));
 
-		next.onCutsceneEnded.add(onCutsceneQueueCycled);
+		next.onCutsceneEnded.add(cycleQueue);
 		next.zIndex = 1000;
 		facade.add(next);
 		facade.refresh();
@@ -151,30 +250,9 @@ class CutsceneQueue
 		return false;
 	}
 
-	// The cutscene playing ended: the next one, or the end of the list
-	function onCutsceneQueueCycled():Void
-	{
-		if(ended) return;
-
-		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
-		var last:Cutscene = currentCutscene;
-		if(facade != null && last != null) facade.remove(last);
-
-		currentCutsceneIndex++;
-		if(currentCutsceneIndex >= cutsceneList.length)
-		{
-			endQueue();
-			return;
-		}
-
-		playCurrentCutscene();
-		if(onCutsceneQueueCycle != null) onCutsceneQueueCycle.dispatch();
-	}
-
-	/**
-	 * Ends it now (the cutscene playing is skipped).
-	 */
-	public function endQueue():Void
+	// Ends it, without asking anyone (leaving the song does this)
+	@:allow(funkin.play.cutscene.CutscenePlayer)
+	function finishQueue():Void
 	{
 		if(ended) return;
 		ended = true;
@@ -182,7 +260,7 @@ class CutsceneQueue
 		var cutscene:Cutscene = currentCutscene;
 		if(cutscene != null)
 		{
-			if(cutscene.onCutsceneEnded != null) cutscene.onCutsceneEnded.remove(onCutsceneQueueCycled);
+			if(cutscene.onCutsceneEnded != null) cutscene.onCutsceneEnded.remove(cycleQueue);
 			var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
 			if(facade != null) facade.remove(cutscene);
 			if(cutscene.playing) cutscene.skipCutscene();

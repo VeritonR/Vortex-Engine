@@ -10,7 +10,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="assets/style.css?v=4">
+	<link rel="stylesheet" href="assets/style.css?v=5">
 </head>
 <body>
 
@@ -47,6 +47,8 @@
 			<a href="#tutorials">Tutorials</a>
 			<a href="#state-scripts">State scripts</a>
 			<h4>Assets</h4>
+			<a href="#freeplay-albums">Freeplay albums and stars</a>
+			<a href="#playable-characters">Playable characters</a>
 			<a href="#icons">Health icons</a>
 			<a href="#cursor">Mouse cursor</a>
 			<h4>Sharing</h4>
@@ -272,6 +274,105 @@ function onCreatePost() {
 			<ul class="feature-list">
 				<li><strong>Animated icons:</strong> an <code>.xml</code> next to the icon's <code>.png</code> (<code>images/icons/NAME.png</code> + <code>NAME.xml</code>) with the animations <code>normal</code>, <code>losing</code> and <code>winning</code> (by prefix, 24 fps, looped).</li>
 				<li><strong>Winning icons:</strong> an icon image with 3 frames side by side (normal, losing, winning) instead of 2.</li>
+			</ul>
+		</section>
+
+		<!-- ======================================================== freeplay albums -->
+		<section class="docs-section" id="freeplay-albums">
+			<h2>Freeplay albums and stars</h2>
+			<p>Psych songs can have an album cover and difficulty stars on the V-Slice Freeplay, like the songs of the official game, without making a V-Slice mod.
+			List the songs in <code>data/ui/freeplay/songs.json</code> of the mod, by the song's name in lowercase with <code>-</code> for spaces, and the stars of each difficulty:</p>
+<pre><code>{
+	"my-song": {"album": "myalbum", "ratings": {"easy": 2, "normal": 4, "hard": 6}},
+	"other-song": {"album": "myalbum", "ratings": {"normal": 8, "erect": 12}}
+}</code></pre>
+			<ul class="feature-list">
+				<li><strong>The cover:</strong> <code>images/freeplay/albumRoll/myalbum.png</code>, a square picture (the official ones are 262x262). That's all an album needs.</li>
+				<li><strong>Its title (optional):</strong> <code>images/freeplay/albumRoll/myalbum-text.png</code>, a plain picture, or with an <code>.xml</code> for an animated title (the animations <code>idle</code> and <code>switch</code>, as on V-Slice).</li>
+				<li><strong>More control (optional):</strong> an album file, <code>data/ui/freeplay/albums/myalbum.json</code>, as on V-Slice: <code>albumArtAsset</code> and <code>albumTitleAsset</code> (pictures anywhere in <code>images</code>), <code>albumTitleOffsets</code> and <code>albumOSTName</code> (the text at the top of the menu, "NOT OFFICIAL OST" without one).</li>
+				<li><strong>Stars:</strong> one per difficulty, by its name in lowercase (also the number on the song's capsule). From 0 to 15: above 10 the stars catch fire. A song or difficulty that isn't listed has none.</li>
+				<li>An album of the base game works too: <code>"album": "volume1"</code>.</li>
+			</ul>
+		</section>
+
+		<!-- ======================================================== playable characters -->
+		<section class="docs-section" id="playable-characters">
+			<h2>Playable characters</h2>
+			<p>A playable character is someone that can be picked on Character Select, with its own songs on Freeplay, its own DJ and its own results screen. It works the same in Psych mods and V-Slice mods.
+			The easiest way to make one is the <strong>Character Select editor</strong> (Editors menu): <strong>New...</strong> on its Player tab makes one, empty, as a copy of another, or from a Psych character (its image and animations), and <strong>Save</strong> puts every file in the mod you pick. <strong>F1</strong> explains the tab that's open, and the <strong>Check</strong> tab says what's missing for Vortex, V-Slice 0.8 and V-Slice 0.9.</p>
+			<h3>Step by step (a Psych mod)</h3>
+			<ol class="feature-list">
+				<li>Turn the mod on in the Mods menu, press <kbd>7</kbd> on the main menu (the editors menu), then pick <strong>Character Select</strong>.</li>
+				<li>On the Player tab, pick the mod in <strong>Save into the mod</strong>, then press <strong>New...</strong>: write an id (lowercase letters, numbers, <code>-</code> and <code>_</code>), a name, pick <strong>A Psych character</strong> and write the name of its file in <code>characters</code> (<code>my-character</code> for <code>characters/my-character.json</code>). The editor takes its image, its animations and their offsets, and makes a pixel icon from its health icon.</li>
+				<li>On the <strong>Art</strong> tab, check each animation (<code>idle</code>, <code>select</code>, <code>deselect</code>, <code>slideIn</code>, <code>slideOut</code>): pick its prefix from the list, and move it with I/J/K/L or by dragging it with the mouse. "Offsets of all of its animations" moves all of them.</li>
+				<li>On the <strong>Icon</strong> tab, load its name card (a picture of its name; Boyfriend's is 503x163). Without one, V-Slice shows a broken picture.</li>
+				<li>Look at the <strong>Check</strong> tab, then press <strong>Save</strong> (it lists the files it writes and asks first).</li>
+				<li>In the game, open Freeplay (the V-Slice style) and press <kbd>TAB</kbd>: the player is on the grid, at the place it was given.</li>
+			</ol>
+			<div class="table-wrap">
+				<table>
+				<thead><tr><th>File</th><th>What it is</th></tr></thead>
+				<tbody>
+					<tr><td><code>data/players/ID.json</code></td><td>The player, in V-Slice's format: its name, the characters it owns (their songs are its songs), its place on the grid, its girlfriend, its Freeplay DJ and its results screen.</td></tr>
+					<tr><td><code>data/vortex/players/ID.json</code></td><td>What only Vortex reads (V-Slice doesn't load a player's file with fields it doesn't know): <code>character</code>, who plays the songs that aren't its own, and <code>playerScale</code> / <code>gfScale</code>, the size of its spritesheets on Character Select.</td></tr>
+					<tr><td><code>images/charSelect/IDChill</code></td><td>The player on Character Select, a texture atlas (the usual place, V-Slice 0.8 and 0.9).</td></tr>
+					<tr><td><code>images/charSelect/IDNametag.png</code></td><td>Its name at the top right of Character Select (<code>images/ui/character-select/characters/nametag-ID.png</code> on V-Slice 0.9; Vortex reads both). The editor's Icon tab saves it.</td></tr>
+					<tr><td><code>images/freeplay/icons/IDpixel.png</code></td><td>Its pixel icon on the grid and in Freeplay (the editor's Icon tab makes one from the health icon).</td></tr>
+				</tbody>
+				</table>
+			</div>
+			<ul class="feature-list">
+				<li><strong>Texture atlas or spritesheet:</strong> the player, its girlfriend, its Freeplay DJ and its results can be texture atlases (Adobe Animate) or spritesheets (an image with its <code>.xml</code>, like Psych characters). Spritesheets are V-Slice 0.9's format (<code>"characterData": {"renderType": "sparrow", "assetPath": "...", "animations": [...]}</code>): they work on Vortex and V-Slice 0.9, while V-Slice 0.8 doesn't load such a file.</li>
+				<li><strong>Spritesheet animations:</strong> the player's are <code>idle</code> (looped), <code>select</code> (it's picked), <code>deselect</code> (another one is), <code>slideIn</code> and <code>slideOut</code>; the girlfriend's are <code>idle</code>, <code>select</code> and <code>deselect</code>. Each one has its <code>prefix</code> in the <code>.xml</code>, <code>frameRate</code>, <code>looped</code>, <code>frameIndices</code> and <code>offsets</code> (they move it up and to the left). In the editor the prefixes come from a list of the <code>.xml</code>, and I/J/K/L move the animation that is playing.</li>
+				<li><strong>Size:</strong> V-Slice has no size for them. Vortex reads <code>playerScale</code>, and the editor's <strong>Copy at this size</strong> makes a copy of the image and its <code>.xml</code> that big, for V-Slice.</li>
+				<li><strong>Who plays the songs:</strong> songs made for the player (a V-Slice variation for it) use their own character. On the others, Vortex swaps Boyfriend for the <code>character</code> of its Vortex file, or <code>ID-playable</code>, <code>ID-player</code>, <code>ID</code>, or the first character it owns. <strong>V-Slice copy of the character</strong> writes a V-Slice file of that Psych character (<code>data/characters/ID.json</code>), for V-Slice mods.</li>
+				<li><strong>Giving more to a player that's already there:</strong> a <code>_merge/data/players/bf.json</code> file adds to Boyfriend's file without replacing it, the JSON Patch way V-Slice mods do (the editor's Merge tab writes it). It works in Psych mods too:
+<pre><code>[
+	{"op": "add", "path": "/ownedChars/-", "value": "my-character"}
+]</code></pre></li>
+			</ul>
+			<h3>Which songs are its own</h3>
+			<p><code>ownedChars</code> lists characters. A song is the player's own when its chart's player character is one of them: <code>player1</code> of a Psych chart (<code>"player1": "my-character"</code>), the player of a V-Slice song. With <code>"showUnownedChars": true</code> it also gets the songs no player owns (Boyfriend has that on, which is why every Psych song shows up for him). Two players shouldn't own the same character: its songs would go to only one of them.</p>
+			<p>On a song that isn't its own, Boyfriend is swapped for its character (see "Who plays the songs" above), so a player can play every song.</p>
+			<h3>A whole example</h3>
+			<p><code>data/players/my-player.json</code>, a spritesheet player made from a Psych character, in V-Slice 0.9's format:</p>
+<pre><code>{
+  "version": "1.1.0",
+  "name": "My Player",
+  "ownedChars": ["my-character"],
+  "showUnownedChars": false,
+  "unlocked": true,
+  "charSelect": {
+    "position": 0,
+    "characterData": {
+      "assetPath": "characters/my-character",
+      "renderType": "sparrow",
+      "animations": [
+        {"name": "idle", "prefix": "idle dance", "frameRate": 24, "looped": true, "offsets": [-5, 0]},
+        {"name": "select", "prefix": "hey", "frameRate": 24},
+        {"name": "deselect", "prefix": "miss down", "frameRate": 24},
+        {"name": "slideIn", "prefix": "idle dance", "frameRate": 24},
+        {"name": "slideOut", "prefix": "idle dance", "frameRate": 24}
+      ],
+      "offsets": [355, 288]
+    }
+  }
+}</code></pre>
+			<p>And <code>data/vortex/players/my-player.json</code> beside it, only if it needs it:</p>
+<pre><code>{"character": "my-character", "playerScale": 0.8}</code></pre>
+			<ul class="feature-list">
+				<li><code>position</code> is its place on the 3x3 grid, from 0 (top left) to 8 (bottom right); 4 is the middle, Boyfriend's.</li>
+				<li><code>"unlocked": false</code> keeps it locked on the grid.</li>
+				<li>Without a <code>freeplayDJ</code>, Vortex's Freeplay shows no DJ; without <code>results</code>, the results screen shows Boyfriend's. V-Slice needs both, the Check tab says so.</li>
+				<li>A girlfriend made as a texture atlas also needs <code>In.txt</code> and <code>Out.txt</code> (the frames she comes in and goes out with), in the folder written in <code>animInfoPath</code>.</li>
+			</ul>
+			<h3>Common problems</h3>
+			<ul class="feature-list">
+				<li><strong>It isn't on Character Select:</strong> its mod isn't on, or the file isn't <code>data/players/ID.json</code>, or it's not valid JSON (a comma too many or too few is enough).</li>
+				<li><strong>It has no songs on Freeplay:</strong> no song's player character is in <code>ownedChars</code>, and <code>showUnownedChars</code> is off.</li>
+				<li><strong>It doesn't load on V-Slice 0.8:</strong> a spritesheet player (or <code>"version": "1.1.0"</code>) is only for 0.9. For 0.8 it has to be a texture atlas at <code>images/charSelect/IDChill</code>.</li>
+				<li><strong>It's too big or too small on V-Slice:</strong> <code>playerScale</code> only works on Vortex. Use <strong>Copy at this size</strong> on the Art tab.</li>
+				<li><strong>An animation jumps:</strong> its offsets aren't the same as the others'. Play it in the preview box and move it with I/J/K/L until it lines up.</li>
 			</ul>
 		</section>
 
