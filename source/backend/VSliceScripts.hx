@@ -720,7 +720,8 @@ class VSliceScripts
 			var music = FlxG.sound.music;
 			if(music != null && args[0] != null && @:privateAccess (music._channel != null && music._channel.__audioSource == args[0]))
 				@:privateAccess SoundLoader.fillStreamData(music._sound);
-			return null; // Continue with the library's constructor and its optional arguments.
+			// (one that doesn't read past the end of the song)
+			return (args[0] != null) ? Type.createInstance(funkin.audio.visualize.ScriptAnalyzer, args) : null;
 		});
 		#end
 		HxcRuntime.constructors.set('funkin.play.PlayState', function(args:Array<Dynamic>):Dynamic
@@ -758,6 +759,9 @@ class VSliceScripts
 		var tweenReplacements:Map<String, Dynamic> = [];
 		tweenReplacements.set('flixel.tweens.FlxTween', safeTween);
 		HxcRuntime.staticReplacements.set('tween', tweenReplacements);
+		HxcRuntime.staticReplacements.set('fromAngelCode', [
+			'flixel.graphics.frames.FlxBitmapFont' => scriptBitmapFont
+		]);
 
 		HxcRuntime.staticReplacements.set('fromFile', [
 		'openfl.media.Sound' => function(
@@ -1011,6 +1015,12 @@ class VSliceScripts
 		atlasAnimation.set('objects.Character', function(char:objects.Character):Dynamic
 			return (char.isAnimateAtlas && char.atlas != null) ? new funkin.play.character.AtlasCharacterAnimation(char) : null);
 		HxcRuntime.memberGetters.set('animation', atlasAnimation);
+		// The search can still be closing when the new list sends its difficulty event.
+		// To V-Slice scripts, Freeplay remains the menu's substate during those callbacks.
+		HxcRuntime.memberGetters.set('subState', [
+			'states.FreeplayStateVslice' => function(menu:states.FreeplayStateVslice):Dynamic
+				return menu.scriptSubState()
+		]);
 		// and its `anim`, which is the same thing on V-Slice (flixel-animate's sprites): a title screen's "Press Enter", made with
 		// `FunkinSprite.createTextureAtlas()`, gets its animations with `anim.addByFrameLabel()`. It was the library's own (flxanimate's)
 		var atlasAnim:Map<String, Dynamic> = [];
@@ -1313,11 +1323,11 @@ class VSliceScripts
 			game.add(facade.subtitles);
 		}
 
-		createNewModules();
+		var newModules:Array<HxcInstance> = [];
+		createNewModules(newModules);
 		callEvent(stageScript, new ScriptEvent(ScriptEventType.CREATE));
 		for (character in characterScripts.copy())
-			if(!createdCharacters.contains(character))
-				callEvent(character, new ScriptEvent(ScriptEventType.CREATE));
+			if(!createdCharacters.contains(character)) createCharacter(character);
 		facade.currentStage.setupCharacters();
 
 		// (on V-Slice the strumlines are made between the stage and the song, the song's script is told with them there. Not on a
@@ -1367,20 +1377,29 @@ class VSliceScripts
 		lastSong = null;
 		keptStageFields = null;
 
-		// (the update of the modules before the song is theirs, see below)
-		var playState:funkin.play.PlayState = funkin.play.PlayState.instance;
-		funkin.play.PlayState.instance = null;
-		// On a retry it's quiet, like the retry itself above: the song was made again here (on V-Slice it's the same one), and what a
-		// module kept of the last one is gone. Sonic.exe's game over is still on until the song tells it it's loaded, and it moved the
-		// Boyfriend that died, which was destroyed with the last song: an error every time the song was started over after a game over
-		if(states.PlayState.seenCutscene) hxc.HxcRuntime.quietErrors = true;
-		try
+		// Newly created modules missed V-Slice's menu updates and may need to
+		// read settings before SONG_LOADED. Persistent modules already had
+		// those updates and still reference the screen that just closed.
+		if(newModules.length > 0)
 		{
-			dispatchToModules(new UpdateScriptEvent(0));
+			var playState = funkin.play.PlayState.instance;
+			funkin.play.PlayState.instance = null;
+			try
+			{
+				var event = new UpdateScriptEvent(0);
+				for(module in newModules)
+				{
+					var base:Module = cast module.base;
+					if(base.active && wantsState(base, event)) callEvent(module, event);
+				}
+			}
+			catch(e:Dynamic)
+			{
+				funkin.play.PlayState.instance = playState;
+				throw e;
+			}
+			funkin.play.PlayState.instance = playState;
 		}
-		catch(e:Dynamic) {}
-		hxc.HxcRuntime.quietErrors = false;
-		funkin.play.PlayState.instance = playState;
 
 		// The chart, as it was loaded. On V-Slice scripts can change it from here, that part isn't done: they only get to read it
 		var notes:Array<SongNoteData> = [for (note in game.unspawnNotes) if(!note.isSustainNote) NoteSprite.get(note).noteData];
@@ -1391,14 +1410,7 @@ class VSliceScripts
 		if(facade.currentChart != null) Reflect.setField(facade.currentChart, 'notes', notes.copy());
 		dispatch(new SongLoadScriptEvent(facade.currentSong.id, facade.currentDifficulty, notes, events));
 
-		// V-Slice tells its modules when a state is done opening, which is when some of them set their things up. Its modules were
-		// updated many times before that (they last from the start of the game), and some only read their settings when they are:
-		// these were just made, they get an update first. As on V-Slice, that's an update from before the song's PlayState is there
-		// for them: a module that keeps the song's characters when it sees them on an update (the "Change Character" handler of
-		// Schwiftying) and destroys what it kept when the state is done opening would destroy the song's own characters.
-		// That update is before the song tells them it's loaded (`onSongLoaded`), like on V-Slice, where it's the last state's: one after it
-		// had no PlayState, which a module takes for the song being over (darkness-takeover's "Change Character" handler forgot the
-		// characters it had loaded for the song, and stopped it with "not preloaded")
+		// Finish opening only after the modules have seen the chart.
 		dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_END, facade));
 		StepLog.add('Scripts started');
 	}
@@ -1490,6 +1502,9 @@ class VSliceScripts
 		// that have the same name. A mod with no scripts at all still has V-Slice's own song events to be run by this.
 		songMod = modulesOnly ? null : mod;
 		loadCompiled(everySong.concat(modulesOnly || everySong.contains(mod) ? [] : [mod]));
+		#if lime_cffi
+		ModFonts.use((modulesOnly ? [] : [mod]).concat(everySong));
+		#end
 		for (owner in owners.isolated)
 		{
 			var cached = globalModulesByMod.get(owner);
@@ -1919,15 +1934,29 @@ class VSliceScripts
 
 		// what the script does its own way, for the character to send there
 		var overrides:Array<String> = [for (name in CHARACTER_OVERRIDES) if(script.hasOwn(name)) name];
+		if(!char.isAnimateAtlas && script.hasOwn('updateHitbox')) overrides.push('updateHitbox');
 		char.scriptOverrides = (overrides.length > 0) ? overrides : null;
+		if(overrides.contains('updateHitbox')) char.remakeScriptedBox();
 
 		if(created)
 		{
 			createdCharacters.push(script);
 			offStageCharacters.push(script);
-			callEvent(script, new ScriptEvent(ScriptEventType.CREATE));
+			createCharacter(script);
 		}
 		return script;
+	}
+
+	/**
+	 * Tells a character's script it's made. V-Slice's characters dance right then (`BaseCharacter.onCreate()`), through their script:
+	 * one whose own `dance()` plays idles of other names had no animation at all until the first beat, and scripts that read the one
+	 * playing got an error.
+	 */
+	static function createCharacter(script:HxcInstance):Void
+	{
+		callEvent(script, new ScriptEvent(ScriptEventType.CREATE));
+		var char:Character = Std.downcast(script.base, Character);
+		if(char != null && char.exists && char.isAnimationNull()) char.dance();
 	}
 
 	/**
@@ -1970,6 +1999,17 @@ class VSliceScripts
 		if(char == null) return;
 		var script:HxcInstance = HxcRuntime.getInstance(char);
 		if(script != null) characterScripts.remove(script);
+	}
+
+	// V-Slice draws the stage as a sprite group. Here the state draws its
+	// members directly, so let the script prepare them with the final camera
+	// position first. Stage.draw() itself is empty to avoid drawing them twice.
+	public static function drawStage(state:states.PlayState):Void
+	{
+		if(!active || game != state || stageScript == null || facade == null) return;
+		var stage = facade.currentStage;
+		if(stage != null && stage.alive && stageScript.base == stage && stageScript.hasOwn('draw'))
+			stageScript.call('draw');
 	}
 
 	/**
@@ -2402,13 +2442,16 @@ class VSliceScripts
 		return module;
 	}
 
-	static function createNewModules():Void
+	static function createNewModules(?created:Array<HxcInstance>):Void
 	{
 		for (module in modules)
 		{
 			var base:Module = cast module.base;
 			if(base.active && wantsState(base) && pendingModuleCreate.remove(module))
+			{
 				callEvent(module, new ScriptEvent(ScriptEventType.CREATE));
+				if(created != null) created.push(module);
+			}
 		}
 	}
 
@@ -2424,6 +2467,21 @@ class VSliceScripts
 		modules = [];
 		for (module in previous)
 			callEvent(module, new ScriptEvent(ScriptEventType.DESTROY));
+	}
+
+	// Flixel resolves embedded font assets. The V-Slice scripts also pass paths on disk.
+	static function scriptBitmapFont(_:Dynamic, source:Dynamic, data:Dynamic):flixel.graphics.frames.FlxBitmapFont
+	{
+		if(Std.isOfType(source, String) && !openfl.utils.Assets.exists(source, IMAGE))
+			source = funkin.Assets.getBitmapData(source);
+		if(Std.isOfType(data, String) && !openfl.utils.Assets.exists(data))
+		{
+			var path:String = data;
+			if(path.indexOf('\n') < 0 && path.indexOf('<') < 0 && path.indexOf('=') < 0)
+				data = funkin.Assets.getBytes(path);
+		}
+		if(source == null || data == null) return flixel.graphics.frames.FlxBitmapFont.getDefaultFont();
+		return flixel.graphics.frames.FlxBitmapFont.fromAngelCode(cast source, cast data);
 	}
 
 	// A tween of something that isn't there closes the game on flixel ("The object does not have the property..."), from inside
@@ -2697,7 +2755,12 @@ class VSliceScripts
 		for (module in modules)
 		{
 			var base:Module = cast module.base;
-			if(base.active && wantsState(base, event)) callEvent(module, event);
+			if(!base.active) continue;
+			// ScriptedBase's two default update callbacks are empty. Keep native
+			// subclasses and compiled modules on the normal dispatch path.
+			if(event.type == ScriptEventType.UPDATE && module.cls.compiled == null && Type.getClass(base) == Module
+				&& !module.hasMethod('onUpdate') && !module.hasMethod('onScriptEvent')) continue;
+			if(wantsState(base, event)) callEvent(module, event);
 		}
 		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN && missedStateChange.length > 0)
 		{
@@ -3193,8 +3256,12 @@ class VSliceScripts
 		// playing, those are still hits (rating, health, the receptor's confirm, the long note to hold): only the singing is the script's
 		var playedForComputer:Bool = note.playable && game.playAsOpponent && !note.mustPress; //(Bot Play's too: it plays that side)
 		if(playedForComputer) protectedNote = note;
+		note.extraData.remove(SUNG);
+		var before:Note = toldNote; //(a script can hit another note on its own `onNoteHit()`)
+		toldNote = note;
 		if(note.playable) playerEvent(() -> dispatch(event));
 		else dispatch(event);
+		toldNote = before;
 		protectedNote = null;
 		if(event.eventCanceled && playedForComputer)
 		{
@@ -3232,13 +3299,13 @@ class VSliceScripts
 			note.noAnimation = true;
 			for (piece in note.tail)
 				piece.noAnimation = true;
-			singOwnWay(char, event);
+			if(!alreadySang(char, note)) singOwnWay(char, event);
 		}
 
 		// (a Girlfriend's note, Psych's "GF Sing" or a Girlfriend section, is only hers: the one on that side sang along with her)
 		for (other in everyone)
 		{
-			if(note.gfNote || other == char || !singsSide(other, playerSide) || !letToSing(other, 'onNoteHit', true)) continue;
+			if(note.gfNote || other == char || !singsSide(other, playerSide) || !letToSing(other, 'onNoteHit', true) || alreadySang(other, note)) continue;
 
 			if(singsOwnWay(other))
 			{
@@ -3339,8 +3406,12 @@ class VSliceScripts
 		}
 
 		var event:NoteScriptEvent = new NoteScriptEvent(ScriptEventType.NOTE_MISS, NoteSprite.get(note), -note.missHealth, game.combo, true);
+		note.extraData.remove(SUNG);
+		var before:Note = toldNote;
+		toldNote = note;
 		if(note.playable) playerEvent(() -> dispatch(event));
 		else dispatch(event);
+		toldNote = before;
 		if(event.eventCanceled) return true;
 
 		if(event.healthChange != -note.missHealth) note.missHealth = -event.healthChange;
@@ -3397,6 +3468,49 @@ class VSliceScripts
 		var base:BaseCharacter = (script != null) ? Std.downcast(script.mixin, BaseCharacter) : null;
 		if(base == null || !script.hasOwn(method)) return true;
 		return hit ? base.sang : base.missed;
+	}
+
+	// The note whose hit or miss the scripts are being told about, and the characters that sang it meanwhile (on the note's `extraData`)
+	static var toldNote:Note = null;
+	static inline final SUNG:String = 'vsliceSungBy';
+
+	/**
+	 * A character whose script is being told of a note's hit (or miss) got to V-Slice's own `onNoteHit()`: it sings the note now, like
+	 * there, where the script can change something for that note alone, call `super.onNoteHit(event)` and put it back (an animation the
+	 * chart names for one note), or play something over it right after. PlayState doesn't sing it again, see `alreadySang()`.
+	 * The notes Psych has its own way for are left to PlayState.
+	 */
+	public static function singNow(char:Character, event:NoteScriptEvent, miss:Bool = false):Void
+	{
+		var note:Note = toldNote;
+		if(note == null || char == null || event == null || event.eventCanceled || event.note == null || event.note.note != note) return;
+		if(note.gfNote || !singsSide(char, note.mustPress) || !objects.ExtraCharacter.mainSings(note) || alreadySang(char, note)) return;
+		if(miss ? (note.noMissAnimation || !char.hasMissAnimations) : (note.noAnimation || note.hitCausesMiss || note.noteType == 'Hey!')) return;
+
+		var sung:Array<Character> = note.extraData.get(SUNG);
+		if(sung == null) note.extraData.set(SUNG, sung = []);
+		sung.push(char);
+
+		if(!miss && singsOwnWay(char))
+		{
+			singOwnWay(char, cast event);
+			return;
+		}
+		char.playSingAnimation(backend.ExtraKeys.animShape(note.noteData), miss, note.animSuffix);
+		char.holdTimer = 0;
+	}
+
+	/**
+	 * If a character sang the note (or its miss) when its script was told about it, see `singNow()`. A piece of a long note is sung with
+	 * its first one: not again when the script gave that one another animation than the one it would play (`name`).
+	 */
+	public static function alreadySang(char:Character, note:Note, ?name:String):Bool
+	{
+		if(note == null || char == null) return false;
+		var head:Note = (note.isSustainNote && note.parent != null) ? note.parent : note;
+		var sung:Array<Character> = head.extraData.get(SUNG);
+		if(sung == null || !sung.contains(char)) return false;
+		return head == note || name == null || char.getAnimationName() != name;
 	}
 
 	/**
@@ -3461,7 +3575,7 @@ class VSliceScripts
 		for (other in stageCharacters())
 		{
 			if((note != null && note.gfNote) || other == char || !singsSide(other, playerSide)) continue; //(hers only, see onNoteHitPre())
-			if(note != null && !letToSing(other, method, false)) continue;
+			if(note != null && (!letToSing(other, method, false) || (!note.isSustainNote && alreadySang(other, note)))) continue;
 
 			other.playSingAnimation(direction, true, suffix);
 		}
@@ -4006,6 +4120,9 @@ class VSliceScripts
 			mods = [for (mod in mods) if(only.contains(mod)) mod];
 		}
 		if(mods.length < 1) return;
+		#if lime_cffi
+		ModFonts.use(mods);
+		#end
 
 		var stateName:String = Type.getClassName(Type.getClass(state));
 		var start = haxe.Timer.stamp();

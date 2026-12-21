@@ -29,6 +29,15 @@ class ShaderCompile
 	public static var ahead(default, null):Bool = false;
 
 	/**
+	 * A FlxRuntimeShader was just made. With the Shaders option off scripts can't show theirs (ClientPrefs.allowedShader), so it isn't
+	 * compiled for nothing: one that does get drawn is compiled then, or with what the song has (backend.SceneWarmup).
+	 */
+	public static function made(shader:Shader):Void
+	{
+		if (ClientPrefs.data == null || ClientPrefs.data.shaders) now(shader);
+	}
+
+	/**
 	 * Compiles that shader now, if it isn't already. Only where it can be: on the game's own thread (the graphics card is reached
 	 * only from there) with the game's graphics running.
 	 */

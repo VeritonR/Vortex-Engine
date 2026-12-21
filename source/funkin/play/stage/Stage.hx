@@ -147,10 +147,34 @@ class Stage extends funkin.modding.ScriptedBase
 	inline function isSongStage():Bool return builtProps == null;
 
 	/**
-	 * The stage's sprites, without the characters: what scripts go through to take a stage off (`for (sprite in stage.group)`).
+	 * V-Slice's group contains the props, script additions and characters in draw order.
+	 * Objects added to PlayState itself are not stage children, even on the game camera.
 	 */
 	public var group(get, never):StagePropList;
 	function get_group():StagePropList
+	{
+		var list:Array<FlxBasic> = [];
+		if(alive && game != null && game.members != null)
+		{
+			var props = new haxe.ds.ObjectMap<FlxBasic, Bool>();
+			for(prop in stageProps()) props.set(prop, true);
+			var bf = getBoyfriend();
+			var dad = getDad();
+			var gf = getGirlfriend();
+			for(member in allMembers())
+			{
+				if(member == null || isSongGroup(member)) continue;
+				if(!owns(member) && !props.exists(member) && member != bf && member != dad && member != gf) continue;
+				if(Std.isOfType(member, FlxSprite) && !isLiveSprite(member)) continue;
+				list.push(member);
+			}
+		}
+		return new StagePropList(list, this);
+	}
+
+	// Stage changes can hand the characters to the next stage. Only the
+	// file's props are unconditionally removed during teardown.
+	function stageProps():Array<FlxBasic>
 	{
 		var list:Array<FlxBasic> = [];
 		if(!isSongStage())
@@ -166,7 +190,7 @@ class Stage extends funkin.modding.ScriptedBase
 				if(Std.isOfType(prop, FlxBasic) && !list.contains(prop)) list.push(prop);
 			}
 		}
-		return new StagePropList(list);
+		return list;
 	}
 
 	// Names of the sprites of the stage's file
@@ -396,6 +420,7 @@ class Stage extends funkin.modding.ScriptedBase
 			character.characterType = types[index];
 			character.zIndex = Std.int(characterLayers.get(types[index]));
 			character.homePosition = FlxPoint.get(character.x, character.y);
+			character.resetStageCameraFocus();
 
 			#if HSCRIPT_ALLOWED
 			HxcRuntime.call(this, 'addCharacter', [character, types[index]]);
@@ -492,6 +517,7 @@ class Stage extends funkin.modding.ScriptedBase
 		if(layers == null) loadLayers();
 		if(characterLayers.exists(charType)) character.zIndex = Std.int(characterLayers.get(charType));
 		character.homePosition = FlxPoint.get(character.x, character.y);
+		character.resetStageCameraFocus();
 		character.dance();
 		add(character);
 		if(!addedCharacters.contains(character)) addedCharacters.push(character);
@@ -597,6 +623,7 @@ class Stage extends funkin.modding.ScriptedBase
 		if(layers == null) loadLayers();
 		if(characterLayers.exists(charType)) character.zIndex = Std.int(characterLayers.get(charType));
 		character.homePosition = FlxPoint.get(character.x, character.y);
+		character.resetStageCameraFocus();
 		character.dance();
 
 		// the side's icon is the character's, like V-Slice's own `addCharacter()` leaves it
@@ -989,6 +1016,8 @@ class Stage extends funkin.modding.ScriptedBase
 
 	public function remove(object:FlxBasic, splice:Bool = false):FlxBasic
 	{
+		if(object == null) return null;
+		addedToStage.remove(object);
 		// one of the song's characters: out of its group, which stays where it is for whoever comes next (see `addCharacter()`)
 		if(songTypeOf(object) != null && inItsGroup(object))
 		{
@@ -1009,13 +1038,15 @@ class Stage extends funkin.modding.ScriptedBase
 
 	public function insert(position:Int, object:FlxBasic):FlxBasic
 	{
+		if(game == null || object == null) return object;
+		addedToStage.set(object, true);
 		giveCameras(object);
 		if(songTypeOf(object) != null)
 		{
 			backIntoGroup(object);
 			return object;
 		}
-		return (game != null) ? game.insert(gamePosition(position), object) : object;
+		return game.insert(gamePosition(position), object);
 	}
 
 	// Where a place of `members` (which only has what's on the stage, scripts find their places in it) is in PlayState's own list:
@@ -1177,7 +1208,11 @@ class Stage extends funkin.modding.ScriptedBase
 	public function resetStage():Void
 	{
 		for (character in [getBoyfriend(), getDad(), getGirlfriend()])
-			if(character != null) character.resetCharacter(true);
+			if(character != null)
+			{
+				character.resetCharacter(false);
+				character.resetStageCameraFocus();
+			}
 	}
 
 	/**
@@ -1220,7 +1255,7 @@ class Stage extends funkin.modding.ScriptedBase
 		alive = false;
 		if(game == null) return;
 
-		for (prop in group)
+		for (prop in stageProps())
 		{
 			if(prop == null) continue;
 			prop.kill();
@@ -1348,13 +1383,15 @@ class NamedProps
 @:keep
 class StagePropList
 {
+	final stage:Stage;
 	public var members:Array<FlxBasic>;
 	public var length(get, never):Int;
 	function get_length():Int return members.length;
 
-	public function new(members:Array<FlxBasic>)
+	public function new(members:Array<FlxBasic>, stage:Stage)
 	{
 		this.members = members;
+		this.stage = stage;
 	}
 
 	public function iterator():Iterator<FlxBasic> return members.copy().iterator();
@@ -1368,9 +1405,7 @@ class StagePropList
 
 	public function remove(object:FlxBasic, splice:Bool = false):FlxBasic
 	{
-		members.remove(object);
-		var game:states.PlayState = states.PlayState.instance;
-		if(game != null && object != null) game.remove(object, true);
+		if(members.remove(object)) stage.remove(object, splice);
 		return object;
 	}
 }

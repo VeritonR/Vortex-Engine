@@ -352,6 +352,10 @@ class FreeplayStateVslice extends MusicBeatState
 	var player:MusicPlayer;
 
 	var rankCamera:FlxCamera;
+	// The capsules, shake and zoom use the main camera here. V-Slice exposes
+	// that layer separately from the camera above it used for rank effects.
+	@:keep public var funnyCam(get, never):FlxCamera;
+	@:keep function get_funnyCam():FlxCamera return FlxG.camera;
 	var fadeShader:BlueFade = null;
 	var blurShader:GaussianBlurShader;
 	var strokeShader:StrokeShader = null;
@@ -524,6 +528,16 @@ class FreeplayStateVslice extends MusicBeatState
 		#end
 	}
 
+	public var dispatchingCapsule(default, null):Bool = false;
+
+	// Freeplay is a substate on V-Slice. A closing search must not hide it
+	// from a script receiving an event for the newly rebuilt list.
+	public inline function scriptSubState():Dynamic
+	{
+		if(dispatchingCapsule || subState == null) return this;
+		return subState;
+	}
+
 	function dispatchCapsuleEvent(type:String, ?rank:FreeplayRank):Void
 	{
 		#if HSCRIPT_ALLOWED
@@ -543,7 +557,10 @@ class FreeplayStateVslice extends MusicBeatState
 			case FreeplayRank.GOOD: 'GOOD';
 			default: 'SHIT';
 		}
+		var previous = dispatchingCapsule;
+		dispatchingCapsule = true;
 		dispatchEvent(new funkin.modding.events.ScriptEvent.CapsuleScriptEvent(type, currentCapsule, currentDifficulty, variation, rankName));
+		dispatchingCapsule = previous;
 		#end
 	}
 
@@ -665,6 +682,7 @@ class FreeplayStateVslice extends MusicBeatState
 			return;
 		}
 
+		var retained = currentCapsule;
 		currentFilter = filter;
 		filteredSongs = list;
 
@@ -683,9 +701,17 @@ class FreeplayStateVslice extends MusicBeatState
 			}
 		}
 
-		// Mods can still remove decorations from the old list during onDifficultySwitch.
+		// Keep the selected song's icon and its animation callbacks even when
+		// another difficulty moves it to a different index. The old group owns
+		// the other capsules until scripts have finished handling the switch.
+		if(retained != null && (retained.song != currentSong || !retained.alive)) retained = null;
 		var previous = detachScriptCapsules();
-		for (capsule in capsules) capsule.kill();
+		if(previous != null && retained != null)
+		{
+			previous.remove(retained, true);
+			renderedCapsules.add(retained);
+		}
+		for (capsule in capsules) if(capsule != retained) capsule.kill();
 		capsules.clear();
 		pendingCapsules = [];
 
@@ -693,7 +719,7 @@ class FreeplayStateVslice extends MusicBeatState
 		var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + WINDOW_AFTER));
 		for (index in first...last + 1)
 		{
-			var capsule:FreeplayCapsule = spawnCapsule(index);
+			var capsule = (index == curSelected && retained != null) ? prepareCapsule(retained, index) : spawnCapsule(index);
 			var position:FlxPoint = getCapsulePosition(index + 1 - curSelected);
 			capsule.targetPos.set(position.x, position.y);
 
@@ -918,6 +944,11 @@ class FreeplayStateVslice extends MusicBeatState
 			renderedCapsules.add(capsule);
 		}
 
+		return prepareCapsule(capsule, index);
+	}
+
+	function prepareCapsule(capsule:FreeplayCapsule, index:Int):FreeplayCapsule
+	{
 		var song:FreeplaySong = filteredSongs[index];
 		if(song != null) song.refresh(currentDifficulty);
 
@@ -1024,7 +1055,9 @@ class FreeplayStateVslice extends MusicBeatState
 		updateSelectionInfo();
 
 		if(total > 0 && !prepForNewRank && uiState == Idle) queuePreview();
-		if(curSelected != prevSelected) dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.CAPSULE_SELECTED);
+		// V-Slice also notifies scripts when rebuilding the list with change == 0.
+		// The new selection can be a different song at the same index.
+		if(menuReady) dispatchCapsuleEvent(funkin.modding.events.ScriptEventType.CAPSULE_SELECTED);
 	}
 
 	// Score, album, stars and dots of the selected song
@@ -2191,6 +2224,7 @@ class FreeplayStateVslice extends MusicBeatState
 	{
 		Mods.currentModDirectory = song.folder;
 		PlayState.storyWeek = song.week;
+		funkin.play.PlayStatePlaylist.forgetGiven();
 		Difficulty.loadFromWeek();
 		return song.getDifficultyIndex(currentDifficulty);
 	}

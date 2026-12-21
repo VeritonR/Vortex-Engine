@@ -62,6 +62,15 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	// Making and loading
 	// ------------------------------------------------------------------------------------------
 
+	override public function clone():FunkinSprite
+	{
+		var copy = new FunkinSprite(x, y);
+		copy.frames = frames;
+		copy.scale.copyFrom(scale);
+		copy.updateHitbox();
+		return copy;
+	}
+
 	public static function create(x:Float = 0, y:Float = 0, key:String):FunkinSprite
 	{
 		var sprite:FunkinSprite = new FunkinSprite(x, y);

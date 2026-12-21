@@ -51,7 +51,7 @@ class ScriptedSpriteGroup extends FlxTypedSpriteGroup<FlxSprite> #if HSCRIPT_ALL
 
 	override function destroy():Void
 	{
-		if(!callScript('destroy')) super.destroy();
+		if(group != null && !callScript('destroy')) __super_destroy();
 	}
 
 	override function kill():Void
@@ -72,7 +72,14 @@ class ScriptedSpriteGroup extends FlxTypedSpriteGroup<FlxSprite> #if HSCRIPT_ALL
 	// What `super.update(elapsed)` and the others run when called from a script
 	public function __super_update(elapsed:Float):Void super.update(elapsed);
 	public function __super_draw():Void super.draw();
-	public function __super_destroy():Void super.destroy();
+	public function __super_destroy():Void
+	{
+		if(group == null) return;
+		super.destroy();
+		#if HSCRIPT_ALLOWED
+		if(__hxc != null) __hxc.groupDestroyed = true;
+		#end
+	}
 	public function __super_kill():Void super.kill();
 	public function __super_revive():Void super.revive();
 	public function __super_reset(x:Float, y:Float):Void super.reset(x, y);

@@ -45,14 +45,38 @@ class GameOverSubState
 	static var defaultEnd:String = null;
 	static var defaultDeath:String = null;
 
-	// The first of the names that exists with the suffix, which loses its last part until something is found: "-pixel-pico", "-pixel", ""
-	static function find(folder:String, names:Array<String>, suffix:String):String
+	// What the suffixes gave the engine's game over: when it isn't that anymore something else chose it (a stage, a Psych script)
+	static var givenLoop:String = null;
+	static var givenEnd:String = null;
+	static var givenDeath:String = null;
+
+	// Where 0.9 has the sounds of the player the character is of, Boyfriend's for a character that's nobody's
+	static function ownerFolder():String
 	{
+		var game:states.PlayState = states.PlayState.instance;
+		var owner:String = (game != null && game.boyfriend != null)
+			? funkin.data.freeplay.player.PlayerRegistry.instance.getCharacterOwnerId(game.boyfriend.curCharacter) : null;
+		return 'gameplay/playable-characters/${owner != null ? owner : 'bf'}/game-over';
+	}
+
+	// The first of the names that exists with the suffix, which loses its last part until something is found: "-pixel-pico", "-pixel", "".
+	// The song's mod's, the game's and, for a suffix a script asked for, another mod's
+	static function find(folder:String, names:String->Array<String>, suffix:String):String
+	{
+		var asked:Bool = suffix.length > 0;
 		while(true)
 		{
-			for (name in names)
-				if(backend.Paths.fileExists('$folder/$name$suffix.${backend.Paths.SOUND_EXT}', folder == 'music' ? MUSIC : SOUND))
-					return name + suffix;
+			var list:Array<String> = names(suffix);
+			#if MODS_ALLOWED
+			if(backend.Mods.currentModDirectory != null && backend.Mods.currentModDirectory.length > 0)
+				for (name in list)
+					if(backend.PolymodCompat.findFile(backend.Mods.currentModDirectory, '$folder/$name.${backend.Paths.SOUND_EXT}') != null) return name;
+			#end
+			for (name in list)
+				if(backend.Paths.fileExists('$folder/$name.${backend.Paths.SOUND_EXT}', folder == 'music' ? MUSIC : SOUND)) return name;
+			if(asked)
+				for (name in list)
+					if(funkin.assets.Paths.fileThere('$folder/$name.${backend.Paths.SOUND_EXT}')) return name;
 
 			if(suffix.length < 1) return null;
 
@@ -63,37 +87,66 @@ class GameOverSubState
 	}
 
 	/**
-	 * Suffix of the music: "gameOver(suffix)" and "gameOverEnd(suffix)", on V-Slice's folder ("music/gameplay/gameover") or on the music folder itself.
+	 * Suffix of the music: "gameOver(suffix)" and "gameOverEnd(suffix)", on V-Slice's folder ("music/gameplay/gameover") or on the music folder
+	 * itself, or 0.9's "game-over(suffix)" and "game-over(suffix)-end" of the player the character is of.
 	 */
 	public static var musicSuffix(default, set):String = '';
 	static function set_musicSuffix(value:String):String
 	{
-		if(value == null) value = '';
+		musicSuffix = (value != null) ? value : '';
+		findMusic();
+		return musicSuffix;
+	}
+
+	static function findMusic():Void
+	{
+		var suffix:String = (musicSuffix != null) ? musicSuffix : '';
 		if(defaultLoop == null)
 		{
 			defaultLoop = GameOverSubstate.loopSoundName;
 			defaultEnd = GameOverSubstate.endSoundName;
 		}
 
-		var loop:String = find('music', ['gameplay/gameover/gameOver', 'gameOver'], value);
-		var end:String = find('music', ['gameplay/gameover/gameOverEnd', 'gameOverEnd'], value);
-		GameOverSubstate.loopSoundName = (loop != null && (value.length > 0 || loop.startsWith('gameplay/'))) ? loop : defaultLoop;
-		GameOverSubstate.endSoundName = (end != null && (value.length > 0 || end.startsWith('gameplay/'))) ? end : defaultEnd;
-		return musicSuffix = value;
+		var own:String = ownerFolder();
+		var loop:String = find('music', s -> ['gameplay/gameover/gameOver$s', 'gameOver$s', '$own/game-over$s/game-over$s'], suffix);
+		var end:String = find('music', s -> ['gameplay/gameover/gameOverEnd$s', 'gameOverEnd$s', '$own/game-over$s/game-over$s-end'], suffix);
+		GameOverSubstate.loopSoundName = givenLoop = (loop != null && (suffix.length > 0 || loop.startsWith('gameplay/'))) ? loop : defaultLoop;
+		GameOverSubstate.endSoundName = givenEnd = (end != null && (suffix.length > 0 || end.startsWith('gameplay/'))) ? end : defaultEnd;
 	}
 
 	/**
-	 * Suffix of the sound of the character dying: "fnf_loss_sfx(suffix)".
+	 * Suffix of the sound of the character dying: "fnf_loss_sfx(suffix)", 0.9's "loss-sfx(suffix)" of the player the character is of.
 	 */
 	public static var blueBallSuffix(default, set):String = '';
 	static function set_blueBallSuffix(value:String):String
 	{
-		if(value == null) value = '';
+		blueBallSuffix = (value != null) ? value : '';
+		findDeathSound();
+		return blueBallSuffix;
+	}
+
+	static function findDeathSound():Void
+	{
+		var suffix:String = (blueBallSuffix != null) ? blueBallSuffix : '';
 		if(defaultDeath == null) defaultDeath = GameOverSubstate.deathSoundName;
 
-		var sound:String = find('sounds', ['gameplay/gameover/fnf_loss_sfx', 'fnf_loss_sfx'], value);
-		GameOverSubstate.deathSoundName = (sound != null && (value.length > 0 || sound.startsWith('gameplay/'))) ? sound : defaultDeath;
-		return blueBallSuffix = value;
+		var own:String = ownerFolder();
+		var sound:String = find('sounds', s -> ['gameplay/gameover/fnf_loss_sfx$s', 'fnf_loss_sfx$s', '$own/loss-sfx$s'], suffix);
+		GameOverSubstate.deathSoundName = givenDeath = (sound != null && (suffix.length > 0 || sound.startsWith('gameplay/'))) ? sound : defaultDeath;
+	}
+
+	/**
+	 * Called by the engine's game over before it plays one of its sounds. V-Slice looks for each when it's played: the one who died can
+	 * be another by then, and a compiled script puts its suffix straight on the variable, the functions above aren't called.
+	 * What something else chose for the game over since is left alone (the base game's stages have sounds for deaths of their own).
+	 */
+	public static function findSounds():Void
+	{
+		#if HSCRIPT_ALLOWED
+		if(!backend.VSliceScripts.active) return;
+		if(givenLoop == null || (GameOverSubstate.loopSoundName == givenLoop && GameOverSubstate.endSoundName == givenEnd)) findMusic();
+		if(givenDeath == null || GameOverSubstate.deathSoundName == givenDeath) findDeathSound();
+		#end
 	}
 
 	/**
@@ -108,6 +161,7 @@ class GameOverSubState
 		}
 		if(defaultDeath != null) GameOverSubstate.deathSoundName = defaultDeath;
 		defaultLoop = defaultEnd = defaultDeath = null;
+		givenLoop = givenEnd = givenDeath = null;
 
 		animationSuffix = '';
 		facade = null;
@@ -119,7 +173,8 @@ class GameOverSubState
 
 	public static function playBlueBalledSFX():Void
 	{
-		var sound:openfl.media.Sound = backend.Paths.sound(GameOverSubstate.deathSoundName);
+		findSounds();
+		var sound:openfl.media.Sound = GameOverSubstate.deathSound();
 		if(sound != null) FlxG.sound.play(sound);
 	}
 

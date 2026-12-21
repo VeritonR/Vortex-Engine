@@ -225,7 +225,11 @@ class Paths
 		if(StringTools.startsWith(found, 'assets/'))
 		{
 			var vslice:String = backend.PolymodCompat.BASE_FOLDER + '/fonts/$key';
-			if(sys.FileSystem.exists(vslice)) return vsliceFont(vslice);
+			if(sys.FileSystem.exists(vslice)) return switch(haxe.io.Path.extension(key).toLowerCase())
+			{
+				case 'ttf', 'otf': vsliceFont(vslice);
+				default: vslice;
+			}
 		}
 		#end
 		return found;
@@ -320,6 +324,10 @@ class Paths
 		backend.Paths.scriptModDirectory = before;
 		return result;
 	}
+
+	/** Loads a sound of the engine's by its name (`music/x`, with no extension), from the mod that has it when the current one doesn't. */
+	public static function ofAnyMod(key:String, load:Void->Sound):Sound
+		return fromItsMod('$key.${backend.Paths.SOUND_EXT}', load);
 
 	/** Where a file is, like `backend.Paths.getPath()`, from the mod that has it when the current one doesn't (see `itsMod()`). */
 	public static function anyModPath(file:String):String

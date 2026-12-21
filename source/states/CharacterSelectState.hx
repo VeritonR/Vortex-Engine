@@ -6,12 +6,17 @@ import funkin.modding.events.ScriptEventType;
 
 import flixel.FlxObject;
 import flixel.graphics.FlxGraphic;
+import flixel.graphics.frames.FlxFrame;
 import flxanimate.data.AnimationData.Loop;
 
 import objects.Character;
 import objects.HealthIcon;
 
 import openfl.display.BlendMode;
+import openfl.display.BitmapData;
+import openfl.display.OpenGLRenderer;
+import openfl.filters.DropShadowFilter;
+import shaders.VSliceShaders.MosaicEffect;
 
 /**
  * Character Select, based on the V-Slice one.
@@ -84,6 +89,9 @@ class CharacterSelectState extends MusicBeatState
 	var dipshitBacking:FlxSprite;
 	var chooseDipshit:FlxSprite;
 	var nametag:FlxSprite;
+	var mosaic:MosaicEffect;
+	var mosaicTime:Float = -1;
+	var mosaicStep:Int = -1;
 	var nametagY:Float = 100;
 	var icons:Array<FlxSprite> = [];
 
@@ -195,6 +203,7 @@ class CharacterSelectState extends MusicBeatState
 		add(chooseDipshit);
 
 		nametag = new FlxSprite();
+		if(ClientPrefs.data.shaders) mosaic = new MosaicEffect();
 		add(nametag);
 
 		for (sprite in [dipshitBlur, dipshitBacking, chooseDipshit, nametag])
@@ -717,11 +726,43 @@ class CharacterSelectState extends MusicBeatState
 		var graphic:FlxGraphic = null;
 		withPlayerMod(player, function() graphic = getNametag(player));
 		nametag.visible = (graphic != null);
+		nametag.shader = null;
+		mosaicTime = -1;
+		mosaicStep = -1;
 		if(graphic != null)
 		{
 			nametag.loadGraphic(graphic);
+			nametag.scale.set(1, 1);
 			nametag.updateHitbox();
 			nametag.scale.set(0.77, 0.77);
+			if(playSlide && curChar != previousId && mosaic != null && nametag.width > 1)
+			{
+				mosaicTime = 0;
+				updateMosaic(0);
+			}
+		}
+	}
+
+	// V-Slice's two Nametag sequences meet at 2/30 s. A single clock lets a
+	// second selection restart the effect without timers changing the new card.
+	function updateMosaic(elapsed:Float):Void
+	{
+		if(mosaicTime < 0) return;
+		mosaicTime += elapsed;
+		var step = Std.int(mosaicTime * 30);
+		if(step == mosaicStep) return;
+		mosaicStep = step;
+		nametag.shader = mosaic;
+		switch(step)
+		{
+			case 0, 4: mosaic.setBlockSize(nametag.width / 10, nametag.height / 10);
+			case 1: mosaic.setBlockSize(nametag.width / 73, nametag.height / 6);
+			case 2: mosaic.setBlockSize(1, 1);
+			case 3: mosaic.setBlockSize(nametag.width / 27, nametag.height / 26);
+			default:
+				mosaic.setBlockSize(1, 1);
+				nametag.shader = null;
+				mosaicTime = -1;
 		}
 	}
 
@@ -761,6 +802,7 @@ class CharacterSelectState extends MusicBeatState
 		}
 
 		super.update(elapsed);
+		updateMosaic(elapsed);
 
 		if(allowInput && !leaving)
 		{
@@ -1192,53 +1234,127 @@ class CharSelectSheet extends FlxSprite implements CharSelectSprite
 	}
 }
 
-/**
- * A player's pixel icon on the grid. The selected one has a white outline and a black shadow, like V-Slice's (which gives it two
- * `DropShadowFilter`s: a white glow all around and a shadow 5 pixels away at 45 degrees). The sprites here don't take filters, so it's
- * drawn a few more times under itself: black copies for the shadow, white ones for the outline. Animated icons get it too.
- */
+/** V-Slice's selected pixel icon. Filter the unscaled frame before the grid enlarges it. */
+@:access(openfl.display.BitmapData)
+@:access(openfl.display.OpenGLRenderer)
+@:access(openfl.display.DisplayObjectRenderer)
+@:access(openfl.display3D.Context3D)
+@:access(openfl.filters.BitmapFilter)
 class CharSelectIcon extends FlxSprite
 {
 	public var outlined:Bool = false;
+	static final SELECTED_FILTERS:Array<openfl.filters.BitmapFilter> = [
+		new DropShadowFilter(0, 0, 0xFFFFFF, 1, 2, 2, 19),
+		new DropShadowFilter(5, 45, 0x000000, 1, 2, 2, 1)
+	];
 
-	static inline final OUTLINE:Float = 2;
-	static inline final SHADOW:Float = 3.5; //(5 pixels at 45 degrees)
-	static final AROUND:Array<Array<Float>> = [[-1, 0], [1, 0], [0, -1], [0, 1], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]];
+	var renderer:OpenGLRenderer;
+	var cropped:BitmapData;
+	var result:FlxGraphic;
+	var scratch:BitmapData;
+	var original:BitmapData;
+	var lastFrame:FlxFrame;
 
-	override public function draw():Void
+	override function drawFrameComplex(source:FlxFrame, camera:flixel.FlxCamera):Void
 	{
-		if(!outlined || !visible || alpha <= 0)
+		if(!outlined || FlxG.stage.context3D == null || source.frame.width < 1 || source.frame.height < 1)
 		{
-			super.draw();
+			super.drawFrameComplex(source, camera);
 			return;
 		}
+		if(lastFrame != frame || result == null || result.bitmap.__texture == null)
+			renderOutline(source);
+		super.drawFrameComplex(result.imageFrame.frame, camera);
+	}
 
-		var baseX:Float = x;
-		var baseY:Float = y;
-		var baseColor:flixel.util.FlxColor = color;
-		var baseAlpha:Float = alpha;
-
-		// the shadow (of the outlined icon), then the outline
-		for (white in [false, true])
+	// Keep all passes on the GPU, including when GPU Caching has discarded the PNG.
+	// Only the animation frame affects these filters. Moving the cursor doesn't.
+	function renderOutline(source:FlxFrame):Void
+	{
+		var rect = source.frame;
+		var w = Std.int(rect.width), h = Std.int(rect.height);
+		if(renderer == null)
 		{
-			var offset:Float = white ? 255 : 0;
-			setColorTransform(0, 0, 0, baseAlpha, offset, offset, offset, 0);
-			var away:Float = white ? 0 : SHADOW;
-			for (dir in AROUND)
-			{
-				x = baseX + away + dir[0] * OUTLINE;
-				y = baseY + away + dir[1] * OUTLINE;
-				super.draw();
-			}
+			renderer = new OpenGLRenderer(FlxG.stage.context3D);
+			renderer.__worldTransform = new openfl.geom.Matrix();
+			renderer.__worldColorTransform = new openfl.geom.ColorTransform();
+		}
+		var left = 0, right = 0, top = 0, bottom = 0;
+		for(filter in SELECTED_FILTERS)
+		{
+			left += filter.__leftExtension;
+			right += filter.__rightExtension;
+			top += filter.__topExtension;
+			bottom += filter.__bottomExtension;
+		}
+		if(cropped == null || cropped.width != w || cropped.height != h)
+		{
+			releaseBuffers();
+			cropped = new BitmapData(w, h, true, 0);
+			var output = new BitmapData(w + left + right, h + top + bottom, true, 0);
+			result = FlxGraphic.fromBitmapData(output, false, null, false);
+			result.destroyOnNoUse = false;
+			scratch = new BitmapData(output.width, output.height, true, 0);
+			original = new BitmapData(output.width, output.height, true, 0);
 		}
 
-		x = baseX;
-		y = baseY;
-		colorTransform.redOffset = colorTransform.greenOffset = colorTransform.blueOffset = colorTransform.alphaOffset = 0;
-		color = baseColor;
-		alpha = baseAlpha;
-		updateColorTransform();
-		super.draw();
+		// Crop first so neighbouring frames from a spritesheet cannot bleed into the padding.
+		var context = renderer.__context3D;
+		var clip = context.__state.scissorEnabled ? context.__state.scissorRectangle.clone() : null;
+		context.setScissorRectangle(null);
+		renderer.__setBlendMode(NORMAL);
+		renderer.__worldTransform.setTo(1, 0, 0, 1, -rect.x, -rect.y);
+		pass(source.parent.bitmap, cropped, renderer.__defaultDisplayShader, false);
+		renderer.__worldTransform.setTo(1, 0, 0, 1, left, top);
+		var input = result.bitmap;
+		pass(cropped, input, renderer.__defaultDisplayShader, false);
+		renderer.__worldTransform.identity();
+		var output = scratch;
+		for(filter in SELECTED_FILTERS)
+		{
+			pass(input, original, renderer.__defaultDisplayShader, false);
+			for(i in 0...filter.__numShaderPasses)
+			{
+				renderer.__setBlendMode(filter.__shaderBlendMode);
+				pass(input, output, filter.__initShader(renderer, i, original), filter.__smooth);
+				var tmp = input;
+				input = output;
+				output = tmp;
+			}
+		}
+		if(input != result.bitmap) pass(input, result.bitmap, renderer.__defaultDisplayShader, false);
+		context.setScissorRectangle(clip);
+		@:privateAccess backend.CameraBlend.forgetState(renderer);
+		@:privateAccess backend.CameraBlend.forgetState(Std.downcast(FlxG.stage.__renderer, OpenGLRenderer));
+
+		var filtered = result.imageFrame.frame;
+		filtered.offset.set(source.offset.x - left, source.offset.y - top);
+		filtered.sourceSize.copyFrom(source.sourceSize);
+		filtered.angle = source.angle;
+		@:privateAccess filtered.cacheFrameMatrix();
+		lastFrame = frame;
+	}
+
+	inline function pass(input:BitmapData, output:BitmapData, shader:openfl.display.Shader, smooth:Bool):Void
+	{
+		renderer.__setRenderTarget(output);
+		renderer.__renderFilterPass(input, shader, smooth);
+		output.__textureVersion = output.image.version;
+	}
+
+	function releaseBuffers():Void
+	{
+		if(cropped != null) cropped.dispose();
+		if(scratch != null) scratch.dispose();
+		if(original != null) original.dispose();
+		if(result != null) result.destroy();
+	}
+
+	override function destroy():Void
+	{
+		releaseBuffers();
+		renderer = null;
+		super.destroy();
 	}
 }
 

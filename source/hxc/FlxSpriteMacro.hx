@@ -34,12 +34,27 @@ class FlxSpriteMacro
 	public static macro function buildRuntimeShader():Array<Field>
 	{
 		var fields = Context.getBuildFields();
-		for (field in fields) if (field.name == 'new') switch (field.kind)
+		for (field in fields) switch (field.kind)
 		{
-			case FFun(fn) if (fn.expr != null):
-				fn.expr = macro { ${fn.expr}; shaders.ShaderCompile.now(this); };
+			case FFun(fn) if (fn.expr != null && field.name == 'new'):
+				fn.expr = macro { ${fn.expr}; shaders.ShaderCompile.made(this); };
+			// What flixel puts on the code is put once for each code, not for each shader (see shaders.ShaderCode)
+			case FFun(fn) if (fn.expr != null && (field.name == 'set_glFragmentSource' || field.name == 'set_glVertexSource')):
+				var vertex:Bool = (field.name == 'set_glVertexSource');
+				function once(expr:Expr):Expr return switch (expr)
+				{
+					case macro value = $complete:
+						macro {
+							var ready:String = shaders.ShaderCode.ready(value, $v{vertex});
+							value = (ready != null) ? ready : shaders.ShaderCode.keepReady(value, $complete, $v{vertex});
+						};
+					default: haxe.macro.ExprTools.map(expr, once);
+				}
+				fn.expr = once(fn.expr);
 			default:
 		}
+		// The same as OpenFL's own, which reads each code once (see "fixes/openfl-9.5.2")
+		fields = [for (field in fields) if (field.name != '__processGLData') field];
 		var aliases = macro class Aliases {
 			@:keep public function getBitmapData(name:String):openfl.display.BitmapData return getSampler2D(name);
 			@:keep public function setBitmapData(name:String, image:openfl.display.BitmapData):Void setSampler2D(name, image);

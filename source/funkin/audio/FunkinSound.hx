@@ -148,6 +148,14 @@ class FunkinSound extends FlxSound
 		if(key.endsWith(ext))
 		{
 			var path:String = key.substr(key.indexOf(':') + 1);
+			// (0.9's paths are the file's own place: "gameplay/stages/x/sounds/name.ogg" isn't "name" of "sounds", and what one of its
+			// paths is as text also says which mod the file is from, see funkin.assets.Paths.ofWholePath)
+			if(path.indexOf('/') > 0)
+			{
+				var file:funkin.assets.Paths.AssetPath = funkin.assets.Paths.sound(path);
+				if(file.exists()) return file.toSound();
+			}
+
 			path = path.substr(0, path.length - ext.length);
 			for (folder in ['sounds/', 'music/'])
 			{
@@ -160,7 +168,11 @@ class FunkinSound extends FlxSound
 			}
 			key = path;
 		}
-		return music ? funkin.Paths.music(key) : funkin.Paths.sound(key);
+		var sound:Sound = music ? funkin.Paths.music(key) : funkin.Paths.sound(key);
+		// ("gameplay/songs/lan/ending": where 0.9 has the file, with no "sounds" folder)
+		if(sound == null && key.indexOf('/') > 0)
+			sound = (music ? funkin.assets.Paths.music(key).audio() : funkin.assets.Paths.sound(key)).toSound();
+		return sound;
 	}
 
 	/**

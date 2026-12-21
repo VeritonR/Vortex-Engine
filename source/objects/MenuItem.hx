@@ -3,6 +3,10 @@ package objects;
 class MenuItem extends FlxSprite
 {
 	public var targetY:Float = 0;
+	// V-Slice's LevelTitle wraps a sprite. Psych draws the title directly.
+	@:keep public var level:funkin.ui.story.Level;
+	@:keep public var title(get, never):FlxSprite;
+	@:keep function get_title():FlxSprite return this;
 
 	public function new(x:Float,y:Float,weekName:String = '',?loadTitle:Bool = true)
 	{

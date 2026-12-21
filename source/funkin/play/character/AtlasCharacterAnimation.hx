@@ -198,8 +198,27 @@ class AtlasCharacterAnimationState
 	function get_curIndex():Int return curFrame;
 	function set_curIndex(value:Int):Int return curFrame = value;
 
-	public var looped(get, never):Bool;
-	function get_looped():Bool return isCurrent() && character.atlas != null && character.atlas.anim != null && character.atlas.anim.loopType == flxanimate.data.AnimationData.Loop.Loop;
+	// FlxAnimate plays the registered instance itself. Edit that instance so getByName()
+	// also works before play(), without changing the loop of another pose.
+	function loopInstance()
+	{
+		if(character.atlas == null) return null;
+		if(isCurrent()) return character.atlas.anim.curInstance;
+		var target = @:privateAccess character.animationAtlases.get(name);
+		if(target == null) target = character.mainAtlas ?? character.atlas;
+		return target.anim.getByName(name)?.instance;
+	}
+
+	public var looped(get, set):Bool;
+	function get_looped():Bool
+		return loopInstance()?.symbol?.loop == flxanimate.data.AnimationData.Loop.Loop;
+	function set_looped(value:Bool):Bool
+	{
+		var instance = loopInstance();
+		if(instance != null && instance.symbol != null)
+			instance.symbol.loop = value ? flxanimate.data.AnimationData.Loop.Loop : flxanimate.data.AnimationData.Loop.PlayOnce;
+		return value;
+	}
 
 	public var reversed(default, null):Bool = false;
 	public var loopPoint:Int = 0;

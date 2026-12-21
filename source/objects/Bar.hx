@@ -82,10 +82,33 @@ class Bar extends FlxSpriteGroup
 	 */
 	public var colorsFromScript:Bool = false;
 
+	/**
+	 * FlxBar's colors can be see-through (`createFilledBar(0x00FFFFFF, yellow)`: only the filled part shows, over a frame of the
+	 * mod's own). It goes in the picture: the part's `alpha` is the whole bar's, and its `color` has none (that side came out white).
+	 */
+	function setOpacity(part:FlxSprite, color:FlxColor):Void
+	{
+		if(part == null) return;
+		var old:Int = (part == leftBar) ? leftOpacity : rightOpacity;
+		if(color.alpha == old) return;
+		if(part == leftBar) leftOpacity = color.alpha;
+		else rightOpacity = color.alpha;
+
+		var clip:FlxRect = part.clipRect;
+		part.makeGraphic(part.frameWidth, part.frameHeight, FlxColor.fromRGB(255, 255, 255, color.alpha), true);
+		part.clipRect = clip;
+		part.updateHitbox();
+		updateBar();
+	}
+	var leftOpacity:Int = 255;
+	var rightOpacity:Int = 255;
+
 	// How V-Slice scripts color the health bar: FlxBar's function, the "empty" side is the left one here
 	public function createFilledBar(empty:FlxColor, fill:FlxColor, showBorder:Bool = false, ?border:FlxColor):Bar
 	{
 		setColors(empty, fill);
+		setOpacity(leftBar, empty);
+		setOpacity(rightBar, fill);
 		colorsFromScript = true;
 		return this;
 	}
@@ -117,6 +140,7 @@ class Bar extends FlxSpriteGroup
 	public function createColoredEmptyBar(empty:FlxColor, showBorder:Bool = false, ?border:FlxColor):Bar
 	{
 		setColors(empty, null);
+		setOpacity(leftBar, empty);
 		colorsFromScript = true;
 		return this;
 	}
@@ -124,6 +148,7 @@ class Bar extends FlxSpriteGroup
 	public function createColoredFilledBar(fill:FlxColor, showBorder:Bool = false, ?border:FlxColor):Bar
 	{
 		setColors(null, fill);
+		setOpacity(rightBar, fill);
 		colorsFromScript = true;
 		return this;
 	}
@@ -223,7 +248,7 @@ class Bar extends FlxSpriteGroup
 		{
 			if(part == null) continue;
 			var color:FlxColor = part.color;
-			part.makeGraphic(newWidth, newHeight, FlxColor.WHITE, true);
+			part.makeGraphic(newWidth, newHeight, FlxColor.fromRGB(255, 255, 255, (part == leftBar) ? leftOpacity : rightOpacity), true);
 			part.color = color;
 			part.scale.set(1, 1);
 			part.updateHitbox();

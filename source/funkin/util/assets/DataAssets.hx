@@ -39,7 +39,8 @@ class DataAssets
 
     var queryPath = buildDataPath(path);
 
-    var results:Array<String> = [];
+    // Mod data lives on disk and isn't part of OpenFL's embedded asset list.
+    var results = funkin.assets.Assets.listDataFilesInPath('data/' + path, suffix, null, true);
     for (textPath in textAssets)
     {
       if (textPath.startsWith(queryPath) && textPath.endsWith(suffix))

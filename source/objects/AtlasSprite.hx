@@ -74,6 +74,8 @@ typedef AtlasAddedAnim =
 	var real:String;
 	var start:Int;
 	var looped:Bool;
+	// Frames per second it was added with, 0 for the atlas' own
+	var rate:Float;
 }
 
 /**
@@ -136,6 +138,17 @@ class AtlasSprite extends FlxAnimate
 
 	// createTextureAtlas returns this sprite directly to V-Slice scripts.
 	@:keep public function getDefaultSymbol():String return defaultSymbol;
+
+	// (and these, which every one of V-Slice's sprites has: what asked the sprite of flixel behind it found no animation ever, and a
+	// conversation's speaker, a texture atlas, stayed still while it talked)
+	@:keep public function hasAnimation(name:String):Bool return player.exists(name);
+	@:keep public function getCurrentAnimation():String return player.name;
+	@:keep public function isAnimationFinished():Bool return player.finished;
+	@:keep public function listAnimations():Array<String> return player.getNameList();
+	@:keep public function getFrameLabelList():Array<String> return player.getFrameLabelNames();
+	@:keep public function isAnimationDynamic(name:String):Bool return player.exists(name);
+	@:keep public function playAnimation(name:String, restart:Bool = false, ignoreOther:Bool = false, reversed:Bool = false):Void
+		player.playByScript(name, restart, reversed);
 	var labelStarts:Map<String, Int> = [];
 	var labelLengths:Map<String, Int> = [];
 	var labelsAt:Map<Int, String> = [];
@@ -545,13 +558,17 @@ class AtlasPlayer
 	}
 
 	/**
-	 * Frames per second it plays at, the atlas' (scripts work out the frame to show from the song's time with it: QT Rewired's lip syncs).
+	 * Frames per second it plays at: what the animation was added with, the atlas' without that (scripts work out the frame to show from
+	 * the song's time with it: QT Rewired's lip syncs). Changing it changes that animation, which keeps it the next times it's played.
 	 */
 	public var frameRate(get, set):Float;
 	function get_frameRate():Float return sprite.loaded ? sprite.anim.framerate : 0;
 	function set_frameRate(value:Float):Float
 	{
-		if(sprite.loaded && value > 0) sprite.anim.framerate = value;
+		if(!sprite.loaded || value <= 0) return value;
+		sprite.anim.framerate = value;
+		var mine:AtlasAddedAnim = started ? added.get(requested) : null;
+		if(mine != null) mine.rate = value;
 		return value;
 	}
 
@@ -681,7 +698,8 @@ class AtlasPlayer
 	var known:Map<String, Bool> = [];
 
 	// ------------------------------------------------------------------------------------------
-	// Animations added by name, like V-Slice's sprites do. They're played at the atlas' own speed.
+	// Animations added by name, like V-Slice's sprites do. They're played at the speed they're added with, the atlas' own if it's left out:
+	// a cutscene made of them goes by the clock, one made for 20 frames per second was over three seconds early at the atlas' 24.
 	// Like V-Slice's (flixel-animate's and flixel's), they loop unless they're told not to
 	// ------------------------------------------------------------------------------------------
 
@@ -694,7 +712,7 @@ class AtlasPlayer
 
 		if(symbol == null || symbol == '' || symbol == sprite.mainName)
 		{
-			added.set(animName, {real: AtlasSprite.MAIN, start: 0, looped: looped});
+			added.set(animName, {real: AtlasSprite.MAIN, start: 0, looped: looped, rate: frameRate});
 			return;
 		}
 		if(!sprite.anim.symbolDictionary.exists(symbol)) return;
@@ -702,7 +720,7 @@ class AtlasPlayer
 		var realName:String = 'added_$animName';
 		sprite.anim.addBySymbol(realName, flxanimate.PsychFlxAnimate.symbolQuery(sprite.anim, symbol), 0, false);
 		sprite.useStageMatrix(realName);
-		added.set(animName, {real: realName, start: 0, looped: looped});
+		added.set(animName, {real: realName, start: 0, looped: looped, rate: frameRate});
 	}
 
 	/**
@@ -712,7 +730,7 @@ class AtlasPlayer
 	{
 		if(!sprite.loaded || animName == null || label == null || !sprite.labelStarts.exists(label)) return;
 
-		added.set(animName, {real: makeLabel(label), start: sprite.labelStarts.get(label), looped: looped});
+		added.set(animName, {real: makeLabel(label), start: sprite.labelStarts.get(label), looped: looped, rate: frameRate});
 	}
 
 	/**
@@ -729,7 +747,7 @@ class AtlasPlayer
 		sprite.anim.addBySymbolIndices(realName, symbol, indices, 0, false);
 		sprite.useStageMatrix(realName);
 		sourceSymbols.set(realName, symbol);
-		added.set(animName, {real: realName, start: (symbol == sprite.mainName) ? indices[0] : 0, looped: looped});
+		added.set(animName, {real: realName, start: (symbol == sprite.mainName) ? indices[0] : 0, looped: looped, rate: frameRate});
 	}
 
 	/**
@@ -808,10 +826,14 @@ class AtlasPlayer
 
 	public function getNameList():Array<String>
 	{
-		return [for (label in sprite.labelStarts.keys()) label];
+		// what scripts added, then the frame labels (which are animations too as soon as they're asked for)
+		var names:Array<String> = [for (name in added.keys()) name];
+		for (label in sprite.labelStarts.keys())
+			if(!added.exists(label)) names.push(label);
+		return names;
 	}
 
-	public function getFrameLabelNames():Array<String> return getNameList();
+	public function getFrameLabelNames():Array<String> return [for (label in sprite.labelStarts.keys()) label];
 
 	/**
 	 * Plays a frame label of the main timeline from its first frame to its last one, or the whole timeline if given no name.
@@ -821,7 +843,8 @@ class AtlasPlayer
 	public function play(animName:String = '', force:Bool = false, reversed:Bool = false, frame:Int = 0):Void
 	{
 		if(!sprite.loaded) return;
-		if(animName == null || animName == sprite.mainName) animName = '';
+		// (an animation a script added comes before the timeline: one called like the atlas' file was played once, however it was added)
+		if(animName == null || (animName == sprite.mainName && !added.exists(animName))) animName = '';
 
 		if(!force && started && !finished && animName == requested)
 		{
@@ -876,6 +899,7 @@ class AtlasPlayer
 			if(source == null) source = (playing != null && playing.instance != null && playing.instance.symbol != null) ? playing.instance.symbol.name : null;
 			sprite.placeFor(source);
 		}
+		if(mine != null && mine.rate > 0) sprite.anim.framerate = mine.rate;
 		sprite.anim.loopType = PlayOnce;
 		if(frame > 0) sprite.anim.curFrame = frame;
 

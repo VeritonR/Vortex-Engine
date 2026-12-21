@@ -152,7 +152,7 @@ class Note extends FlxSprite
 
 	public var copyX:Bool = true;
 	// where `followStrumNote()` put the note the last time (to know if something else moved it since)
-	var followedX:Float = Math.NaN;
+	public var followedX:Float = Math.NaN;
 	public var copyY:Bool = true;
 	public var copyAngle:Bool = true;
 	/**
@@ -560,6 +560,62 @@ class Note extends FlxSprite
 	public var touchScale:Float = 1;
 	public var touchMiniMode:Bool = false;
 
+	// How much bigger its strumline made it (V-Slice's `strumlineScale`, see `setLineSize()`), and what it was before that
+	var lineSizeX:Float = 1;
+	var lineSizeY:Float = 1;
+	var beforeLine:{scaleX:Float, scaleY:Float, offsetX:Float, offsetY:Float} = null;
+
+	/**
+	 * Makes the note that many times the size of its look, with its middle staying where it is on its receptor.
+	 */
+	public function setLineSize(sizeX:Float, sizeY:Float):Void
+	{
+		if(sizeX == lineSizeX && sizeY == lineSizeY) return;
+		if(beforeLine == null) beforeLine = {scaleX: scale.x, scaleY: scale.y, offsetX: offsetX, offsetY: offsetY};
+		else
+		{
+			scale.set(beforeLine.scaleX, beforeLine.scaleY);
+			updateHitbox();
+			offsetX = beforeLine.offsetX;
+			offsetY = beforeLine.offsetY;
+		}
+		lineSizeX = sizeX;
+		lineSizeY = sizeY;
+		if(sizeX == 1 && sizeY == 1)
+		{
+			beforeLine = null;
+			return;
+		}
+		scale.set(beforeLine.scaleX * sizeX, beforeLine.scaleY * sizeY);
+		updateCentered();
+	}
+
+	/**
+	 * `updateHitbox()` after the note was resized, with its middle staying where it was. (A note style's look is placed by its middle
+	 * already, see `styleCenter`; the engine's by its corner.)
+	 */
+	public function updateCentered():Void
+	{
+		var oldWidth:Float = width;
+		var oldHeight:Float = height;
+		updateHitbox();
+		if(styleCenter != null) return;
+		offsetX += (oldWidth - width) / 2;
+		if(!isSustainNote) offsetY += (oldHeight - height) / 2;
+	}
+
+	/**
+	 * Does something that gives the note another look, which is made the size its strumline has it at again after.
+	 */
+	public function keepLineSize(change:Void->Void):Void
+	{
+		var sizeX:Float = lineSizeX;
+		var sizeY:Float = lineSizeY;
+		setLineSize(1, 1);
+		change();
+		setLineSize(sizeX, sizeY);
+	}
+
 	/**
 	 * Gives the note back the engine's own look after a V-Slice note style gave it another (see `funkin.play.notes.notestyle.NoteStyle.applyToNote()`),
 	 * staying where it is on its receptor and as long as it is.
@@ -568,6 +624,9 @@ class Note extends FlxSprite
 	{
 		if(!hasStyleLook) return;
 		hasStyleLook = false;
+		var sizeX:Float = lineSizeX;
+		var sizeY:Float = lineSizeY;
+		setLineSize(1, 1);
 
 		var oldWidth:Float = width;
 		var oldHeight:Float = height;
@@ -592,6 +651,7 @@ class Note extends FlxSprite
 		styleCenter = null;
 		offsetX = engineOffsetX;
 		offsetY = engineOffsetY;
+		setLineSize(sizeX, sizeY);
 	}
 
 	/**

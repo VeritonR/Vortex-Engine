@@ -360,7 +360,7 @@ class PlayState
 	{
 		barInitialized = true;
 		var source = game.healthBar;
-		source.separateBg();
+		separateBar();
 		initialBar = new flixel.ui.FlxBar(source.x, source.y, RIGHT_TO_LEFT, //(where the colors start: see objects.Bar.separateBg())
 			source.barWidth, source.barHeight, null, "", 0, 2);
 		initialBar.createFilledBar(source.leftBar.color, source.rightBar.color);
@@ -374,11 +374,21 @@ class PlayState
 		activeBar = initialBar;
 	}
 
+	var lastFillDirection:flixel.ui.FlxBar.FlxBarFillDirection;
 	public function syncHealthBar(value:Float):Void
 	{
 		if(activeBar == null) return;
 		var bar = Std.downcast(activeBar, flixel.ui.FlxBar);
-		if(bar != null && bar.exists) bar.value = value;
+		if(bar == null || !bar.exists) return;
+		// Flixel only writes the offsets used by the current direction. Clear
+		// the old crop before the first update after a script reverses the bar.
+		if(bar.fillDirection != lastFillDirection)
+		{
+			lastFillDirection = bar.fillDirection;
+			@:privateAccess bar._filledBarRect.setTo(0, 0, bar.barWidth, bar.barHeight);
+			@:privateAccess bar._filledBarPoint.setTo(0, 0);
+		}
+		bar.value = value;
 	}
 
 	var activeBar:Dynamic;
@@ -386,6 +396,7 @@ class PlayState
 	function set_healthBar(value:Dynamic):Dynamic
 	{
 		barInitialized = true;
+		if(activeBar != value) lastFillDirection = null;
 		return activeBar = value;
 	}
 	function get_healthBar():Dynamic
@@ -399,20 +410,55 @@ class PlayState
 			return activeBar;
 		}
 		#end
-		if(game.healthBar != null) game.healthBar.separateBg(); //(two sprites on V-Slice, see `objects.Bar.separateBg()`)
+		separateBar();
 		return game.healthBar;
+	}
+
+	/**
+	 * The bar and its frame are two sprites on V-Slice (see `objects.Bar.separateBg()`), and they're 7 pixels closer to the edge of the
+	 * screen than Psych's: scripts put frames of their own by the size of the screen, around where V-Slice has its bar. Only for the
+	 * songs with a script that asks for them, and if nothing moved the bar before.
+	 */
+	function separateBar():Void
+	{
+		var bar:objects.Bar = game.healthBar;
+		if(bar == null || bar.bgApart) return;
+
+		var downScroll:Bool = ClientPrefs.data.downScroll;
+		if(Math.abs(bar.y - FlxG.height * (downScroll ? 0.11 : 0.89)) < 0.01) bar.y = FlxG.height * (downScroll ? 0.1 : 0.9);
+		bar.separateBg();
 	}
 
 	public var healthBarBG(get, never):FlxSprite;
 	function get_healthBarBG():FlxSprite
 	{
 		if(game.healthBar == null) return null;
-		game.healthBar.separateBg();
+		separateBar();
 		return game.healthBar.bg;
 	}
 
 	public var scoreText(get, never):FlxText;
-	function get_scoreText():FlxText return game.scoreTxt;
+	var watchScorePosition = false;
+	function get_scoreText():FlxText
+	{
+		watchScorePosition = true;
+		return game.scoreTxt;
+	}
+
+	public function syncScoreLayout():Void
+	{
+		if(!watchScorePosition) return;
+		var score = game.scoreTxt;
+		if(score == null || score.x == 0) return;
+		watchScorePosition = false;
+		// V-Slice positions a content-sized label. Keep Psych's centered layout
+		// until a script moves the default full-width field.
+		if(!score.autoSize && score.fieldWidth == FlxG.width && score.alignment == CENTER)
+		{
+			score.alignment = LEFT;
+			score.fieldWidth = 0;
+		}
+	}
 
 	public var playerVocalsVolume(get, set):Float;
 	function get_playerVocalsVolume():Float return vocals.playerVolume;
@@ -524,7 +570,15 @@ class PlayState
 
 	public var startingSong(get, set):Bool;
 	function get_startingSong():Bool return game.startingSong;
-	function set_startingSong(value:Bool):Bool return game.startingSong = value;
+	function set_startingSong(value:Bool):Bool
+	{
+		if(value) saidStarted = false;
+		else if(game.startingSong) saidStarted = true;
+		return game.startingSong = value;
+	}
+
+	// (a script said the song had started (`startingSong = false`), but nothing started it yet: see `startSong()`)
+	var saidStarted:Bool = false;
 
 	// (a variable scripts set on V-Slice, after a countdown of their own: what they set is what they read from then on)
 	public var isInCountdown(get, set):Bool;
@@ -885,6 +939,8 @@ class PlayState
 	// notes of its middle key) put that note on the screen
 	static function shownObject(object:Dynamic):Dynamic
 	{
+		var line = Std.downcast(object, Strumline);
+		if(line != null && line.display != null) return line.display;
 		var sprite:funkin.play.notes.NoteSprite = Std.downcast(object, funkin.play.notes.NoteSprite);
 		return (sprite != null) ? sprite.note : object;
 	}
@@ -1129,6 +1185,13 @@ class PlayState
 	 */
 	public function startSong():Void
 	{
+		// (V-Slice's starts the song whatever `startingSong` says: scripts that start it themselves set it to false right before.
+		// Taken for a song already playing, it never began, and with no countdown either it couldn't even be paused)
+		if(saidStarted)
+		{
+			saidStarted = false;
+			game.startingSong = true;
+		}
 		if(!game.startingSong) return;
 		if(game.startedCountdown)
 		{

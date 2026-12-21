@@ -8,29 +8,25 @@ class PauseSubState
 {
 	/**
 	 * Suffix of the pause music: "breakfast(suffix)", which is how V-Slice gives each character theirs ("-pixel", "-pico").
-	 * It's looked for the way V-Slice keeps it ("music/breakfast-pico/breakfast-pico"), on the music folder itself and with Psych's names ("breakfast-(pico)").
-	 * When there's none the pause menu plays what's chosen on the options, like on any other song.
+	 * When there's none with it the pause menu plays what's chosen on the options, like on any other song.
 	 */
-	public static var musicSuffix(default, set):String = '';
-	static function set_musicSuffix(value:String):String
-	{
-		if(value == null) value = '';
+	public static var musicSuffix:String = '';
 
-		var found:String = null;
-		if(value.length > 0)
-		{
-			var plain:String = value.startsWith('-') ? value.substr(1) : value;
-			for (name in ['breakfast$value/breakfast$value', 'breakfast$value', 'breakfast-($plain)'])
-			{
-				if(backend.Paths.fileExists('music/$name.${backend.Paths.SOUND_EXT}', MUSIC))
-				{
-					found = name;
-					break;
-				}
-			}
-		}
-		substates.PauseSubState.songName = found;
-		return musicSuffix = value;
+	/**
+	 * The music of the suffix, by its name from the music folder: the way 0.8 keeps it ("breakfast-pico/breakfast-pico"), on the music
+	 * folder itself, on its 0.9 place ("ui/pause/music/breakfast-pico/breakfast-pico") and with Psych's names ("breakfast-(pico)").
+	 * Null when there's no suffix or no such music. Looked for when the menu opens, like on V-Slice: a compiled script puts the suffix
+	 * straight on the variable, a function to set it wouldn't be called.
+	 */
+	public static function findMusic():String
+	{
+		var suffix:String = musicSuffix;
+		if(suffix == null || suffix.length < 1) return null;
+
+		var plain:String = suffix.startsWith('-') ? suffix.substr(1) : suffix;
+		for (name in ['breakfast$suffix/breakfast$suffix', 'breakfast$suffix', 'ui/pause/music/breakfast$suffix/breakfast$suffix', 'breakfast-($plain)'])
+			if(funkin.assets.Paths.fileThere('music/$name.${backend.Paths.SOUND_EXT}')) return name;
+		return null;
 	}
 
 	/**
@@ -104,7 +100,7 @@ class PauseSubState
 
 	public static function reset():Void
 	{
-		if(musicSuffix.length > 0) musicSuffix = '';
+		musicSuffix = '';
 	}
 
 	// ------------------------------------------------------------------------------------------

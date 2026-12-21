@@ -64,7 +64,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 	public var curSelected:Int = 0;
 
 	var songText:CapsuleText;
-	var pixelIcon:FlxSprite;
+	@:keep var pixelIcon:CapsulePixelIcon;
 	var healthIcon:HealthIcon;
 	var curIcon:String = null;
 
@@ -85,7 +85,9 @@ class FreeplayCapsule extends FlxSpriteGroup
 	public function new(style:FreeplayStyle, blurShader:GaussianBlurShader)
 	{
 		super(0, 0);
-		pixelIcon = new FlxSprite(160, 35);
+		pixelIcon = new CapsulePixelIcon(this);
+		// Scripts can address a pending capsule before its artwork is built.
+		pixelIcon.active = true;
 		pixelIcon.visible = false;
 		if(style != null) buildDisplay(style, blurShader);
 	}
@@ -174,8 +176,6 @@ class FreeplayCapsule extends FlxSpriteGroup
 		add(songText);
 		hideGroup.push(songText);
 
-		pixelIcon.makeGraphic(32, 32, FlxColor.TRANSPARENT);
-		pixelIcon.antialiasing = false;
 		pixelIcon.visible = false;
 		add(pixelIcon);
 
@@ -292,7 +292,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 			curIcon = key;
 			FreeplayData.withMod(song.folder, function()
 			{
-				loadIcon(song);
+				loadIcon(song.opponent, song.icon);
 				return null;
 			});
 		}
@@ -310,9 +310,22 @@ class FreeplayCapsule extends FlxSpriteGroup
 	static var iconSearch:Map<String, {name:String, animated:Bool}> = [];
 	public static function clearIconSearch():Void iconSearch.clear();
 
-	function loadIcon(song:FreeplaySong):Void
+	@:allow(objects.freeplay.CapsulePixelIcon)
+	function changePixelIcon(character:String):Void
 	{
-		var character:String = (song.opponent == 'parents') ? 'parents-christmas' : song.opponent;
+		if(character == null || character.length == 0 || song == null) return;
+		// Only materialize the one song being edited. Otherwise its first
+		// appearance would replace the script's icon with the song's default.
+		if(loadDisplay != null) loadDisplay();
+		if(healthIcon == null || (pixelIcon.char == character && pixelIcon.ID == 1)) return;
+		loadIcon(character);
+		pixelIcon.visible = iconVisible && pixelIcon.ID == 1;
+		healthIcon.visible = iconVisible && pixelIcon.ID == 0;
+	}
+
+	function loadIcon(character:String, ?fallback:String):Void
+	{
+		if(character == 'parents') character = 'parents-christmas';
 		var searchKey:String = Mods.currentModDirectory + ':' + character;
 		var found = iconSearch.get(searchKey);
 		if(found == null)
@@ -334,14 +347,21 @@ class FreeplayCapsule extends FlxSpriteGroup
 
 		if(validName == null)
 		{
+			pixelIcon.char = '';
+			if(fallback == null)
+			{
+				pixelIcon.ID = -1;
+				return;
+			}
 			// no pixel icon, the opponent's health icon is used instead
 			pixelIcon.ID = 0;
-			healthIcon.changeIcon(song.icon);
+			healthIcon.changeIcon(fallback);
 			healthIcon.scale.set(0.6, 0.6);
 			return;
 		}
 
 		pixelIcon.ID = 1;
+		pixelIcon.char = character;
 
 		var path:String = 'freeplay/icons/${validName}pixel';
 		var isAnimated:Bool = found.animated;
@@ -744,10 +764,27 @@ class FreeplayCapsule extends FlxSpriteGroup
 	override function destroy():Void
 	{
 		onConfirm = loadDisplay = null;
+		if(pixelIcon != null) pixelIcon.owner = null;
 		if(capsule == null && pixelIcon != null) pixelIcon.destroy();
 		cancelJumpTimers();
 		if(sparkleTimer != null) sparkleTimer.cancel();
 		super.destroy();
+	}
+}
+
+private class CapsulePixelIcon extends funkin.ui.PixelatedIcon
+{
+	public var owner:FreeplayCapsule;
+
+	public function new(owner:FreeplayCapsule)
+	{
+		super(160, 35);
+		this.owner = owner;
+	}
+
+	@:keep override public function setCharacter(char:String):Void
+	{
+		if(owner != null) owner.changePixelIcon(char);
 	}
 }
 

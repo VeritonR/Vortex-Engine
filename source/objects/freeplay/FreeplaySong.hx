@@ -82,18 +82,27 @@ class FreeplaySong
 
 	@:allow(states.FreeplayStateVslice) var baseMix:FreeplaySong;
 
+	// Like V-Slice's registry entry, keep one view of the song between reads.
+	// Modules can inspect every song every frame. Difficulty and rating stay live.
+	var scriptData:Dynamic;
+	var scriptDataName:String;
+	var scriptDisplayName:String;
 	public var data(get, never):Dynamic;
 	function get_data():Dynamic
 	{
+		if(scriptData != null && scriptDataName == name && scriptDisplayName == displayName) return scriptData;
+		scriptDataName = name;
+		scriptDisplayName = displayName;
 		var id:String = Paths.formatToSongPath(name);
 		// (V-Slice's is the song itself: scripts read a difficulty's stars from it, `data.getDifficulty(id, variation).difficultyRating`)
 		var song:FreeplaySong = this;
-		return {id: id, songName: displayName, getDifficulty: function(?diffId:String, ?variation:String):Dynamic
+		scriptData = {id: id, songName: displayName, getDifficulty: function(?diffId:String, ?variation:String):Dynamic
 		{
 			var difficulty:String = (diffId != null && diffId.length > 0) ? diffId : ((difficultyIds.length > 0) ? difficultyIds[0] : 'normal');
 			return {difficulty: difficulty, variation: (variation != null) ? variation : 'default', songName: song.displayName,
 				difficultyRating: song.rating}; //(the stars of the difficulty Freeplay has on, which is the one scripts ask about)
 		}};
+		return scriptData;
 	}
 
 	/**

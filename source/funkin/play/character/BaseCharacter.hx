@@ -25,7 +25,7 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	public var character(default, null):Character = null;
 
 	/**
-	 * If the character was told to sing the note that's being hit.
+	 * If the character was let to sing the note that's being hit.
 	 * V-Slice's characters do it on their `onNoteHit()`, which scripts skip (by not calling `super.onNoteHit(event)`) when they want something else.
 	 */
 	public var sang:Bool = false;
@@ -76,6 +76,11 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	public function hasAnimation(name:String):Bool return character != null && character.hasAnimation(name);
 	public function isAnimationFinished():Bool return character == null || character.isAnimationFinished();
 	public function resetCharacter(resetCamera:Bool = true):Void if(character != null) character.resetCharacter(resetCamera);
+	public function updateHitbox():Void
+	{
+		if(character != null) backend.VSliceScripts.runOwn(character, 'updateHitbox', () -> character.updateHitbox());
+	}
+	public function resetCameraFocusPoint():Void if(character != null) character.resetCameraFocusPoint();
 	public function initHealthIcon(isOpponent:Bool):Void if(character != null) character.initHealthIcon(isOpponent);
 	public function setPosition(x:Float = 0, y:Float = 0):Void if(character != null) character.setPosition(x, y);
 
@@ -205,10 +210,15 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 		sang = true;
 
 		// Another script telling the character about a hit (VS Vamp's own scoring calls the player's hits off and has Boyfriend sing them
-		// with `getPlayer().onNoteHit(event)`): it sings it now, like V-Slice's characters always do here. When it's the engine telling
-		// it, PlayState has it sing after, see `VSliceScripts.letToSing()`
+		// with `getPlayer().onNoteHit(event)`): it sings it, like V-Slice's characters always do here. When it's the engine telling
+		// it, PlayState has to know, see `VSliceScripts.singNow()`
 		#if HSCRIPT_ALLOWED
-		if(character == null || backend.VSliceScripts.isBeingTold(character)) return;
+		if(character == null) return;
+		if(backend.VSliceScripts.isBeingTold(character))
+		{
+			backend.VSliceScripts.singNow(character, event);
+			return;
+		}
 		#end
 		singHit(character, event);
 	}
@@ -239,6 +249,9 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	override public function onNoteMiss(event:NoteScriptEvent):Void
 	{
 		missed = true;
+		#if HSCRIPT_ALLOWED
+		if(character != null && backend.VSliceScripts.isBeingTold(character)) backend.VSliceScripts.singNow(character, event, true);
+		#end
 	}
 
 	/**

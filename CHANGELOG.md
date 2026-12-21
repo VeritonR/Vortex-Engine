@@ -13,8 +13,16 @@
 - Fixed a thin line where the menu background met the sides of a wide window or the bottom of a taller one.
 - Both Freeplay layouts, Character Select and Options now draw across the full width from the first frame. Returning from Freeplay reveals the entire main menu throughout the animation.
 
+### Character Select
+
+- Switching characters briefly pixelates the name card. The selected pixel icon now uses V-Slice's white outline and offset black shadow, including during animated frames.
+
 ### V-Slice Freeplay
 
+- Changing difficulty keeps the selected song's animated icon working even when the list changes length or order.
+- Freeplay reuses song data and spends less CPU time running scripts that scan large song lists every frame.
+- Fixed a crash when scripts drew overlays on the Freeplay camera. Scripts can also replace a song's pixel icon before it scrolls into view.
+- Selecting a difficulty in search now lets scripts update the correct song list while the search window closes.
 - Mods can customize what happens when you confirm a song. Locked mixes stay locked after scrolling, filtering or changing difficulty, and mods can exclude them from Random.
 - A custom lock icon now stays in place of the song icon when you scroll away and back.
 - Freeplay sends opening and closing events to the main menu scripts that need them. Mods that set a starting character can now keep your Character Select choice when you return to Freeplay.
@@ -52,12 +60,51 @@
 
 - The crash screen shows new Boyfriend artwork beside the error details. If the artwork is unavailable, the report uses the full width.
 
+### Performance
+
+- Scripts that make a shader again on every frame take much less time. What shaders with the same code share is worked out once, and no internal errors are thrown for each one: about 20 microseconds per shader instead of 175 on a computer. Each shader keeps its own colors and images. It helps V-Slice, Lua and HScript mods without changing them.
+- With the Shaders option off, the shaders scripts make are no longer compiled while the song loads.
+
 ### Source code
 
 - 21 small files of `source/` were moved into the file of the class that uses them, or into the file V-Slice keeps them in (`CountdownStep` in `Countdown.hx`, `ButtonStyle` in `Prompt.hx`...). Their names don't change: scripts find them as before, by `package.Type` or `package.File.Type`. The scripts' stand-ins (`StringTools`, `BlendMode`, `FlxTweenType`, `haxe.Json`...) are in `hxc/ScriptStandIns.hx`.
 
 ### Fixes
 
+- V-Slice songs whose script replaces the countdown with its own and starts the song itself no longer stay stuck before the first note, with no music and no pause.
+- A health icon that a V-Slice script gives another animated picture now plays its animations. It showed the first frame of the whole spritesheet, often another character's.
+- When a V-Slice script changes the health bar, the bar goes where V-Slice has it (7 pixels lower), so frames made by mods fit around it. Colors with transparency are no longer painted solid.
+- V-Slice characters whose script has its own idle animations play one as soon as the song is made, not from the first beat. Scripts that check the current animation got an error until then.
+- A Psych script that empties a receptor's texture before giving it a picture of its own no longer gets an error.
+- V-Slice mods made for 0.9 can play a sound by its full path turned into text (`Paths.sound('gameplay/stages/x/sounds/y').toString()`), which played nothing. Sounds in a song's folder and sounds from another enabled mod are found too.
+- V-Slice characters sing a note while their script is handling the hit, as in V-Slice. An animation a script picks for a single note now shows up, and one it plays right after the note is no longer replaced. Misses work the same way.
+- The pause music and the Game Over sounds that a V-Slice 0.9 mod has for a suffix now play, including when a compiled script sets the suffix. Each playable character's own Game Over folder is used.
+- With Bot Play, notes that a V-Slice script makes the player miss on purpose now show the miss. They cost no health, score or combo.
+- Compiled V-Slice scripts now recognize the same character when comparing a sprite in a group with the result of a character lookup.
+- Fixed the health bar getting stuck halfway when a V-Slice script reverses its fill direction, and the score running off-screen when a script moves it under the bar.
+- Fixed V-Slice cutscenes leaving characters and script-created scenery visible when a mod hides the stage through `stage.group.members`.
+- V-Slice scripts that resize a strumline in the middle of a song (`strumlineScale`) now resize its receptors and notes. Scripts with a strumline of their own can resize its long notes too, and a resized note stays on its receptor. The touch layout keeps its own size.
+- Visualizers that V-Slice scripts draw inside a character's animation, such as the bars on a speaker, now appear with GPU Caching enabled.
+- V-Slice characters whose script turns off `updateHitbox()` now have the size V-Slice gives them. The camera looks at the right spot on them and no longer shows the area below the stage.
+- Health icons follow the health bar when a V-Slice script moves it, and icons given a picture of another size are placed by that size.
+- Receptors in V-Slice songs now start at V-Slice's own position, 45 pixels further left. Songs that move one side no longer put it over the other. Middlescroll, the touch layout and Psych songs are unchanged.
+- A V-Slice script's audio visualizer no longer causes an error at the very end of the song.
+- With Middlescroll, opponent receptors that a V-Slice script fades in again keep their transparency.
+- Animations that a V-Slice script adds to a texture atlas now play at the speed it gives them. A cutscene made for 20 frames per second ran 3 seconds early at the atlas' own 24. Atlases also answer `hasAnimation()` and `getCurrentAnimation()`, so a talking character made of an atlas moves its mouth, and an animation named like the atlas' file no longer plays the whole timeline.
+- V-Slice menu scripts that start a week by themselves can name it, its title and its difficulty (`PlayStatePlaylist.campaignId`). The songs' scripts look for that name, and the week opens with the difficulty picked on the menu.
+- During a song, V-Slice scripts see only the songs that come after it in `PlayStatePlaylist.playlistSongIds`, like on V-Slice. Scripts can tell the last song of a week, and a week whose script picks its next song at the end goes on with it instead of ending.
+- V-Slice scripts can ask for a mod's font by the name inside it (`setFormat('Font Name', 25)`), as on V-Slice. Those texts showed the system's font.
+- Story menus of V-Slice mods that read `StoryMenuState.rememberedDifficulty` no longer stop with an error before a difficulty is picked.
+- Songs whose script destroys a tween when it ends (`twn.destroy()` in its own `onComplete`) no longer crash with "Null Object Reference" on the next note hit. The destroyed tween stayed in Flixel's list, and the game stopped when it looked there for the tweens of the rating.
+- Extra strumlines added by V-Slice scripts now display their own receptors, notes and holds. Scripts can move them and trigger hits independently of the two main sides.
+- Fixed character placement and camera movement when an untyped V-Slice helper uses a single comparison to check whether a character exists.
+- Starting a song no longer sends an extra update to V-Slice modules that still reference a closed menu.
+- V-Slice mods can now style the song, artist, difficulty, death count and practice mode labels on the pause screen.
+- V-Slice camera events now respect custom character focus points set by scripts, including when a character moves.
+- V-Slice stages can now adjust scenery in `draw()` as the camera moves. This fixes missing floors, ceilings and walls in stages that use perspective.
+- Story Mode scripts can read custom player lists, change week titles and props, and choose a different mix when you confirm a week.
+- Dialogue scripts can change whether a character's atlas animation loops. Late calls to a closed dialogue no longer try to update its destroyed sprite group.
+- Scripted bitmap text can load font files from a mod and uses a default font if the image or font data is missing.
 - On Windows, switching from a maximized window to fullscreen during a song now keeps the results screen in fullscreen.
 - Fixed a V-Slice script parsing error when a call ending with a block callback has no trailing semicolon. It could also show up on the results screen.
 - V-Slice scripts can play the main atlas animation at its original frame rate, capture frames and replace symbol timelines. Character scripts can draw audio visualizers with streamed songs.

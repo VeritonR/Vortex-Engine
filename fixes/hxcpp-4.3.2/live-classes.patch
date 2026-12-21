@@ -728,7 +728,31 @@
  
  struct PosInfo : public CppiaExprWithValue
  {
-@@ -8185,13 +8259,28 @@
+@@ -7793,2 +7867,14 @@
+    OpCompare(CppiaStream &stream)
+       : OpCompareBase(stream) { }
++
++   // Arrays can contain native sprites while SDK getters return character
++   // adapters. Compare the same underlying objects in either operand order.
++   static int compareObjects(hx::Object *a, hx::Object *b)
++   {
++      if (a && b && a != b)
++      {
++         a = vortexCppiaHostValue(a);
++         b = vortexCppiaHostValue(b);
++      }
++      return COMPARE().test(Dynamic(a), Dynamic(b));
++   }
+@@ -7825,2 +7911,2 @@
+             Dynamic rightVal(right->runObject(ctx));
+-            return compare.test(leftVal,rightVal);
++            return compareObjects(leftVal.mPtr, rightVal.mPtr);
+@@ -7841,3 +7927,1 @@
+-      COMPARE compare;
+-
+-      return compare.test( Dynamic(o0), Dynamic(o1) );
++      return compareObjects(o0, o1);
+@@ -8185,13 +8269,28 @@
       cppiaSuperType->link(inModule);
     }
  
@@ -758,7 +782,7 @@
           haxeClass.mPtr = 0;
        }
        DBGLOG("Link %s, haxe=%s\n", name.out_str(), haxeClass.mPtr ? haxeClass.mPtr->mName.out_str() : "?" );
-@@ -8248,6 +8337,11 @@
+@@ -8248,6 +8347,11 @@
  
           DBGLOG("array type %d\n",arrayType);
        }

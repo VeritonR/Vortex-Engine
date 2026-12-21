@@ -29,6 +29,7 @@ import backend.Native.AppExit;
  * --time=SECONDS       Starts the song from that point.
  * --charting           Plays it the way the chart editor does to test a chart, which is how V-Slice scripts know to skip their cutscenes.
  * --story              Plays it as if it had been picked on Story Mode (a week of this one song), which is where some cutscenes are shown.
+ *                      "--story=song2,song3" are the songs of the week that come after it.
  * --volume=0.2         From 0 to 1.
  * --shots=5,12.5       Seconds after the song is opened at which a picture of the game is saved, as "directplay_(number).png"...
  * --shotdir=FOLDER     ...in this folder, the game's own if left out.
@@ -531,6 +532,7 @@ class DirectPlay
 
 			WeekData.setDirectoryFromWeek(week);
 			PlayState.storyWeek = weekIndex;
+			funkin.play.PlayStatePlaylist.forgetGiven();
 			Difficulty.loadFromWeek();
 
 			var wantedDifficulty:String = Paths.formatToSongPath(options.exists('difficulty') ? options.get('difficulty') : Difficulty.getDefault());
@@ -549,6 +551,8 @@ class DirectPlay
 			if(PlayState.isStoryMode)
 			{
 				PlayState.storyPlaylist = [key];
+				for (next in options.get('story').split(','))
+					if(next.length > 0 && next != 'true') PlayState.storyPlaylist.push(next);
 				PlayState.campaignScore = 0;
 				PlayState.campaignMisses = 0;
 			}

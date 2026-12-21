@@ -182,7 +182,18 @@ class HxcInterp extends FlowInterp
 		// a script then takes for what it asked for (Whitty's dialogue box set its sound to the path of the sound's file, and the game
 		// closed when it was played). One declared ":Void" that returns something still gives it, as V-Slice doesn't look at the type
 		// (SKYREBORN's main menu button)
-		var givesNothing:Bool = !returnsValue(body);
+		// Untyped predicate helpers can be just a comparison in a block.
+		// Keep its Boolean value without leaking assignments or calls from void handlers.
+		var predicate = func.ret == null && switch(Tools.expr(body))
+		{
+			case EBlock([only]): switch(Tools.expr(only))
+			{
+				case EBinop("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", _, _): true;
+				default: false;
+			}
+			default: false;
+		};
+		var givesNothing:Bool = !predicate && !returnsValue(body);
 		if(givesNothing)
 			return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 			{
@@ -260,6 +271,9 @@ class HxcInterp extends FlowInterp
 	 */
 	function run(func:Dynamic, args:Array<Dynamic>, atLevel:Int, ?names:Array<Argument>):Dynamic
 	{
+		// Let destroy() finish its own cleanup, but don't re-enter a disposed
+		// sprite group through a later method call from a cutscene or timer.
+		if(instance != null && instance.groupDestroyed && depth == 0 && names != null) return null;
 		var oldLevel:Int = level;
 		var oldDepth:Int = depth;
 		var oldLocals = locals;
@@ -451,6 +465,24 @@ class HxcInterp extends FlowInterp
 			case EField(_, _, _):
 				var found:Dynamic = byPath(e);
 				if(found != NOT_A_PATH) return found;
+				return readFields(e);
+
+			case EIdent(id):
+				#if hscriptPos curExpr = e; #end
+				return resolve(id);
+
+			// Keep short-circuiting and the same dynamic comparisons as Iris,
+			// without looking up and calling an operator closure for each item.
+			case EBinop(op, left, right):
+				#if hscriptPos curExpr = e; #end
+				switch(op)
+				{
+					case '==': return expr(left) == expr(right);
+					case '!=': return expr(left) != expr(right);
+					case '&&': return expr(left) == true && expr(right) == true;
+					case '||': return expr(left) == true || expr(right) == true;
+					default:
+				}
 
 			default:
 		}
@@ -513,6 +545,9 @@ class HxcInterp extends FlowInterp
 	{
 		var local = locals.get(id);
 		if(local != null) return local.r;
+		if(id == 'null') return null;
+		if(id == 'true') return true;
+		if(id == 'false') return false;
 		if(id == LOOP_GUARD && loopGuards.length > 0) return loopGuards[loopGuards.length - 1];
 		if(id == HxcParser.MAP_PUT) return mapPut;
 
@@ -602,6 +637,25 @@ class HxcInterp extends FlowInterp
 		return null;
 	}
 
+	// byPath has already checked all prefixes of this chain. Evaluate it
+	// once from the root, without checking each shorter path all over again.
+	function readFields(e:Expr):Dynamic
+	{
+		switch(Tools.expr(e))
+		{
+			case EField(object, field, safe):
+				#if hscriptPos curExpr = e; #end
+				var target:Dynamic = readFields(object);
+				if(safe && target == null) return null;
+				return get(target, field);
+			case EIdent(id):
+				#if hscriptPos curExpr = e; #end
+				return resolve(id);
+			default:
+				return expr(e);
+		}
+	}
+
 	// The value of a field chain that is the whole path of a type (`flixel.FlxObject`), with what comes after it (`.new`, `.instance`).
 	// NOT_A_PATH when it isn't one: it starts with a name the script has, or no type is found
 	static final NOT_A_PATH:Dynamic = {};
@@ -609,25 +663,39 @@ class HxcInterp extends FlowInterp
 
 	function byPath(e:Expr):Dynamic
 	{
-		var names:Array<String> = [];
 		var current:Expr = e;
 		while(true)
 		{
 			switch(Tools.expr(current))
 			{
-				case EField(inner, name, _):
-					names.unshift(name);
-					current = inner;
+				case EField(inner, _, _): current = inner;
 				case EIdent(root):
 					var first:Int = root.charCodeAt(0);
 					if(first < 'a'.code || first > 'z'.code || root == 'this' || root == 'super' || isKnownName(root)) return NOT_A_PATH;
-					names.unshift(root);
 					break;
 				default:
 					return NOT_A_PATH;
 			}
 		}
 
+		// Only allocate the parts for a potential package name. Ordinary reads
+		// like item.data.id account for most field chains inside script loops.
+		var names:Array<String> = [];
+		current = e;
+		while(true)
+		{
+			switch(Tools.expr(current))
+			{
+				case EField(inner, name, _):
+					names.push(name);
+					current = inner;
+				case EIdent(root):
+					names.push(root);
+					break;
+				default: return NOT_A_PATH;
+			}
+		}
+		names.reverse();
 		// the shortest part of it that is a type: what's after it are its fields
 		var path:String = names[0];
 		for (index in 1...names.length)
@@ -779,6 +847,24 @@ class HxcInterp extends FlowInterp
 	{
 		if(o == null) error(ECustom('Invalid access to field $f (of something that is null)'));
 
+		// These are native Freeplay fields, read in tight loops. Read the live
+		// values each time, including a replaced list or a cleared freeplayData.
+		switch(f)
+		{
+			case 'state' if(o == (flixel.FlxG:Dynamic)): return FlxG.state;
+			case 'subState' if(Std.isOfType(o, states.FreeplayStateVslice)):
+				return (cast o:states.FreeplayStateVslice).scriptSubState();
+			case 'members' if(Type.getClass(o) == flixel.group.FlxGroup.FlxTypedGroup):
+				return (cast o:flixel.group.FlxGroup.FlxTypedGroup<flixel.FlxBasic>).members;
+			case 'grpCapsules' if(Std.isOfType(o, states.FreeplayStateVslice)):
+				return cast(o, states.FreeplayStateVslice).grpCapsules;
+			case 'freeplayData' if(Std.isOfType(o, objects.freeplay.FreeplayCapsule)):
+				return cast(o, objects.freeplay.FreeplayCapsule).freeplayData;
+			case 'data' if(Std.isOfType(o, objects.freeplay.FreeplaySong)):
+				return cast(o, objects.freeplay.FreeplaySong).data;
+			default:
+		}
+
 		if(Std.isOfType(o, HxcSuper)) return cast(o, HxcSuper).getField(f, level);
 		// `Type.new`, the constructor as a function (Haxe 4)
 		if(f == 'new' && (Std.isOfType(o, HxcClass) || Std.isOfType(o, Class)))
@@ -824,6 +910,7 @@ class HxcInterp extends FlowInterp
 	// and a "using" made out of a whole class would take over any function with the name of one of the class'
 	override function fcall(o:Dynamic, f:String, args:Array<Dynamic>):Dynamic
 	{
+		if(f == 'toLowerCase' && args.length == 0 && Std.isOfType(o, String)) return (o:String).toLowerCase();
 		var replacement:Dynamic = HxcRuntime.getReplacement(o, f);
 		if(replacement != null) return Reflect.callMethod(null, replacement, [o].concat(args));
 

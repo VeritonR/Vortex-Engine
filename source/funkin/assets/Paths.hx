@@ -28,9 +28,40 @@ class Paths
 	public static function file(file:String, ext:String, validate:Bool = true, ?library:String):AssetPath
 	{
 		var name:String = (file != null) ? stripLibrary(file) : '';
+		var whole:AssetPath = ofWholePath((ext != null && ext.length > 0 && !StringTools.endsWith(name, '.$ext')) ? '$name.$ext' : name);
+		if(whole != null) return whole;
 		if(StringTools.startsWith(name, 'assets/')) name = name.substr('assets/'.length);
 		if(ext != null && ext.length > 0 && StringTools.endsWith(name, '.$ext')) name = name.substr(0, name.length - ext.length - 1);
 		return new AssetPath(name, ext, (library != null) ? library : getLibrary(file != null ? file : ''));
+	}
+
+	/**
+	 * The path of a file when it's written as a path is turned into text: where its file is ("mods/some mod/gameplay/x.ogg"), with
+	 * the folder of the mod it's from. On 0.9 that text is as good as the path (`FunkinSound.playOnce(Paths.sound('x').toString())`).
+	 * Null for anything else.
+	 */
+	@:allow(funkin.audio.FunkinSound)
+	static function ofWholePath(file:String):AssetPath
+	{
+		#if sys
+		var base:String = backend.PolymodCompat.BASE_FOLDER + '/';
+		var name:String = null;
+		if(StringTools.startsWith(file, base)) name = file.substr(base.length);
+		else if(StringTools.startsWith(file, 'mods/'))
+		{
+			name = file.substr('mods/'.length);
+			// (what's right in "mods" isn't in the folder of any mod: "mods/sounds/x.ogg")
+			var slash:Int = name.indexOf('/');
+			if(slash > 0 && !backend.Mods.ignoreModFolders.contains(name.substr(0, slash).toLowerCase())) name = name.substr(slash + 1);
+		}
+		if(name == null || !sys.FileSystem.exists(backend.MobileStorage.realPath(file)) || haxe.io.Path.extension(name).length < 1) return null;
+
+		var path:AssetPath = new AssetPath(haxe.io.Path.withoutExtension(name), haxe.io.Path.extension(name));
+		path.whole = backend.MobileStorage.realPath(file);
+		return path;
+		#else
+		return null;
+		#end
 	}
 
 	public static function image(key:String, validate:Bool = true):AssetPath return file(key, 'png', validate);
@@ -208,14 +239,19 @@ class AssetPath
 		this.library = (library != null) ? library : 'default';
 	}
 
+	// Where the file is, when it was asked for by its whole path (the same file name can be on more than one mod), see `Paths.ofWholePath()`
+	@:allow(funkin.assets.Paths)
+	var whole:String = null;
+
 	/** The file relative to the folder of its mod or the game's ("gameplay/x.png", "images/x.png"), null if it isn't anywhere. */
 	public var found(get, never):String;
-	function get_found():String return Paths.locate(id, ext);
+	function get_found():String return (whole != null) ? ((ext.length > 0) ? '$id.$ext' : id) : Paths.locate(id, ext);
 
 	/** Where the file is (the mod's, another mod's or the game's), what's written the way it was asked for when it isn't anywhere. */
 	public var path(get, never):String;
 	function get_path():String
 	{
+		if(whole != null) return whole;
 		var rel:String = found;
 		if(rel != null) return funkin.Paths.anyModPath(rel);
 		return (ext.length > 0) ? '$id.$ext' : id;
@@ -284,11 +320,14 @@ class AssetPath
 	/** The sound of the file, loaded. Null when there's none. */
 	public function toSound():Sound
 	{
+		if(whole != null) return backend.Paths.soundOfFile(whole);
 		var rel:String = found;
 		if(rel == null) return null;
 		if(StringTools.startsWith(rel, 'music/')) return funkin.Paths.music(keyIn('music/'));
 		if(StringTools.startsWith(rel, 'sounds/')) return funkin.Paths.sound(keyIn('sounds/'));
-		return backend.Paths.returnSound(haxe.io.Path.withoutExtension(rel), null, true, false);
+		// (from the mod that has it, which can be another one: the current mod is the song's)
+		@:privateAccess
+		return funkin.Paths.fromItsMod(rel, () -> backend.Paths.returnSound(haxe.io.Path.withoutExtension(rel), null, true, false));
 	}
 
 	public function toString():String return path;

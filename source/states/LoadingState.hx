@@ -813,6 +813,8 @@ class LoadingState extends MusicBeatState
 		if(params.playbackRate != null) ClientPrefs.data.gameplaySettings.set('songspeed', FlxMath.bound(params.playbackRate, 0.5, 3));
 		if(params.startTimestamp != null) PlayState.startOnTime = Math.max(0, params.startTimestamp);
 		if(!PlayState.isStoryMode) PlayState.storyPlaylist = [key];
+		// (opened by a script during a song, the next of the week: after it come the ones the scripts' list still has)
+		else if(PlayState.instance != null && FlxG.state == PlayState.instance) funkin.play.PlayStatePlaylist.keepUpcoming(key);
 		// (V-Slice's week list has the songs after the one being opened, which its scripts take out of it first: the engine's has
 		// the one being played first, and takes it out when it's over)
 		else if(PlayState.storyPlaylist == null) PlayState.storyPlaylist = [key];

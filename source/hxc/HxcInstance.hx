@@ -16,6 +16,9 @@ class HxcInstance
 	 * and for classes that don't extend anything from the engine.
 	 */
 	public var base(default, null):Dynamic = null;
+	// A skipped cutscene may still have timers holding methods of its discarded UI.
+	@:allow(funkin.graphics.ScriptedSpriteGroup)
+	public var groupDestroyed(default, null):Bool = false;
 
 	/**
 	 * What `this` is for the script: the base when there's one, so the engine can be given it.

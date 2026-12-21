@@ -121,6 +121,19 @@ class StrumGroup extends FlxTypedGroup<StrumNote>
 		return value;
 	}
 
+	// Its strumline moved, with the receptors: the group's place goes with it (see funkin.play.notes.Strumline)
+	public function movedWithLine(changeX:Float, changeY:Float):Void
+	{
+		if(placeX != null) placeX += changeX;
+		if(placeY != null) placeY += changeY;
+	}
+
+	public function setPlace(x:Float, y:Float):Void
+	{
+		placeX = x;
+		placeY = y;
+	}
+
 	/**
 	 * A receptor a V-Slice script made (`funkin.play.notes.StrumlineNote`) is put where the group is, like on a sprite group, and is
 	 * drawn with the others: in the place of the one the script took out of the group, when it did.

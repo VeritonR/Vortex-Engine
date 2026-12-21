@@ -13,6 +13,8 @@ The CPPIA host can link a compiled class to a parent exported by an active modul
 
 The host publishes classes after linking succeeds. Older SDK calls to sound loading, playback and play-state transitions receive their missing trailing defaults. Compiled field reads and writes can resolve getters and setters on the V-Slice facade. Group views use named access for `group`, `members` and `length` because their native layout can differ from Flixel's.
 
+Compiled object comparisons use the same character identity for native sprites in groups and the SDK objects returned by character getters. This applies to both the interpreter and JIT.
+
 When a compiled call to `funkin.Paths.image` needs a string, the interpreter and JIT use `imagePath` to return the file path. Calls that expect a graphic still use the original loader. Normal builds skip the full class dumps for named field lookups. Link errors still go to the script log.
 
 ## hxvlc-2.3.5
@@ -84,6 +86,13 @@ the second time either, the first error is the one given, as before. Measured wi
 and of the game: 28 didn't compile by GLSL ES's rules and 19 of them do with it (and one of the game's own, `pixel.frag`, was fixed by hand). Of the
 other 8, two are pieces the game completes before using them, five have errors a strict computer finds too, and one uses arrays
 the way only newer GLSL does.
+
+Another one: what every shader with the same code shares is worked out once (`shaders.ShaderCode`). OpenFL searched the whole code for
+its uniforms, put it together again to look its program up, and asked the driver where each uniform is, for each shader made. On
+runtime shaders it also tried to set each uniform as a variable of the shader's class, and C++ threw an error for each one that isn't
+there. A script that makes its shader again on every frame paid for all of that on every frame: 175 microseconds each on a computer,
+about 20 now. Each shader still has its own parameters, values and images. The list of codes keeps the 64 used last, only on the
+game's own thread. `FlxRuntimeShader`'s copy of that search is left out of the build by `hxc.FlxSpriteMacro.buildRuntimeShader`.
 
 `openfl/display/DisplayObjectRenderer.hx`, where a picture with filters (shaders over a whole camera, `setFilters`) is drawn before
 the filters go over it. The game draws it at half the screen's size on phones (`backend.FilterResolution`, the "Shader Resolution"

@@ -95,6 +95,10 @@ class GameOverSubstate extends MusicBeatSubstate
 		}
 	}
 
+	// The sound of the character dying
+	public static function deathSound():openfl.media.Sound
+		return funkin.Paths.ofAnyMod('sounds/$deathSoundName', () -> Paths.sound(deathSoundName));
+
 	/**
 	 * If the line the one who died gets to hear was already played (or looked for).
 	 */
@@ -174,7 +178,8 @@ class GameOverSubstate extends MusicBeatSubstate
 		// V-Slice's rare death: one in 4096, Boyfriend gets up as if nothing happened, and then dies after all. The character's
 		// script does the rest (the base game's Boyfriend plays its sound and goes on to the usual death when it ends)
 		fakingOut = !opponentDeath && !fadingDeath && boyfriend.hasAnimation('fakeoutDeath') && FlxG.random.bool(fakeoutChance);
-		if(!fakingOut) FlxG.sound.play(Paths.sound(deathSoundName));
+		funkin.play.GameOverSubState.findSounds();
+		if(!fakingOut) FlxG.sound.play(deathSound());
 		FlxG.camera.scroll.set();
 		FlxG.camera.target = null;
 
@@ -202,7 +207,8 @@ class GameOverSubstate extends MusicBeatSubstate
 		
 		PlayState.instance.setOnScripts('inGameOver', true);
 		PlayState.instance.callOnScripts('onGameOverStart', []);
-		FlxG.sound.music.loadEmbedded(Paths.streamMusic(loopSoundName), true);
+		funkin.play.GameOverSubState.findSounds();
+		FlxG.sound.music.loadEmbedded(funkin.Paths.ofAnyMod('music/$loopSoundName', () -> Paths.streamMusic(loopSoundName)), true);
 
 		if(characterName == 'pico-dead' && !opponentDeath)
 		{
@@ -270,7 +276,7 @@ class GameOverSubstate extends MusicBeatSubstate
 			fakingOut = false;
 			funkin.play.GameOverSubState.letExit(this);
 			boyfriend.playAnim(deathAnimation('firstDeath'), true);
-			FlxG.sound.play(Paths.sound(deathSoundName));
+			FlxG.sound.play(deathSound());
 		}
 
 		var justPlayedLoop:Bool = false;
@@ -522,7 +528,8 @@ class GameOverSubstate extends MusicBeatSubstate
 				overlay.offset.set(overlayConfirmOffsets.x, overlayConfirmOffsets.y);
 			}
 			FlxG.sound.music.stop();
-			FlxG.sound.play(Paths.music(endSoundName));
+			funkin.play.GameOverSubState.findSounds();
+			FlxG.sound.play(funkin.Paths.ofAnyMod('music/$endSoundName', () -> Paths.music(endSoundName)));
 			
 			// ---> ONLINE: TELLS THE OTHER PLAYER BEFORE LEAVING <---
 			var wasMultiplayer:Bool = false;

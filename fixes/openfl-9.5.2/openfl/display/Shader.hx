@@ -213,6 +213,7 @@ class Shader
 
 	@:noCompletion private var __alpha:ShaderParameter<Float>;
 	@:noCompletion private var __bitmap:ShaderInput<BitmapData>;
+	@:noCompletion private var __code:shaders.ShaderCode; // VORTEX ENGINE: what's the same for every shader with this code
 	@:noCompletion private var __colorMultiplier:ShaderParameter<Float>;
 	@:noCompletion private var __colorOffset:ShaderParameter<Float>;
 	@:noCompletion private var __context:Context3D;
@@ -505,132 +506,84 @@ class Shader
 			__paramFloat = new Array();
 			__paramInt = new Array();
 
-			__processGLData(glVertexSource, "attribute");
-			__processGLData(glVertexSource, "uniform");
-			__processGLData(glFragmentSource, "uniform");
+			// VORTEX ENGINE: the code is read once, not for each shader that has it (the same order as before)
+			__code = shaders.ShaderCode.of(glVertexSource, glFragmentSource);
+			__makeParameters(__code.attributes);
+			__makeParameters(__code.vertexUniforms);
+			__makeParameters(__code.fragmentUniforms);
 		}
 
 		if (__context != null && program == null)
 		{
-			var gl = __context.gl;
-
-			#if (js && html5)
-			var prefix = (precisionHint == FULL ? "precision mediump float;\n" : "precision lowp float;\n");
-			#else
-			var prefix = "#ifdef GL_ES\n"
-				+ (precisionHint == FULL ? "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
-					+ "precision highp float;\n"
-					+ "#else\n"
-					+ "precision mediump float;\n"
-					+ "#endif\n" : "precision lowp float;\n")
-				+ "#endif\n\n";
-			#end
-
-			var vertex = prefix + glVertexSource;
-			var fragment = prefix + glFragmentSource;
-
-			var id = vertex + fragment;
-
-			if (__context.__programs.exists(id))
+			// VORTEX ENGINE: another shader with the same code already found the program (its whole code is what it's looked up by)
+			program = __code.programOn(__context, precisionHint);
+			if (program == null)
 			{
-				program = __context.__programs.get(id);
-			}
-			else
-			{
-				program = __context.createProgram(GLSL);
+				#if (js && html5)
+				var prefix = (precisionHint == FULL ? "precision mediump float;\n" : "precision lowp float;\n");
+				#else
+				var prefix = "#ifdef GL_ES\n"
+					+ (precisionHint == FULL ? "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+						+ "precision highp float;\n"
+						+ "#else\n"
+						+ "precision mediump float;\n"
+						+ "#endif\n" : "precision lowp float;\n")
+					+ "#endif\n\n";
+				#end
 
-				// TODO
-				// program.uploadSources (vertex, fragment);
-				program.__glProgram = __createGLProgram(vertex, fragment);
+				var vertex = prefix + glVertexSource;
+				var fragment = prefix + glFragmentSource;
 
-				__context.__programs.set(id, program);
+				var id = vertex + fragment;
+
+				if (__context.__programs.exists(id))
+				{
+					program = __context.__programs.get(id);
+				}
+				else
+				{
+					program = __context.createProgram(GLSL);
+
+					// TODO
+					// program.uploadSources (vertex, fragment);
+					program.__glProgram = __createGLProgram(vertex, fragment);
+
+					__context.__programs.set(id, program);
+				}
+
+				__code.setProgram(__context, precisionHint, program);
 			}
 
 			if (program != null)
 			{
 				glProgram = program.__glProgram;
 
-				for (input in __inputBitmapData)
-				{
-					if (input.__isUniform)
-					{
-						input.index = gl.getUniformLocation(glProgram, input.name);
-					}
-					else
-					{
-						input.index = gl.getAttribLocation(glProgram, input.name);
-					}
-				}
-
-				for (parameter in __paramBool)
-				{
-					if (parameter.__isUniform)
-					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					}
-					else
-					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
-
-				for (parameter in __paramFloat)
-				{
-					if (parameter.__isUniform)
-					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					}
-					else
-					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
-
-				for (parameter in __paramInt)
-				{
-					if (parameter.__isUniform)
-					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					}
-					else
-					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
+				// VORTEX ENGINE: the driver is asked where each one is for the first shader with this code only
+				for (input in __inputBitmapData) input.index = __code.place(input.name, input.__isUniform);
+				for (parameter in __paramBool) parameter.index = __code.place(parameter.name, parameter.__isUniform);
+				for (parameter in __paramFloat) parameter.index = __code.place(parameter.name, parameter.__isUniform);
+				for (parameter in __paramInt) parameter.index = __code.place(parameter.name, parameter.__isUniform);
 			}
 		}
 	}
 
+	// VORTEX ENGINE: what the code declares comes from shaders.ShaderCode, which reads each code only once
 	@:noCompletion private function __processGLData(source:String, storageType:String):Void
 	{
-		var lastMatch = 0, position, regex, name, type;
+		__makeParameters(shaders.ShaderCode.fieldsOf(source, storageType == "uniform"));
+	}
 
-		if (storageType == "uniform")
+	@:noCompletion private function __makeParameters(fields:Array<shaders.ShaderCode.ShaderField>):Void
+	{
+		for (field in fields)
 		{
-			regex = ~/uniform ([A-Za-z0-9]+) ([A-Za-z0-9_]+)/;
-		}
-		else
-		{
-			regex = ~/attribute ([A-Za-z0-9]+) ([A-Za-z0-9_]+)/;
-		}
+			var name = field.name;
 
-		while (regex.matchSub(source, lastMatch))
-		{
-			type = regex.matched(1);
-			name = regex.matched(2);
-
-			if (StringTools.startsWith(name, "gl_"))
-			{
-				continue;
-			}
-
-			var isUniform = (storageType == "uniform");
-
-			if (StringTools.startsWith(type, "sampler"))
+			if (field.kind == IMAGE)
 			{
 				var input = new ShaderInput<BitmapData>();
 				input.name = name;
-				input.__isUniform = isUniform;
+				input.__isUniform = field.isUniform;
 				__inputBitmapData.push(input);
 
 				switch (name)
@@ -643,64 +596,20 @@ class Shader
 				}
 
 				Reflect.setField(__data, name, input);
-				if (__isGenerated) Reflect.setField(this, name, input);
+				if (__isGenerated) field.putOn(this, input);
 			}
 			else if (!Reflect.hasField(__data, name) || Reflect.field(__data, name) == null)
 			{
-				var parameterType:ShaderParameterType = switch (type)
+				switch (field.kind)
 				{
-					case "bool": BOOL;
-					case "double", "float": FLOAT;
-					case "int", "uint": INT;
-					case "bvec2": BOOL2;
-					case "bvec3": BOOL3;
-					case "bvec4": BOOL4;
-					case "ivec2", "uvec2": INT2;
-					case "ivec3", "uvec3": INT3;
-					case "ivec4", "uvec4": INT4;
-					case "vec2", "dvec2": FLOAT2;
-					case "vec3", "dvec3": FLOAT3;
-					case "vec4", "dvec4": FLOAT4;
-					case "mat2", "mat2x2": MATRIX2X2;
-					case "mat2x3": MATRIX2X3;
-					case "mat2x4": MATRIX2X4;
-					case "mat3x2": MATRIX3X2;
-					case "mat3", "mat3x3": MATRIX3X3;
-					case "mat3x4": MATRIX3X4;
-					case "mat4x2": MATRIX4X2;
-					case "mat4x3": MATRIX4X3;
-					case "mat4", "mat4x4": MATRIX4X4;
-					default: null;
-				}
-
-				var length = switch (parameterType)
-				{
-					case BOOL2, INT2, FLOAT2: 2;
-					case BOOL3, INT3, FLOAT3: 3;
-					case BOOL4, INT4, FLOAT4, MATRIX2X2: 4;
-					case MATRIX3X3: 9;
-					case MATRIX4X4: 16;
-					default: 1;
-				}
-
-				var arrayLength = switch (parameterType)
-				{
-					case MATRIX2X2: 2;
-					case MATRIX3X3: 3;
-					case MATRIX4X4: 4;
-					default: 1;
-				}
-
-				switch (parameterType)
-				{
-					case BOOL, BOOL2, BOOL3, BOOL4:
+					case TRUTH:
 						var parameter = new ShaderParameter<Bool>();
 						parameter.name = name;
-						parameter.type = parameterType;
-						parameter.__arrayLength = arrayLength;
+						parameter.type = field.type;
+						parameter.__arrayLength = field.arrayLength;
 						parameter.__isBool = true;
-						parameter.__isUniform = isUniform;
-						parameter.__length = length;
+						parameter.__isUniform = field.isUniform;
+						parameter.__length = field.length;
 						__paramBool.push(parameter);
 
 						if (name == "openfl_HasColorTransform")
@@ -709,31 +618,32 @@ class Shader
 						}
 
 						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						if (__isGenerated) field.putOn(this, parameter);
 
-					case INT, INT2, INT3, INT4:
+					case WHOLE:
 						var parameter = new ShaderParameter<Int>();
 						parameter.name = name;
-						parameter.type = parameterType;
-						parameter.__arrayLength = arrayLength;
+						parameter.type = field.type;
+						parameter.__arrayLength = field.arrayLength;
 						parameter.__isInt = true;
-						parameter.__isUniform = isUniform;
-						parameter.__length = length;
+						parameter.__isUniform = field.isUniform;
+						parameter.__length = field.length;
 						__paramInt.push(parameter);
 						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						if (__isGenerated) field.putOn(this, parameter);
 
 					default:
 						var parameter = new ShaderParameter<Float>();
 						parameter.name = name;
-						parameter.type = parameterType;
-						parameter.__arrayLength = arrayLength;
+						parameter.type = field.type;
+						parameter.__arrayLength = field.arrayLength;
 						#if lime
-						if (arrayLength > 0) parameter.__uniformMatrix = new Float32Array(arrayLength * arrayLength);
+						// VORTEX ENGINE: only for the matrices, nothing else uses it (OpenFL made one for every number too)
+						if (field.arrayLength > 1) parameter.__uniformMatrix = new Float32Array(field.arrayLength * field.arrayLength);
 						#end
 						parameter.__isFloat = true;
-						parameter.__isUniform = isUniform;
-						parameter.__length = length;
+						parameter.__isUniform = field.isUniform;
+						parameter.__length = field.length;
 						__paramFloat.push(parameter);
 
 						if (StringTools.startsWith(name, "openfl_"))
@@ -752,12 +662,9 @@ class Shader
 						}
 
 						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						if (__isGenerated) field.putOn(this, parameter);
 				}
 			}
-
-			position = regex.matchedPos();
-			lastMatch = position.pos + position.len;
 		}
 	}
 

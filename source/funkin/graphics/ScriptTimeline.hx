@@ -210,7 +210,7 @@ class ScriptRenderTexture
 					var w = Std.int(rotated ? part.frame.height : part.frame.width);
 					var h = Std.int(rotated ? part.frame.width : part.frame.height);
 					if(w < 1 || h < 1) continue;
-					var pixels = part.paint(new BitmapData(w, h, true, 0));
+					var pixels = paint(part, new BitmapData(w, h, true, 0));
 					_currentBitmap.draw(pixels, m, color, null, null, smooth);
 					pixels.dispose();
 				}
@@ -230,6 +230,19 @@ class ScriptRenderTexture
 				}
 			}
 		}
+	}
+
+	// (an image that's only on the graphics card, with GPU Caching or Texture Quality, has no pixels to copy: they're read from its file
+	// for it. What the scripts baked was empty)
+	static function paint(part:FlxFrame, onto:BitmapData):BitmapData
+	{
+		var sheet:FlxGraphic = part.parent;
+		var own:BitmapData = sheet.bitmap;
+		@:bypassAccessor sheet.bitmap = backend.Paths.readablePixels(sheet, true);
+		try { part.paint(onto); }
+		catch(e:Dynamic) {}
+		@:bypassAccessor sheet.bitmap = own;
+		return onto;
 	}
 
 	public function render():Void

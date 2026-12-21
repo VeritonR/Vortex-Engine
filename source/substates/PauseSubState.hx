@@ -5,6 +5,7 @@ import backend.Highscore;
 import backend.Song;
 
 import flixel.util.FlxStringUtil;
+import flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup;
 
 import states.StoryMenuState;
 import states.FreeplayState;
@@ -49,6 +50,28 @@ class PauseSubState extends MusicBeatSubstate
 	 * The dark background.
 	 */
 	public var background(default, null):FlxSprite;
+
+	// Live labels in V-Slice order. A module can change the font, text,
+	// visibility or position of any of them after the pause screen opens.
+	@:keep public var metadata(default, null):FlxTypedSpriteGroup<FlxText>;
+	@:keep public var metadataArtist(default, null):FlxText;
+	@:keep public var metadataDeaths(default, null):FlxText;
+	@:keep public var metadataPractice(default, null):FlxText;
+
+	function addMetadataLabel(text:String, y:Float):FlxText
+	{
+		var label = new FlxText(20, y, metadata == null ? 0 : FlxG.width - 40, text, 32);
+		label.scrollFactor.set();
+		label.setFormat(Paths.font('vcr.ttf'), 32, FlxColor.WHITE, RIGHT);
+		label.updateHitbox();
+		if(metadata != null) metadata.add(label);
+		else
+		{
+			label.x = FlxG.width - label.width - 20;
+			add(label);
+		}
+		return label;
+	}
 
 	/**
 	 * The texts of the options.
@@ -206,7 +229,7 @@ class PauseSubState extends MusicBeatSubstate
 		try
 		{
 			var pauseSong:String = getPauseSong();
-			if(pauseSong != null) pauseMusic.loadEmbedded(Paths.pauseMusic(pauseSong), true, true);
+			if(pauseSong != null) pauseMusic.loadEmbedded(funkin.Paths.ofAnyMod('music/$pauseSong', () -> Paths.pauseMusic(pauseSong)), true, true);
 		}
 		catch(e:Dynamic) {}
 		pauseMusic.volume = 0;
@@ -222,31 +245,32 @@ class PauseSubState extends MusicBeatSubstate
 		bg.scrollFactor.set();
 		add(bg);
 
-		var levelInfo:FlxText = new FlxText(20, 15, 0, PlayState.SONG.song, 32);
-		levelInfo.scrollFactor.set();
-		levelInfo.setFormat(Paths.font("vcr.ttf"), 32);
-		levelInfo.updateHitbox();
-		add(levelInfo);
-
-		var levelDifficulty:FlxText = new FlxText(20, 15 + 32, 0, Difficulty.getString().toUpperCase(), 32);
-		levelDifficulty.scrollFactor.set();
-		levelDifficulty.setFormat(Paths.font('vcr.ttf'), 32);
-		levelDifficulty.updateHitbox();
-		add(levelDifficulty);
-
-		var blueballedTxt:FlxText = new FlxText(20, 15 + 64, 0, Language.getPhrase("blueballed", "Blueballed: {1}", [PlayState.deathCounter]), 32);
-		blueballedTxt.scrollFactor.set();
-		blueballedTxt.setFormat(Paths.font('vcr.ttf'), 32);
-		blueballedTxt.updateHitbox();
-		add(blueballedTxt);
-
-		practiceText = new FlxText(20, 15 + 101, 0, Language.getPhrase("Practice Mode").toUpperCase(), 32);
-		practiceText.scrollFactor.set();
-		practiceText.setFormat(Paths.font('vcr.ttf'), 32);
-		practiceText.x = FlxG.width - (practiceText.width + 20);
-		practiceText.updateHitbox();
+		#if HSCRIPT_ALLOWED
+		if(backend.VSliceScripts.active)
+		{
+			metadata = new FlxTypedSpriteGroup<FlxText>();
+			metadata.scrollFactor.set();
+			add(metadata);
+		}
+		#end
+		var levelInfo = addMetadataLabel(PlayState.SONG.song, 15);
+		var row = 15 + 32;
+		if(metadata != null)
+		{
+			var data = PlayState.SONG.vslice;
+			var artist:String = data != null ? data.artist : null;
+			metadataArtist = addMetadataLabel(Language.getPhrase('pause_artist', 'Artist: {1}', [artist ?? '']), row);
+			metadataArtist.visible = artist != null && artist.length > 0;
+			if(metadataArtist.visible) row += 32;
+			metadataArtist.alpha = 0;
+			FlxTween.tween(metadataArtist, {alpha: 1, y: metadataArtist.y + 5}, 0.4, {ease: FlxEase.quartInOut, startDelay: 0.4});
+		}
+		var levelDifficulty = addMetadataLabel(Difficulty.getString().toUpperCase(), row);
+		var blueballedTxt = addMetadataLabel(Language.getPhrase("blueballed", "Blueballed: {1}", [PlayState.deathCounter]), row + 32);
+		metadataDeaths = blueballedTxt;
+		practiceText = addMetadataLabel(Language.getPhrase("Practice Mode").toUpperCase(), row + 69);
 		practiceText.visible = PlayState.instance.practiceMode;
-		add(practiceText);
+		metadataPractice = practiceText;
 
 		var chartingText:FlxText = new FlxText(20, 15 + 101, 0, Language.getPhrase("Charting Mode").toUpperCase(), 32);
 		chartingText.scrollFactor.set();
@@ -260,10 +284,6 @@ class PauseSubState extends MusicBeatSubstate
 		blueballedTxt.alpha = 0;
 		levelDifficulty.alpha = 0;
 		levelInfo.alpha = 0;
-
-		levelInfo.x = FlxG.width - (levelInfo.width + 20);
-		levelDifficulty.x = FlxG.width - (levelDifficulty.width + 20);
-		blueballedTxt.x = FlxG.width - (blueballedTxt.width + 20);
 
 		FlxTween.tween(bg, {alpha: 0.6}, 0.4, {ease: FlxEase.quartInOut});
 		FlxTween.tween(levelInfo, {alpha: 1, y: 20}, 0.4, {ease: FlxEase.quartInOut, startDelay: 0.3});
@@ -297,6 +317,9 @@ class PauseSubState extends MusicBeatSubstate
 		var formattedSongName:String = (songName != null ? Paths.formatToSongPath(songName) : '');
 		var formattedPauseMusic:String = Paths.formatToSongPath(ClientPrefs.data.pauseMusic);
 		if(formattedSongName == 'none' || (formattedSongName != 'none' && formattedPauseMusic == 'none')) return null;
+
+		var vsliceMusic:String = funkin.play.PauseSubState.findMusic(); //(the one V-Slice's scripts chose)
+		if(vsliceMusic != null) return vsliceMusic;
 
 		return (formattedSongName != '') ? formattedSongName : formattedPauseMusic;
 	}

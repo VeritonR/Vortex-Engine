@@ -277,9 +277,10 @@ class Paths
 
 	/**
 	 * The pixels of an image that can be read (for its colors): the image itself, or, if it's only on the graphics card, a copy read
-	 * again from its file (kept until the image is let go). The image itself when there's no file to read it from.
+	 * again from its file (kept until the image is let go, or only for this frame with `briefly`, for what reads it once). The image
+	 * itself when there's no file to read it from.
 	 */
-	public static function readablePixels(graphic:FlxGraphic):BitmapData
+	public static function readablePixels(graphic:FlxGraphic, briefly:Bool = false):BitmapData
 	{
 		if (graphic == null || graphic.bitmap == null) return null;
 		var bitmap:BitmapData = graphic.bitmap;
@@ -292,8 +293,27 @@ class Paths
 			if (image == null) return bitmap;
 			copy = BitmapData.fromImage(image);
 			readableCopies.set(graphic.key, copy);
+			if (briefly)
+			{
+				if (briefCopies.length == 0) FlxG.signals.postUpdate.addOnce(dropBriefCopies);
+				briefCopies.push(graphic.key);
+			}
 		}
+		if (!briefly) briefCopies.remove(graphic.key); //(something else keeps using it)
 		return copy;
+	}
+
+	static var briefCopies:Array<String> = [];
+	static function dropBriefCopies():Void
+	{
+		for (key in briefCopies)
+		{
+			var copy:BitmapData = readableCopies.get(key);
+			if (copy == null) continue;
+			readableCopies.remove(key);
+			copy.dispose();
+		}
+		briefCopies = [];
 	}
 
 	/**
@@ -982,35 +1002,31 @@ class Paths
 		}
 		#end
 		var file:String = getPath(Language.getFileTranslation(key) + '.$SOUND_EXT', SOUND, path, modsAllowed);
+		var sound:Sound = soundOfFile(file);
+		if(beepOnNull && !currentTrackedSounds.exists(file))
+		{
+			trace('SOUND NOT FOUND: $key, PATH: $path');
+			FlxG.log.error('SOUND NOT FOUND: $key, PATH: $path');
+			return FlxAssets.getSound('flixel/sounds/beep');
+		}
+		return sound;
+	}
 
-		//trace('precaching sound: $file');
+	/**
+	 * The sound of a file, by where it is from the game's folder (what `getPath()` gives), kept like the rest of the sounds.
+	 * Null when there's no file there.
+	 */
+	public static function soundOfFile(file:String):Sound
+	{
 		if(!currentTrackedSounds.exists(file))
 		{
 			#if sys
-			if(FileSystem.exists(file) && SoundLoader.validFile(file))
-			{
-				var start:Float = haxe.Timer.stamp();
-
-				var sound:Sound = SoundLoader.decodeMusicFile(
-					backend.MobileStorage.forLime(file)
-				);
-				currentTrackedSounds.set(file, sound);
-
-				var time:Int = Std.int(
-					(haxe.Timer.stamp() - start) * 1000
-				);
-
-			}
+			if(!FileSystem.exists(file) || !SoundLoader.validFile(file)) return null;
+			currentTrackedSounds.set(file, SoundLoader.decodeMusicFile(MobileStorage.forLime(file)));
 			#else
-			if(OpenFlAssets.exists(file, SOUND))
-				currentTrackedSounds.set(file, OpenFlAssets.getSound(file));
+			if(!OpenFlAssets.exists(file, SOUND)) return null;
+			currentTrackedSounds.set(file, OpenFlAssets.getSound(file));
 			#end
-			else if(beepOnNull)
-			{
-				trace('SOUND NOT FOUND: $key, PATH: $path');
-				FlxG.log.error('SOUND NOT FOUND: $key, PATH: $path');
-				return FlxAssets.getSound('flixel/sounds/beep');
-			}
 		}
 		trackLocal(file);
 		return currentTrackedSounds.get(file);

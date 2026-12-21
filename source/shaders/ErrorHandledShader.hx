@@ -121,11 +121,9 @@ class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandle
 		try
 		{
 			if (__glFragmentSource == null || data == null) return;
-			for (name in Reflect.fields(data))
+			for (input in __inputBitmapData)
 			{
-				if (name == 'bitmap') continue;
-				var input:Dynamic = Reflect.field(data, name);
-				if (!Std.isOfType(input, openfl.display.ShaderInput) || input.input != null) continue;
+				if (input.name == 'bitmap' || input.input != null) continue;
 
 				if (emptyImage == null) emptyImage = new openfl.display.BitmapData(1, 1, true, 0);
 				input.input = emptyImage;

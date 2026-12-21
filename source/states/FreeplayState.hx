@@ -840,6 +840,7 @@ class FreeplayState extends MusicBeatState
 		
 		Mods.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
+		funkin.play.PlayStatePlaylist.forgetGiven();
 		Difficulty.loadFromWeek();
 		// (a V-Slice song: only the difficulties of the charts made for the picked character)
 		var allowed:Array<String> = songs[curSelected].difficulties;

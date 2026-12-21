@@ -104,9 +104,25 @@ class SustainTrail
 	}
 	function set_x(value:Float):Float
 	{
-		for (piece in pieces()) piece.x = value;
+		// (put in the middle of its lane, where V-Slice's strumline puts it: that's where it goes by itself, see `NoteSprite.set_x()`)
+		var line:Strumline = parentStrumline;
+		var inLane:Bool = line != null && line.isLanePlace(value, parentNote.noteData, width, true);
+		for (piece in pieces())
+		{
+			piece.x = value;
+			if(!inLane) continue;
+			piece.copyX = true;
+			piece.followedX = value;
+		}
 		return value;
 	}
+
+	/**
+	 * The strumline the long note is on.
+	 */
+	public var parentStrumline(get, default):Strumline = null;
+	function get_parentStrumline():Strumline
+		return (parentStrumline != null) ? parentStrumline : Strumline.ofNote(parentNote);
 
 	public var y(get, set):Float;
 	function get_y():Float
@@ -241,8 +257,35 @@ class SustainTrail
 		if(chart != null && chart.scrollSpeed != null) return chart.scrollSpeed;
 		return (states.PlayState.SONG != null) ? states.PlayState.SONG.speed : 1.0;
 	}
-	public var zoom:Float = 1;
-	public var graphicWidth:Float = 0;
+	/**
+	 * V-Slice's size of the long note, which is how wide it is (its note style's to start with, see `NoteStyle.fetchHoldNoteScale()`):
+	 * its length is the song's.
+	 */
+	public var zoom(get, set):Float;
+	var size:Float = 1;
+	function get_zoom():Float return size * styleZoom();
+	function set_zoom(value:Float):Float
+	{
+		var base:Float = styleZoom();
+		size = (base != 0) ? value / base : 1;
+		for (piece in parentNote.tail)
+			if(piece != null && piece.exists) piece.setLineSize(size, 1);
+		return value;
+	}
+
+	function styleZoom():Float
+	{
+		var line:Strumline = parentStrumline;
+		var style:funkin.play.notes.notestyle.NoteStyle = (line != null) ? line.noteStyle : null;
+		return ((style != null) ? style.fetchHoldNoteScale() : 0.7) * parentNote.touchScale;
+	}
+
+	// (worked out from the picture of V-Slice's long notes and the zoom by the scripts that change it: here it's the pieces' own)
+	public var graphicWidth(get, set):Float;
+	function get_graphicWidth():Float return width;
+	function set_graphicWidth(value:Float):Float return value;
+	public function triggerRedraw():Void {}
+
 	public var graphicHeight:Float = 0;
 	public var noteStyleOffsets:Array<Float> = [0, 0];
 	public function updateClipping(songTime:Float = 0):Void {}
@@ -255,7 +298,7 @@ class SustainTrail
 		for (piece in pieces())
 		{
 			piece.scale.x = first.scale.x;
-			piece.updateHitbox();
+			piece.updateCentered();
 		}
 	}
 

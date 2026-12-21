@@ -517,6 +517,38 @@ class StoryMenuState extends MusicBeatState
 	}
 
 	// V-Slice Story Menu compatibility properties.
+	@:keep public var leftDifficultyArrow(get, never):FlxSprite;
+	@:keep function get_leftDifficultyArrow():FlxSprite return leftArrow;
+	@:keep public var rightDifficultyArrow(get, never):FlxSprite;
+	@:keep function get_rightDifficultyArrow():FlxSprite return rightArrow;
+	@:keep public var highScore(get, set):Int;
+	@:keep function get_highScore():Int return intendedScore;
+	@:keep function set_highScore(value:Int):Int return intendedScore = value;
+	@:keep public var levelTitles(get, never):FlxTypedGroup<MenuItem>;
+	@:keep function get_levelTitles():FlxTypedGroup<MenuItem> return grpWeekText;
+
+	@:keep public function updateProps():Void
+	{
+		if(curWeek >= 0 && curWeek < loadedWeeks.length) showLevelProps(levelScriptOf(loadedWeeks[curWeek]));
+	}
+
+	@:keep public function repositionTitles():Void
+	{
+		var titles = grpWeekText.members;
+		if(curWeek < 0 || curWeek >= titles.length) return;
+		// update() already anchors the selected title at y=480.
+		titles[curWeek].targetY = 0;
+		var i = curWeek;
+		while(i > 0)
+		{
+			i--;
+			titles[i].targetY = titles[i + 1].targetY - Math.max(titles[i].height + 20, 125);
+		}
+		for(i in (curWeek + 1)...titles.length)
+			titles[i].targetY = titles[i - 1].targetY + titles[i - 1].height + 20;
+		for(title in titles) title.screenCenter(X);
+	}
+
 	public var currentLevel(get, never):funkin.ui.story.Level;
 
 	function get_currentLevel():funkin.ui.story.Level
@@ -569,6 +601,27 @@ class StoryMenuState extends MusicBeatState
 	 * The week the menu was last on, by its id: the menu opens on it (set before it opens to pick another).
 	 */
 	public static var rememberedLevelId:String = null;
+
+	/**
+	 * The difficulty the menu was last on, by its id ("hard"), never null: V-Slice menus made by mods read it every frame. Setting it
+	 * before the menu opens picks another.
+	 */
+	public static var rememberedDifficulty(get, set):String;
+	static function get_rememberedDifficulty():String
+		return Paths.formatToSongPath((lastDifficultyName != '') ? lastDifficultyName : Difficulty.getDefault());
+	static function set_rememberedDifficulty(value:String):String
+	{
+		if(value == null || value.length < 1) return get_rememberedDifficulty();
+
+		lastDifficultyName = value;
+		for (name in Difficulty.list.concat(Difficulty.defaultList))
+			if(Paths.formatToSongPath(name) == Paths.formatToSongPath(value))
+			{
+				lastDifficultyName = name; //(as the weeks have it)
+				break;
+			}
+		return get_rememberedDifficulty();
+	}
 
 	/**
 	 * The weeks in the order `levelList` has them (the ones it doesn't name are left out).
@@ -666,6 +719,7 @@ class StoryMenuState extends MusicBeatState
 		if(hasVSliceTitle)
 			weekThing.loadGraphic(title.graphic);
 
+			weekThing.level = level != null ? level.level : new funkin.ui.story.Level(levelIdOf(weekFile));
 			weekThing.y += ((weekThing.height + 20) * num);
 			weekThing.ID = num;
 			weekThing.targetY = itemTargetY;
@@ -777,6 +831,7 @@ class StoryMenuState extends MusicBeatState
 			try
 			{
 				PlayState.storyPlaylist = songArray;
+				funkin.play.PlayStatePlaylist.forgetGiven();
 				// (the title of the week as it's shown now, which is what the results show: a V-Slice level's script can change it)
 				PlayState.campaignTitle = txtWeekTitle.text;
 				PlayState.isStoryMode = true;
@@ -827,7 +882,11 @@ class StoryMenuState extends MusicBeatState
 				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
 				Paths.freeGraphicsFromMemory();
 			}
-			LoadingState.prepareToSong();
+			// Starting the loader suspends menu scripts. Give V-Slice modules the
+			// confirm frame to replace the default launch timer with their own mix.
+			if(levelScriptOf(loadedWeeks[curWeek]) != null)
+				new FlxTimer().start(0, _ -> LoadingState.prepareToSong());
+			else LoadingState.prepareToSong();
 			new FlxTimer().start(1, function(tmr:FlxTimer)
 			{
 				#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
@@ -938,6 +997,9 @@ class StoryMenuState extends MusicBeatState
 			curDifficulty = 0;
 
 		var newPos:Int = Difficulty.list.indexOf(lastDifficultyName);
+		if(newPos < 0) //(one a script asked for, see `rememberedDifficulty`, before this week's were read)
+			for (num => name in Difficulty.list)
+				if(Paths.formatToSongPath(name) == rememberedDifficulty) newPos = num;
 		//trace('Pos of ' + lastDifficultyName + ' is ' + newPos);
 		if(newPos > -1)
 		{

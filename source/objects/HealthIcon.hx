@@ -381,6 +381,27 @@ class HealthIcon extends FlxSprite
 	}
 
 	/**
+	 * V-Slice's icons are by the health bar's height all the time, not just when the song starts: a script that moves the bar moves
+	 * them too. And they're placed by the size they have, which is another one when a script gave them a picture of its own.
+	 */
+	public function followVSliceBar(bar:Bar, player:Bool):Void
+	{
+		if(!autoUpdate || positionsItself) return;
+		if(!animatedByScript())
+		{
+			y = bar.y - HEALTH_ICON_SIZE / 2;
+			return;
+		}
+
+		// (its size without the bop, which makes it grow from its middle here)
+		var bop:Float = (bopEvery != 0 && targetScale != 0) ? scale.x / targetScale : 1;
+		var restWidth:Float = width / bop;
+		var grown:Float = restWidth * (bop - 1) / 2;
+		x = player ? bar.barCenter - 26 + grown : bar.barCenter + 26 - restWidth - grown;
+		y = bar.y - height / bop / 2;
+	}
+
+	/**
 	 * V-Slice's: a bop, on the steps it bops on (`bopEvery`). The song bops the icons by itself: this is for scripts that bop one
 	 * of their own.
 	 */
@@ -403,6 +424,11 @@ class HealthIcon extends FlxSprite
 	 */
 	public function playAnimation(name:String, restart:Bool = false):Void
 	{
+		if(!vsliceAnimated && animatedByScript())
+		{
+			if(animation.exists(name)) animation.play(name, restart);
+			return;
+		}
 		if(isAnimated)
 		{
 			var anim:String = (name == 'idle') ? 'normal' : name;
@@ -420,9 +446,20 @@ class HealthIcon extends FlxSprite
 		}
 	}
 
+	/**
+	 * If a V-Slice script gave the icon another picture with animations named like V-Slice's ("idle", "losing"...) over the one it had:
+	 * V-Slice plays them by itself, the script only adds them. Nothing did here, and the first frame of the whole spritesheet was shown.
+	 */
+	function animatedByScript():Bool
+	{
+		if(animation.exists(isAnimated ? 'normal' : char) || !animation.exists('idle')) return false;
+		// (a Psych mod's script animates it by itself, with names of its own)
+		return (states.PlayState.instance != null && states.PlayState.SONG != null && states.PlayState.SONG.vslice != null) || isVSliceIcon(char);
+	}
+
 	public function updateIconAnim(healthPercent:Float)
 	{
-		if (vsliceAnimated)
+		if (vsliceAnimated || animatedByScript())
 		{
 			vsliceState(healthPercent / 50);
 			return;

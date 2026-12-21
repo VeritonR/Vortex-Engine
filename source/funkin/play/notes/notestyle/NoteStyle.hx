@@ -438,7 +438,9 @@ class NoteStyle
 	public function applyToNote(note:objects.Note):Bool
 	{
 		if(note == null || note.noteData < 0) return false;
-		if(!(note.isSustainNote ? applyToHoldPiece(note) : applyToNoteHead(note))) return false;
+		var applied:Bool = false;
+		note.keepLineSize(() -> applied = note.isSustainNote ? applyToHoldPiece(note) : applyToNoteHead(note));
+		if(!applied) return false;
 		note.hasStyleLook = true;
 		return true;
 	}

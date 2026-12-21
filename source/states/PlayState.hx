@@ -2986,6 +2986,11 @@ public var cameraSpeed:Float = 1;
 			// (playerPosition() puts the player's half a screen to the right, which with Middlescroll is the middle:
 			// when the opponent is the one being played, that's the line that goes there)
 			if(ClientPrefs.data.middleScroll && playAsOpponent) babyArrow.x += played ? FlxG.width / 2 : -FlxG.width / 2;
+
+			// (the songs of V-Slice mods have theirs where V-Slice has them, 45 pixels to the left of Psych's: their scripts move one side
+			// to a place they know, and it went over the other side. Not with Middlescroll, which V-Slice doesn't have)
+			if(StrumNote.vsliceHitbox != null && !ClientPrefs.data.middleScroll && totalColumns == 4)
+				babyArrow.x = funkin.play.notes.Strumline.startingMiddle(i, player == 1) - babyArrow.width / 2;
 		}
 		StrumNote.vsliceHitbox = null;
 		layoutStrums(player);
@@ -3246,9 +3251,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	var freezeCamera:Bool = false;
 	var allowDebugKeys:Bool = true;
 
+	/**
+	 * Takes out of Flixel's list the tweens a script destroyed while they were ending (`twn.destroy()` in its own `onComplete`, like
+	 * a song's script does with its receptors). Destroying it takes its manager away, so the manager doesn't take it out when it
+	 * ends: it stays in the list without its fields, and the next `FlxTween.cancelTweensOf()` (the rating, the icons, the receptors)
+	 * stopped the game on a "Null Object Reference". On Psych it only stays there.
+	 */
+	static function dropDestroyedTweens():Void
+	{
+		@:privateAccess var list:Array<FlxTween> = FlxTween.globalManager._tweens;
+		var i:Int = list.length;
+		while (i-- > 0) if(list[i].manager == null) list.splice(i, 1);
+	}
+
 	override public function update(elapsed:Float)
 	{
 		backend.FrameProfile.start(); //(the parts of a frame, for the test tool's --perf)
+		dropDestroyedTweens();
 		#if DISCORD_ALLOWED updateDiscordScore(elapsed); #end
 		if (ClientPrefs.data.smoothHealthBar)
 		{
@@ -3275,6 +3294,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 		}
 		
+		if(funkin.play.PlayState.instance != null) funkin.play.PlayState.instance.syncScoreLayout();
 		guardPlayableStrums();
 		updateKeystrokes(elapsed);
 		backend.FrameProfile.mark('start');
@@ -3721,8 +3741,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 								killOffset = Math.max(killOffset, (funkin.util.Constants.HIT_WINDOW_MS + 100) * playbackRate);
 							if (Conductor.songPosition - daNote.strumTime > killOffset)
 							{
-								if (daNote.playable && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
-									noteMiss(daNote);
+								if (daNote.playable && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
+								{
+									if (!cpuControlled) noteMiss(daNote);
+									else botNoteMiss(daNote);
+								}
 
 								daNote.active = daNote.visible = false;
 								invalidateNote(daNote);
@@ -3938,6 +3961,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	override function draw()
 	{
+		#if HSCRIPT_ALLOWED
+		backend.VSliceScripts.drawStage(this);
+		#end
+
 		// (and again after the scripts' onUpdatePost, the last ones that could move them)
 		if(generatedMusic && backend.TouchControls.touchLayout()) backend.TouchControls.holdLayout(this);
 
@@ -4119,6 +4146,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         var bopP2:Float = iconP2.scale.x / iconP2.targetScale;
         if(iconP1.autoUpdate && !iconP1.positionsItself) iconP1.x = healthBar.barCenter + (150 * bopP1 - 150) / 2 - iconOffset;
         if(iconP2.autoUpdate && !iconP2.positionsItself) iconP2.x = healthBar.barCenter - (150 * bopP2) / 2 - iconOffset * 2;
+        if(SONG != null && SONG.vslice != null && healthBar.bgApart)
+        {
+            iconP1.followVSliceBar(healthBar, true);
+            iconP2.followVSliceBar(healthBar, false);
+        }
         // (V-Slice's icons of the scripts, the ones in the place of these too, place themselves: see HealthIcon.positionsItself)
         HealthIcon.placeOwnIcons();
     }
@@ -5532,11 +5564,24 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			callOnScripts('onMoveCamera', ['boyfriend']);
 	}
 	
+	// Both explicit FocusCamera events and section-only charts use the
+	// character's live point. A V-Slice stage already applied its offsets.
+	function focusCharacter(char:Character, offsetX:Float, offsetY:Float):Void
+	{
+		if(SONG != null && SONG.vslice != null)
+		{
+			var focus = char.cameraFocusPoint;
+			camFollow.setPosition(focus.x, focus.y);
+			return;
+		}
+		var center = char.getCameraCenter();
+		camFollow.setPosition(center.x + offsetX, center.y + offsetY);
+		center.put();
+	}
+
 	public function moveCameraToGirlfriend()
 	{
-		camFollow.setPosition(gf.getCameraCenter().x, gf.getCameraCenter().y);
-		camFollow.x += gf.cameraPosition[0] + girlfriendCameraOffset[0];
-		camFollow.y += gf.cameraPosition[1] + girlfriendCameraOffset[1];
+		focusCharacter(gf, gf.cameraPosition[0] + girlfriendCameraOffset[0], gf.cameraPosition[1] + girlfriendCameraOffset[1]);
 		tweenCamIn();
 	}
 
@@ -5546,17 +5591,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(isDad)
 		{
 			if(dad == null) return;
-			camFollow.setPosition(dad.getCameraCenter().x + 150, dad.getCameraCenter().y - 100);
-			camFollow.x += dad.cameraPosition[0] + opponentCameraOffset[0];
-			camFollow.y += dad.cameraPosition[1] + opponentCameraOffset[1];
+			focusCharacter(dad, 150 + dad.cameraPosition[0] + opponentCameraOffset[0], -100 + dad.cameraPosition[1] + opponentCameraOffset[1]);
 			tweenCamIn();
 		}
 		else
 		{
 			if(boyfriend == null) return;
-			camFollow.setPosition(boyfriend.getCameraCenter().x - 100, boyfriend.getCameraCenter().y - 100);
-			camFollow.x -= boyfriend.cameraPosition[0] - boyfriendCameraOffset[0];
-			camFollow.y += boyfriend.cameraPosition[1] + boyfriendCameraOffset[1];
+			focusCharacter(boyfriend, -100 - boyfriend.cameraPosition[0] + boyfriendCameraOffset[0], -100 + boyfriend.cameraPosition[1] + boyfriendCameraOffset[1]);
 
 			if (songName == 'tutorial' && cameraTwn == null && FlxG.camera.zoom != 1)
 			{
@@ -5676,6 +5717,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				campaignMisses += songMisses;
 				addToCampaignTallies();
 
+				// (what V-Slice scripts did to the songs after this one: they took one out, or put others there)
+				funkin.play.PlayStatePlaylist.keepUpcoming();
 				storyPlaylist.remove(storyPlaylist[0]);
 
 				if (storyPlaylist.length <= 0)
@@ -6852,6 +6895,16 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		healthForPlayer = false;
 	}
 
+	// With Bot Play, a note whose hit a V-Slice script called off (one that's made to be missed) is missed like on V-Slice: the scripts
+	// are told and the character misses it, it just costs nothing. (The bot's other notes are never missed)
+	function botNoteMiss(daNote:Note):Void
+	{
+		#if HSCRIPT_ALLOWED
+		if(daNote.isSustainNote || !daNote.extraData.exists('vsliceCancelled') || backend.VSliceScripts.onNoteMiss(daNote)) return;
+		missAnimations(daNote.noteData, daNote, 0);
+		#end
+	}
+
 	function noteMissPress(direction:Int = 1):Void //You pressed a key when there was no notes to press for this key
 	{
 		if(ClientPrefs.data.ghostTapping) return; //fuck it
@@ -6940,8 +6993,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		totalPlayed++;
 		RecalculateRating(true);
 
-		// play character anims
-		if(!playAnims) return;
+		if(playAnims) missAnimations(direction, note, lastCombo);
+	}
+
+	// Whoever missed plays the animation of it (and Girlfriend is sad about the combo that was lost)
+	function missAnimations(direction:Int, note:Note, lastCombo:Int):Void
+	{
 		var char:Character = playableCharacter;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;
 
@@ -6958,7 +7015,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			var dirIndex:Int = Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(direction))));
 			var animToPlay:String = singAnimations[dirIndex] + 'miss' + postfix;
-			if(!char.singByScript(dirIndex, true, postfix)) char.playAnim(animToPlay, true);
+			if((note == null || note.isSustainNote || !sungByScript(char, note, animToPlay)) && !char.singByScript(dirIndex, true, postfix)) char.playAnim(animToPlay, true);
 
 			if(char != gf && lastCombo > 5 && gf != null && gf.hasAnimation('sad'))
 			{
@@ -7149,7 +7206,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
                     if(!holdSingsAgain()) canPlay = false;
                 }
 
-                if(canPlay && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
+                if(canPlay && !sungByScript(char, note, animToPlay) && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
                     char.playAnim(animToPlay, true);
                 char.holdTimer = 0;
             }
@@ -7257,7 +7314,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						if(!holdSingsAgain()) canPlay = false;
 					}
 	
-					if(canPlay && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
+					if(canPlay && !sungByScript(char, note, animToPlay) && !char.singByScript(Std.int(Math.abs(Math.min(singAnimations.length-1, backend.ExtraKeys.animShape(note.noteData)))), false, note.animSuffix))
 						char.playAnim(animToPlay, true);
 					char.holdTimer = 0;
 
@@ -7541,8 +7598,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(iconP2.bopEvery == 4) iconP2.scale.set(1.2 * iconP2.targetScale, 1.2 * iconP2.targetScale);
 
 
-		iconP1.updateHitbox();
-		iconP2.updateHitbox();
+		// (not an icon whose script made it stop bopping: V-Slice leaves the size it has alone then)
+		if(iconP1.bopEvery != 0) iconP1.updateHitbox();
+		if(iconP2.bopEvery != 0) iconP2.updateHitbox();
 
 		characterBopper(curBeat);
 		vslicePropsBop(curBeat);
@@ -7970,6 +8028,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				break;
 			}
 		}
+		var made = buildNotePieces(strumTime, column, mustPress, sustainLength, noteType, singers);
+		// (in time order with the ones still to come: they're taken from the front as the song gets to them)
+		for (note in made)
+		{
+			var index:Int = 0;
+			while(index < unspawnNotes.length && unspawnNotes[index].strumTime <= note.strumTime) index++;
+			unspawnNotes.insert(index, note);
+		}
+		if(noteTypes != null && !noteTypes.contains(noteType)) noteTypes.push(noteType); //(the list is let go once the song is made)
+		return made[0];
+	}
+
+	// Script-controlled strumlines use the same hold geometry without adding
+	// their notes to the chart's input, scoring or opponent hit queues.
+	@:allow(funkin.play.notes.ScriptStrumlineGroup)
+	function buildNotePieces(strumTime:Float, column:Int, mustPress:Bool, sustainLength:Float, noteType:String, ?singers:String):Array<Note>
+	{
 		var made:Array<Note> = [];
 		var swagNote:Note = new Note(strumTime, column, null);
 		swagNote.mustPress = mustPress;
@@ -8005,15 +8080,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			oldNote = sustainNote;
 		}
 
-		// (in time order with the ones still to come: they're taken from the front as the song gets to them)
-		for (note in made)
-		{
-			var index:Int = 0;
-			while(index < unspawnNotes.length && unspawnNotes[index].strumTime <= note.strumTime) index++;
-			unspawnNotes.insert(index, note);
-		}
-		if(noteTypes != null && !noteTypes.contains(noteType)) noteTypes.push(noteType); //(the list is let go once the song is made)
-		return swagNote;
+		return made;
 	}
 
 	// "Change Character" with the tag of an extra character: that one changes. False if it's not one's tag
@@ -8052,6 +8119,16 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	// pose while it's held, like V-Slice's: its "-hold" animation comes on by itself when the first one is over
 	inline function holdSingsAgain():Bool
 		return SONG == null || SONG.vslice == null;
+
+	// If a V-Slice character sang the note by itself, when its script was told about it
+	inline function sungByScript(char:Character, note:Note, name:String):Bool
+	{
+		#if HSCRIPT_ALLOWED
+		return backend.VSliceScripts.alreadySang(char, note, name);
+		#else
+		return false;
+		#end
+	}
 
 	// The extra characters that sing a note sing it, the way the main ones do (long notes keep the pose going)
 	function extraHey(extra:ExtraCharacter, duration:Float):Bool

@@ -410,13 +410,14 @@ class StageData {
 						{
 							var indices:Array<Int> = anim.indices;
 							var hasIndices:Bool = (indices != null && indices.length > 0);
+							var rate:Float = (anim.fps != null) ? anim.fps : 0;
 							if(anim.symbol == true)
 							{
-								if(hasIndices) prop.atlas.player.addBySymbolIndices(anim.anim, anim.name, indices, 0, anim.loop == true);
-								else prop.atlas.player.addBySymbol(anim.anim, anim.name, 0, anim.loop == true);
+								if(hasIndices) prop.atlas.player.addBySymbolIndices(anim.anim, anim.name, indices, rate, anim.loop == true);
+								else prop.atlas.player.addBySymbol(anim.anim, anim.name, rate, anim.loop == true);
 							}
-							else if(hasIndices) prop.atlas.player.addByFrameLabelIndices(anim.anim, anim.name, indices, 0, anim.loop == true);
-							else prop.atlas.player.addByFrameLabel(anim.anim, anim.name, 0, anim.loop == true);
+							else if(hasIndices) prop.atlas.player.addByFrameLabelIndices(anim.anim, anim.name, indices, rate, anim.loop == true);
+							else prop.atlas.player.addByFrameLabel(anim.anim, anim.name, rate, anim.loop == true);
 						}
 
 						var first:String = data.firstAnimation;

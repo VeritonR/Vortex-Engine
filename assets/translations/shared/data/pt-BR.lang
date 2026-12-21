@@ -47,6 +47,7 @@ chart_test_health: "Vida: {1}%"
 chart_test_zoom: "Zoom: {1} (HUD: {2})"
 chart_test_stage: "Cenário: {1}"
 blueballed: "Broxadas: {1}"
+pause_artist: "Artista: {1}"
 
 // Main Menu
 images/mainmenu/menu_story_mode: "images/pt-BR/mainmenu/menu_story_mode"

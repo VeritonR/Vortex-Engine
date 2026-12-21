@@ -388,6 +388,7 @@ class StrumNote extends FlxSprite
 
 	function hasPrefix(prefix:String):Bool
 	{
+		if(frames == null) return false; //(a script left it with no picture, before putting its own)
 		var found:Array<flixel.graphics.frames.FlxFrame> = [];
 		@:privateAccess animation.findByPrefix(found, prefix);
 		return found.length > 0;

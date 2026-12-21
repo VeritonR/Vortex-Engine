@@ -607,6 +607,7 @@ class Character extends FlxSprite
 	public function resetCharacter(resetCamera:Bool = true):Void
 	{
 		if(homePosition != null) setPosition(homePosition.x, homePosition.y);
+		if(resetCamera) resetCameraFocusPoint();
 
 		specialAnim = false;
 		holdTimer = 0;
@@ -760,6 +761,9 @@ class Character extends FlxSprite
 		if(suffix.length > 0 && !suffix.startsWith('-')) suffix = '-' + suffix;
 
 		var name:String = names[index] + (miss ? 'miss' : '') + suffix;
+		// (a suffix the character has no animation for is left out, like V-Slice's `correctAnimationName()`)
+		if(suffix.length > 0)
+			while (!hasAnimation(name) && name.lastIndexOf('-') > 0) name = name.substr(0, name.lastIndexOf('-'));
 		if(!hasAnimation(name) || animationBlocked(name)) return;
 
 		playAnim(name, true);
@@ -965,8 +969,6 @@ class Character extends FlxSprite
 		return data != null && data.numFrames > 1;
 	}
 
-	public function resetCameraFocusPoint():Void {}
-
 	/**
 	 * The offsets of the animations as V-Slice has them: counted before the character's scale and the offsets of its file.
 	 */
@@ -1072,12 +1074,16 @@ class Character extends FlxSprite
 
 	override function set_x(value:Float):Float
 	{
-		return scriptSets('set_x', value) ? x : super.set_x(value);
+		if(scriptSets('set_x', value)) return x;
+		if(scriptFocus != null) scriptFocus.x += value - x;
+		return super.set_x(value);
 	}
 
 	override function set_y(value:Float):Float
 	{
-		return scriptSets('set_y', value) ? y : super.set_y(value);
+		if(scriptSets('set_y', value)) return y;
+		if(scriptFocus != null) scriptFocus.y += value - y;
+		return super.set_y(value);
 	}
 
 	override function set_angle(value:Float):Float
@@ -1140,31 +1146,38 @@ class Character extends FlxSprite
 		return (_lastPlayedAnimation != null) ? _lastPlayedAnimation : '';
 	}
 
-	/**
-	 * Where the camera goes when it's on this character, without the stage's own offsets.
-	 */
+	// V-Slice scripts can hold this point and move it independently of the
+	// character. Reset it in place, and carry it along when x or y changes.
+	var scriptFocus:FlxPoint;
 	public var cameraFocusPoint(get, never):FlxPoint;
 	function get_cameraFocusPoint():FlxPoint
 	{
-		var game:PlayState = PlayState.instance;
-		var point:FlxPoint = getCameraCenter();
-		if(game != null && this == game.gf)
-		{
-			point.x += cameraPosition[0] + game.girlfriendCameraOffset[0];
-			point.y += cameraPosition[1] + game.girlfriendCameraOffset[1];
-			return point;
-		}
+		if(scriptFocus == null) resetStageCameraFocus();
+		return scriptFocus;
+	}
 
-		// the same PlayState does when it moves the camera to the player or to the opponent
-		var stageOffset:Array<Float> = (game == null) ? null : (isPlayer ? game.boyfriendCameraOffset : game.opponentCameraOffset);
-		point.x += isPlayer ? -100 - cameraPosition[0] : 150 + cameraPosition[0];
-		point.y += -100 + cameraPosition[1];
-		if(stageOffset != null)
-		{
-			point.x += stageOffset[0];
-			point.y += stageOffset[1];
-		}
-		return point;
+	public function resetCameraFocusPoint():Void
+	{
+		var point:FlxPoint = getCameraCenter();
+		if(homePosition != null) point.add(homePosition.x - x, homePosition.y - y);
+		if(scriptFocus == null) scriptFocus = FlxPoint.get();
+		// VSliceConvert negates the player's horizontal offset for Psych.
+		scriptFocus.set(point.x + (isPlayer ? -cameraPosition[0] : cameraPosition[0]), point.y + cameraPosition[1]);
+		point.put();
+	}
+
+	public function resetStageCameraFocus():Void
+	{
+		resetCameraFocusPoint();
+		var game = PlayState.instance;
+		if(game == null) return;
+		// The converted stage offsets already compensate for Psych's default framing.
+		if(this == game.gf || characterType == 'gf')
+			scriptFocus.add(game.girlfriendCameraOffset[0], game.girlfriendCameraOffset[1]);
+		else if(isPlayer)
+			scriptFocus.add(game.boyfriendCameraOffset[0] - 100, game.boyfriendCameraOffset[1] - 100);
+		else if(this == game.dad || characterType == 'dad')
+			scriptFocus.add(game.opponentCameraOffset[0] + 150, game.opponentCameraOffset[1] - 100);
 	}
 
 	/**
@@ -1640,6 +1653,10 @@ class Character extends FlxSprite
 
 	override function updateHitbox():Void
 	{
+		#if HSCRIPT_ALLOWED
+		if(scriptOverrides != null && scriptOverrides.contains('updateHitbox') && backend.VSliceScripts.callOverride(this, 'updateHitbox')) return;
+		#end
+
 		var box:flixel.math.FlxRect = (cornerPosition && isAnimateAtlas) ? getAtlasBox() : null;
 		if(!cornerPosition || (isAnimateAtlas && box == null))
 		{
@@ -1661,6 +1678,40 @@ class Character extends FlxSprite
 
 		// The sprite's own offset has the animation's, this goes on top of it (an atlas is moved by it instead: see `copyAtlasValues()`)
 		if(!isAnimateAtlas) offset.add(hitboxOffsetX - lastX, hitboxOffsetY - lastY);
+	}
+
+	/**
+	 * For a V-Slice script with its own `updateHitbox()`, which is attached when the character already has its size: gives it the one
+	 * it would have on V-Slice, where the script is there from the start. Many mods made from Psych's turn the function off
+	 * (`override function updateHitbox() { return; }`): the size stays the one of the first frame of the spritesheet, unscaled, and
+	 * the stage's places and the camera (which looks at the middle of the character) were made for that.
+	 */
+	public function remakeScriptedBox():Void
+	{
+		if(!cornerPosition || isAnimateAtlas || frames == null || frames.frames.length == 0) return;
+
+		var oldWidth:Float = width;
+		var oldHeight:Float = height;
+
+		// what giving the sprite its spritesheet leaves
+		var first:flixel.graphics.frames.FlxFrame = frames.frames[0];
+		offset.subtract(hitboxOffsetX, hitboxOffsetY);
+		hitboxOffsetX = 0;
+		hitboxOffsetY = 0;
+		width = Std.int(first.sourceSize.x);
+		height = Std.int(first.sourceSize.y);
+		origin.set(width * 0.5, height * 0.5);
+		updateHitbox();
+
+		// (already on its place, which is by its feet: see PlayState's `positionCharacterByFeet()`)
+		if(focusOffset == null) return;
+		var moveX:Float = (oldWidth - width) / 2;
+		var moveY:Float = oldHeight - height;
+		if(homePosition != null) homePosition.add(moveX, moveY);
+		x += moveX;
+		y += moveY;
+		focusOffset.set(width / 2, height / 2);
+		if(scriptFocus != null) resetStageCameraFocus();
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1848,6 +1899,7 @@ class Character extends FlxSprite
 		atlas = FlxDestroyUtil.destroy(atlas);
 		mainAtlas = null;
 		atlasOrigin = FlxDestroyUtil.put(atlasOrigin);
+		scriptFocus = FlxDestroyUtil.put(scriptFocus);
 		super.destroy();
 	}
 	#end

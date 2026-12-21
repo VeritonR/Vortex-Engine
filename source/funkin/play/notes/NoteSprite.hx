@@ -208,7 +208,12 @@ class NoteSprite
 	function set_x(value:Float):Float
 	{
 		if(!ownNote)
-			note.copyX = false;
+		{
+			// (put in the middle of its lane, where V-Slice's strumline puts it: that's where it goes by itself, and it stays with it)
+			var line:Strumline = parentStrumline;
+			note.copyX = line != null && line.isLanePlace(value, note.noteData, note.width, false);
+			note.followedX = note.copyX ? value : Math.NaN; //(not somewhere else than where it went by itself, see `Note.followStrumNote()`)
+		}
 
 		return note.x = value;
 	}
@@ -255,8 +260,27 @@ class NoteSprite
 	function get_cameras():Array<FlxCamera> return note.cameras;
 	function set_cameras(value:Array<FlxCamera>):Array<FlxCamera> return note.cameras = value;
 
+	/**
+	 * The strumline the note is on.
+	 */
+	public var parentStrumline(get, default):Strumline = null;
+	function get_parentStrumline():Strumline
+		return (parentStrumline != null || ownNote) ? parentStrumline : Strumline.ofNote(note);
+
 	public var scale(get, never):FlxPoint;
 	function get_scale():FlxPoint return note.scale;
+
+	/**
+	 * After changing its `scale`, like on any sprite: the note stays in the middle of its lane.
+	 */
+	public function updateHitbox():Void
+	{
+		if(ownNote) note.updateHitbox();
+		else note.updateCentered();
+	}
+
+	public function centerOffsets(adjustPosition:Bool = false):Void note.centerOffsets(adjustPosition);
+	public function centerOrigin():Void note.centerOrigin();
 
 	public var offset(get, never):FlxPoint;
 	function get_offset():FlxPoint return note.offset;

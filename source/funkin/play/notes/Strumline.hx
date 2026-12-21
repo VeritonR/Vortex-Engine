@@ -30,18 +30,27 @@ class Strumline
 	inline function get_game():states.PlayState
 		return detached ? null : states.PlayState.instance;
 
-	/*
-	 * A strumline a script makes for itself (`new Strumline(noteStyle, isPlayer)`, IndieCross' third singer on Bonedoggle): the engine
-	 * has no receptors of its own for it, so it has none and nothing done to it reaches the song's. It was the real one of that side
-	 * (moving it to where the script hides its own took one side's receptors off the screen).
-	 */
+	// A script's new line is independent until it explicitly replaces a chart side.
 	var detached:Bool = false;
+	@:allow(funkin.play.PlayState)
+	var display:ScriptStrumlineGroup;
+
+	function releaseDisplay():Void
+	{
+		if(display == null) return;
+		var state = states.PlayState.instance;
+		if(state != null && state.members != null && state.members.contains(display)) state.remove(display, true);
+		if(display.members != null) display.destroy();
+		display = null;
+	}
 
 	// Scripts can replace a side with a subclass, even in botplay. The chart
 	// side owns the receptors and notes independently of who controls them.
 	@:allow(funkin.play.PlayState)
 	function attachToSide(player:Bool):Void
 	{
+		releaseDisplay();
+		placeX = placeY = null;
 		@:bypassAccessor isPlayer = player;
 		detached = false;
 		_noteData = null;
@@ -50,6 +59,7 @@ class Strumline
 
 	public function destroy():Void
 	{
+		releaseDisplay();
 		detached = true;
 		_noteData = null;
 		noteDataOf = null;
@@ -62,7 +72,7 @@ class Strumline
 	// the ones a script hid by itself (`for (part in opponentStrumline.members) part.visible = false`, the LE SSERAFIM stage's)
 	var hidHere:Array<Bool> = [];
 
-	public function new(isPlayer:Dynamic, ?playerOfStyle:Dynamic)
+	public function new(isPlayer:Dynamic, ?playerOfStyle:Dynamic, ?speed:Float)
 	{
 		if(Std.isOfType(isPlayer, Bool)) this.isPlayer = isPlayer;
 		else
@@ -70,6 +80,20 @@ class Strumline
 			// (V-Slice's own arguments: a note style, then if it's the player's)
 			detached = true;
 			this.isPlayer = (playerOfStyle == true);
+			currentStyle = Std.downcast(isPlayer, funkin.play.notes.notestyle.NoteStyle);
+			ownSpeed = speed;
+			if(states.PlayState.instance != null)
+			{
+				display = new ScriptStrumlineGroup(this);
+				styleReceptors();
+				placeX = placeY = 0;
+				display.receptors.setPlace(0, 0);
+				for(i => strum in strums)
+				{
+					strum.setPosition(i * NOTE_SPACING + MIDDLE_X - strum.width / 2, MIDDLE_Y - strum.height / 2);
+					strum.setHome();
+				}
+			}
 		}
 	}
 
@@ -81,6 +105,11 @@ class Strumline
 	public function hitNote(sprite:Dynamic, removeNote:Bool = true):Void
 	{
 		var note:objects.Note = noteOf(sprite);
+		if(display != null)
+		{
+			display.hit(note, removeNote);
+			return;
+		}
 		if(note == null || game == null) return;
 		playConfirm(note.noteData);
 
@@ -113,6 +142,13 @@ class Strumline
 	 */
 	public function applyNoteData(data:Array<Dynamic>):Void
 	{
+		if(display != null && data != null)
+		{
+			display.clearNotes();
+			_noteData = [for(item in data) if(item != null) cast item];
+			haxe.ds.ArraySort.sort(_noteData, (a, b) -> Reflect.compare(a.time, b.time));
+			return;
+		}
 		if(game == null || data == null) return;
 		var wanted:Map<String, Bool> = [];
 		for (item in data)
@@ -189,6 +225,7 @@ class Strumline
 	public var nextNoteIndex(get, set):Int;
 	function get_nextNoteIndex():Int
 	{
+		if(display != null) return display.next;
 		var list = noteData;
 		if(game == null) return list.length;
 		var next:Float = Math.POSITIVE_INFINITY;
@@ -211,7 +248,11 @@ class Strumline
 		return low;
 	}
 	// (here the notes come by themselves when it's their time: it can't be moved)
-	function set_nextNoteIndex(value:Int):Int return value;
+	function set_nextNoteIndex(value:Int):Int
+	{
+		if(display != null) display.next = Std.int(Math.max(0, Math.min(noteData.length, value)));
+		return value;
+	}
 
 	static inline function noteKey(time:Float, direction:Int):String
 		return Math.round(time * 10) + ':' + direction;
@@ -229,7 +270,7 @@ class Strumline
 	 */
 	public var strumlineNotes(get, never):FlxTypedGroup<StrumNote>;
 	function get_strumlineNotes():FlxTypedGroup<StrumNote>
-		return (game == null) ? null : (isPlayer ? game.playerStrums : game.opponentStrums);
+		return display != null ? display.receptors : (game == null) ? null : (isPlayer ? game.playerStrums : game.opponentStrums);
 
 	// (the receptors, for the engine's own use)
 	var strums(get, never):Array<StrumNote>;
@@ -287,6 +328,7 @@ class Strumline
 	var notesPart:NoteList = null;
 	function get_notes():Dynamic
 	{
+		if(display != null) return display.heads;
 		var found:Array<Dynamic> = [];
 		if(game != null && game.notes != null)
 			for (note in game.notes.members)
@@ -328,6 +370,11 @@ class Strumline
 	 */
 	public function killNote(sprite:Dynamic):Void
 	{
+		if(display != null)
+		{
+			display.discard(noteOf(sprite));
+			return;
+		}
 		var note:objects.Note = Std.downcast(sprite, objects.Note);
 		if(note == null)
 		{
@@ -376,6 +423,8 @@ class Strumline
 		if(hidden) note.multAlpha = 0;
 		else if(note.isSustainNote && holdAlpha != 1) note.multAlpha = holdAlpha;
 		else if(!note.isSustainNote && noteAlpha != 1) note.multAlpha = noteAlpha;
+
+		if(!note.isSustainNote) noteBuilt(note);
 	}
 
 	/**
@@ -492,6 +541,8 @@ class Strumline
 	 */
 	public function apply():Void
 	{
+		if(scalePending && strums.length > 0) strumlineScaleChanged(strumlineScale);
+
 		// the notes that are already on the screen go along
 		if(game != null && game.notes != null)
 			for (note in game.notes.members)
@@ -567,8 +618,26 @@ class Strumline
 				strum.x += change;
 				strum.moveHome(change, 0); //(its notes go with the whole strumline, like V-Slice's group)
 			}
-		if(strums.length > 0) placeX = value;
+		if(strums.length > 0)
+		{
+			placeX = value;
+			movePartsX(change);
+		}
 		return value;
+	}
+
+	// What else is in V-Slice's group and goes with it: the receptors' own place, and the notes a script put somewhere else on it
+	function movePartsX(change:Float):Void
+	{
+		if(change == 0) return;
+		var group:objects.StrumGroup = Std.downcast(strumlineNotes, objects.StrumGroup);
+		if(group != null) group.movedWithLine(change, 0);
+		for (note in sideNotes())
+		{
+			if(!note.copyX) note.x += change;
+			for (piece in note.tail)
+				if(piece != null && piece.exists && !piece.copyX) piece.x += change;
+		}
 	}
 
 	// Middlescroll is the engine's, V-Slice has none: its mods' scripts put the strumlines where they go on V-Slice, which for the
@@ -615,6 +684,7 @@ class Strumline
 			strum.moveHome(strum.x - before, 0);
 		}
 		middleGathered = gathered;
+		movePartsX(value - x);
 		placeX = value;
 		return true;
 	}
@@ -660,7 +730,12 @@ class Strumline
 				strum.y += change;
 				strum.moveHome(0, change);
 			}
-		if(strums.length > 0) placeY = value;
+		if(strums.length > 0)
+		{
+			placeY = value;
+			var group:objects.StrumGroup = Std.downcast(strumlineNotes, objects.StrumGroup);
+			if(group != null) group.movedWithLine(0, change);
+		}
 		return value;
 	}
 
@@ -684,6 +759,12 @@ class Strumline
 	 */
 	public function clean():Void
 	{
+		if(display != null)
+		{
+			display.clearNotes();
+			for(i in 0...strums.length) playStatic(i);
+			return;
+		}
 		if(game == null) return;
 		if(game.notes != null)
 			for (note in [for (note in game.notes.members) if(note != null && note.mustPress == isPlayer) note])
@@ -733,12 +814,19 @@ class Strumline
 	public static final DIRECTIONS:Array<Int> = [0, 1, 2, 3];
 	public static final STRUMLINE_SIZE:Int = 104;
 	public static final NOTE_SPACING:Int = 112;
+	public static final NUDGE:Float = 2.0;
 	public static final INITIAL_OFFSET:Float = -0.275 * STRUMLINE_SIZE;
 
 	// V-Slice's receptor is 235x230 at 0.7 (its first frame) from `INITIAL_OFFSET` to the right of its place: where its middle is.
 	// (after the values it's made from: the static values are set in the order they're written, before them it's 0)
 	static final MIDDLE_X:Float = INITIAL_OFFSET + 235 * 0.7 / 2;
 	static final MIDDLE_Y:Float = 230 * 0.7 / 2;
+
+	/**
+	 * Where the middle of a side's receptor is when a song starts, on V-Slice.
+	 */
+	public static function startingMiddle(index:Int, player:Bool):Float
+		return (player ? FlxG.width / 2 : 0) + funkin.util.Constants.STRUMLINE_X_OFFSET + index * NOTE_SPACING + MIDDLE_X;
 
 	public var width(get, never):Float;
 	function get_width():Float
@@ -759,7 +847,7 @@ class Strumline
 		var layout = (group != null) ? group.touchLayout : null;
 		if(layout == null || layout == touchPlaced) return;
 		touchPlaced = layout;
-		strumlineScale.set(layout.scale, layout.scale);
+		setScaleQuietly(layout.scale);
 		noteSpacingScale = layout.spacing;
 		placeX = layout.left;
 	}
@@ -803,7 +891,11 @@ class Strumline
 	// part of it in `multSpeed`, on top of the one the note had
 	public var scrollSpeed(get, set):Float;
 	var ownSpeed:Null<Float> = null;
-	function get_scrollSpeed():Float return (ownSpeed != null) ? ownSpeed : ((game != null) ? game.songSpeed : 1);
+	function get_scrollSpeed():Float
+	{
+		var state = display != null ? states.PlayState.instance : game;
+		return ownSpeed != null ? ownSpeed : (state != null ? state.songSpeed : 1);
+	}
 	function set_scrollSpeed(value:Float):Float
 	{
 		ownSpeed = value;
@@ -845,6 +937,7 @@ class Strumline
 	var holdNotesPart:NoteList = null;
 	function get_holdNotes():Dynamic
 	{
+		if(display != null) return display.holds;
 		// (by the side of the chart, like the health scripts get: with Play as Opponent "the opponent's" receptors are the computer's,
 		// but its long notes are the dad's, which a mod drains Boyfriend's health with while they're held. See funkin.play.PlayState.health)
 		var side:Bool = (game != null && game.playAsOpponent) ? !isPlayer : isPlayer;
@@ -883,6 +976,7 @@ class Strumline
 	function set_cameras(value:Array<FlxCamera>):Array<FlxCamera>
 	{
 		customCameras = value;
+		if(display != null) display.cameras = value;
 		for (strum in strums)
 			if(strum != null)
 			{
@@ -940,7 +1034,12 @@ class Strumline
 		return _scale;
 	}
 
-	public var zIndex:Int = 0;
+	public var zIndex(default, set):Int = 0;
+	function set_zIndex(value:Int):Int
+	{
+		if(display != null) display.zIndex = value;
+		return zIndex = value;
+	}
 
 	// What the receptors do when the keys are used
 	public function playStatic(direction:Dynamic):Void playOn(direction, 'static');
@@ -967,7 +1066,7 @@ class Strumline
 			var restY:Float = strum.y;
 			strum.y -= 10;
 			strum.alpha = 0;
-			FlxTween.tween(strum, {y: restY, alpha: 1}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)});
+			FlxTween.tween(strum, {y: restY, alpha: baseAlpha()}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)});
 		}
 	}
 
@@ -991,8 +1090,126 @@ class Strumline
 	 */
 	public var noteSpacingScale(default, null):Float = 1;
 
-	// (what V-Slice makes the receptors smaller with on phones, and its time to tap without a note there: nothing here)
-	public var strumlineScale(default, null):FlxPoint = FlxPoint.get(1, 1);
+	/**
+	 * V-Slice's size of the strumline: changing it (a script's tween, on its `x` and `y`) resizes the receptors and spaces them again,
+	 * and the notes that come in after take it (see `strumlineScaleCallback()`, which scripts' own strumlines replace to have the notes
+	 * on the screen and the long notes go along). The touch layout's own size stays, like its place (see `touchPlace()`).
+	 */
+	public var strumlineScale(get, null):FlxPoint;
+	function get_strumlineScale():FlxPoint
+	{
+		if(strumlineScale == null)
+		{
+			strumlineScale = new flixel.math.FlxPoint.FlxCallbackPoint(strumlineScaleChanged);
+			setScaleQuietly(1);
+		}
+		return strumlineScale;
+	}
+	var scalePending:Bool = false;
+	var settingScale:Bool = false;
+
+	function strumlineScaleChanged(scale:FlxPoint):Void
+	{
+		if(settingScale) return;
+		if(touchPlaced != null || backend.TouchControls.touchLayout())
+		{
+			if(touchPlaced != null) setScaleQuietly(touchPlaced.scale);
+			return;
+		}
+		// (the receptors are only made when the countdown starts: see `apply()`)
+		scalePending = strums.length == 0;
+		if(scalePending) return;
+		if(placeX == null) placeX = averagePlace(true); //(its place is worked out from receptors that aren't spaced out yet)
+		if(placeY == null) placeY = averagePlace(false);
+
+		#if HSCRIPT_ALLOWED
+		if(backend.VSliceScripts.callOverride(this, 'strumlineScaleCallback', [scale])) return;
+		#end
+		strumlineScaleCallback(scale);
+	}
+
+	function setScaleQuietly(value:Float):Void
+	{
+		settingScale = true;
+		strumlineScale.set(value, value);
+		settingScale = false;
+	}
+
+	/**
+	 * V-Slice's: what's done when `strumlineScale` changes. The notes on the screen keep the size they came in with.
+	 */
+	@:keep function strumlineScaleCallback(scale:FlxPoint):Void
+	{
+		for (strum in strums)
+		{
+			if(strum == null) continue;
+			var look:Float = (strum.lookScale > 0) ? strum.lookScale : 0.7;
+			strum.scale.set(look * scale.x, look * scale.y);
+		}
+		setNoteSpacing(noteSpacingScale);
+	}
+
+	/**
+	 * V-Slice's: a note and a long note are made with the look and the size they have on this strumline. The engine makes them itself:
+	 * these give them the size, and a script's version of them (`override function buildHoldNoteSprite()`) is done when they come in.
+	 */
+	@:keep public function buildNoteSprite(data:funkin.data.song.SongData.SongNoteData):NoteSprite
+	{
+		var note:objects.Note = (building != null) ? building : noteFor(data);
+		if(note == null) return null;
+		if(note.touchScale == 1 && !note.touchMiniMode) note.setLineSize(strumlineScale.x, strumlineScale.y);
+		return NoteSprite.get(note);
+	}
+
+	@:keep public function buildHoldNoteSprite(data:funkin.data.song.SongData.SongNoteData):SustainTrail
+	{
+		var note:objects.Note = (building != null) ? building : noteFor(data);
+		return (note != null) ? SustainTrail.get(note) : null;
+	}
+
+	/**
+	 * The strumline of the song a note is on.
+	 */
+	public static function ofNote(note:objects.Note):Strumline
+	{
+		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(facade == null || note == null) return null;
+		return note.mustPress ? facade.chartPlayerStrumline : facade.chartOpponentStrumline;
+	}
+
+	// The note that's coming in, while its size is being given
+	var building:objects.Note = null;
+
+	@:allow(funkin.play.notes.ScriptStrumlineGroup)
+	function noteBuilt(note:objects.Note):Void
+	{
+		var sprite:NoteSprite = NoteSprite.get(note);
+		building = note;
+		sprite.parentStrumline = this;
+		if(!runsOverride('buildNoteSprite', sprite.noteData)) buildNoteSprite(sprite.noteData);
+		if(note.tail != null && note.tail.length > 0)
+		{
+			SustainTrail.get(note).parentStrumline = this;
+			runsOverride('buildHoldNoteSprite', sprite.noteData);
+		}
+		building = null;
+	}
+
+	inline function runsOverride(name:String, data:funkin.data.song.SongData.SongNoteData):Bool
+		return #if HSCRIPT_ALLOWED backend.VSliceScripts.callOverride(this, name, [data]) #else false #end;
+
+	/**
+	 * Where V-Slice puts a note (or a long note) that wide on this strumline: a script that puts one there has it where the engine does.
+	 */
+	@:allow(funkin.play.notes.NoteSprite)
+	@:allow(funkin.play.notes.SustainTrail)
+	function isLanePlace(x:Float, direction:Int, width:Float, hold:Bool):Bool
+	{
+		var place:Float = this.x + getXPos(direction) + (STRUMLINE_SIZE - width) / 2;
+		if(!hold) place -= NUDGE;
+		return Math.abs(x - place) < 1;
+	}
+
 	public var ghostTapTimer:Float = 0;
 
 	/**
@@ -1037,13 +1254,6 @@ class Strumline
 		// (the touch layout keeps the receptors' size: the scale scripts read stays the one they have, see touchPlace())
 		if(backend.TouchControls.touchLayout()) return;
 		strumlineScale.set(scale, scale);
-		for (strum in strums)
-		{
-			if(strum == null) continue;
-			var look:Float = (strum.lookScale > 0) ? strum.lookScale : 0.7;
-			strum.scale.set(look * scale, look * scale);
-		}
-		setNoteSpacing(noteSpacingScale);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1053,6 +1263,7 @@ class Strumline
 	// The side's notes on the screen (not their long notes' pieces)
 	function sideNotes():Array<objects.Note>
 	{
+		if(display != null) return [for(sprite in display.heads.members) if(sprite.note.alive) sprite.note];
 		var found:Array<objects.Note> = [];
 		if(game != null && game.notes != null)
 			for (note in game.notes.members)
@@ -1112,6 +1323,8 @@ class Strumline
 
 	function noteFor(target:funkin.data.song.SongData.SongNoteData):objects.Note
 	{
+		if(display != null)
+			for(sprite in display.heads.members) if(sprite.noteData == target) return sprite.note;
 		if(target == null || game == null) return null;
 		for (list in [(game.notes != null) ? game.notes.members : [], game.unspawnNotes])
 			for (note in list)
@@ -1124,6 +1337,13 @@ class Strumline
 	 */
 	public function addNoteData(note:funkin.data.song.SongData.SongNoteData, sort:Bool = true):Void
 	{
+		if(display != null && note != null)
+		{
+			var index = noteData.length;
+			if(sort) while(index > display.next && noteData[index-1].time > note.time) index--;
+			noteData.insert(index, note);
+			return;
+		}
 		if(note == null || game == null) return;
 		var kind:String = (note.kind != null && note.kind.length > 0 && note.kind != 'normal') ? backend.VSliceConvert.psychNoteType(note.kind) : '';
 		var made:objects.Note = game.spawnNote(note.time, note.data % backend.ExtraKeys.keyCount, isPlayer, note.length, kind);
@@ -1279,14 +1499,21 @@ class Strumline
 
 		var group:objects.StrumGroup = Std.downcast(strumlineNotes, objects.StrumGroup);
 		if(group == null) return;
+		var splitLanes:Bool = display == null && game != null && ClientPrefs.data.middleScroll && isPlayer == game.playAsOpponent && !middleGathered;
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;
 			var beforeX:Float = strum.x;
 			var beforeY:Float = strum.y;
-			strum.x = group.x + getXPos(index) + INITIAL_OFFSET;
+			// (the side Middlescroll splits in two stays at both sides of the screen)
+			if(!splitLanes) strum.x = group.x + getXPos(index) + INITIAL_OFFSET;
 			strum.y = group.y;
-			if(noteStyle != null) noteStyle.applyStrumlineOffsets(strum);
+			if(noteStyle != null)
+			{
+				var offsets:Array<Float> = noteStyle.getStrumlineOffsets();
+				if(!splitLanes) strum.x += offsets[0];
+				strum.y += offsets[1];
+			}
 			strum.moveHome(strum.x - beforeX, strum.y - beforeY); //(on V-Slice the notes are spaced that way too)
 		}
 	}
@@ -1309,8 +1536,9 @@ class Strumline
 	public function playNoteHoldCover(holdNote:Dynamic):Void
 	{
 		var trail:SustainTrail = Std.downcast(holdNote, SustainTrail);
-		if(trail == null || game == null || game.grpHoldCovers == null || !showNotesplash) return;
-		game.grpHoldCovers.noteHit(trail.parentNote, getByDirection(trail.noteDirection), isPlayer);
+		var state = display != null ? states.PlayState.instance : game;
+		if(trail == null || state == null || state.grpHoldCovers == null || !showNotesplash) return;
+		state.grpHoldCovers.noteHit(trail.parentNote, getByDirection(trail.noteDirection), isPlayer);
 	}
 
 	// ------------------------------------------------------------------------------------------
