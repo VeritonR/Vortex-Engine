@@ -139,6 +139,8 @@ class PsychUIBox extends FlxSpriteGroup
 					{
 						if(selectedTab != tab)
 						{
+							// (a field of the tab that goes away isn't updated anymore: it kept the keys, and every shortcut stopped working)
+							PsychUIInputText.focusOn = null;
 							isMinimized = false;
 							_ignoreTabUpdate = true;
 						}

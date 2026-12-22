@@ -168,7 +168,9 @@ class CharacterUnlockState extends MusicBeatState
       #else
       funkin.FunkinMemory.purgeCache(true);
       #end
-      FlxG.switchState(() -> nextState);
+      // VORTEX ENGINE: a mod's own menu in the place of the engine's
+      final next = #if HSCRIPT_ALLOWED psychlua.StateScripts.menuFor(nextState) #else nextState #end;
+      FlxG.switchState(() -> next);
     });
   }
 }

@@ -24,6 +24,7 @@ import openfl.events.IOErrorEvent;
 import psychlua.ModchartSprite;
 import flash.net.FileFilter;
 
+import states.editors.content.FileDialogHandler;
 import states.editors.content.Prompt;
 import states.editors.content.PreloadListSubState;
 import states.editors.content.EditorMusic;
@@ -46,8 +47,14 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	var UI_box:PsychUIBox;
 	var spriteList_box:PsychUIBox;
 	var stageSprites:Array<StageEditorMetaSprite> = [];
-	public function new(stageToLoad:String = 'stage', cachedJson:StageFile = null)
+	/** Opened from the chart editor, to place the extra character with this tag: leaving goes back to it. */
+	var chartTag:String = null;
+	/** The file it was opened from or saved to. Null: none of a mod's yet, "Save" asks for one. */
+	public var stagePath:String = null;
+	public function new(stageToLoad:String = 'stage', cachedJson:StageFile = null, chartTag:String = null, stagePath:String = null)
 	{
+		this.stagePath = stagePath;
+		this.chartTag = chartTag;
 		lastLoadedStage = stageToLoad;
 		stageJson = cachedJson;
 		super();
@@ -58,11 +65,20 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	var helpBg:FlxSprite;
 	var helpTexts:FlxSpriteGroup;
-	var posTxt:FlxText;
+	var posPanel:FlxSpriteGroup;
+	var posXStepper:PsychUINumericStepper;
+	var posYStepper:PsychUINumericStepper;
 	var outputTxt:FlxText;
 
 	var animationEditor:StageEditorAnimationSubstate;
-	var unsavedProgress:Bool = false;
+	/** Set it to true when something changes: it's also what makes a step to undo (see `recordChange()`). */
+	public var unsavedProgress(default, set):Bool = false;
+	function set_unsavedProgress(value:Bool):Bool
+	{
+		if(value) recordPending = true;
+		return unsavedProgress = value;
+	}
+	var fileDialog:FileDialogHandler = new FileDialogHandler();
 	
 	var selectionSprites:FlxSpriteGroup = new FlxSpriteGroup();
 	override function create()
@@ -79,15 +95,20 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
 		#end
 
-		if(stageJson == null) stageJson = StageData.getStageFile(lastLoadedStage);
+		var opened:Bool = (stageJson == null); //(else it's the one being edited, made again for another library)
+		if(opened)
+		{
+			stageJson = StageData.getStageFile(lastLoadedStage);
+			stagePath = findStagePath();
+		}
 		FlxG.camera.follow(null, LOCKON, 0);
 
 		loadJsonAssetDirectory();
-		gf = new Character(0, 0, stageJson._editorMeta != null ? stageJson._editorMeta.gf : 'gf');
+		gf = new Character(0, 0, shownCharacter('gf'));
 		gf.visible = !(stageJson.hide_girlfriend);
 		gf.scrollFactor.set(0.95, 0.95);
-		dad = new Character(0, 0, stageJson._editorMeta != null ? stageJson._editorMeta.dad : 'dad');
-		boyfriend = new Character(0, 0, stageJson._editorMeta != null ? stageJson._editorMeta.boyfriend : 'bf', true);
+		dad = new Character(0, 0, shownCharacter('dad'));
+		boyfriend = new Character(0, 0, shownCharacter('boyfriend'), true);
 
 		for (i in 0...4)
 		{
@@ -108,7 +129,9 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		editorUI();
 		
 		add(camFollow);
+		add(fileDialog);
 		updateSpriteList();
+		startHistory(opened);
 
 		addHelpScreen();
 		FlxG.mouse.visible = true;
@@ -126,6 +149,34 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
+	}
+
+	// Who is shown on a spot ("gf", "dad" or "boyfriend"): the chart's when it was opened from one, else what the stage remembers
+	function shownCharacter(spot:String):String
+	{
+		if(chartTag != null && PlayState.SONG != null)
+		{
+			var id:String = switch(spot) { case 'gf': PlayState.SONG.gfVersion; case 'dad': PlayState.SONG.player2; default: PlayState.SONG.player1; }
+			if(Character.characterExists(id)) return id;
+		}
+		return rememberedCharacter(spot);
+	}
+
+	function rememberedCharacter(spot:String):String
+	{
+		var id:String = (stageJson._editorMeta != null) ? Reflect.field(stageJson._editorMeta, spot) : null;
+		return (id != null && id.length > 0) ? id : (spot == 'boyfriend' ? 'bf' : spot);
+	}
+
+	// The file of the stage in a mod. The game's own ones aren't written over, and a V-Slice stage isn't a file of this format
+	function findStagePath():String
+	{
+		#if MODS_ALLOWED
+		if(stageJson != null && stageJson.vslice != null) return null;
+		var path:String = Paths.getPath('stages/$lastLoadedStage.json', TEXT, null, true);
+		if(path != null && path.startsWith(Paths.mods()) && FileSystem.exists(path)) return path;
+		#end
+		return null;
 	}
 
 	function loadJsonAssetDirectory()
@@ -150,9 +201,13 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		var str:Array<String> = ["E/Q/Mouse Wheel - Camera Zoom In/Out",
 			"J/K/L/I/Middle Click - Move Camera",
 			"R - Reset Camera Zoom",
-			"Click - Select Object, Click and Drag - Move it",
+			"Click - Select, Click and Drag - Move it (W/S - Previous/Next Object)",
 			"Arrow Keys/Mouse & Right Click - Move Object",
-			"Ctrl + Z/Y - Undo/Redo a Move",
+			"Ctrl + Z/Y - Undo/Redo",
+			"Ctrl + S - Save, Ctrl + Shift + S - Save As",
+			"Ctrl + D - Duplicate, Delete - Delete Object",
+			"Page Up/Down - Bring Object Forward/Send it Back",
+			"H - Hide/Show Object (only here)",
 			"",
 			'$btn - Toggle HUD',
 			"F12 - Toggle Selection Rectangle",
@@ -181,7 +236,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			helpText.borderSize = 1;
 			helpText.screenCenter();
 			add(helpText);
-			helpText.y += ((i - str.length/2) * 32) + 16;
+			helpText.y += ((i - str.length/2) * 30) + 16;
 			helpText.active = false;
 			helpTexts.add(helpText);
 		}
@@ -192,29 +247,55 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	function updateSpriteList()
 	{
 		for (spr in stageSprites)
-			if(spr != null && !StageData.reservedNames.contains(spr.type))
-				spr.sprite = FlxDestroyUtil.destroy(spr.sprite);
+			if(!spr.isCharacter()) spr.sprite = FlxDestroyUtil.destroy(spr.sprite);
 
 		stageSprites = [];
-		undoMoves = [];
-		redoMoves = [];
 		dragSprite = null;
-		var list:Map<String, FlxSprite> = [];
-		if(stageJson.objects != null && stageJson.objects.length > 0)
-		{
-			list = StageData.addObjectsToState(stageJson.objects, gf, dad, boyfriend, null, true);
-			for (key => spr in list)
-				stageSprites[spr.ID] = new StageEditorMetaSprite(stageJson.objects[spr.ID], spr);
-
-			/*for (num => spr in stageSprites)
-				trace('$num: ${spr.type}, ${spr.name}');*/
-		}
+		dragExtra = false;
+		if(stageJson.objects != null)
+			for (data in stageJson.objects)
+			{
+				var meta:StageEditorMetaSprite = (data != null) ? makeMeta(data) : null;
+				if(meta != null) stageSprites.push(meta);
+			}
 
 		for (character in ['gf', 'dad', 'boyfriend'])
-			if(!list.exists(character))
+			if(!hasCharacter(character))
 				stageSprites.push(new StageEditorMetaSprite({type: character}, Reflect.field(this, character)));
 
 		updateSpriteListRadio();
+	}
+
+	function hasCharacter(type:String):Bool
+	{
+		for (spr in stageSprites) if(spr.type == type) return true;
+		return false;
+	}
+
+	// One at a time: objects with the same name are all here. One that can't be shown (its image is missing, it's a kind from
+	// another engine) keeps its place on the list and its data on the file
+	function makeMeta(data:Dynamic):StageEditorMetaSprite
+	{
+		var type:String = data.type;
+		if(type != null && StageData.reservedNames.contains(type))
+		{
+			type = type.replace('Group', '');
+			return hasCharacter(type) ? null : new StageEditorMetaSprite(data, Reflect.field(this, type), type);
+		}
+
+		if(data.name == null) data.name = findUnoccupiedName();
+		var sprite:FlxSprite = null;
+		try
+		{
+			for (made in StageData.addObjectsToState([data], null, null, null, null, true)) sprite = made;
+		}
+		catch(e:Dynamic) trace('Could not show the object "${data.name}": $e');
+		if(sprite == null)
+		{
+			sprite = new ModchartSprite(data.x != null ? data.x : 0, data.y != null ? data.y : 0);
+			sprite.makeGraphic(1, 1, FlxColor.TRANSPARENT);
+		}
+		return new StageEditorMetaSprite(data, sprite);
 	}
 
 	var spriteListRadioGroup:PsychUIRadioGroup;
@@ -288,15 +369,32 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		highQualityCheckbox.onClick = visibilityFilterUpdate;
 		highQualityCheckbox.checked = true;
 		add(highQualityCheckbox);
+		overlayUI = [bg, lowQualityCheckbox, highQualityCheckbox];
 		visibilityFilterUpdate();
 
-		posTxt = new FlxText(0, 50, 500, 'X: 0\nY: 0', 24);
-		posTxt.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		posTxt.borderSize = 2;
-		posTxt.cameras = [camHUD];
-		posTxt.screenCenter(X);
-		posTxt.visible = false;
-		add(posTxt);
+		// Where what's selected is, to see it and to write it
+		posPanel = new FlxSpriteGroup(FlxG.width / 2 - 125, 44);
+		var posBg:FlxSprite = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		posBg.alpha = 0.6;
+		posBg.scale.set(250, 28);
+		posBg.updateHitbox();
+		posPanel.add(posBg);
+		posPanel.add(new FlxText(8, 8, 20, 'X:'));
+		posPanel.add(new FlxText(130, 8, 20, 'Y:'));
+		posXStepper = new PsychUINumericStepper(26, 6, 5, 0, -100000, 100000, 2, 90);
+		posYStepper = new PsychUINumericStepper(148, 6, 5, 0, -100000, 100000, 2, 90);
+		posXStepper.onValueChange = posYStepper.onValueChange = function()
+		{
+			if(picked == null) return;
+			var char:Character = picked.isCharacter() ? cast picked.sprite : null;
+			setSpritePosition(picked, posXStepper.value + (char != null ? char.positionArray[0] : 0), posYStepper.value + (char != null ? char.positionArray[1] : 0));
+			_updateCamera();
+		};
+		posPanel.add(posXStepper);
+		posPanel.add(posYStepper);
+		posPanel.cameras = [camHUD];
+		posPanel.visible = posPanel.active = false;
+		add(posPanel);
 
 		outputTxt = new FlxText(0, 0, 800, '', 24);
 		outputTxt.alignment = CENTER;
@@ -314,46 +412,17 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		spriteListRadioGroup = new PsychUIRadioGroup(10, 10, [], 25, 18, false, 200);
 		spriteListRadioGroup.cameras = [camHUD];
 		spriteListRadioGroup.onClick = function() {
-			trace('Selected sprite: ${spriteListRadioGroup.checkedRadio.label}');
-			updateSelectedUI();
+			selectSprite(stageSprites[stageSprites.length - 1 - (spriteListRadioGroup.curScroll + spriteListRadioGroup.checked)], false);
 		}
 		tab_group.add(spriteListRadioGroup);
 		
 		var buttonX = spriteList_box.x + spriteList_box.width - 10;
 		var buttonY = spriteListRadioGroup.y - 30;
-		var buttonMoveUp:PsychUIButton = new PsychUIButton(buttonX, buttonY, 'Move Up', function()
-		{
-			var selected:Int = spriteListRadioGroup.checked;
-			if(selected < 0) return;
-
-			var selected:Int = spriteListRadioGroup.labels.length - selected - 1;
-			var spr = stageSprites[selected];
-			if(spr == null) return;
-
-			var newSel:Int = Std.int(Math.min(stageSprites.length-1, selected + 1));
-			stageSprites.remove(spr);
-			stageSprites.insert(newSel, spr);
-
-			updateSpriteListRadio();
-		});
+		var buttonMoveUp:PsychUIButton = new PsychUIButton(buttonX, buttonY, 'Move Up', function() moveSelected(1));
 		buttonMoveUp.cameras = [camHUD];
 		tab_group.add(buttonMoveUp);
 
-		var buttonMoveDown:PsychUIButton = new PsychUIButton(buttonX, buttonY + 30, 'Move Down', function()
-		{
-			var selected:Int = spriteListRadioGroup.checked;
-			if(selected < 0) return;
-
-			var selected:Int = spriteListRadioGroup.labels.length - selected - 1;
-			var spr = stageSprites[selected];
-			if(spr == null) return;
-
-			var newSel:Int = Std.int(Math.max(0, selected - 1));
-			stageSprites.remove(spr);
-			stageSprites.insert(newSel, spr);
-
-			updateSpriteListRadio();
-		});
+		var buttonMoveDown:PsychUIButton = new PsychUIButton(buttonX, buttonY + 30, 'Move Down', function() moveSelected(-1));
 		buttonMoveDown.cameras = [camHUD];
 		tab_group.add(buttonMoveDown);
 		
@@ -363,106 +432,69 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		buttonCreate.normalStyle.textColor = FlxColor.WHITE;
 		tab_group.add(buttonCreate);
 
-		var buttonDuplicate:PsychUIButton = new PsychUIButton(buttonX, buttonY + 90, 'Duplicate', function()
-		{
-			var selected:Int = spriteListRadioGroup.checked;
-			if(selected < 0) return;
-
-			var selected:Int = spriteListRadioGroup.labels.length - selected - 1;
-			var spr = stageSprites[selected];
-			if(spr == null || StageData.reservedNames.contains(spr.type)) return;
-
-			var copiedSpr = new ModchartSprite();
-			var copiedMeta:StageEditorMetaSprite = new StageEditorMetaSprite(null, copiedSpr);
-			for (field in Reflect.fields(spr))
-			{
-				if(field == 'sprite') continue; //do NOT copy sprite or it might get messy
-
-				try
-				{
-					var fld:Dynamic = Reflect.getProperty(spr, field);
-					if(fld is Array)
-					{
-						var arr:Array<Dynamic> = fld;
-						arr = arr.copy();
-						if(arr != null)
-						{
-							for (k => v in arr)
-							{
-								var indices:Array<Int> = v.indices;
-								if(indices != null) indices = indices.copy();
-	
-								var offs:Array<Int> = v.offsets;
-								if(offs != null) offs = offs.copy();
-
-								fld[k] = {
-									anim: v.anim,
-									name: v.name,
-									fps: v.fps,
-									loop: v.loop,
-									indices: indices,
-									offsets: offs
-								}
-							}
-						}
-						fld = arr;
-					}
-
-					Reflect.setProperty(copiedMeta, field, fld);
-					//trace('success? $field');
-				}
-				catch(e:Dynamic)
-				{
-					//trace('failed: $field');
-				}
-			}
-
-			if(copiedMeta.animations != null)
-			{
-				for (num => anim in copiedMeta.animations)
-				{
-					if(anim == null || anim.anim == null) continue;
-	
-					if(anim.indices != null && anim.indices.length > 0)
-						copiedSpr.animation.addByIndices(anim.anim, anim.name, anim.indices, '', anim.fps, anim.loop);
-					else
-						copiedSpr.animation.addByPrefix(anim.anim, anim.name, anim.fps, anim.loop);
-	
-					if(anim.offsets != null && anim.offsets.length > 1)
-						copiedSpr.addOffset(anim.anim, anim.offsets[0], anim.offsets[1]);
-	
-					if(copiedSpr.animation.curAnim == null || copiedMeta.firstAnimation == anim.anim)
-						copiedSpr.playAnim(anim.anim, true);
-				}
-			}
-			copiedMeta.setScale(copiedMeta.scale[0], copiedMeta.scale[1]);
-			copiedMeta.setScrollFactor(copiedMeta.scroll[0], copiedMeta.scroll[1]);
-			copiedMeta.name = findUnoccupiedName('${copiedMeta.name}_copy');
-			insertMeta(copiedMeta, 1);
-		});
+		var buttonDuplicate:PsychUIButton = new PsychUIButton(buttonX, buttonY + 90, 'Duplicate', duplicateSelected);
 		buttonDuplicate.cameras = [camHUD];
 		buttonDuplicate.normalStyle.bgColor = FlxColor.BLUE;
 		buttonDuplicate.normalStyle.textColor = FlxColor.WHITE;
 		tab_group.add(buttonDuplicate);
 	
-		var buttonDelete:PsychUIButton = new PsychUIButton(buttonX, buttonY + 120, 'Delete', function()
-		{
-			var selected:Int = spriteListRadioGroup.checked;
-			if(selected < 0) return;
-
-			var selected:Int = spriteListRadioGroup.labels.length - selected - 1;
-			var spr = stageSprites[selected];
-			if(spr == null || StageData.reservedNames.contains(spr.type)) return;
-
-			stageSprites.remove(spr);
-			spr.sprite = FlxDestroyUtil.destroy(spr.sprite);
-
-			updateSpriteListRadio();
-		});
+		var buttonDelete:PsychUIButton = new PsychUIButton(buttonX, buttonY + 120, 'Delete', deleteSelected);
 		buttonDelete.cameras = [camHUD];
 		buttonDelete.normalStyle.bgColor = FlxColor.RED;
 		buttonDelete.normalStyle.textColor = FlxColor.WHITE;
 		tab_group.add(buttonDelete);
+
+		listButtons = [buttonMoveUp, buttonMoveDown, buttonCreate, buttonDuplicate, buttonDelete];
+	}
+
+	var listButtons:Array<FlxSprite> = [];
+	var overlayUI:Array<FlxSprite> = [];
+
+	// Forward (1) or back (-1) among the objects, which are drawn from the first to the last
+	function moveSelected(by:Int):Void
+	{
+		var index:Int = stageSprites.indexOf(picked);
+		if(index < 0) return;
+		var to:Int = Std.int(FlxMath.bound(index + by, 0, stageSprites.length - 1));
+		if(to == index) return;
+
+		stageSprites.remove(picked);
+		stageSprites.insert(to, picked);
+		updateSpriteListRadio();
+		unsavedProgress = true;
+	}
+
+	function duplicateSelected():Void
+	{
+		var spr:StageEditorMetaSprite = getSelected();
+		if(spr == null) return;
+
+		var data:Dynamic = haxe.Json.parse(haxe.Json.stringify(spr.formatToJson()));
+		data.name = findUnoccupiedName('${spr.name}_copy');
+		var copy:StageEditorMetaSprite = makeMeta(data);
+		if(copy != null) insertMeta(copy);
+	}
+
+	function deleteSelected():Void
+	{
+		var spr:StageEditorMetaSprite = getSelected();
+		if(spr == null) return;
+
+		var index:Int = stageSprites.indexOf(spr);
+		stageSprites.remove(spr);
+		picked = null;
+		spr.sprite = FlxDestroyUtil.destroy(spr.sprite);
+		updateSpriteListRadio();
+		selectSprite(stageSprites[Std.int(Math.min(index, stageSprites.length - 1))]);
+		unsavedProgress = true;
+	}
+
+	// Out of the way to work on what's behind it. Not saved
+	function hideSelected():Void
+	{
+		if(picked == null) return;
+		picked.visible = !picked.visible;
+		updateSpriteListRadio();
 	}
 
 	function showOutput(txt:String, isError:Bool = false)
@@ -504,14 +536,14 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		return name;
 	}
 
-	function insertMeta(meta, insertOffset:Int = 0)
+	// In front of the one selected, or of everything
+	function insertMeta(meta:StageEditorMetaSprite):Void
 	{
-		var num:Int = Std.int(Math.max(0, Math.min(spriteListRadioGroup.labels.length, spriteListRadioGroup.labels.length - spriteListRadioGroup.checked - 1 + insertOffset)));
-		stageSprites.insert(num, meta);
-		updateSpriteListRadio();
+		var index:Int = stageSprites.indexOf(picked);
+		stageSprites.insert(index < 0 ? stageSprites.length : index + 1, meta);
 		createPopup.visible = createPopup.active = false;
-		spriteListRadioGroup.checked = spriteListRadioGroup.labels.length - num - 1;
-		updateSelectedUI();
+		updateSpriteListRadio();
+		selectSprite(meta);
 		unsavedProgress = true;
 	}
 
@@ -559,38 +591,46 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	
 	function updateSpriteListRadio()
 	{
-		var _sel:String = (spriteListRadioGroup.checkedRadio != null ? spriteListRadioGroup.checkedRadio.label : null);
+		if(picked != null && !stageSprites.contains(picked)) picked = null;
+
 		var nameList:Array<String> = [];
 		for (spr in stageSprites)
 		{
-			if(spr == null) continue;
-
-			switch(spr.type)
+			var label:String = switch(spr.type)
 			{
-				case 'gf':
-					nameList.push('- Girlfriend -');
-				case 'boyfriend':
-					nameList.push('- Boyfriend -');
-				case 'dad':
-					nameList.push('- Opponent -');
-				default:
-					nameList.push(spr.name);
+				case 'gf': '- Girlfriend -';
+				case 'boyfriend': '- Boyfriend -';
+				case 'dad': '- Opponent -';
+				default: spr.name;
 			}
+			// (the girlfriend is hidden by the stage's own option too)
+			if(!spr.visible && (spr.type != 'gf' || stageJson.hide_girlfriend != true)) label += ' (hidden)';
+			nameList.push(label);
 		}
 		nameList.reverse();
-		
 		spriteListRadioGroup.labels = nameList;
-		for (radio in spriteListRadioGroup.radios)
-		{
-			if(radio.label == _sel)
-			{
-				spriteListRadioGroup.checkedRadio = radio;
-				break;
-			}
-		}
+		showPickedOnList(true);
 
 		final maxNum:Int = 19;
 		spriteList_box.resize(250, Std.int(Math.min(maxNum, spriteListRadioGroup.labels.length) * 25 + 35));
+	}
+
+	// The list only has the objects that fit: which one is selected is `picked`, and the list shows it if it's one of them
+	var listScroll:Int = 0;
+	function showPickedOnList(reveal:Bool = false):Void
+	{
+		var list:PsychUIRadioGroup = spriteListRadioGroup;
+		var index:Int = (picked != null) ? stageSprites.length - 1 - stageSprites.indexOf(picked) : -1;
+		if(reveal && index > -1)
+		{
+			if(index < list.curScroll) list.curScroll = index;
+			else if(index >= list.curScroll + list.maxItems) list.curScroll = index - list.maxItems + 1;
+		}
+
+		var at:Int = index - list.curScroll;
+		if(index < 0 || at < 0 || at >= list.radios.length) at = -1;
+		if(reveal || list.checked != at || list.curScroll != listScroll) list.checked = at;
+		listScroll = list.curScroll;
 	}
 
 	function editorUI()
@@ -601,7 +641,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		add(UI_box);
 		UI_box.selectedName = 'Data';
 
-		UI_stagebox = new PsychUIBox(FlxG.width - 275, 25, 250, 100, ['Stage']);
+		UI_stagebox = new PsychUIBox(FlxG.width - 275, 25, 250, 130, ['Stage']);
 		UI_stagebox.cameras = [camHUD];
 		UI_stagebox.scrollFactor.set();
 		add(UI_stagebox);
@@ -612,6 +652,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		addMetaTab();
 		addExtraTab();
 		addStageTab();
+		if(chartTag != null) UI_box.selectedName = 'Extras';
 	}
 
 	// Only stage anchors are saved. A preview is never added to the stage's object list.
@@ -622,6 +663,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	var extraPlace:ExtraPosition;
 	var extraSteps:Array<PsychUINumericStepper> = [];
 	var extraFocus:Bool = false;
+	var extraBehind:PsychUICheckBox;
 
 	function addExtraTab():Void
 	{
@@ -647,10 +689,17 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			if(extraPlace != null) previewExtra(id);
 		}, 150);
 		tab.add(new PsychUIButton(10, 278, Language.getPhrase('stage_extra_focus', 'Focus camera'), focusExtra, 170));
-		tab.add(new FlxText(10, 308, 178, Language.getPhrase('stage_extra_hint', 'Use the tag from the chart. The song adds its X/Y offsets to this position. Preview only.')));
+		extraBehind = new PsychUICheckBox(10, 306, Language.getPhrase('stage_extra_behind', 'Behind the main character'), 150, function()
+		{
+			if(extraPlace == null) return;
+			extraPlace.behind = extraBehind.checked;
+			editExtraPlace();
+		});
+		tab.add(extraBehind);
+		tab.add(new FlxText(10, 332, 178, Language.getPhrase('stage_extra_hint', "The chart's extra characters are on the list. Saved with the stage, by tag.")));
 		tab.add(extraPreviewList);
 		tab.add(extraList);
-		reloadExtraPlaces();
+		reloadExtraPlaces(chartTag);
 	}
 
 	function reloadExtraPlaces(?tag:String):Void
@@ -659,6 +708,10 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.vslice == null && Std.isOfType(stageJson.extraPositions, Array))
 			for(place in stageJson.extraPositions)
 				if(place != null && place.tag != null) tags.push(place.tag);
+		// (the ones of the chart being edited are there too, where they stand now: moving one gives it a place on this stage)
+		if(stageJson.vslice == null)
+			for(entry in ExtraCharacter.listOf(PlayState.SONG))
+				if(!tags.contains(entry.tag)) tags.push(entry.tag);
 		extraList.list = tags.length > 0 ? tags : [''];
 		extraTag.text = '';
 		selectExtraPlace(tag != null ? tag : tags[0]);
@@ -667,34 +720,73 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	function selectExtraPlace(tag:String):Void
 	{
 		extraFocus = false;
-		extraPlace = tag == null ? null : StageData.extraPosition(stageJson, tag);
+		extraPlace = (tag == null || tag.length < 1) ? null : StageData.extraPosition(stageJson, tag);
+		if(extraPlace == null && chartExtra(tag) != null) extraPlace = newExtraPlace(tag);
 		extraList.selectedLabel = extraPlace != null ? tag : '';
 		var values:Array<Null<Float>> = extraPlace == null ? [0, 0, 0, 0] :
-			[extraPlace.x, extraPlace.y, StageData.cameraOffset(extraPlace, 0), StageData.cameraOffset(extraPlace, 1)];
+			[extraPlace.x + chartOffset(tag, 0), extraPlace.y + chartOffset(tag, 1), StageData.cameraOffset(extraPlace, 0), StageData.cameraOffset(extraPlace, 1)];
 		for(i => step in extraSteps)
 		{
 			step.active = extraPlace != null;
 			step.value = values[i] != null && Math.isFinite(values[i]) ? values[i] : 0;
 		}
-		extraPreviewList.active = extraPlace != null;
+		extraPreviewList.active = extraBehind.active = extraPlace != null;
+		extraBehind.checked = extraPlace != null && standsBehind();
 		extraPreview = FlxDestroyUtil.destroy(extraPreview);
 		if(extraPlace == null) { extraPreviewList.selectedLabel = ''; return; }
 		var id = dad.curCharacter;
-		for(entry in ExtraCharacter.listOf(PlayState.SONG))
-			if(entry.tag == tag && Character.characterExists(entry.character)) id = entry.character;
+		var entry = chartExtra(tag);
+		if(entry != null && Character.characterExists(entry.character)) id = entry.character;
 		// Loading a stage should not also load another character unless this tab is opened.
 		if(!extraPreviewList.list.contains(id)) extraPreviewList.list = extraPreviewList.list.concat([id]);
 		extraPreviewList.selectedLabel = id;
+	}
+
+	// What the chart being edited says about an extra character (null: it has none with that tag)
+	function chartExtra(tag:String):ExtraCharacterFile
+	{
+		if(tag != null)
+			for(entry in ExtraCharacter.listOf(PlayState.SONG))
+				if(entry.tag == tag) return entry;
+		return null;
+	}
+
+	// The song adds what its chart moves the character to the place the stage gives it. The fields show both together, where it
+	// really stands, and only the stage's part is saved
+	function chartOffset(tag:String, axis:Int):Float
+	{
+		var entry = chartExtra(tag);
+		var value:Null<Float> = entry == null ? null : (axis == 0 ? entry.x : entry.y);
+		return value != null && Math.isFinite(value) ? value : 0;
+	}
+
+	// The main character it stands next to, as the song does it (with no girlfriend: the opponent)
+	function extraMain(tag:String):String
+	{
+		var entry = chartExtra(tag);
+		if(entry != null && entry.side == 'player') return 'boyfriend';
+		return (entry != null && entry.side == 'gf' && !stageJson.hide_girlfriend) ? 'gf' : 'dad';
+	}
+
+	// Where it stands with no place of its own. It's not on the stage until it's changed or added
+	function newExtraPlace(tag:String):ExtraPosition
+	{
+		var base = switch(extraMain(tag)) { case 'boyfriend': stageJson.boyfriend; case 'gf': stageJson.girlfriend; default: stageJson.opponent; }
+		return {tag: tag, x: base[0], y: base[1], camera: [0, 0]};
+	}
+
+	function standsBehind():Bool
+	{
+		if(extraPlace.behind != null) return extraPlace.behind == true;
+		var entry = chartExtra(extraPlace.tag);
+		return entry != null && entry.behind == true;
 	}
 
 	function previewExtra(id:String):Void
 	{
 		if(id == null || id.length == 0 || extraPlace == null) return;
 		extraPreview = FlxDestroyUtil.destroy(extraPreview);
-		var player = false;
-		for(entry in ExtraCharacter.listOf(PlayState.SONG))
-			if(entry.tag == extraPlace.tag) player = entry.side == 'player';
-		extraPreview = new Character(0, 0, id, player);
+		extraPreview = new Character(0, 0, id, extraMain(extraPlace.tag) == 'boyfriend');
 		positionExtraPreview();
 	}
 
@@ -725,18 +817,20 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			showOutput(Language.getPhrase('stage_extra_invalid', 'Enter a unique, valid chart tag.'), true);
 			return;
 		}
-		if(!Std.isOfType(stageJson.extraPositions, Array)) stageJson.extraPositions = [];
-		var base = stageJson.opponent;
-		for(entry in ExtraCharacter.listOf(PlayState.SONG))
-			if(entry.tag == tag) base = entry.side == 'player' ? stageJson.boyfriend : (entry.side == 'gf' ? stageJson.girlfriend : stageJson.opponent);
-		stageJson.extraPositions.push({tag:tag, x:base[0], y:base[1], camera:[0, 0]});
-		unsavedProgress = true;
+		keepExtraPlace(newExtraPlace(tag));
 		reloadExtraPlaces(tag);
+	}
+
+	function keepExtraPlace(place:ExtraPosition):Void
+	{
+		if(!Std.isOfType(stageJson.extraPositions, Array)) stageJson.extraPositions = [];
+		if(!stageJson.extraPositions.contains(place)) stageJson.extraPositions.push(place);
+		unsavedProgress = true;
 	}
 
 	function removeExtraPlace():Void
 	{
-		if(extraPlace == null) return;
+		if(extraPlace == null || !Std.isOfType(stageJson.extraPositions, Array) || !stageJson.extraPositions.contains(extraPlace)) return;
 		stageJson.extraPositions.remove(extraPlace);
 		if(stageJson.extraPositions.length == 0) Reflect.deleteField(stageJson, 'extraPositions');
 		unsavedProgress = true;
@@ -746,10 +840,10 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	function editExtraPlace():Void
 	{
 		if(extraPlace == null) return;
-		extraPlace.x = extraSteps[0].value;
-		extraPlace.y = extraSteps[1].value;
+		extraPlace.x = extraSteps[0].value - chartOffset(extraPlace.tag, 0);
+		extraPlace.y = extraSteps[1].value - chartOffset(extraPlace.tag, 1);
 		extraPlace.camera = [extraSteps[2].value, extraSteps[3].value];
-		unsavedProgress = true;
+		keepExtraPlace(extraPlace);
 		positionExtraPreview();
 	}
 
@@ -780,16 +874,12 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				folderList.push(folder);
 		#end
 
-		var saveButton:PsychUIButton = new PsychUIButton(UI_box.width - 90, UI_box.height - 50, 'Save', function() {
-			saveData();
-		});
-		tab_group.add(saveButton);
-
 		directoryDropDown = new PsychUIDropDownMenu(objX, objY, folderList, function(sel:Int, selected:String) {
+			if(recordPending) recordChange();
 			stageJson.directory = selected;
 			saveObjectsToJson();
 			FlxTransitionableState.skipNextTransIn = FlxTransitionableState.skipNextTransOut = true;
-			MusicBeatState.switchState(new StageEditorState(lastLoadedStage, stageJson));
+			MusicBeatState.switchState(new StageEditorState(lastLoadedStage, stageJson, chartTag, stagePath));
 		});
 		directoryDropDown.selectedLabel = stageJson.directory;
 
@@ -928,17 +1018,10 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	var lowQualityCheckbox:PsychUICheckBox;
 	var highQualityCheckbox:PsychUICheckBox;
 
+	/** What's selected: one of the stage's objects, or a character. */
+	var picked:StageEditorMetaSprite = null;
 	function getSelected(blockReserved:Bool = true)
-	{
-		var selected:Int = spriteListRadioGroup.checked;
-		if(selected >= 0)
-		{
-			var spr = stageSprites[spriteListRadioGroup.labels.length - selected - 1];
-			if(spr != null && (!blockReserved || !StageData.reservedNames.contains(spr.type)))
-				return spr;
-		}
-		return null;
-	}
+		return (picked != null && (!blockReserved || !picked.isCharacter())) ? picked : null;
 
 	function addObjectTab()
 	{
@@ -977,7 +1060,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				}
 
 				selected.name = changedName;
-				spriteListRadioGroup.checkedRadio.label = selected.name;
+				updateSpriteListRadio();
 				outputTime = 0;
 				outputTxt.alpha = 0;
 			}
@@ -1024,35 +1107,22 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		};
 		tab_group.add(colorInputText);
 
-		function updateScale()
-		{
-			// scale
-			var selected = getSelected();
-			if(selected != null)
-				selected.setScale(scaleStepperX.value, scaleStepperY.value);
-		}
-		
+		// (each one on its own: the other's number can be out of what its field takes, and was changed to fit)
 		objY += 45;
 		tab_group.add(new FlxText(objX, objY - 18, 100, 'Scale (X/Y):'));
-		scaleStepperX = new PsychUINumericStepper(objX, objY, 0.05, 1, 0.05, 10, 2);
-		scaleStepperY = new PsychUINumericStepper(objX + 70, objY, 0.05, 1, 0.05, 10, 2);
-		scaleStepperX.onValueChange = scaleStepperY.onValueChange = updateScale;
+		scaleStepperX = new PsychUINumericStepper(objX, objY, 0.05, 1, 0.01, 100, 2);
+		scaleStepperY = new PsychUINumericStepper(objX + 80, objY, 0.05, 1, 0.01, 100, 2);
+		scaleStepperX.onValueChange = function() if(getSelected() != null) getSelected().setScale(scaleStepperX.value, null);
+		scaleStepperY.onValueChange = function() if(getSelected() != null) getSelected().setScale(null, scaleStepperY.value);
 		tab_group.add(scaleStepperX);
 		tab_group.add(scaleStepperY);
 
-		function updateScroll()
-		{
-			// scroll factor
-			var selected = getSelected();
-			if(selected != null)
-				selected.setScrollFactor(scrollStepperX.value, scrollStepperY.value);
-		}
-
 		objY += 40;
 		tab_group.add(new FlxText(objX, objY - 18, 150, 'Scroll Factor (X/Y):'));
-		scrollStepperX = new PsychUINumericStepper(objX, objY, 0.05, 1, 0, 10, 2);
-		scrollStepperY = new PsychUINumericStepper(objX + 70, objY, 0.05, 1, 0, 10, 2);
-		scrollStepperX.onValueChange = scrollStepperY.onValueChange = updateScroll;
+		scrollStepperX = new PsychUINumericStepper(objX, objY, 0.05, 1, -10, 10, 2);
+		scrollStepperY = new PsychUINumericStepper(objX + 80, objY, 0.05, 1, -10, 10, 2);
+		scrollStepperX.onValueChange = function() if(getSelected() != null) getSelected().setScrollFactor(scrollStepperX.value, null);
+		scrollStepperY.onValueChange = function() if(getSelected() != null) getSelected().setScrollFactor(null, scrollStepperY.value);
 		tab_group.add(scrollStepperX);
 		tab_group.add(scrollStepperY);
 		
@@ -1087,7 +1157,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		objY += 40;
 		tab_group.add(new FlxText(objX, objY - 18, 80, 'Angle:'));
-		angleStepper = new PsychUINumericStepper(objX, objY, 10, 0, 0, 360, 0);
+		angleStepper = new PsychUINumericStepper(objX, objY, 5, 0, -360, 360, 2);
 		angleStepper.onValueChange = function() {
 			// alpha/opacity
 			var selected = getSelected();
@@ -1163,6 +1233,10 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 						characterList.push(charToCheck);
 				}
 
+		#if MODS_ALLOWED
+		for (id in backend.PolymodCompat.listDataIds('characters')) if(!characterList.contains(id)) characterList.push(id);
+		#end
+
 		if(characterList.length < 1) characterList.push(''); //Prevents crash
 		
 		var objX = 10;
@@ -1211,8 +1285,9 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		function setMetaData(data:String, char:String)
 		{
-			if(stageJson._editorMeta == null) stageJson._editorMeta = {dad: 'dad', gf: 'gf', boyfriend: 'bf'};
+			if(stageJson._editorMeta == null) stageJson._editorMeta = {dad: dad.curCharacter, gf: gf.curCharacter, boyfriend: boyfriend.curCharacter};
 			Reflect.setField(stageJson._editorMeta, data, char);
+			unsavedProgress = true;
 		}
 
 		objY += 60;
@@ -1258,30 +1333,20 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	function addStageTab()
 	{
 		var tab_group = UI_stagebox.getTab('Stage').menu;
-		var reloadStage:PsychUIButton = new PsychUIButton(140, 10, 'Reload', function()
+		var reloadStage:PsychUIButton = new PsychUIButton(140, 10, 'Reload', function() ifNotLost(function()
 		{
-			#if DISCORD_ALLOWED
-			DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
+			#if MODS_ALLOWED
+			if(stagePath != null && FileSystem.exists(stagePath))
+			{
+				openStage(lastLoadedStage, cast tjson.TJSON.parse(File.getContent(stagePath)), stagePath);
+				return;
+			}
 			#end
+			openStage(lastLoadedStage, StageData.getStageFile(lastLoadedStage));
+		}));
 
-			stageJson = StageData.getStageFile(lastLoadedStage);
-			updateSpriteList();
-			updateStageDataUI();
-			reloadCharacters();
-			reloadStageDropDown();
-		});
-
-		var dummyStage:PsychUIButton = new PsychUIButton(140, 40, 'Load Template', function()
-		{
-			#if DISCORD_ALLOWED
-			DiscordClient.changePresence('Stage Editor', 'New Stage');
-			#end
-
-			stageJson = StageData.dummy();
-			updateSpriteList();
-			updateStageDataUI();
-			reloadCharacters();
-		});
+		// (with a name of its own: saving it would offer to write over the stage that was open)
+		var dummyStage:PsychUIButton = new PsychUIButton(140, 40, 'Load Template', function() ifNotLost(function() openStage('new-stage', StageData.dummy())));
 		dummyStage.normalStyle.bgColor = FlxColor.RED;
 		dummyStage.normalStyle.textColor = FlxColor.WHITE;
 
@@ -1294,17 +1359,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			#else
 			if (Assets.exists(path))
 			#end
-			{
-				stageJson = StageData.getStageFile(selected);
-				lastLoadedStage = selected;
-				#if DISCORD_ALLOWED
-				DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
-				#end
-				updateSpriteList();
-				updateStageDataUI();
-				reloadCharacters();
-				reloadStageDropDown();
-			}
+				ifNotLost(function() openStage(selected, StageData.getStageFile(selected)));
 			else
 			{
 				FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -1313,15 +1368,50 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		});
 		reloadStageDropDown();
 
+		saveButton = new PsychUIButton(10, 70, 'Save', function() saveData());
+		saveButton.normalStyle.bgColor = FlxColor.GREEN;
+		saveButton.normalStyle.textColor = FlxColor.WHITE;
+		tab_group.add(saveButton);
+		tab_group.add(new PsychUIButton(140, 70, 'Save As...', function() saveData(true)));
+
 		tab_group.add(new FlxText(stageDropDown.x, stageDropDown.y - 18, 60, 'Stage:'));
 		tab_group.add(reloadStage);
 		tab_group.add(dummyStage);
 		tab_group.add(stageDropDown);
 	}
 	
-	function updateStageDataUI()
+	var saveButton:PsychUIButton;
+
+	// Something that takes away what's being edited: asks first if it wasn't saved
+	function ifNotLost(action:Void->Void):Void
 	{
-		reloadExtraPlaces();
+		if(recordPending) recordChange();
+		if(!unsavedProgress) action();
+		else openSubState(new Prompt("There's unsaved progress,\nare you sure you want to lose it?", action, reloadStageDropDown, 'Continue'));
+	}
+
+	function openStage(name:String, json:StageFile, ?path:String):Void
+	{
+		lastLoadedStage = name;
+		stageJson = json;
+		stagePath = (path != null) ? path : findStagePath();
+		#if DISCORD_ALLOWED
+		DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
+		#end
+
+		picked = null;
+		loadJsonAssetDirectory(); //(before its images are looked for)
+		updateSpriteList();
+		updateStageDataUI();
+		updateSelectedUI();
+		reloadCharacters();
+		reloadStageDropDown();
+		startHistory();
+	}
+
+	function updateStageDataUI(?extraTag:String)
+	{
+		reloadExtraPlaces(extraTag);
 		//input texts
 		uiInputText.text = (stageJson.stageUI != null ? stageJson.stageUI : '');
 		//checkboxes
@@ -1360,27 +1450,21 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			var point = focusOnTarget(focusRadioGroup.labels[focusRadioGroup.checked]);
 			camFollow.setPosition(point.x, point.y);
 		}
-		loadJsonAssetDirectory();
+	}
+
+	// (a character's is the one of its spot on the stage, without the offset of its own file)
+	function showPosition():Void
+	{
+		var char:Character = picked.isCharacter() ? cast picked.sprite : null;
+		posXStepper.value = picked.x - (char != null ? char.positionArray[0] : 0);
+		posYStepper.value = picked.y - (char != null ? char.positionArray[1] : 0);
 	}
 
 	function updateSelectedUI()
 	{
-		posTxt.visible = false;
-		var selected = getSelected(false);
-		if(selected == null) return;
-
-		var displayX:Float = Math.round(selected.x);
-		var displayY:Float = Math.round(selected.y);
-		
-		var char:Character = cast selected.sprite;
-		if(char != null)
-		{
-			displayX -= char.positionArray[0];
-			displayY -= char.positionArray[1];
-		}
-
-		posTxt.text = 'X: $displayX\nY: $displayY';
-		posTxt.visible = true;
+		posPanel.visible = posPanel.active = (picked != null && UI_box.visible);
+		if(picked == null) return;
+		showPosition();
 
 		var selected = getSelected();
 		if(selected == null) return;
@@ -1394,16 +1478,16 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if (selected.type != 'square')
 		{
 			scaleStepperX.decimals = scaleStepperY.decimals = 2;
-			scaleStepperX.max = scaleStepperY.max = 10;
-			scaleStepperX.min = scaleStepperY.min = 0.05;
+			scaleStepperX.max = scaleStepperY.max = 100;
+			scaleStepperX.min = scaleStepperY.min = 0.01;
 			scaleStepperX.step = scaleStepperY.step = 0.05;
 		}
 		else
 		{
 			scaleStepperX.decimals = scaleStepperY.decimals = 0;
-			scaleStepperX.max = scaleStepperY.max = 10000;
-			scaleStepperX.min = scaleStepperY.min = 50;
-			scaleStepperX.step = scaleStepperY.step = 50;
+			scaleStepperX.max = scaleStepperY.max = 100000;
+			scaleStepperX.min = scaleStepperY.min = 1;
+			scaleStepperX.step = scaleStepperY.step = 10;
 		}
 		scaleStepperX.value = selected.scale[0];
 		scaleStepperY.value = selected.scale[1];
@@ -1422,12 +1506,9 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function reloadCharacters()
 	{
-		if(stageJson._editorMeta != null)
-		{
-			gf.changeCharacter(stageJson._editorMeta.gf);
-			dad.changeCharacter(stageJson._editorMeta.dad);
-			boyfriend.changeCharacter(stageJson._editorMeta.boyfriend);
-		}
+		gf.changeCharacter(shownCharacter('gf'));
+		dad.changeCharacter(shownCharacter('dad'));
+		boyfriend.changeCharacter(shownCharacter('boyfriend'));
 		repositionGirlfriend();
 		repositionDad();
 		repositionBoyfriend();
@@ -1463,17 +1544,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function checkUIOnObject()
 	{
-		if(UI_box.selectedName == 'Object')
-		{
-			var selected:Int = spriteListRadioGroup.checked;
-			if(selected >= 0)
-			{
-				var spr = stageSprites[spriteListRadioGroup.labels.length - selected - 1];
-				if(spr != null && StageData.reservedNames.contains(spr.type))
-					UI_box.selectedName = 'Data';
-			}
-			else UI_box.selectedName = 'Data';
-		}
+		if(UI_box.selectedName == 'Object' && getSelected() == null) UI_box.selectedName = 'Data';
 	}
 
 	public function UIEvent(id:String, sender:Dynamic)
@@ -1495,6 +1566,12 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	var outputTime:Float = 0;
 	override function update(elapsed:Float)
 	{
+		// (what's being moved or written is one step to undo, once it's done)
+		if(recordPending && !FlxG.mouse.pressed && !FlxG.mouse.pressedRight && PsychUIInputText.focusOn == null
+			&& !FlxG.keys.anyPressed([LEFT, RIGHT, UP, DOWN])) recordChange();
+		// (before the buttons and lists get the click: what it does can take them from under the mouse)
+		var onUI:Bool = mouseOnUI();
+
 		if(createPopup.visible && (FlxG.mouse.justPressedRight || (FlxG.mouse.justPressed && !FlxG.mouse.overlaps(createPopup, camHUD))))
 			createPopup.visible = createPopup.active = false;
 
@@ -1513,9 +1590,26 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		if(PsychUIInputText.focusOn != null) return;
 
+		showPickedOnList();
+		if(FlxG.keys.justPressed.ESCAPE && (createPopup.visible || helpBg.visible))
+		{
+			createPopup.visible = createPopup.active = false;
+			helpBg.visible = helpTexts.visible = false;
+			return;
+		}
+		if(FlxG.keys.justPressed.F1)
+			helpBg.visible = helpTexts.visible = !helpBg.visible;
+		if(helpBg.visible) return;
+
 		if(FlxG.keys.justPressed.ESCAPE)
 		{
-			if(!unsavedProgress)
+			if(recordPending) recordChange();
+			if(chartTag != null)
+			{
+				if(!unsavedProgress) backToChart();
+				else openSubState(new Prompt("There's unsaved progress,\nare you sure you want to exit?", backToChart, 'Exit'));
+			}
+			else if(!unsavedProgress)
 			{
 				MusicBeatState.switchState(new states.editors.MasterEditorMenu());
 				FlxG.sound.playMusic(Paths.music('freakyMenu'));
@@ -1524,26 +1618,26 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			return;
 		}
 
-		if(FlxG.keys.justPressed.W)
+		var ctrl:Bool = FlxG.keys.pressed.CONTROL;
+		if(ctrl)
 		{
-			spriteListRadioGroup.checked = FlxMath.wrap(spriteListRadioGroup.checked - 1, 0, spriteListRadioGroup.labels.length-1);
-			trace(spriteListRadioGroup.checked);
-			checkUIOnObject();
-			updateSelectedUI();
+			if(FlxG.keys.justPressed.S)
+			{
+				saveData(FlxG.keys.pressed.SHIFT);
+				return;
+			}
+			if(FlxG.keys.justPressed.D) duplicateSelected();
 		}
-		else if(FlxG.keys.justPressed.S)
+		else if(FlxG.keys.justPressed.W || FlxG.keys.justPressed.S)
 		{
-			spriteListRadioGroup.checked = FlxMath.wrap(spriteListRadioGroup.checked + 1, 0, spriteListRadioGroup.labels.length-1);
-			trace(spriteListRadioGroup.checked);
-			checkUIOnObject();
-			updateSelectedUI();
+			// (the list goes from the front to the back)
+			var index:Int = (picked != null) ? stageSprites.indexOf(picked) : (FlxG.keys.justPressed.W ? -1 : stageSprites.length);
+			selectSprite(stageSprites[FlxMath.wrap(index + (FlxG.keys.justPressed.W ? 1 : -1), 0, stageSprites.length - 1)]);
 		}
-
-		if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
-		{
-			helpBg.visible = !helpBg.visible;
-			helpTexts.visible = helpBg.visible;
-		}
+		else if(FlxG.keys.justPressed.H) hideSelected();
+		if(FlxG.keys.justPressed.DELETE) deleteSelected();
+		if(FlxG.keys.justPressed.PAGEUP) moveSelected(1);
+		if(FlxG.keys.justPressed.PAGEDOWN) moveSelected(-1);
 
 		#if FLX_DEBUG
 		if(FlxG.keys.justPressed.F3)
@@ -1561,6 +1655,8 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				if(!(obj is FlxText)) obj.active = UI_box.active;
 			}
 			spriteListRadioGroup.updateRadioItems();
+			showPickedOnList(true);
+			posPanel.visible = posPanel.active = (UI_box.visible && picked != null);
 		}
 		
 		if(FlxG.keys.justPressed.F12)
@@ -1597,25 +1693,45 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			FlxG.camera.zoom = Math.max(minZoom, FlxG.camera.zoom - elapsed * FlxG.camera.zoom * shiftMult * ctrlMult);
 		
 		// MOUSE: the wheel zooms where it is, the middle button moves the camera, a click selects what's under it and a drag moves it
-		var onUI:Bool = mouseOnUI();
 		if(!onUI && EditorMouse.cameraControls(FlxG.camera, minZoom, maxZoom))
 		{
 			if(FlxG.camera.target != null) FlxG.camera.target = null;
 			if(focusRadioGroup.checked > -1) focusRadioGroup.checked = -1;
 		}
-		if(FlxG.mouse.justPressed && !onUI && !helpBg.visible)
+		// (on the Extras tab, the extra character is what's moved)
+		var movesExtra:Bool = (UI_box.visible && UI_box.selectedName == 'Extras' && extraPlace != null);
+		if(FlxG.mouse.justPressed && !onUI)
 		{
-			var picked:StageEditorMetaSprite = spriteAtMouse();
-			if(picked != null)
+			dragMoved = false;
+			dragStartMouse.set(FlxG.mouse.screenX, FlxG.mouse.screenY);
+			if(movesExtra && extraPreview != null && FlxG.mouse.overlaps(extraPreview, FlxG.camera))
 			{
-				selectSprite(picked);
-				dragSprite = picked;
-				dragMoved = false;
-				dragStartMouse.set(FlxG.mouse.screenX, FlxG.mouse.screenY);
-				dragStartPos.set(picked.x, picked.y);
+				dragExtra = true;
+				dragStartPos.set(extraSteps[0].value, extraSteps[1].value);
+			}
+			else
+			{
+				var clicked:StageEditorMetaSprite = spriteAtMouse();
+				if(clicked != null)
+				{
+					selectSprite(clicked);
+					dragSprite = clicked;
+					dragStartPos.set(clicked.x, clicked.y);
+				}
 			}
 		}
-		if(dragSprite != null)
+		if(dragExtra)
+		{
+			if(!FlxG.mouse.pressed || !movesExtra) dragExtra = false;
+			else
+			{
+				var diffX:Float = (FlxG.mouse.screenX - dragStartMouse.x) / FlxG.camera.zoom;
+				var diffY:Float = (FlxG.mouse.screenY - dragStartMouse.y) / FlxG.camera.zoom;
+				if(!dragMoved && (Math.abs(diffX) > 3 || Math.abs(diffY) > 3)) dragMoved = true;
+				if(dragMoved) placeExtra(Math.round(dragStartPos.x + diffX), Math.round(dragStartPos.y + diffY));
+			}
+		}
+		else if(dragSprite != null)
 		{
 			if(FlxG.mouse.pressed)
 			{
@@ -1624,11 +1740,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				if(!dragMoved && (Math.abs(diffX) > 3 || Math.abs(diffY) > 3)) dragMoved = true;
 				if(dragMoved) setSpritePosition(dragSprite, Math.round(dragStartPos.x + diffX), Math.round(dragStartPos.y + diffY));
 			}
-			else
-			{
-				if(dragMoved) addMove(dragSprite, dragStartPos.x, dragStartPos.y);
-				dragSprite = null;
-			}
+			else dragSprite = null;
 		}
 
 		if(FlxG.keys.pressed.CONTROL && (FlxG.keys.justPressed.Z || FlxG.keys.justPressed.Y))
@@ -1646,76 +1758,73 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		var moveX:Float = 0;
 		var moveY:Float = 0;
-		if (FlxG.keys.justPressed.LEFT) moveX -= 5 * shiftMult * ctrlMult;
-		if (FlxG.keys.justPressed.RIGHT) moveX += 5 * shiftMult * ctrlMult;
-		if (FlxG.keys.justPressed.UP) moveY -= 5 * shiftMult * ctrlMult;
-		if (FlxG.keys.justPressed.DOWN) moveY += 5 * shiftMult * ctrlMult;
+		// (held, it goes on)
+		var steps:Int = FlxG.keys.anyJustPressed([LEFT, RIGHT, UP, DOWN]) ? 1 : 0;
+		if(FlxG.keys.anyPressed([LEFT, RIGHT, UP, DOWN]))
+		{
+			arrowsHeld += elapsed;
+			while(arrowsHeld > ARROWS_WAIT + ARROWS_EVERY)
+			{
+				arrowsHeld -= ARROWS_EVERY;
+				steps++;
+			}
+		}
+		else arrowsHeld = 0;
+		if(steps > 0)
+		{
+			moveX = ((FlxG.keys.pressed.RIGHT ? 1 : 0) - (FlxG.keys.pressed.LEFT ? 1 : 0)) * 5 * shiftMult * ctrlMult * steps;
+			moveY = ((FlxG.keys.pressed.DOWN ? 1 : 0) - (FlxG.keys.pressed.UP ? 1 : 0)) * 5 * shiftMult * ctrlMult * steps;
+		}
 
-		var rightDragging:Bool = false;
-		if(FlxG.mouse.pressedRight && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		if(FlxG.mouse.pressedRight && !onUI && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
 		{
 			moveX += FlxG.mouse.deltaScreenX * ctrlMult;
 			moveY += FlxG.mouse.deltaScreenY * ctrlMult;
-			rightDragging = true;
-			_updateCamera();
-		}
-		// (a move with the right button is one step to undo, from when it's pressed to when it's let go)
-		if(FlxG.mouse.justReleasedRight && rightDragSprite != null)
-		{
-			addMove(rightDragSprite, rightDragFrom.x, rightDragFrom.y);
-			rightDragSprite = null;
 		}
 
 		if(moveX != 0 || moveY != 0)
 		{
-			var spr = selectedSprite();
-			if(spr == null) return;
-
-			if(rightDragging)
+			if(movesExtra) placeExtra(Math.round(extraSteps[0].value + moveX), Math.round(extraSteps[1].value + moveY));
+			else if(picked != null)
 			{
-				if(rightDragSprite != spr)
-				{
-					rightDragSprite = spr;
-					rightDragFrom.set(spr.x, spr.y);
-				}
-				setSpritePosition(spr, Math.round(spr.x + moveX), Math.round(spr.y + moveY));
-			}
-			else
-			{
-				var fromX:Float = spr.x, fromY:Float = spr.y;
-				setSpritePosition(spr, Math.round(spr.x + moveX), Math.round(spr.y + moveY));
-				addMove(spr, fromX, fromY);
+				setSpritePosition(picked, Math.round(picked.x + moveX), Math.round(picked.y + moveY));
+				_updateCamera();
 			}
 		}
 	}
 
+	static inline final ARROWS_WAIT:Float = 0.4;
+	static inline final ARROWS_EVERY:Float = 1 / 30;
+	var arrowsHeld:Float = 0;
+
+	function placeExtra(x:Float, y:Float):Void
+	{
+		extraSteps[0].value = x;
+		extraSteps[1].value = y;
+		editExtraPlace();
+	}
+
+	// The chart, the place on the song and the tab it was left on are still there
+	function backToChart():Void
+	{
+		ChartingState.reopenTab = 'Extras';
+		LoadingState.loadAndSwitchState(new ChartingState(false), false);
+	}
+
 	// ------------------------------------------------------------------------------------------
-	// Moving things with the mouse, and undoing it
+	// Moving things with the mouse
 
 	var editorMusic:EditorMusic;
 	var dragSprite:StageEditorMetaSprite = null;
 	var dragMoved:Bool = false;
 	var dragStartMouse:FlxPoint = FlxPoint.get();
 	var dragStartPos:FlxPoint = FlxPoint.get();
-	var rightDragSprite:StageEditorMetaSprite = null;
-	var rightDragFrom:FlxPoint = FlxPoint.get();
-	var undoMoves:Array<StageEditorMove> = [];
-	var redoMoves:Array<StageEditorMove> = [];
+	var dragExtra:Bool = false;
 
-	function selectedSprite():StageEditorMetaSprite
+	function selectSprite(spr:StageEditorMetaSprite, reveal:Bool = true):Void
 	{
-		var selected:Int = spriteListRadioGroup.checked;
-		return (selected >= 0) ? stageSprites[spriteListRadioGroup.labels.length - selected - 1] : null;
-	}
-
-	function selectSprite(spr:StageEditorMetaSprite):Void
-	{
-		var index:Int = stageSprites.indexOf(spr);
-		if(index < 0) return;
-		var radio:Int = spriteListRadioGroup.labels.length - index - 1;
-		if(spriteListRadioGroup.checked == radio) return;
-
-		spriteListRadioGroup.checked = radio;
+		picked = stageSprites.contains(spr) ? spr : null;
+		showPickedOnList(reveal);
 		checkUIOnObject();
 		updateSelectedUI();
 	}
@@ -1748,62 +1857,140 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function mouseOnUI():Bool
 	{
-		if(createPopup.visible) return true;
+		// (an open list hangs out of its box)
+		if(createPopup.visible || Std.isOfType(PsychUIInputText.focusOn, PsychUIDropDownMenu)) return true;
+		@:privateAccess
+		if(backend.Tutorial.instance != null && backend.Tutorial.instance.buttonHover) return true;
+
 		for (box in [UI_box, UI_stagebox, spriteList_box])
 			if(box != null && box.visible && FlxG.mouse.overlaps(box.bg, camHUD))
 				return true;
+		if(spriteList_box.visible)
+			for (button in listButtons)
+				if(FlxG.mouse.overlaps(button, camHUD)) return true;
+		if(posPanel.visible && FlxG.mouse.overlaps(posPanel, camHUD)) return true;
+		for (part in overlayUI)
+			if(FlxG.mouse.overlaps(part, camHUD)) return true;
 		return FlxG.mouse.overlaps(focusRadioGroup, camHUD);
 	}
 
 	// Moves an object (a character: also where the stage puts it) and shows where it is
 	function setSpritePosition(spr:StageEditorMetaSprite, x:Float, y:Float):Void
 	{
-		var displayX:Float, displayY:Float;
-		spr.x = displayX = x;
-		spr.y = displayY = y;
-		var char:Character = Std.isOfType(spr.sprite, Character) ? cast spr.sprite : null;
-		if(char != null)
+		spr.x = x;
+		spr.y = y;
+		if(spr.isCharacter())
 		{
-			switch(spr.type)
-			{
-				case 'boyfriend':
-					stageJson.boyfriend[0] = displayX = spr.x - char.positionArray[0];
-					stageJson.boyfriend[1] = displayY = spr.y - char.positionArray[1];
-				case 'gf':
-					stageJson.girlfriend[0] = displayX = spr.x - char.positionArray[0];
-					stageJson.girlfriend[1] = displayY = spr.y - char.positionArray[1];
-				case 'dad':
-					stageJson.opponent[0] = displayX = spr.x - char.positionArray[0];
-					stageJson.opponent[1] = displayY = spr.y - char.positionArray[1];
-			}
+			var char:Character = cast spr.sprite;
+			var spot:Array<Dynamic> = switch(spr.type) { case 'boyfriend': stageJson.boyfriend; case 'gf': stageJson.girlfriend; default: stageJson.opponent; }
+			spot[0] = x - char.positionArray[0];
+			spot[1] = y - char.positionArray[1];
 		}
-		if(spr == selectedSprite()) posTxt.text = 'X: $displayX\nY: $displayY';
+		if(spr == picked) showPosition();
 		unsavedProgress = true;
 	}
 
-	function addMove(spr:StageEditorMetaSprite, fromX:Float, fromY:Float):Void
+	// ------------------------------------------------------------------------------------------
+	// Undoing: a step is the whole stage as it would be saved, so everything that can be changed can be undone the same way
+
+	static inline final MAX_HISTORY:Int = 100;
+	var history:Array<String> = [];
+	var historyAt:Int = 0;
+	var savedAt:Int = 0; //(the step that is on the file, -1: none)
+	var recordPending:Bool = false;
+
+	function currentState():String
 	{
-		if(fromX == spr.x && fromY == spr.y) return;
-		undoMoves.push({sprite: spr, fromX: fromX, fromY: fromY, toX: spr.x, toY: spr.y});
-		if(undoMoves.length > 100) undoMoves.shift();
-		redoMoves = [];
+		saveObjectsToJson();
+		return haxe.Json.stringify(stageJson);
+	}
+
+	function startHistory(saved:Bool = true):Void
+	{
+		history = [currentState()];
+		historyAt = 0;
+		savedAt = saved ? 0 : -1;
+		historyMoved();
+	}
+
+	function historyMoved():Void
+	{
+		recordPending = false;
+		@:bypassAccessor unsavedProgress = (historyAt != savedAt);
+		if(saveButton != null) saveButton.label = unsavedProgress ? 'Save *' : 'Save';
+	}
+
+	function recordChange():Void
+	{
+		var now:String = currentState();
+		if(now != history[historyAt])
+		{
+			if(savedAt > historyAt) savedAt = -1;
+			history.resize(historyAt + 1);
+			history.push(now);
+			if(history.length > MAX_HISTORY)
+			{
+				history.shift();
+				if(savedAt > -1) savedAt--;
+			}
+			historyAt = history.length - 1;
+		}
+		historyMoved();
 	}
 
 	function undoMove(redo:Bool):Void
 	{
-		var from:Array<StageEditorMove> = redo ? redoMoves : undoMoves;
-		var to:Array<StageEditorMove> = redo ? undoMoves : redoMoves;
-		var move:StageEditorMove = from.pop();
-		if(move == null)
+		if(recordPending) recordChange();
+		var to:Int = historyAt + (redo ? 1 : -1);
+		if(to < 0 || to >= history.length)
 		{
 			showOutput(redo ? 'Nothing to redo' : 'Nothing to undo', true);
 			return;
 		}
+		historyAt = to;
+		restoreState(history[to]);
+		history[to] = currentState(); //(the same, with its fields in the order they will be compared in)
+		historyMoved();
+		showOutput(redo ? 'Redone' : 'Undone');
+	}
 
-		selectSprite(move.sprite);
-		setSpritePosition(move.sprite, redo ? move.toX : move.fromX, redo ? move.toY : move.fromY);
-		to.push(move);
-		showOutput((redo ? 'Redone: ' : 'Undone: ') + 'the move of ' + (move.sprite.name != null ? move.sprite.name : move.sprite.type));
+	// The stage as it was, with the view, what's selected and what's hidden left as they are
+	function restoreState(state:String):Void
+	{
+		var nameOf = function(spr:StageEditorMetaSprite) return spr.isCharacter() ? spr.type : spr.name;
+		var pickedName:String = (picked != null) ? nameOf(picked) : null;
+		var hidden:Array<String> = [for (spr in stageSprites) if(!spr.visible && spr.type != 'gf') nameOf(spr)];
+		var remembered:Array<String> = [for (spot in ['gf', 'dad', 'boyfriend']) rememberedCharacter(spot)];
+		var scrollX:Float = FlxG.camera.scroll.x, scrollY:Float = FlxG.camera.scroll.y, zoom:Float = FlxG.camera.zoom;
+		var tag:String = (extraPlace != null) ? extraPlace.tag : null;
+
+		stageJson = haxe.Json.parse(state);
+		for (num => spot in ['gf', 'dad', 'boyfriend'])
+			if(rememberedCharacter(spot) != remembered[num])
+			{
+				var char:Character = Reflect.field(this, spot);
+				char.changeCharacter(rememberedCharacter(spot));
+			}
+		oppDropdown.selectedLabel = dad.curCharacter;
+		gfDropdown.selectedLabel = gf.curCharacter;
+		plDropdown.selectedLabel = boyfriend.curCharacter;
+		repositionGirlfriend();
+		repositionDad();
+		repositionBoyfriend();
+
+		picked = null;
+		updateSpriteList();
+		updateStageDataUI(tag);
+		for (spr in stageSprites)
+		{
+			if(hidden.contains(nameOf(spr))) spr.visible = false;
+			if(nameOf(spr) == pickedName) picked = spr;
+		}
+		updateSpriteListRadio();
+		selectSprite(picked);
+
+		FlxG.camera.zoom = zoom;
+		FlxG.camera.scroll.set(scrollX, scrollY);
 	}
 
 	var curFilters:LoadFilters = (LOW_QUALITY)|(HIGH_QUALITY);
@@ -1812,16 +1999,22 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(persistentDraw || subState == null)
 		{
 
+			// (the extra character is next to the main one of its side, behind it or in front, like in the song)
+			var extra:Character = (UI_box.selectedName == 'Extras' && extraPlace != null) ? extraPreview : null;
+			var extraNextTo:String = (extra != null) ? extraMain(extraPlace.tag) : null;
+			var behind:Bool = (extra != null && standsBehind());
 			for (basic in stageSprites)
-				if(basic.visible)
-					basic.draw(curFilters);
-	
-			if(UI_box.selectedName == 'Extras' && extraPreview != null) extraPreview.draw();
-
-			if(showSelectionQuad && spriteListRadioGroup.checkedRadio != null)
 			{
-				var spr = stageSprites[spriteListRadioGroup.labels.length - spriteListRadioGroup.checked - 1];
-				if(spr != null) drawDebugOnCamera(spr.sprite);
+				var here:Bool = (extra != null && basic.type == extraNextTo);
+				if(here && behind) extra.draw();
+				if(basic.visible) basic.draw(curFilters);
+				if(here && !behind) extra.draw();
+			}
+
+			if(showSelectionQuad)
+			{
+				if(extra != null) drawDebugOnCamera(extra);
+				else if(picked != null) drawDebugOnCamera(picked.sprite);
 			}
 		}
 
@@ -1892,8 +2085,9 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		@:privateAccess
 		var lineSize:Int = Std.int(Math.max(2, Math.floor(3 / FlxG.camera.zoom)));
 
-		var sprX:Float = spr.x - spr.offset.x;
-		var sprY:Float = spr.y - spr.offset.y;
+		// (it's scaled from its origin, not from its corner)
+		var sprX:Float = spr.x - spr.offset.x + spr.origin.x * (1 - spr.scale.x);
+		var sprY:Float = spr.y - spr.offset.y + spr.origin.y * (1 - spr.scale.y);
 		var sprWidth:Int = Std.int(spr.frameWidth * spr.scale.x);
 		var sprHeight:Int = Std.int(spr.frameHeight * spr.scale.y);
 		for (num => sel in selectionSprites.members)
@@ -1928,62 +2122,59 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			stageJson.objects.push(basic.formatToJson());
 	}
 
-	function saveData()
+	function saveData(asNew:Bool = false)
 	{
-		if(_file != null) return;
+		if(_file != null || !fileDialog.completed) return;
+		if(recordPending) recordChange();
 
+		var fromVSlice:Bool = (stageJson.vslice != null);
 		#if MODS_ALLOWED
-		if(stageJson != null && stageJson.vslice != null) backend.PolymodCompat.warnPsychExport('stage');
+		if(fromVSlice) backend.PolymodCompat.warnPsychExport('stage');
 		#end
 
 		saveObjectsToJson();
-		var data = haxe.Json.stringify(stageJson, '\t');
-		if (data.length > 0)
+		var data:String = haxe.Json.stringify(stageJson, '\t');
+		#if sys
+		if(!asNew && stagePath != null && !fromVSlice)
 		{
-			_file = new FileReference();
-			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-			_file.addEventListener(Event.CANCEL, onSaveCancel);
-			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-			_file.save(data, '$lastLoadedStage.json');
+			// (written next to it first: a write that fails half way leaves the stage as it was)
+			var failed:String = CoolUtil.saveFilesTogether([{path: stagePath, text: data}]);
+			if(failed != null) showOutput('Error on saving stage, it was left as it was: $failed', true);
+			else stageSaved(stagePath);
+			return;
 		}
+		#end
+		fileDialog.save('$lastLoadedStage.json', data, function() stageSaved(fileDialog.path), null, function() showOutput('Error on saving stage!', true));
+	}
+
+	function stageSaved(path:String):Void
+	{
+		if(path != null)
+		{
+			path = path.replace('\\', '/');
+			#if sys
+			// (the window lets a name be written without it, and the game wouldn't find the stage)
+			if(!path.toLowerCase().endsWith('.json') && !FileSystem.exists('$path.json'))
+			{
+				FileSystem.rename(path, '$path.json');
+				path += '.json';
+			}
+			var here:String = Sys.getCwd().replace('\\', '/');
+			if(path.startsWith(here)) path = path.substr(here.length);
+			#end
+			if(stageJson.vslice == null)
+			{
+				stagePath = path;
+				lastLoadedStage = haxe.io.Path.withoutExtension(haxe.io.Path.withoutDirectory(path));
+				reloadStageDropDown();
+			}
+		}
+		savedAt = historyAt;
+		historyMoved();
+		showOutput('Stage saved to: $path');
 	}
 
 	var _file:FileReference;
-	function onSaveComplete(_):Void
-	{
-		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.notice('Successfully saved file.');
-	}
-
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
-	function onSaveCancel(_):Void
-	{
-		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-	}
-
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
-	function onSaveError(_):Void
-	{
-		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.error('Problem saving file');
-	}
-
 	var _makeNewSprite = null;
 	public function loadImage(onNewSprite:String = null) {
 		if(_file != null) return;
@@ -2031,8 +2222,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			{
 				selected.sprite.x = Math.round(FlxG.camera.scroll.x + FlxG.width/2 - selected.sprite.width/2);
 				selected.sprite.y = Math.round(FlxG.camera.scroll.y + FlxG.height/2 - selected.sprite.height/2);
-				posTxt.visible = true;
-				posTxt.text = 'X: ${selected.sprite.x}\nY: ${selected.sprite.y}';
+				updateSelectedUI();
 			}
 			_makeNewSprite = null;
 		}
@@ -2114,9 +2304,10 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function tryLoadImage(spr:StageEditorMetaSprite, imgPath:String)
 	{
-		if(spr == null || StageData.reservedNames.contains(spr.type) || spr.type == 'square' || imgPath == null) return;
+		if(spr == null || (spr.type != 'sprite' && spr.type != 'animatedSprite') || imgPath == null) return;
 
 		spr.image = imgPath;
+		unsavedProgress = true;
 		updateSelectedUI();
 	}
 
@@ -2167,8 +2358,6 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	}
 }
 
-typedef StageEditorMove = {sprite:StageEditorMetaSprite, fromX:Float, fromY:Float, toX:Float, toY:Float};
-
 class StageEditorMetaSprite
 {
 	public var sprite:FlxSprite;
@@ -2211,7 +2400,11 @@ class StageEditorMetaSprite
 				case 'sprite':
 					sprite.loadGraphic(Paths.image(v));
 				case 'animatedSprite':
+					// (other frames take the animations away: they're made again with the new image's)
 					sprite.frames = Paths.getAtlas(v);
+					if(animations != null)
+						for (anim in animations) addAnimation(anim);
+					if(firstAnimation != null && sprite.animation.exists(firstAnimation)) cast(sprite, ModchartSprite).playAnim(firstAnimation, true);
 			}
 		}
 		catch (e:Dynamic) {}
@@ -2254,15 +2447,23 @@ class StageEditorMetaSprite
 	public var firstAnimation:String;
 	public var animations:Array<AnimArray>;
 
-	public function new(data:Dynamic, spr:FlxSprite)
+	/** Its data as it was on the file: what this editor knows nothing about is saved back as it was. */
+	var raw:Dynamic;
+
+	public function isCharacter():Bool
+		return StageData.reservedNames.contains(type);
+
+	public function new(data:Dynamic, spr:FlxSprite, ?type:String)
 	{
 		this.sprite = spr;
 		if(data == null) return;
 
-		this.type = data.type;
+		this.raw = data;
+		this.type = (type != null) ? type : data.type;
+		this.name = data.name;
 		switch(this.type)
 		{
-			case 'sprite', 'square', 'animatedSprite':
+			case 'sprite', 'square', 'animatedSprite', 'atlas':
 				for (v in ['name', 'image', 'scale', 'scroll', 'color', 'filters', 'antialiasing'])
 				{
 					var dat:Dynamic = Reflect.field(data, v);
@@ -2277,12 +2478,23 @@ class StageEditorMetaSprite
 		}
 	}
 
+	public function addAnimation(anim:AnimArray):Void
+	{
+		var flipX:Bool = (Reflect.field(anim, 'flipX') == true);
+		var flipY:Bool = (Reflect.field(anim, 'flipY') == true);
+		if(anim.indices != null && anim.indices.length > 0)
+			sprite.animation.addByIndices(anim.anim, anim.name, anim.indices, '', anim.fps, anim.loop, flipX, flipY);
+		else
+			sprite.animation.addByPrefix(anim.anim, anim.name, anim.fps, anim.loop, flipX, flipY);
+	}
+
 	public function formatToJson()
 	{
-		var obj:Dynamic = {type: type};
+		var obj:Dynamic = (raw != null) ? Reflect.copy(raw) : {};
+		if(raw == null) obj.type = type;
 		switch(type)
 		{
-			case 'square', 'sprite', 'animatedSprite':
+			case 'square', 'sprite', 'animatedSprite', 'atlas':
 				obj.name = name;
 				obj.x = x;
 				obj.y = y;
@@ -2388,6 +2600,7 @@ class StageEditorAnimationSubstate extends MusicBeatSubstate {
 				if(target.firstAnimation == null) target.firstAnimation = target.animations[0].anim;
 				playAnim(target.firstAnimation);
 			}
+			cast(FlxG.state, StageEditorState).unsavedProgress = true;
 		};
 	}
 
@@ -2417,8 +2630,7 @@ class StageEditorAnimationSubstate extends MusicBeatSubstate {
 			animationLoopCheckBox.checked = anim.loop;
 			animationFramerate.value = anim.fps;
 
-			var indicesStr:String = anim.indices.toString();
-			animationIndicesInputText.text = indicesStr.substr(1, indicesStr.length - 2);
+			animationIndicesInputText.text = (anim.indices != null) ? anim.indices.join(',') : '';
 		});
 
 		mainAnimTxt = new FlxText(160, animationDropDown.y - 18, 0, 'Main Anim.: ');
@@ -2436,46 +2648,34 @@ class StageEditorAnimationSubstate extends MusicBeatSubstate {
 			if(animationInputText.text == '') return;
 
 			var indices:Array<Int> = [];
-			var indicesStr:Array<String> = animationIndicesInputText.text.trim().split(',');
-			if(indicesStr.length > 1) {
-				for (i in 0...indicesStr.length) {
-					var index:Int = Std.parseInt(indicesStr[i]);
-					if(indicesStr[i] != null && indicesStr[i] != '' && !Math.isNaN(index) && index > -1) {
-						indices.push(index);
-					}
-				}
+			for (part in animationIndicesInputText.text.split(','))
+			{
+				var index:Null<Int> = Std.parseInt(part.trim());
+				if(index != null && index > -1) indices.push(index);
 			}
 
-			var lastAnim:String = (target.animations[curAnim] != null) ? target.animations[curAnim].anim : '';
-			var lastOffsets:Array<Int> = null;
-			for (anim in target.animations)
-				if(animationInputText.text == anim.anim)
-				{
-					lastOffsets = anim.offsets;
-					cast (target.sprite, ModchartSprite).animOffsets.remove(animationInputText.text);
-					target.sprite.animation.remove(animationInputText.text);
-					target.animations.remove(anim);
-				}
+			// (one that was there keeps its place, its offsets and anything else its data has)
+			var at:Int = -1;
+			for (num => anim in target.animations) if(anim.anim == animationInputText.text) at = num;
+			var addedAnim:AnimArray = (at > -1) ? Reflect.copy(target.animations[at]) : cast {offsets: null};
+			addedAnim.anim = animationInputText.text;
+			addedAnim.name = animationNameInputText.text;
+			addedAnim.fps = Math.round(animationFramerate.value);
+			addedAnim.loop = animationLoopCheckBox.checked;
+			addedAnim.indices = indices;
 
-			var addedAnim:AnimArray = {
-				anim: animationInputText.text,
-				name: animationNameInputText.text,
-				fps: Math.round(animationFramerate.value),
-				loop: animationLoopCheckBox.checked,
-				indices: indices,
-				offsets: lastOffsets
-			};
+			if(at > -1)
+			{
+				target.sprite.animation.remove(addedAnim.anim);
+				target.animations[at] = addedAnim;
+			}
+			else at = target.animations.push(addedAnim) - 1;
+			target.addAnimation(addedAnim);
 
-			if(addedAnim.indices != null && addedAnim.indices.length > 0)
-				target.sprite.animation.addByIndices(addedAnim.anim, addedAnim.name, addedAnim.indices, '', addedAnim.fps, addedAnim.loop);
-			else
-				target.sprite.animation.addByPrefix(addedAnim.anim, addedAnim.name, addedAnim.fps, addedAnim.loop);
-
-			target.animations.push(addedAnim);
 			reloadAnimList();
 			playAnim(addedAnim.anim, true);
 
-			curAnim = target.animations.length - 1;
+			curAnim = at;
 			updateTextColors();
 			trace('Added/Updated animation: ' + animationInputText.text);
 		});
@@ -2556,12 +2756,13 @@ class StageEditorAnimationSubstate extends MusicBeatSubstate {
 			var text:FlxText = animsTxtGroup.recycle(FlxText);
 			text.x = 10;
 			text.y = 32 + (20 * num);
-			text.fieldWidth = 400;
+			text.fieldWidth = 800;
 			text.fieldHeight = 20;
 			if(anim.offsets != null)
 				text.text = '${anim.anim}: ${spr.animOffsets.get(anim.anim)}';
 			else
 				text.text = '${anim.anim}: No offsets';
+			if(!spr.animation.exists(anim.anim)) text.text += ' (no frames named "${anim.name}")';
 
 			text.setFormat(null, 16, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
 			text.scrollFactor.set();

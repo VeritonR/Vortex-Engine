@@ -217,6 +217,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		charPanel.onPick = loadCharacterNamed;
 		add(charPanel);
 
+		// (the windows opened over a screen and the fade between screens are drawn on the last camera: that was the list's one, hidden
+		// with the panel closed, so the question about the unsaved changes couldn't be seen and the editor looked frozen)
+		var camOther:FlxCamera = new FlxCamera();
+		camOther.bgColor.alpha = 0;
+		FlxG.cameras.add(camOther, false);
+
 		updatePointerPos();
 		updateHealthBar();
 		character.finishAnimation();
@@ -630,6 +636,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			addAnimation(addedAnim.anim, addedAnim.name, addedAnim.fps, addedAnim.loop, addedAnim.indices);
 			character.animationsArray.push(addedAnim);
 
+			unsavedProgress = true;
 			reloadAnimList();
 			@:arrayAccess curAnim = Std.int(Math.max(0, character.animationsArray.indexOf(addedAnim)));
 			character.playAnim(addedAnim.anim, true);
@@ -654,6 +661,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 						curAnim = FlxMath.wrap(curAnim, 0, anims.length-1);
 						character.playAnim(anims[curAnim].anim, true);
 					}
+					unsavedProgress = true;
 					reloadAnimList();
 					trace('Removed animation: ' + animationInputText.text);
 					break;
@@ -959,6 +967,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		var to:Array<Float> = [anim.offsets[0], anim.offsets[1]];
 		if(to[0] == offsetChangeFrom[0] && to[1] == offsetChangeFrom[1]) return;
+		unsavedProgress = true;
 		offsetUndos.push({anim: name, from: offsetChangeFrom, to: to});
 		if(offsetUndos.length > 100) offsetUndos.shift();
 		offsetRedos = [];
@@ -998,6 +1007,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	{
 		super.update(elapsed);
 
+		// (ESCAPE closes the list of characters first, even while its search field has the keys)
+		if(charPanel.isOpen && FlxG.keys.justPressed.ESCAPE)
+		{
+			charPanel.close();
+			return;
+		}
 		if(PsychUIInputText.focusOn != null)
 		{
 			ClientPrefs.toggleVolumeKeys(false);
@@ -1197,12 +1212,6 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(FlxG.keys.justPressed.F12)
 			silhouettes.visible = !silhouettes.visible;
 
-		// (ESCAPE closes the list of characters first, even while its search field had the keys)
-		if(charPanel.isOpen && FlxG.keys.justPressed.ESCAPE)
-		{
-			charPanel.close();
-			return;
-		}
 		if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
 		{
 			charPanel.close();
@@ -1450,6 +1459,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		_file.removeEventListener(Event.CANCEL, onSaveCancel);
 		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 		_file = null;
+		unsavedProgress = false;
 		FlxG.log.notice("Successfully saved file.");
 	}
 

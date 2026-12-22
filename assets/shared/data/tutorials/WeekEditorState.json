@@ -1,0 +1,11 @@
+{
+	"button": "top-center",
+	"steps": [
+		{"text": "The Week Editor! A week is a group of songs: here you make the ones of your mod, and see them the way Story Mode shows them."},
+		{"text": "Pick a mod, and one of its weeks. Up and Down change the week's place on the menus.", "target": ["placeDropDown", "weekDropDown"]},
+		{"text": "Week: the three characters at the top, the background, the songs in order and the names. \"Week File\" is the name of its file, and of the picture of its title too.", "target": "UI_box", "set": {"UI_box.selectedName": "Week"}},
+		{"text": "Other: if it starts locked and which week unlocks it, and the difficulties of its songs.", "target": "UI_box", "set": {"UI_box.selectedName": "Other"}},
+		{"text": "Check: what is missing for the week to work: a song without its chart, a picture, an icon...", "target": "UI_box", "set": {"UI_box.selectedName": "Check"}},
+		{"text": "Save (CTRL+S) writes it in the mod, and the * means there are changes that weren't saved. CTRL+Z and CTRL+Y undo and redo. \"Freeplay...\" goes to the icons and colors of the songs.", "target": "saveButton"}
+	]
+}

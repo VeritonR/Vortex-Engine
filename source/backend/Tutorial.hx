@@ -914,7 +914,7 @@ class Tutorial extends Sprite
 		return current;
 	}
 
-	static function child(parent:Dynamic, part:String):Dynamic
+	public static function child(parent:Dynamic, part:String):Dynamic
 	{
 		var list:Array<Dynamic> = null;
 		if(Std.isOfType(parent, Array)) list = parent;
@@ -943,7 +943,7 @@ class Tutorial extends Sprite
 	}
 
 	// Where it is on the screen (with its camera's zoom and position)
-	static function boundsOf(thing:Dynamic):{x:Float, y:Float, width:Float, height:Float}
+	public static function boundsOf(thing:Dynamic):{x:Float, y:Float, width:Float, height:Float}
 	{
 		if(thing == null) return null;
 		if(Std.isOfType(thing, FlxObject))

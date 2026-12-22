@@ -1783,12 +1783,20 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if(OpenFlAssets.exists(path, IMAGE)) bitmap = OpenFlAssets.getBitmapData(path);
 
 		// (an ".astc" spritemap that went to the graphics card as it is: sent there again if the phone throws away what was on it)
-		@:privateAccess
-		if(bitmap != null && bitmap.image == null && bitmap.__texture != null)
-			backend.Paths.keepOnGPU(path, FileSystem.exists(path) ? path : astc);
-
 		// (the Texture Quality option, and smaller than the graphics card's limit: V-Slice's spritemaps are often 8192 pixels)
-		if(bitmap != null) backend.TextureQuality.lighten(bitmap);
+		// (and GPU Caching: these are the biggest images of a mod)
+		if(bitmap != null)
+		{
+			var onCard:Bool = @:privateAccess (bitmap.image == null && bitmap.__texture != null);
+			if(onCard || backend.TextureQuality.lighten(bitmap) || backend.Paths.onlyOnGPU(bitmap))
+			{
+				var file:String = path;
+				#if sys
+				if(!FileSystem.exists(path)) file = (astc != null && FileSystem.exists(astc)) ? astc : (dds != null && FileSystem.exists(dds)) ? dds : path;
+				#end
+				backend.Paths.keepOnGPU(path, file, bitmap);
+			}
+		}
 		return (bitmap != null) ? FlxGraphic.fromBitmapData(bitmap, false, path) : null;
 	}
 

@@ -54,6 +54,7 @@ import backend.Native.AppExit;
  * --hitches=SECONDS    Each frame that took longer than that (0.05), with why: update, drawing, the slowest objects and scripts, and if
  *                      the garbage collector ran.
  * --onlineskin=FOLDER/ID  With --online: the skin this player picked (a character, and the mod it's from: "/pico" is one of the game's).
+ * --onlinesilence=S  With --online: seconds without anything from the other game until the connection is taken as lost (40).
  * --onlineintro      With --online: the room's intro (the stage's lights going on) is played, which test runs skip otherwise.
  * --events             Each screen that opens and each sound that starts, with its time.
  * --slowprepare=SECONDS The first song prepared (LoadingState.prepareToSong) reads its opponent that much later, as a slow phone would.
@@ -304,11 +305,14 @@ class DirectPlay
 			NetworkManager.testBotplay = options.exists('botplay');
 			NetworkManager.testDelay = number('onlinedelay', 0);
 			NetworkManager.testJitter = number('onlinejitter', 0);
+			if(options.exists('onlinesilence')) backend.OnlineConnection.silence = number('onlinesilence', 40);
 			var mode:String = options.get('online');
 			if(mode == 'host') NetworkManager.hostServer();
 			else if(mode.startsWith('join:')) NetworkManager.joinServer(mode.substr(5));
 			states.MultiplayerMenuState.testSong = options.get('onlinesong');
 			states.MultiplayerMenuState.testAcceptMods = options.exists('onlineaccept');
+			var answer:String = options.get('onlineaccept');
+			if(answer == 'noscripts' || answer == 'no') states.MultiplayerMenuState.testAnswer = answer;
 			if(options.exists('onlinewin')) states.MultiplayerMenuState.testWinCondition = options.get('onlinewin');
 			if(options.exists('time')) PlayState.startOnTime = Math.max(0, number('time', 0)) * 1000; //(both sides start the match there)
 			states.MultiplayerMenuState.testDifficulty = options.get('difficulty');
@@ -381,6 +385,8 @@ class DirectPlay
 			case 'modconfigs': () -> funkin.ui.options.OptionsState.modConfigs(); //(V-Slice's options menu, with the mods' settings)
 			case 'charselecteditor': () -> new states.editors.CharSelectEditorState(menuArg);
 			case 'editors': () -> new states.editors.MasterEditorMenu();
+			// ("--menu=layout:StoryMenuState": the Menu Layout editor on that screen)
+			case 'layout': () -> states.editors.MenuLayoutEditor.screenFor((menuArg != null) ? menuArg : 'MainMenuState');
 			case 'gallery': () -> new states.GalleryState();
 			case 'mods': () -> new states.ModsMenuState(options.get('mod')); //("--mod" picks the one selected)
 			#if ACHIEVEMENTS_ALLOWED
@@ -1052,7 +1058,7 @@ class DirectPlay
 			var size:Array<String> = options.get('window').toLowerCase().split('x');
 			var width:Null<Int> = Std.parseInt(size[0]);
 			var height:Null<Int> = (size.length > 1) ? Std.parseInt(size[1]) : null;
-			if(width != null && height != null && width > 0 && height > 0 && FlxG.stage != null) FlxG.stage.window.resize(width, height);
+			if(width != null && height != null && width > 0 && height > 0 && FlxG.stage != null) WindowKeeper.free(() -> FlxG.stage.window.resize(width, height));
 		}
 		if(!options.exists('pref')) return;
 
@@ -1222,7 +1228,7 @@ class DirectPlay
 			if(size.length == 2 && elapsed >= Std.parseFloat(parts[0]))
 			{
 				resized = true;
-				FlxG.stage.window.resize(Std.parseInt(size[0]), Std.parseInt(size[1]));
+				WindowKeeper.free(() -> FlxG.stage.window.resize(Std.parseInt(size[0]), Std.parseInt(size[1])));
 				say('DIRECTPLAY: the window was resized to ' + size[0] + 'x' + size[1]);
 			}
 		}

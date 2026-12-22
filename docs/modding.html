@@ -111,8 +111,8 @@
 						<tr><td>Tag</td><td>The name notes and scripts know it by (<code>"pico2"</code>).</td></tr>
 						<tr><td>Side</td><td>Opponent, Player or Girlfriend: whose notes it can sing, and whose spot it stands next to.</td></tr>
 						<tr><td>Character</td><td>The character file.</td></tr>
-						<tr><td>X / Y</td><td>Offsets from the stage position for this tag, or from the main character on its side if no position is set.</td></tr>
-						<tr><td>Sings every note / Behind</td><td>A duet with the main character / stands behind it.</td></tr>
+						<tr><td>Place it in the Stage Editor</td><td>Opens the song's stage with this character picked: where it stands, its camera, and behind or in front of the main character. Leaving goes back to the chart. A stage in the V-Slice format has no place for this: there, the chart keeps an X / Y offset and <strong>Behind the main character</strong>.</td></tr>
+						<tr><td>Sings every note</td><td>A duet with the main character.</td></tr>
 						<tr><td>Receptors of its own</td><td>Its notes come down receptors of its own (a strumline of its own, like Codename Engine's) instead of its side's: <strong>Receptors X</strong> (the left of the first one), <strong>Receptors Y</strong> (the top) and <strong>Seen</strong> (off: its receptors and their notes are hidden, but it still sings them, and they're still played, by your keys or by the computer. A hidden strumline doesn't take room when the strumlines are laid out). On the player's side, the player hits them with the same keys, together with the main ones. With <strong>Placed by the game</strong> (how it starts, Receptors X and Y blank), every strumline goes side by side across the screen, the arrows smaller when they don't fit. With Middlescroll they always go side by side, as if it were off, with the main strumline the computer plays hidden (not with the phone's touch layout).</td></tr>
 						<tr><td>Player controls all strumlines</td><td>For the whole song, on by default: the player's keys play every strumline of their side at once (the main one and the extra characters' own ones). Off, the computer plays the extra characters' strumlines, like the opponent's. The chart stores <code>"vortexControlAllStrums": false</code>.</td></tr>
 					</tbody>
@@ -124,11 +124,11 @@
 			<p>In <strong>Section → Extra Section</strong>, choose a tag. With <strong>Must Hit Sec.</strong> checked, it sings the player's unassigned notes. With it unchecked, it sings the opponent's. Choosing an extra of the player's or the opponent's side sets <strong>Must Hit Sec.</strong> to that side. The camera follows the extra character. The player still presses the same keys.</p>
 			<p>Choosing <strong>GF Section</strong> clears the extra selection and choosing an extra clears GF Section. A specific <strong>Sung by</strong> choice or <strong>GF Sing</strong> note takes priority. Select <strong>None</strong> to restore normal sections. The section stores <code>"extraSection": "pico2"</code>.</p>
 			<h3>Place a singer on a Psych stage</h3>
-			<p>In <strong>Stage Editor → Extras</strong>, type the same tag used in the chart and click <strong>Add</strong>. Set the position and camera offsets, pick a preview character and click <strong>Focus camera</strong>. The stage saves the tag and coordinates. The chart supplies the character.</p>
+			<p>In <strong>Stage Editor → Extras</strong>, the open chart's extra characters are on the list, standing where the song puts them. Any other is added by its tag. Set the position, the camera offsets and <strong>Behind the main character</strong>, and click <strong>Focus camera</strong> to see it. You can also drag the character with the mouse while this tab is open. <strong>Save</strong> (Stage box, or Ctrl + S) keeps it all in the stage, by tag. The chart supplies the character.</p>
 <pre><code class="language-json">"extraPositions": [
-    {"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20]}
+    {"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20], "behind": true}
 ]</code></pre>
-			<p>Set the chart's X and Y to zero to use the stage position as shown. An X offset of 50 places the character at 400 before its character file offsets. If you rename a tag, update the separate stage file and any scripts that use it.</p>
+			<p>Charts can still have an <code>x</code> and <code>y</code> of their own, and the song adds them to the stage's: an <code>x</code> of 50 places this one at 400 before its character file offsets. The Stage Editor already counts them in the position it shows. Without <code>behind</code>, the chart's is used. If you rename a tag, update the separate stage file and any scripts that use it.</p>
 			<h3>Chart example</h3>
 			<p>In the chart (Psych format), a <code>vortexCharacters</code> list, and the 5th value of a note says who sings it:</p>
 <pre><code class="language-json">"vortexCharacters": [
@@ -260,10 +260,21 @@ function onCreatePost() {
 }</code></pre>
 			<ul class="feature-list">
 				<li><strong>Callbacks:</strong> <code>onCreate</code>, <code>onCreatePost</code>, <code>onUpdate</code>, <code>onUpdatePost</code>, <code>onStepHit</code>, <code>onBeatHit</code>, <code>onOpenSubState</code>, <code>onCloseSubState</code>, <code>onDestroy</code>.</li>
-				<li>The screen's own things are reached by their names (<code>optionsGear.visible = false;</code>), and <code>add()</code> / <code>insert()</code> / <code>remove()</code> work on it.</li>
+				<li>The screen's own things are reached by their names (<code>vortexVer.visible = false;</code>), and <code>add()</code> / <code>insert()</code> / <code>remove()</code> work on it.</li>
 				<li><strong>Main menu buttons:</strong> by their names, <code>freeplay.x = 100;</code> or <code>story_mode.y = 20;</code> (also <code>online</code>, <code>gallery</code>, <code>mods</code>, <code>credits</code>, <code>options</code>, <code>achievements</code>, <code>close</code>). A moved button stays where it was put. <code>freeplay.active = false;</code> turns a button off: it's hidden, can't be picked by keys, mouse or touch, and the list closes up without it (story mode goes straight to the button after freeplay). <code>true</code> turns it back on. A button can be only a picture, <code>images/mainmenu/menu_freeplay.png</code> with no <code>.xml</code>: selected, it gets a white outline (or shows <code>menu_freeplay-selected.png</code>).</li>
 				<li><strong>Loading screens:</strong> <code>onLoadingProgress(loaded, total, percent)</code>, and <code>onFinishedLoading()</code> returning <code>Function_Stop</code> keeps the screen on until <code>finishLoading()</code>.</li>
 				<li><code>switchState('CreditsState')</code>, <code>debugPrint()</code>, <code>parseJson()</code> and <code>sharedData</code> (kept from one screen to the next).</li>
+			</ul>
+			<h3>Move menu buttons with the mouse</h3>
+			<p>On the main menu press <strong>7</strong> and pick <strong>Menu Layout</strong>. Drag the buttons, pictures and texts, change their size with the wheel, hide them with H and press CTRL+S. The lists of songs, weeks and credits move as one piece and keep scrolling. No script is needed: it saves <code>states/MainMenuState.json</code> in the first mod of the list. PAGE UP and PAGE DOWN go to the other menus.</p>
+<pre><code class="language-json">{
+	"freeplay": {"x": 100, "y": 20},
+	"credits": {"visible": false}
+}</code></pre>
+			<ul class="feature-list">
+				<li><strong>Pause menu and options:</strong> what opens over a screen or a song has scripts too, by its name: <code>states/PauseSubState.hx</code>, <code>states/OptionsMenu.hx</code>.</li>
+				<li><strong>F5</strong> on a menu reads its files again, with no need to close the game.</li>
+				<li><strong>F4</strong> (or holding the back button on a phone) opens the engine's main menu without mods, for when a mod's menu has no way to the Mods menu.</li>
 			</ul>
 			<p>The full guide, with every screen name, callback and function: <a href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/STATE_SCRIPTS.md">STATE_SCRIPTS.md</a> · Template: <a href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/scripts/StateTemplate.hx">StateTemplate.hx</a></p>
 		</section>

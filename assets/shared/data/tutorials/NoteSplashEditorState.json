@@ -1,0 +1,50 @@
+{
+	"button": "top-right",
+	"steps": [
+		{
+			"text": "The Note Splash Editor! It makes the splashes that come out of the arrows on a \"Sick!\"."
+		},
+		{
+			"text": "Pick a mod, and one of its files. New starts another one, and Open File takes one from anywhere.",
+			"target": [
+				"placeDropDown",
+				"fileDropDown"
+			]
+		},
+		{
+			"text": "Animation: each one has the number of its arrow (0 left, 1 down, 2 up, 3 right). From 4 on they are other versions, and the game picks one of them at random.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Animation"
+			}
+		},
+		{
+			"text": "\"Make the animations from the image\" does them all at once, if the names in the .xml say the color or the side.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Animation"
+			}
+		},
+		{
+			"text": "The picked one stays still over its arrow: drag it, or use the arrow keys, to put it in place. Click on an arrow to see the splash.",
+			"target": "strums",
+			"set": {
+				"UI_box.selectedName": "Animation"
+			}
+		},
+		{
+			"text": "Skin: its size, and the colors: the ones of the notes, or some of its own.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Skin"
+			}
+		},
+		{
+			"text": "File: its name, and what is missing for it to work. Save (CTRL+S) writes it in the mod, and the * means there are changes that weren't saved. CTRL+Z and CTRL+Y undo and redo.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "File"
+			}
+		}
+	]
+}

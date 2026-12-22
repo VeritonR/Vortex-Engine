@@ -43,6 +43,9 @@ class ScriptTypesMacro
 		// (and what flixel 5 had that Psych mods' scripts use, which flixel 6 took out)
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildCamera())', 'flixel.FlxCamera');
 		haxe.macro.Compiler.addMetadata('@:build(hxc.FlxSpriteMacro.buildTween())', 'flixel.tweens.FlxTween');
+		// (what scripts do to images that are only on the graphics card, and to the window)
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildBitmapData())', 'openfl.display.BitmapData');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildWindow())', 'lime.ui.Window');
 
 		Context.onAfterTyping(function(types:Array<ModuleType>)
 		{

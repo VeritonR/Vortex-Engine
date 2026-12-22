@@ -17,6 +17,13 @@ class VortexSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		var option:Option = new Option('Resume Countdown',
+			"If checked, the game counts \"3, 2, 1, GO!\" before the song goes on after a pause.
+Press BACK while it counts to return to the pause menu.",
+			'resumeCountdown',
+			BOOL);
+		addOption(option);
+
 		var option:Option = new Option('Ghost Notes',
 			"Ghost will appear if double notes are pressed.",
 			'ghostNotes',

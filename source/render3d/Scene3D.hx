@@ -186,7 +186,9 @@ class Scene3D extends FlxSprite
 	{
 		var camera:flixel.FlxCamera = (cameras != null && cameras.length > 0) ? cameras[0] : FlxG.camera;
 		if(camera == null || camera.zoom <= 0) return;
-		setViewSize(camera.width, camera.height);
+		// (the Widescreen option: the stage's camera is as big as the window, the others aren't but show it all, see backend.ScreenCover)
+		var past:Float = backend.GameScaleMode.isWide(camera) ? 0 : 2;
+		setViewSize(Std.int(camera.width + backend.GameScaleMode.songPad() * past), Std.int(camera.height + backend.GameScaleMode.songPad(true) * past));
 		if(!makeTarget()) return;
 		scale.set(viewWidth / targetWidth / camera.zoom, viewHeight / targetHeight / camera.zoom);
 		updateHitbox();

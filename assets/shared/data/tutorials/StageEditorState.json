@@ -2,12 +2,13 @@
 	"button": "top-center",
 	"steps": [
 		{"text": "The Stage Editor! Here you place the objects of a stage around the characters."},
-		{"text": "The objects, from the back to the front. Move Up and Move Down change the order; New, Duplicate and Delete do what they say.", "target": "spriteList_box"},
-		{"text": "Click an object to select it and drag it to move it. CTRL+Z undoes a move. E/Q or the wheel zoom the camera.", "rect": [300, 80, 680, 520], "zoom": 1, "pose": "hey"},
+		{"text": "The objects, from the back to the front. Move Up and Move Down change the order; New, Duplicate and Delete do what they say. H hides one while you work on what is behind it.", "target": "spriteList_box"},
+		{"text": "Click an object to select it and drag it to move it. The arrow keys and the X/Y boxes at the top move it too. CTRL+Z undoes any change. E/Q or the wheel zoom the camera.", "rect": [300, 80, 680, 520], "zoom": 1, "pose": "hey"},
 		{"text": "Object: the image of the selected object, its animations, color, scale, scroll factor, opacity, angle and in which quality it shows up.", "target": "UI_box", "set": {"UI_box.selectedName": "Object"}},
 		{"text": "Data: where the characters stand, the camera offsets, the zoom, the camera speed and the style of the UI.", "target": "UI_box", "set": {"UI_box.selectedName": "Data"}},
-		{"text": "Meta: the characters shown to test it, the files to load first, and Save.", "target": "UI_box", "set": {"UI_box.selectedName": "Meta"}},
-		{"text": "Extras: where the chart's extra characters stand on this stage, by their tag: their position, their camera, and a character to preview them with (Focus camera goes to it).", "target": "UI_box", "set": {"UI_box.selectedName": "Extras"}},
+		{"text": "Meta: the characters shown to test it, and the files to load first.", "target": "UI_box", "set": {"UI_box.selectedName": "Meta"}},
+		{"text": "Extras: where the chart's extra characters stand on this stage: their position, their camera, and behind or in front of the main character. The ones of the open chart are on the list, any other is added by its tag. \"Focus camera\" goes to the character.", "target": "UI_box", "set": {"UI_box.selectedName": "Extras"}},
+		{"text": "Pick a stage here, or start a new one with Load Template. Save (CTRL+S) writes the mod's stage, and the * means there are changes that weren't saved. Save As makes another file.", "target": "UI_stagebox"},
 		{"text": "F1 shows every shortcut. Have fun building!"}
 	]
 }

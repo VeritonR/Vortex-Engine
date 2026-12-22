@@ -122,24 +122,14 @@ class NoteSplash extends FlxSprite
 		}
 		else if (Paths.fileExists('$path.json', TEXT))
 		{
-			var config:Dynamic = haxe.Json.parse(Paths.getTextFromFile('$path.json'));
-			if (config != null)
+			var data:Dynamic = null;
+			try data = haxe.Json.parse(Paths.getTextFromFile('$path.json')) catch (e:Dynamic) trace('Could not read "$path.json": $e');
+			if (data != null)
 			{
-				var tempConfig:NoteSplashConfig = {
-					animations: new Map(),
-					scale: config.scale,
-					allowRGB: config.allowRGB,
-					allowPixel: config.allowPixel,
-					rgb: config.rgb
-				}
-
-				for (i in Reflect.fields(config.animations))
-				{
-					var anim:NoteSplashAnim = Reflect.field(config.animations, i);
-					tempConfig.animations.set(i, anim);
+				var tempConfig:NoteSplashConfig = configOf(data);
+				for (anim in tempConfig.animations)
 					if (anim.noteData % 4 == 0)
 						maxAnims++;
-				}
 
 				this.config = tempConfig;
 				configs.set(path, this.config);
@@ -232,7 +222,7 @@ class NoteSplash extends FlxSprite
 				var data:Int = i % Note.colArray.length + (animNum * Note.colArray.length);
 				var name:String = animNum > 0 ? '$col' + (animNum + 1) : col;
 				var offset:Array<Float> = offsets[FlxMath.wrap(data, 0, Std.int(offsets.length-1))];
-				addAnimationToConfig(tempConfig, 1, name, '$anim $col ${animNum + 1}', fps, offset, [], data);
+				addAnimationToConfig(tempConfig, 1, name, '$anim $col ${animNum + 1}', fps, offset.copy(), [], data);
 			}
 		}
 
@@ -505,6 +495,31 @@ class NoteSplash extends FlxSprite
 	{
 		var oldSplash:String = psychlua.LegacyCompat.oldNoteSplash();
 		return (oldSplash != null) ? oldSplash : defaultNoteSplash + getSplashSkinPostfix();
+	}
+
+	/** What a splash's .json says, with what it doesn't have (one without "fps" or "offsets" closed the game). */
+	public static function configOf(data:Dynamic):NoteSplashConfig
+	{
+		var config:NoteSplashConfig = {
+			animations: new Map(),
+			scale: (data.scale != null) ? data.scale : 1,
+			allowRGB: data.allowRGB == true,
+			allowPixel: data.allowPixel == true,
+			rgb: data.rgb
+		}
+		if (data.animations != null)
+			for (key in Reflect.fields(data.animations))
+			{
+				var anim:Dynamic = Reflect.field(data.animations, key);
+				if (anim == null) continue;
+				if (anim.name == null) anim.name = key;
+				if (anim.noteData == null) anim.noteData = 0;
+				if (anim.prefix == null) anim.prefix = '';
+				if (anim.offsets == null || anim.offsets.length < 2) anim.offsets = [0, 0];
+				if (anim.fps == null || anim.fps.length < 2) anim.fps = [22, 26];
+				config.animations.set(key, anim);
+			}
+		return config;
 	}
 
 	public static function createConfig():NoteSplashConfig

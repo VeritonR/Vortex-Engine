@@ -21,7 +21,8 @@ class MasterEditorMenu extends MusicBeatState
 		'Dialogue',
 		'Dialogue Portrait',
 		'Note Splash',
-		'Character Select'
+		'Character Select',
+		'Menu Layout'
 	];
 	private var grpTexts:FlxTypedGroup<Alphabet>;
 	private var directories:Array<String> = [null];
@@ -161,6 +162,8 @@ class MasterEditorMenu extends MusicBeatState
 				MusicBeatState.switchState(new NoteSplashEditorState());
 			case 'Character Select':
 				MusicBeatState.switchState(new CharSelectEditorState());
+			case 'Menu Layout':
+				MenuLayoutEditor.edit('MainMenuState');
 		}
 		FlxG.sound.music.volume = 0;
 		FreeplayState.destroyFreeplayVocals();

@@ -1,50 +1,51 @@
 package states.editors;
 
-import openfl.net.FileReference;
-import openfl.events.Event;
-import openfl.events.IOErrorEvent;
-import flash.net.FileFilter;
-import haxe.Json;
+import backend.OrderedJson;
 
 import objects.TypedAlphabet;
 
 import cutscenes.DialogueBoxPsych;
 import cutscenes.DialogueCharacter;
-import states.editors.content.Prompt;
 
-class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
+import states.editors.content.ChartEditorStyle;
+import states.editors.content.ModFileEditor;
+
+/** The dialogues of the songs: "data/(song)/dialogue.json", started by a script with `startDialogue('dialogue')`. */
+class DialogueEditorState extends ModFileEditor
 {
+	static final LINE_ORDER:Array<String> = ['portrait', 'expression', 'text', 'boxState', 'speed', 'sound'];
+	/** How many rows of text the box has room for. */
+	static inline final MAX_ROWS:Int = 4;
+	static inline final DEFAULT_TEXT:String = 'coolswag';
+
 	var character:DialogueCharacter;
 	var box:FlxSprite;
 	var daText:TypedAlphabet;
 
 	var selectedText:FlxText;
 	var animText:FlxText;
+	var warnText:FlxText;
 
-	var defaultLine:DialogueLine;
-	var dialogueFile:DialogueFile = null;
-	var unsavedProgress:Bool = false;
+	var curSelected:Int = 0;
+	var lines(get, never):Array<Dynamic>;
+	inline function get_lines():Array<Dynamic> return file.dialogue;
+	var line(get, never):Dynamic;
+	inline function get_line():Dynamic return lines[curSelected];
 
-	override function create() {
+	public function new()
+	{
+		super();
+		kind = 'dialogue';
+		root = 'data/';
+		order = ['dialogue'];
+	}
+
+	override function create()
+	{
+		openFirst();
 		add(new states.editors.content.EditorMusic(1, 10));
-		persistentUpdate = persistentDraw = true;
 		FlxG.camera.bgColor = FlxColor.fromHSL(0, 0, 0.5);
 
-		defaultLine = {
-			portrait: DialogueCharacter.DEFAULT_CHARACTER,
-			expression: 'talk',
-			text: DEFAULT_TEXT,
-			boxState: DEFAULT_BUBBLETYPE,
-			speed: 0.05,
-			sound: ''
-		};
-
-		dialogueFile = {
-			dialogue: [
-				copyDefaultLine()
-			]
-		};
-		
 		character = new DialogueCharacter();
 		character.scrollFactor.set();
 		add(character);
@@ -62,466 +63,408 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		box.updateHitbox();
 		add(box);
 
-		addEditorBox();
-		FlxG.mouse.visible = true;
-
-		var addLineText:FlxText = new FlxText(10, 10, FlxG.width - 20, 'Press O to remove the current dialogue line, Press P to add another line after the current one.', 8);
-		addLineText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		addLineText.scrollFactor.set();
-		add(addLineText);
-
-		selectedText = new FlxText(10, 32, FlxG.width - 20, '', 8);
-		selectedText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		selectedText.scrollFactor.set();
-		add(selectedText);
-
-		animText = new FlxText(10, 62, FlxG.width - 20, '', 8);
-		animText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		animText.scrollFactor.set();
-		add(animText);
-		
-		daText = new TypedAlphabet(DialogueBoxPsych.DEFAULT_TEXT_X, DialogueBoxPsych.DEFAULT_TEXT_Y, DEFAULT_TEXT);
+		daText = new TypedAlphabet(DialogueBoxPsych.DEFAULT_TEXT_X, DialogueBoxPsych.DEFAULT_TEXT_Y, '');
 		daText.setScale(0.7);
 		add(daText);
-		changeText();
-		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
+
+		selectedText = textOf(10, 50, 540, 24);
+		animText = textOf(10, 78, 540, 24);
+		textOf(10, 130, 540).text = 'A/D - Line    W/S - Expression\nP - Add a line    O - Remove it\nSpace - Type it again';
+		warnText = textOf(10, 190, 540);
+		warnText.color = 0xFFFFC27A;
+
+		UI_box = new PsychUIBox(560, 50, 300, 300, ['Line', 'File']);
+		UI_box.scrollFactor.set();
+		add(UI_box);
+		addLineTab();
+		addFileTab(UI_box, 'Write it as "song/dialogue": it goes to the folder of the song, inside "data".\nA script of the song starts it: startDialogue("dialogue", "music")');
+		addBar();
+
+		showFile();
+		FlxG.mouse.visible = true;
+		ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 
-	var UI_box:PsychUIBox;
-	function addEditorBox()
+	// ---- files
+
+	/** The ones in the folders of the songs, by "song/file". Only the start of each file is read: the charts are there too. */
+	override function namesIn(place:String):Array<String>
 	{
-		UI_box = new PsychUIBox(FlxG.width - 260, 10, 250, 210, ['Dialogue Line']);
-		UI_box.scrollFactor.set();
-		addDialogueLineUI();
-		add(UI_box);
+		var from:String = folderOf(place);
+		if(found.exists(from)) return found.get(from);
+		var names:Array<String> = [];
+		if(FileSystem.exists(from))
+			for (song in FileSystem.readDirectory(from))
+				for (name in ModFileEditor.filesIn('$from$song/', '.json'))
+					if(looksLikeOne('$from$song/$name.json')) names.push('$song/$name');
+		found.set(from, names);
+		return names;
+	}
+	var found:Map<String, Array<String>> = [];
+
+	static function looksLikeOne(path:String):Bool
+	{
+		var start:String = '';
+		try
+		{
+			var input = File.read(path, true);
+			var bytes = haxe.io.Bytes.alloc(2048);
+			var read:Int = try input.readBytes(bytes, 0, 2048) catch(e:haxe.io.Eof) 0;
+			input.close();
+			start = bytes.getString(0, read);
+		}
+		catch(e:Dynamic) return false;
+		return start.contains('"dialogue"') && (start.contains('"portrait"') || start.contains('"boxState"') || start.contains('"expression"'));
 	}
 
-	var characterInputText:PsychUIInputText;
+	override function wasSaved():Void found.clear();
+	override function newName():String return 'my-song/dialogue';
+	override function newFile():Dynamic return {dialogue: [newLine()]};
+
+	static function newLine():Dynamic
+		return {portrait: DialogueCharacter.DEFAULT_CHARACTER, expression: 'talk', text: DEFAULT_TEXT, boxState: 'normal', speed: 0.05, sound: ''};
+
+	override function complete(data:Dynamic):String
+	{
+		if(!Std.isOfType(data.dialogue, Array)) return 'it has no lines';
+		var list:Array<Dynamic> = [for (line in (data.dialogue:Array<Dynamic>)) if(line != null) line];
+		for (line in list) if(line.speaker != null) return 'it is a V-Slice conversation, and this one makes Psych\'s';
+		if(list.length < 1) list.push(newLine());
+		for (line in list)
+		{
+			if(line.portrait == null) line.portrait = DialogueCharacter.DEFAULT_CHARACTER;
+			if(line.expression == null) line.expression = '';
+			if(line.text == null) line.text = '';
+			if(line.boxState == null) line.boxState = 'normal';
+			if(line.speed == null || Math.isNaN(line.speed)) line.speed = 0.05;
+			if(line.sound == null) line.sound = '';
+			if(openedPath == null) OrderedJson.ordered(line, LINE_ORDER);
+		}
+		data.dialogue = list;
+		return null;
+	}
+
+	// ---- the fields
+
+	var UI_box:PsychUIBox;
+	var lineDropDown:PsychUIDropDownMenu;
+	var characterDropDown:PsychUIDropDownMenu;
+	var expressionDropDown:PsychUIDropDownMenu;
 	var lineInputText:PsychUIInputText;
 	var angryCheckbox:PsychUICheckBox;
 	var speedStepper:PsychUINumericStepper;
-	var soundInputText:PsychUIInputText;
-	function addDialogueLineUI() {
-		var tab_group = UI_box.getTab('Dialogue Line').menu;
+	var soundDropDown:PsychUIDropDownMenu;
 
-		characterInputText = new PsychUIInputText(10, 20, 80, DialogueCharacter.DEFAULT_CHARACTER, 8);
-		speedStepper = new PsychUINumericStepper(10, characterInputText.y + 40, 0.005, 0.05, 0, 0.5, 3);
+	function addLineTab():Void
+	{
+		var tab = UI_box.getTab('Line').menu;
+		function label(x:Float, y:Float, text:String) tab.add(new FlxText(x, y, 0, text));
 
-		angryCheckbox = new PsychUICheckBox(speedStepper.x + 120, speedStepper.y, "Angry Textbox", 200);
-		angryCheckbox.onClick = function()
+		label(10, 6, 'Line:');
+		lineDropDown = new PsychUIDropDownMenu(10, 21, [''], function(at:Int, _) select(at), 255);
+
+		tab.add(new PsychUIButton(10, 47, 'Add', function() addLine(), 50));
+		tab.add(new PsychUIButton(65, 47, 'Copy', function() addLine(true), 50));
+		tab.add(new PsychUIButton(120, 47, 'Remove', removeLine, 55));
+		tab.add(new PsychUIButton(180, 47, 'Up', function() moveLine(-1), 50));
+		tab.add(new PsychUIButton(235, 47, 'Down', function() moveLine(1), 50));
+
+		label(10, 74, 'Character:');
+		characterDropDown = new PsychUIDropDownMenu(10, 89, [''], function(_, name:String)
 		{
-			updateTextBox();
-			dialogueFile.dialogue[curSelected].boxState = (angryCheckbox.checked ? 'angry' : 'normal');
-		};
+			line.portrait = name;
+			changed = true;
+			showCharacter();
+			// (the other character may not have the expression of the one before)
+			if(!character.dialogueAnimations.exists(line.expression) && character.jsonFile.animations.length > 0)
+				setExpression(character.jsonFile.animations[0].anim);
+			reloadText(false);
+		}, 115);
+		label(155, 74, 'Expression:');
+		expressionDropDown = new PsychUIDropDownMenu(155, 89, [''], function(_, name:String) setExpression(name), 110);
 
-		soundInputText = new PsychUIInputText(10, speedStepper.y + 40, 150, '', 8);
-		lineInputText = new PsychUIInputText(10, soundInputText.y + 35, 200, DEFAULT_TEXT, 8);
+		label(10, 114, 'Seconds for each letter:');
+		speedStepper = new PsychUINumericStepper(10, 129, 0.005, 0.05, 0, 0.5, 3, 80);
+		speedStepper.onValueChange = function()
+		{
+			if(line.speed == speedStepper.value) return;
+			line.speed = speedStepper.value;
+			changed = true;
+			reloadText(false);
+		}
+		angryCheckbox = new PsychUICheckBox(155, 129, 'Angry box', 100, function()
+		{
+			line.boxState = angryCheckbox.checked ? 'angry' : 'normal';
+			changed = true;
+			updateTextBox();
+		});
+
+		label(10, 154, 'Sound of the letters:');
+		soundDropDown = new PsychUIDropDownMenu(10, 169, [''], function(_, name:String)
+		{
+			line.sound = ModFileEditor.picked(name);
+			changed = true;
+			reloadText(false);
+		}, 255);
+
+		label(10, 194, 'Text (Shift + Enter: another row):');
+		lineInputText = new PsychUIInputText(10, 209, 280, '', 8);
+		lineInputText.onChange = function(_, text:String)
+		{
+			line.text = text;
+			changed = true;
+			reloadText(true);
+		}
 		lineInputText.onPressEnter = function(e)
 		{
 			if(e.shiftKey)
 			{
-				lineInputText.text += '\n';
-				lineInputText.caretIndex++;
+				var at:Int = lineInputText.caretIndex;
+				lineInputText.text = lineInputText.text.substr(0, at) + '\n' + lineInputText.text.substr(at);
+				lineInputText.caretIndex = at + 1;
+				lineInputText.onChange(null, lineInputText.text);
 			}
 			else PsychUIInputText.focusOn = null;
 		};
 
-		var loadButton:PsychUIButton = new PsychUIButton(20, lineInputText.y + 25, "Load Dialogue", function() {
-			loadDialogue();
-		});
-		var saveButton:PsychUIButton = new PsychUIButton(loadButton.x + 120, loadButton.y, "Save Dialogue", function() {
-			saveDialogue();
-		});
+		var play:PsychUIButton = new PsychUIButton(10, 238, 'Play from this line', playIt, 280);
+		play.normalStyle.bgColor = FlxColor.GREEN;
+		play.normalStyle.textColor = FlxColor.WHITE;
+		tab.add(play);
 
-		tab_group.add(new FlxText(10, speedStepper.y - 18, 0, 'Interval/Speed (ms):'));
-		tab_group.add(new FlxText(10, characterInputText.y - 18, 0, 'Character:'));
-		tab_group.add(new FlxText(10, soundInputText.y - 18, 0, 'Sound file name:'));
-		tab_group.add(new FlxText(10, lineInputText.y - 18, 0, 'Text:'));
-		tab_group.add(characterInputText);
-		tab_group.add(angryCheckbox);
-		tab_group.add(speedStepper);
-		tab_group.add(soundInputText);
-		tab_group.add(lineInputText);
-		tab_group.add(loadButton);
-		tab_group.add(saveButton);
+		tab.add(lineInputText);
+		tab.add(soundDropDown);
+		tab.add(speedStepper);
+		tab.add(angryCheckbox);
+		tab.add(expressionDropDown);
+		tab.add(characterDropDown);
+		tab.add(lineDropDown);
 	}
 
-	function copyDefaultLine():DialogueLine {
-		var copyLine:DialogueLine = {
-			portrait: defaultLine.portrait,
-			expression: defaultLine.expression,
-			text: defaultLine.text,
-			boxState: defaultLine.boxState,
-			speed: defaultLine.speed,
-			sound: ''
-		};
-		return copyLine;
+	function addLine(same:Bool = false):Void
+	{
+		var made:Dynamic = newLine();
+		// (the next line is usually the same person's or the one's before: it starts like this one)
+		for (field in LINE_ORDER) if(same || field != 'text') Reflect.setField(made, field, Reflect.field(line, field));
+		lines.insert(curSelected + 1, OrderedJson.ordered(made, LINE_ORDER));
+		changed = true;
+		select(curSelected + 1);
 	}
 
-	function updateTextBox() {
-		box.flipX = false;
-		var isAngry:Bool = angryCheckbox.checked;
-		var anim:String = isAngry ? 'angry' : 'normal';
+	function removeLine():Void
+	{
+		lines.splice(curSelected, 1);
+		if(lines.length < 1) lines.push(OrderedJson.ordered(newLine(), LINE_ORDER));
+		changed = true;
+		select(Std.int(Math.min(curSelected, lines.length - 1)));
+	}
 
-		switch(character.jsonFile.dialogue_pos) {
-			case 'left':
-				box.flipX = true;
-			case 'center':
-				if(isAngry) {
-					anim = 'center-angry';
-				} else {
-					anim = 'center';
-				}
-		}
+	function moveLine(by:Int):Void
+	{
+		var to:Int = curSelected + by;
+		if(to < 0 || to >= lines.length) return;
+		var moved:Dynamic = line;
+		lines.splice(curSelected, 1);
+		lines.insert(to, moved);
+		changed = true;
+		select(to);
+	}
+
+	function setExpression(name:String):Void
+	{
+		line.expression = name;
+		changed = true;
+		showExpression();
+	}
+
+	// ---- how it looks
+
+	override function shown():Void
+	{
+		ModFileEditor.fill(characterDropDown, namesEverywhere('images/dialogue/', '.json'), null);
+		ModFileEditor.fill(soundDropDown, namesEverywhere('sounds/', '.${Paths.SOUND_EXT}'), null, true);
+		select(Std.int(Math.min(curSelected, lines.length - 1)));
+	}
+
+	function select(at:Int):Void
+	{
+		curSelected = FlxMath.wrap(at, 0, lines.length - 1);
+		lineInputText.text = line.text;
+		angryCheckbox.checked = (line.boxState == 'angry');
+		speedStepper.value = line.speed;
+		ModFileEditor.fill(characterDropDown, characterDropDown.list, line.portrait);
+		ModFileEditor.fill(soundDropDown, [for (name in soundDropDown.list) if(name != ModFileEditor.NONE) name], line.sound, true);
+		showCharacter();
+		reloadText(false);
+	}
+
+	function showLines():Void
+	{
+		var names:Array<String> = [for (num => one in lines) '${num + 1}. ${one.portrait}: ' + Std.string(one.text).replace('\n', ' ').substr(0, 40)];
+		if(names.join('\n') != lineDropDown.list.join('\n')) lineDropDown.list = names;
+		lineDropDown.selectedIndex = curSelected;
+		selectedText.text = 'Line ${curSelected + 1} of ${lines.length}';
+	}
+
+	function showCharacter():Void
+	{
+		character.curCharacter = line.portrait;
+		character.reloadCharacterJson(line.portrait);
+		character.loadImage();
+		character.reloadAnimations();
+		character.antialiasing = ClientPrefs.data.antialiasing && character.jsonFile.no_antialiasing != true;
+		DialogueBoxPsych.placeCharacter(character);
+		ModFileEditor.fill(expressionDropDown, [for (anim in character.jsonFile.animations) anim.anim], line.expression);
+		showExpression();
+		updateTextBox();
+	}
+
+	function showExpression():Void
+	{
+		expressionDropDown.selectedLabel = line.expression;
+		var names:Array<String> = [for (anim in character.jsonFile.animations) anim.anim];
+		var at:Int = names.indexOf(line.expression);
+		if(names.length < 1) animText.text = '"${line.portrait}" has no expressions';
+		else if(at < 0) animText.text = '"${line.portrait}" has no "${line.expression}": the game picks any of them';
+		else animText.text = 'Expression: ${line.expression} (${at + 1} of ${names.length})';
+		character.playAnim(line.expression, daText.finishedText);
+		characterAnimSpeed();
+	}
+
+	function updateTextBox():Void
+	{
+		var anim:String = (line.boxState == 'angry') ? 'angry' : 'normal';
+		box.flipX = (character.jsonFile.dialogue_pos == 'left');
+		if(character.jsonFile.dialogue_pos == 'center') anim = (anim == 'angry') ? 'center-angry' : 'center';
 		box.animation.play(anim, true);
 		DialogueBoxPsych.updateBoxOffsets(box);
 	}
 
-	function reloadCharacter() {
-		character.frames = Paths.getSparrowAtlas('dialogue/' + character.jsonFile.image);
-		character.jsonFile = character.jsonFile;
-		character.reloadAnimations();
-		character.setGraphicSize(Std.int(character.width * DialogueCharacter.DEFAULT_SCALE * character.jsonFile.scale));
-		character.updateHitbox();
-		character.x = DialogueBoxPsych.LEFT_CHAR_X;
-		character.y = DialogueBoxPsych.DEFAULT_CHAR_Y;
-
-		switch(character.jsonFile.dialogue_pos) {
-			case 'right':
-				character.x = FlxG.width - character.width + DialogueBoxPsych.RIGHT_CHAR_X;
-			
-			case 'center':
-				character.x = FlxG.width / 2;
-				character.x -= character.width / 2;
-		}
-		character.x += character.jsonFile.position[0];
-		character.y += character.jsonFile.position[1];
-		character.playAnim(); //Plays random animation
-		characterAnimSpeed();
-
-		if(character.animation.curAnim != null && character.jsonFile.animations != null) {
-			animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
-		} else {
-			animText.text = 'ERROR! NO ANIMATIONS FOUND';
-		}
-	}
-
-	private static var DEFAULT_TEXT:String = "coolswag";
-	private static var DEFAULT_SPEED:Float = 0.05;
-	private static var DEFAULT_BUBBLETYPE:String = "normal";
-	function reloadText(skipDialogue:Bool) {
-		var textToType:String = lineInputText.text;
-		if(textToType == null || textToType.length < 1) textToType = ' ';
-
-		daText.text = textToType;
-
-		if(skipDialogue) 
-			daText.finishText();
-		else if(daText.delay > 0)
-		{
-			if(character.jsonFile.animations.length > curAnim && character.jsonFile.animations[curAnim] != null) {
-				character.playAnim(character.jsonFile.animations[curAnim].anim);
-			}
-			characterAnimSpeed();
-		}
-
+	function reloadText(skipDialogue:Bool):Void
+	{
+		var text:String = line.text;
+		daText.delay = line.speed;
+		// (like in the game: with none written, it's the usual one)
+		daText.sound = (Std.string(line.sound).trim().length > 0) ? line.sound : 'dialogue';
+		daText.text = (text.length > 0) ? text : ' ';
 		daText.y = DialogueBoxPsych.DEFAULT_TEXT_Y;
 		if(daText.rows > 2) daText.y -= DialogueBoxPsych.LONG_TEXT_ADD;
+		if(skipDialogue)
+		{
+			daText.showCharacterUpTo(daText.letters.length - 1); //(without its sound for each key pressed)
+			daText.finishedText = true;
+		}
+		else showExpression();
+
+		warnText.text = (daText.rows > MAX_ROWS) ? 'This text has ${daText.rows} rows and the box has room for $MAX_ROWS: put the rest on another line' : '';
+		showLines();
 
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
-		var rpcText:String = lineInputText.text;
-		if(rpcText == null || rpcText.length < 1) rpcText = '(Empty)';
+		var rpcText:String = (text.length > 0) ? text : '(Empty)';
 		if(rpcText.length < 3) rpcText += '   '; //Fixes a bug on RPC that triggers an error when the text is too short
 		DiscordClient.changePresence("Dialogue Editor", rpcText);
 		#end
 	}
 
-	public function UIEvent(id:String, sender:Dynamic) {
-		if(id == PsychUICheckBox.CLICK_EVENT)
-			unsavedProgress = true;
-
-		if(id == PsychUIInputText.CHANGE_EVENT && (sender is PsychUIInputText)) {
-			if (sender == characterInputText)
-			{
-				character.reloadCharacterJson(characterInputText.text);
-				reloadCharacter();
-				if(character.jsonFile.animations.length > 0) {
-					curAnim = 0;
-					if(character.jsonFile.animations.length > curAnim && character.jsonFile.animations[curAnim] != null) {
-						character.playAnim(character.jsonFile.animations[curAnim].anim, daText.finishedText);
-						animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
-					} else {
-						animText.text = 'ERROR! NO ANIMATIONS FOUND';
-					}
-					characterAnimSpeed();
-				}
-				dialogueFile.dialogue[curSelected].portrait = characterInputText.text;
-				reloadText(false);
-				updateTextBox();
-			}
-			else if(sender == lineInputText)
-			{
-				dialogueFile.dialogue[curSelected].text = lineInputText.text;
-
-				daText.text = lineInputText.text;
-				if(daText.text == null) daText.text = '';
-				reloadText(true);
-			}
-			else if(sender == soundInputText)
-			{
-				daText.finishText();
-				dialogueFile.dialogue[curSelected].sound = soundInputText.text;
-				daText.sound = soundInputText.text;
-				if(daText.sound == null) daText.sound = '';
-			}
-			unsavedProgress = true;
-		} else if(id == PsychUINumericStepper.CHANGE_EVENT && (sender == speedStepper)) {
-			dialogueFile.dialogue[curSelected].speed = speedStepper.value;
-			if(Math.isNaN(dialogueFile.dialogue[curSelected].speed) || dialogueFile.dialogue[curSelected].speed == null || dialogueFile.dialogue[curSelected].speed < 0.001) {
-				dialogueFile.dialogue[curSelected].speed = 0.0;
-			}
-			daText.delay = dialogueFile.dialogue[curSelected].speed;
-			reloadText(false);
-			unsavedProgress = true;
-		}
+	function characterAnimSpeed():Void
+	{
+		if(character.animation.curAnim == null) return;
+		var rate:Float = 24 - (((line.speed - 0.05) / 5) * 480);
+		character.animation.curAnim.frameRate = FlxMath.bound(rate, 12, 48);
 	}
 
-	var curSelected:Int = 0;
-	var curAnim:Int = 0;
-	var transitioning:Bool = false;
-	override function update(elapsed:Float) {
-		if(transitioning) {
-			super.update(elapsed);
-			return;
-		}
+	function playIt():Void
+	{
+		persistentDraw = false;
+		openSubState(new DialoguePreview([for (at in curSelected...lines.length) lines[at]]));
+	}
 
-		if(character.animation.curAnim != null) {
-			if(daText.finishedText) {
-				if(character.animationIsLoop() && character.animation.curAnim.finished) {
-					character.playAnim(character.animation.curAnim.name, true);
-				}
-			} else if(character.animation.curAnim.finished) {
-				character.animation.curAnim.restart();
-			}
-		}
+	override function closeSubState():Void
+	{
+		super.closeSubState();
+		persistentDraw = true;
+	}
 
-		if(PsychUIInputText.focusOn == null)
+	// ---- what won't work
+
+	override function check():Array<String>
+	{
+		var found:Array<String> = [];
+		if(fileName.split('/').length != 2) found.push('It has to be in the folder of a song ("song/dialogue"), where startDialogue() looks for it');
+		var known:Map<String, Array<String>> = [];
+		for (num => one in lines)
 		{
-			ClientPrefs.toggleVolumeKeys(true);
-			if(FlxG.keys.justPressed.SPACE) {
-				reloadText(false);
-			}
-			if(FlxG.keys.justPressed.ESCAPE) {
-				if(!unsavedProgress)
+			var name:String = one.portrait;
+			if(!known.exists(name))
+			{
+				known.set(name, null);
+				var text:String = Paths.fileExists('images/dialogue/$name.json', TEXT) ? Paths.getTextFromFile('images/dialogue/$name.json') : null;
+				if(text == null) found.push('No character: images/dialogue/$name.json (the game shows "${DialogueCharacter.DEFAULT_CHARACTER}")');
+				else
 				{
-					MusicBeatState.switchState(new states.editors.MasterEditorMenu());
-					FlxG.sound.playMusic(Paths.music('freakyMenu'));
-					transitioning = true;
-				}
-				else openSubState(new ExitConfirmationPrompt(function() transitioning = true));
-				return;
-			}
-			var negaMult:Array<Int> = [1, -1];
-			var controlAnim:Array<Bool> = [FlxG.keys.justPressed.W, FlxG.keys.justPressed.S];
-			var controlText:Array<Bool> = [FlxG.keys.justPressed.D, FlxG.keys.justPressed.A];
-			for (i in 0...controlAnim.length) {
-				if(controlAnim[i] && character.jsonFile.animations.length > 0) {
-					curAnim -= negaMult[i];
-					if(curAnim < 0) curAnim = character.jsonFile.animations.length - 1;
-					else if(curAnim >= character.jsonFile.animations.length) curAnim = 0;
-
-					var animToPlay:String = character.jsonFile.animations[curAnim].anim;
-					if(character.dialogueAnimations.exists(animToPlay)) {
-						character.playAnim(animToPlay, daText.finishedText);
-						dialogueFile.dialogue[curSelected].expression = animToPlay;
-					}
-					animText.text = 'Animation: ' + animToPlay + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
-				}
-				if(controlText[i]) {
-					changeText(negaMult[i]);
+					var data = try DialogueCharacter.complete(haxe.Json.parse(text)) catch(e:Dynamic) null;
+					if(data == null) found.push('images/dialogue/$name.json has a mistake');
+					else known.set(name, [for (anim in data.animations) anim.anim]);
 				}
 			}
-
-			if(FlxG.keys.justPressed.O) {
-				dialogueFile.dialogue.remove(dialogueFile.dialogue[curSelected]);
-				if(dialogueFile.dialogue.length < 1) //You deleted everything, dumbo!
-				{
-					dialogueFile.dialogue = [
-						copyDefaultLine()
-					];
-				}
-				changeText();
-			} else if(FlxG.keys.justPressed.P) {
-				dialogueFile.dialogue.insert(curSelected + 1, copyDefaultLine());
-				changeText(1);
-			}
+			var expressions:Array<String> = known.get(name);
+			if(expressions != null && !expressions.contains(one.expression)) found.push('Line ${num + 1}: "$name" has no "${one.expression}"');
+			var sound:String = Std.string(one.sound).trim();
+			if(sound.length > 0 && !Paths.fileExists('sounds/$sound.${Paths.SOUND_EXT}', SOUND)) found.push('Line ${num + 1}: no sounds/$sound.${Paths.SOUND_EXT}');
+			if(Std.string(one.text).trim().length < 1) found.push('Line ${num + 1} has no text');
 		}
-		else ClientPrefs.toggleVolumeKeys(false);
+		return found;
+	}
+
+	// ------------------------------------------------------------------------------------------
+
+	override function keys(elapsed:Float):Void
+	{
+		if(FlxG.keys.pressed.CONTROL) return;
+		if(FlxG.keys.justPressed.SPACE) reloadText(false);
+
+		var names:Array<String> = [for (anim in character.jsonFile.animations) anim.anim];
+		var turn:Int = (FlxG.keys.justPressed.S ? 1 : 0) - (FlxG.keys.justPressed.W ? 1 : 0);
+		if(turn != 0 && names.length > 0)
+			setExpression(names[FlxMath.wrap(Std.int(Math.max(0, names.indexOf(line.expression))) + turn, 0, names.length - 1)]);
+
+		if(FlxG.keys.justPressed.A) select(curSelected - 1);
+		if(FlxG.keys.justPressed.D) select(curSelected + 1);
+		if(FlxG.keys.justPressed.O) removeLine();
+		else if(FlxG.keys.justPressed.P) addLine();
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		if(character.animation.curAnim != null && character.animation.curAnim.finished)
+		{
+			if(!daText.finishedText) character.animation.curAnim.restart();
+			else if(character.animationIsLoop()) character.playAnim(character.animation.curAnim.name, true);
+		}
 		super.update(elapsed);
 	}
+}
 
-	function changeText(add:Int = 0) {
-		curSelected = FlxMath.wrap(curSelected + add, 0, dialogueFile.dialogue.length - 1);
+/** The dialogue the way the game shows it, over the editor. */
+class DialoguePreview extends MusicBeatSubstate
+{
+	var lines:Array<Dynamic>;
 
-		var curDialogue:DialogueLine = dialogueFile.dialogue[curSelected];
-		characterInputText.text = curDialogue.portrait;
-		lineInputText.text = curDialogue.text;
-		angryCheckbox.checked = (curDialogue.boxState == 'angry');
-		speedStepper.value = curDialogue.speed;
-
-		if (curDialogue.sound == null) curDialogue.sound = '';
-		soundInputText.text = curDialogue.sound;
-
-		daText.delay = speedStepper.value;
-		daText.sound = soundInputText.text;
-		if(daText.sound != null && daText.sound.trim() == '') daText.sound = 'dialogue';
-
-		curAnim = 0;
-		character.reloadCharacterJson(characterInputText.text);
-		reloadCharacter();
-		reloadText(false);
-		updateTextBox();
-
-		if(character.jsonFile.animations.length > 0)
-		{
-			for (num => animData in character.jsonFile.animations)
-			{
-				if(animData != null && animData.anim == curDialogue.expression)
-				{
-					curAnim = num;
-					break;
-				}
-			}
-
-			var selectedAnim:String = character.jsonFile.animations[curAnim].anim;
-			character.playAnim(selectedAnim, daText.finishedText);
-			animText.text = 'Animation: $selectedAnim (${curAnim + 1} / ${character.jsonFile.animations.length} ) - Press W or S to scroll';
-		}
-		else animText.text = 'ERROR! NO ANIMATIONS FOUND';
-		characterAnimSpeed();
-
-		selectedText.text = 'Line: (' + (curSelected + 1) + ' / ' + dialogueFile.dialogue.length + ') - Press A or D to scroll';
-	}
-
-	function characterAnimSpeed() {
-		if(character.animation.curAnim != null) {
-			var speed:Float = speedStepper.value;
-			var rate:Float = 24 - (((speed - 0.05) / 5) * 480);
-			if(rate < 12) rate = 12;
-			else if(rate > 48) rate = 48;
-			character.animation.curAnim.frameRate = rate;
-		}
-	}
-
-	var _file:FileReference = null;
-	function loadDialogue() {
-		var jsonFilter:FileFilter = new FileFilter('JSON', 'json');
-		_file = new FileReference();
-		_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.addEventListener(Event.CANCEL, onLoadCancel);
-		_file.addEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file.browse([#if !mac jsonFilter #end]);
-	}
-
-	function onLoadComplete(_):Void
+	public function new(lines:Array<Dynamic>)
 	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-
-		#if sys
-		var fullPath:String = null;
-		@:privateAccess
-		if(_file.__path != null) fullPath = _file.__path;
-
-		if(fullPath != null) {
-			var rawJson:String = File.getContent(fullPath);
-			if(rawJson != null) {
-				var loadedDialog:DialogueFile = cast Json.parse(rawJson);
-				if(loadedDialog.dialogue != null && loadedDialog.dialogue.length > 0) //Make sure it's really a dialogue file
-				{
-					var cutName:String = _file.name.substr(0, _file.name.length - 5);
-					trace("Successfully loaded file: " + cutName);
-					dialogueFile = loadedDialog;
-					changeText();
-					_file = null;
-					return;
-				}
-			}
-		}
-		_file = null;
-		#else
-		trace("File couldn't be loaded! You aren't on Desktop, are you?");
-		#end
+		super();
+		this.lines = lines;
 	}
 
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
-	function onLoadCancel(_):Void
+	override function create():Void
 	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file = null;
-		trace("Cancelled file loading.");
-	}
-
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
-	function onLoadError(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file = null;
-		trace("Problem loading file");
-	}
-
-	function saveDialogue() {
-		var data:String = haxe.Json.stringify(dialogueFile, "\t");
-		if (data.length > 0)
-		{
-			_file = new FileReference();
-			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-			_file.addEventListener(Event.CANCEL, onSaveCancel);
-			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-			_file.save(data, "dialogue.json");
-		}
-	}
-
-	function onSaveComplete(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.notice("Successfully saved file.");
-	}
-
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
-	function onSaveCancel(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-	}
-
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
-	function onSaveError(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.error("Problem saving file");
+		super.create();
+		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+		var talk:DialogueBoxPsych = new DialogueBoxPsych({dialogue: [for (line in lines) Reflect.copy(line)]});
+		talk.isPreview = true;
+		talk.scrollFactor.set();
+		talk.finishThing = close;
+		add(talk);
 	}
 }

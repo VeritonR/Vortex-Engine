@@ -372,6 +372,8 @@ class ModsMenuState extends MusicBeatState
 
 		if(modsList.all.length > 0)
 		{
+			// (a mod's layout moved the box: the list goes with it)
+			if(listX != bgList.x || listY != bgList.y) updateItemPositions();
 			if(controls.controllerMode && holdingMod)
 			{
 				holdingMod = false;
@@ -723,8 +725,12 @@ class ModsMenuState extends MusicBeatState
 	}
 
 	var centerMod:Int = 2;
+	var listX:Float = 0;
+	var listY:Float = 0;
 	function updateItemPositions()
 	{
+		listX = bgList.x;
+		listY = bgList.y;
 		var maxVisible = Math.max(4, centerMod + 2);
 		var minVisible = Math.max(0, centerMod - 2);
 		for (i => mod in modsGroup.members)

@@ -225,21 +225,22 @@ class Paths
 		// free some gpu memory
 		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
 			graphic.bitmap.__texture.dispose();
+		if (graphic != null) GPUImages.forget(graphic.bitmap);
 		if (graphic != null && graphic.key != null) forgetGPUImage(graphic.key);
 		FlxG.bitmap.remove(graphic);
 	}
 
 	/**
 	 * Images whose pixels are only on the graphics card (GPU Caching, or Texture Quality's smaller copy): their key and the file they
-	 * came from (null when it isn't known). Nothing can read them there, so the file is read again when something asks for their
-	 * colors, and when the phone throws away what was on its graphics card (leaving the app and coming back, on some phones).
+	 * came from (null when it isn't known). Nothing can read them there, so the file is read again when something asks for them (see
+	 * `backend.GPUImages`), and when the phone throws away what was on its graphics card (leaving the app and coming back, on some phones).
 	 */
 	static var gpuImages:Map<String, String> = [];
-	static var readableCopies:Map<String, BitmapData> = [];
 	static var watchingContext:Bool = false;
 
-	public static function keepOnGPU(key:String, file:String):Void
+	public static function keepOnGPU(key:String, file:String, bitmap:BitmapData):Void
 	{
+		bitmap.gpuFile = file;
 		gpuImages.set(key, file);
 		if (watchingContext || FlxG.stage == null || FlxG.stage.window == null) return;
 		watchingContext = true;
@@ -248,22 +249,23 @@ class Paths
 
 	static function forgetGPUImage(key:String):Void
 	{
+		ScreenCover.forgetEdges(key);
 		gpuImages.remove(key);
-		var copy:BitmapData = readableCopies.get(key);
-		if (copy != null)
-		{
-			readableCopies.remove(key);
-			copy.dispose();
-		}
 	}
 
-	static function readImageFile(file:String):lime.graphics.Image
+	// (its colors in the order OpenFL's images have them: red and blue were swapped on the ones sent to the graphics card again)
+	public static function readImageFile(file:String):lime.graphics.Image
 	{
 		if (file == null) return null;
 		try
 		{
 			#if MODS_ALLOWED
-			if (FileSystem.exists(file)) return AstcDecoder.imageFromAnyFile(file);
+			if (FileSystem.exists(file))
+			{
+				var image:lime.graphics.Image = AstcDecoder.imageFromAnyFile(file);
+				if (image != null && image.format != BGRA32) image.format = BGRA32;
+				return image;
+			}
 			#end
 			if (OpenFlAssets.exists(file, IMAGE))
 			{
@@ -276,44 +278,15 @@ class Paths
 	}
 
 	/**
-	 * The pixels of an image that can be read (for its colors): the image itself, or, if it's only on the graphics card, a copy read
-	 * again from its file (kept until the image is let go, or only for this frame with `briefly`, for what reads it once). The image
-	 * itself when there's no file to read it from.
+	 * The pixels of an image that can be read (for its colors). If they're only on the graphics card, they're read again from its file
+	 * (see `backend.GPUImages`).
 	 */
-	public static function readablePixels(graphic:FlxGraphic, briefly:Bool = false):BitmapData
+	public static function readablePixels(graphic:FlxGraphic):BitmapData
 	{
 		if (graphic == null || graphic.bitmap == null) return null;
 		var bitmap:BitmapData = graphic.bitmap;
-		if (bitmap.image != null || graphic.key == null || gpuImages.get(graphic.key) == null) return bitmap;
-
-		var copy:BitmapData = readableCopies.get(graphic.key);
-		if (copy == null)
-		{
-			var image = readImageFile(gpuImages.get(graphic.key));
-			if (image == null) return bitmap;
-			copy = BitmapData.fromImage(image);
-			readableCopies.set(graphic.key, copy);
-			if (briefly)
-			{
-				if (briefCopies.length == 0) FlxG.signals.postUpdate.addOnce(dropBriefCopies);
-				briefCopies.push(graphic.key);
-			}
-		}
-		if (!briefly) briefCopies.remove(graphic.key); //(something else keeps using it)
-		return copy;
-	}
-
-	static var briefCopies:Array<String> = [];
-	static function dropBriefCopies():Void
-	{
-		for (key in briefCopies)
-		{
-			var copy:BitmapData = readableCopies.get(key);
-			if (copy == null) continue;
-			readableCopies.remove(key);
-			copy.dispose();
-		}
-		briefCopies = [];
+		if (bitmap.image == null) GPUImages.bringBack(bitmap, false);
+		return bitmap;
 	}
 
 	/**
@@ -332,6 +305,12 @@ class Paths
 				continue;
 			}
 			var bitmap:BitmapData = graphic.bitmap;
+			// (a script changed it: its pixels are in the RAM, and OpenFL sends them again)
+			if (bitmap.gpuFile == null && bitmap.image != null)
+			{
+				gpuImages.remove(key);
+				continue;
+			}
 			// (an ".astc" image that was there as it is goes back the same way, see AstcDecoder.gpuBitmap())
 			if (bitmap.image == null && AstcDecoder.isAstc(gpuImages.get(key)) && AstcDecoder.restoreTexture(bitmap, gpuImages.get(key)))
 			{
@@ -679,6 +658,25 @@ class Paths
 	static inline function isGiant(bitmap:BitmapData):Bool
 		return bitmap.width * bitmap.height >= GIANT_PIXELS;
 
+	/**
+	 * Lets go of an image's copy in the RAM once it's on the graphics card, with GPU Caching or when it's giant. True if it was.
+	 * (`keepOnGPU()` has to be told its file, for what needs its pixels later)
+	 */
+	public static function onlyOnGPU(bitmap:BitmapData):Bool
+	{
+		if (bitmap == null || bitmap.image == null || !(ClientPrefs.data.cacheOnGPU || isGiant(bitmap)) || FlxG.stage.context3D == null) return false;
+		if (bitmap.__texture == null)
+		{
+			bitmap.image.premultiplied = true;
+			bitmap.getTexture(FlxG.stage.context3D);
+		}
+		if (bitmap.image.data != null) bitmap.image.data = null;
+		bitmap.image = null;
+		bitmap.__surface = null; //(it was of those pixels)
+		bitmap.readable = false;
+		return true;
+	}
+
 	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true, ?sourceFile:String):FlxGraphic
 	{
 		var file:String = sourceFile; //(the file a bitmap given here was read from, when it's known)
@@ -703,25 +701,13 @@ class Paths
 
 		// (Texture Quality: a big image goes to the GPU at half its size, its copy in the RAM let go)
 		// (true when its pixels are only on the graphics card from now on)
+		var edges = allowGPU ? ScreenCover.edgesOf(bitmap) : null; //(for the Widescreen option, while its pixels can be read)
 		var lightened:Bool = allowGPU && backend.TextureQuality.lighten(bitmap);
 		// (or it already is: an ".astc" image that went to the graphics card as it is, see AstcDecoder.gpuBitmap())
 		if (!lightened && bitmap.image == null && bitmap.__texture != null) lightened = true;
-		if (!lightened && allowGPU && (ClientPrefs.data.cacheOnGPU || isGiant(bitmap)) && bitmap.image != null)
-		{
-			bitmap.lock();
-			if (bitmap.__texture == null)
-			{
-				bitmap.image.premultiplied = true;
-				bitmap.getTexture(FlxG.stage.context3D);
-			}
-			bitmap.getSurface();
-			bitmap.disposeImage();
-			bitmap.image.data = null;
-			bitmap.image = null;
-			bitmap.readable = false;
-			lightened = true;
-		}
-		if (lightened) keepOnGPU(key, (file != null) ? file : getPath(key, IMAGE, parentFolder, true));
+		if (!lightened && allowGPU) lightened = onlyOnGPU(bitmap);
+		if (lightened) ScreenCover.rememberEdges(key, edges);
+		if (lightened) keepOnGPU(key, (file != null) ? file : getPath(key, IMAGE, parentFolder, true), bitmap);
 
 		var graph:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, key);
 		graph.persist = true;

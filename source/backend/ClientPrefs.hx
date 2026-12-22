@@ -19,6 +19,8 @@ import states.TitleState;
 	public var iconBop:Bool = false;
 	public var scoreCamera:String = 'HUD';
 	public var breakTimer:Bool = false;
+	public var simulateScripts:Bool = false; //the pause menu's Skip Time plays the song hidden up to there, so its scripts run (see backend.SongSimulation)
+	public var resumeCountdown:Bool = false; //"3, 2, 1, GO!" before the song goes on after a pause (online always has one)
 	public var subtitles:Bool = true; //the lines of V-Slice songs' and cutscenes' subtitle files (.srt)
 	public var songCredits:Bool = false; //the card with the song's name, composer and charter when a song starts
 	public var tutorialButton:Bool = true; //the "Tutorial" button on the screens that have one (see backend.Tutorial)
@@ -457,9 +459,11 @@ class ClientPrefs {
 				flixel.FlxG.fullscreen = false;
 				window.borderless = false;
 				if (starting) return;
-				flixel.FlxG.resizeWindow(1280, 720);
-				window.x = screenX + Std.int((screenWidth - 1280) / 2);
-				window.y = screenY + Std.int((screenHeight - 720) / 2);
+				WindowKeeper.free(function() {
+					flixel.FlxG.resizeWindow(1280, 720);
+					window.x = screenX + Std.int((screenWidth - 1280) / 2);
+					window.y = screenY + Std.int((screenHeight - 720) / 2);
+				});
 		}
 	}
 

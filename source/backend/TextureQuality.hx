@@ -127,15 +127,14 @@ class TextureQuality
 			bitmap.__textureWidth = bitmap.width;
 			bitmap.__textureHeight = bitmap.height;
 
-			bitmap.getSurface();
-			bitmap.disposeImage();
+			bitmap.__surface = null;
 			if(bitmap.image != null)
 			{
 				bitmap.image.data = null;
 				bitmap.image = null;
 			}
-			// (not readable: what reads its pixels gets nothing instead of crashing on the image that isn't there; Paths.readablePixels
-			// reads them again from the file)
+			// (not readable: what reads its pixels gets nothing instead of crashing on the image that isn't there, or they're
+			// read again from the file, see GPUImages)
 			bitmap.readable = false;
 			return true;
 		}

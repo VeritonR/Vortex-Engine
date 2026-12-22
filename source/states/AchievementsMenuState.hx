@@ -429,8 +429,9 @@ class AchievementsMenuState extends MusicBeatState
 	// Pointing at an icon picks it; pressing on the grid and moving drags it (a finger on phones), a tap picks
 	function updateMouse():Void
 	{
-		var mx:Float = FlxG.mouse.screenX;
-		var my:Float = FlxG.mouse.screenY;
+		// (a mod's layout can have the grid somewhere else)
+		var mx:Float = FlxG.mouse.screenX - backend.MenuLayout.movedX(this, 'grid');
+		var my:Float = FlxG.mouse.screenY - backend.MenuLayout.movedY(this, 'grid');
 		var moved:Bool = (mx != lastMouseX || my != lastMouseY);
 		lastMouseX = mx;
 		lastMouseY = my;

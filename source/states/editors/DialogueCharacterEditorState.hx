@@ -1,68 +1,70 @@
 package states.editors;
 
-import openfl.net.FileReference;
-import openfl.events.Event;
-import openfl.events.IOErrorEvent;
-import flash.net.FileFilter;
-import haxe.Json;
-import lime.system.Clipboard;
+import backend.OrderedJson;
 
 import objects.TypedAlphabet;
 
 import cutscenes.DialogueBoxPsych;
 import cutscenes.DialogueCharacter;
 
-import states.editors.content.Prompt;
+import states.editors.content.ChartEditorStyle;
+import states.editors.content.ModFileEditor;
 
-class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
+/** The characters of the dialogues: "images/dialogue/(name).json", with their spritesheet beside it. */
+class DialogueCharacterEditorState extends ModFileEditor
 {
-	var box:FlxSprite;
-	var daText:TypedAlphabet = null;
+	static final ANIM_ORDER:Array<String> = ['anim', 'loop_name', 'loop_offsets', 'idle_name', 'idle_offsets'];
+	static inline final DEFAULT_TEXT:String = 'Lorem ipsum dolor sit amet';
 
-	private static var TIP_TEXT_MAIN:String =
-	'JKLI/Middle Click - Move camera (Hold Shift to move 4x faster)
-	\nQ/E/Mouse Wheel - Zoom out/in
-	\nR - Reset Camera
-	\nH - Toggle Speech Bubble
-	\nSpace - Reset text';
-
-	private static var TIP_TEXT_OFFSET:String =
-	'JKLI/Middle Click - Move camera (Hold Shift to move 4x faster)
-	\nQ/E/Mouse Wheel - Zoom out/in
-	\nR - Reset Camera
-	\nH - Toggle Ghosts
-	\nWASD/Right Click and Drag - Move Looping animation offset (Red)
-	\nArrow Keys/Click and Drag - Move Idle/Finished animation offset (Blue)
-	\nHold Shift to move offsets 10x faster';
-
-	var tipText:FlxText;
-	var mouseDragAllowed:Bool = false;
-	var mouseDragRest:FlxPoint = FlxPoint.get();
-	var offsetLoopText:FlxText;
-	var offsetIdleText:FlxText;
-	var animText:FlxText;
+	static inline final TIP_TEXT_MAIN:String = 'W/S - Expression
+Space - Type the text again
+H - Hide the speech bubble';
+	static inline final TIP_TEXT_OFFSET:String = 'Click and drag / Arrow keys - Move the idle animation (blue)
+Right click and drag / WASD - Move the talking one (red)
+Hold Shift to move them 10x faster
+H - See only one of them';
+	static inline final TIP_TEXT_CAMERA:String = '
+IJKL / Middle click - Move the camera (Shift: faster)
+Q/E / Mouse wheel - Zoom    R - Reset the camera';
 
 	var camGame:FlxCamera;
 	var camHUD:FlxCamera;
 
 	var mainGroup:FlxSpriteGroup;
 	var hudGroup:FlxSpriteGroup;
-
 	var character:DialogueCharacter;
 	var ghostLoop:DialogueCharacter;
 	var ghostIdle:DialogueCharacter;
+	var box:FlxSprite;
+	var daText:TypedAlphabet;
+
+	var tipText:FlxText;
+	var animText:FlxText;
 
 	var curAnim:Int = 0;
-	var unsavedProgress:Bool = false;
+	var animations(get, never):Array<Dynamic>;
+	inline function get_animations():Array<Dynamic> return file.animations;
+	var anim(get, never):Dynamic; //(null: it has none)
+	inline function get_anim():Dynamic return animations[curAnim];
 
-	override function create() {
-		persistentUpdate = persistentDraw = true;
+	public function new()
+	{
+		super();
+		kind = 'dialogue character';
+		root = 'images/dialogue/';
+		order = ['image', 'dialogue_pos', 'position', 'scale', 'no_antialiasing', 'animations'];
+	}
+
+	override function create()
+	{
+		openFirst('bf');
 		camGame = initPsychCamera();
 		camGame.bgColor = FlxColor.fromHSL(0, 0, 0.5);
 		camHUD = new FlxCamera();
 		camHUD.bgColor.alpha = 0;
 		FlxG.cameras.add(camHUD, false);
-		
+		uiCamera = camHUD;
+
 		add(new states.editors.content.EditorMusic(1, 10));
 
 		mainGroup = new FlxSpriteGroup();
@@ -73,24 +75,16 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		add(hudGroup);
 
 		character = new DialogueCharacter();
-		character.scrollFactor.set();
-		mainGroup.add(character);
-		
 		ghostLoop = new DialogueCharacter();
-		ghostLoop.alpha = 0;
 		ghostLoop.color = FlxColor.RED;
-		ghostLoop.isGhost = true;
-		ghostLoop.jsonFile = character.jsonFile;
-		ghostLoop.cameras = [camGame];
-		mainGroup.add(ghostLoop);
-		
 		ghostIdle = new DialogueCharacter();
-		ghostIdle.alpha = 0;
 		ghostIdle.color = FlxColor.BLUE;
-		ghostIdle.isGhost = true;
-		ghostIdle.jsonFile = character.jsonFile;
-		ghostIdle.cameras = [camGame];
-		mainGroup.add(ghostIdle);
+		ghostLoop.isGhost = ghostIdle.isGhost = true;
+		for (char in [character, ghostLoop, ghostIdle])
+		{
+			char.scrollFactor.set();
+			mainGroup.add(char);
+		}
 
 		box = new FlxSprite(70, 370);
 		box.antialiasing = ClientPrefs.data.antialiasing;
@@ -103,688 +97,449 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		box.updateHitbox();
 		hudGroup.add(box);
 
-		tipText = new FlxText(10, 10, FlxG.width - 20, TIP_TEXT_MAIN, 8);
-		tipText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		tipText.cameras = [camHUD];
-		tipText.scrollFactor.set();
-		add(tipText);
-
-		offsetLoopText = new FlxText(10, 10, 0, '', 32);
-		offsetLoopText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		offsetLoopText.cameras = [camHUD];
-		offsetLoopText.scrollFactor.set();
-		add(offsetLoopText);
-		offsetLoopText.visible = false;
-
-		offsetIdleText = new FlxText(10, 46, 0, '', 32);
-		offsetIdleText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		offsetIdleText.cameras = [camHUD];
-		offsetIdleText.scrollFactor.set();
-		add(offsetIdleText);
-		offsetIdleText.visible = false;
-
-		animText = new FlxText(10, 22, FlxG.width - 20, '', 8);
-		animText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		animText.scrollFactor.set();
-		animText.cameras = [camHUD];
-		add(animText);
-
-		reloadCharacter();
-		updateTextBox();
-
 		daText = new TypedAlphabet(DialogueBoxPsych.DEFAULT_TEXT_X, DialogueBoxPsych.DEFAULT_TEXT_Y, '', 0.05, false);
 		daText.setScale(0.7);
 		daText.text = DEFAULT_TEXT;
 		hudGroup.add(daText);
 
-		addEditorBox();
+		animText = textOf(10, 50, 565, 24);
+		tipText = textOf(10, 110, 565);
+
+		UI_box = new PsychUIBox(580, 50, 300, 260, ['Character', 'Animations', 'File']);
+		UI_box.scrollFactor.set();
+		UI_box.cameras = [camHUD];
+		addCharacterTab();
+		addAnimationsTab();
+		add(UI_box);
+		addFileTab(UI_box, 'It is the name of the character on the Dialogue editor. Its image goes in the same folder of the mod, "images/dialogue", with its .xml');
+		addBar();
+
+		showFile();
 		FlxG.mouse.visible = true;
-		updateCharTypeBox();
-		
-		states.editors.content.ChartEditorStyle.styleEditor(this); //(the editors' look)
+		ChartEditorStyle.styleEditor(this); //(the editors' look)
 		super.create();
 	}
 
-	var UI_typebox:PsychUIBox;
-	var UI_mainbox:PsychUIBox;
-	function addEditorBox() {
-		UI_typebox = new PsychUIBox(900, FlxG.height - 230, 120, 180, ['Character Type']);
-		UI_typebox.scrollFactor.set();
-		UI_typebox.cameras = [camHUD];
-		addTypeUI();
-		add(UI_typebox);
+	// ---- files
 
-		UI_mainbox = new PsychUIBox(UI_typebox.x + UI_typebox.width + 10, FlxG.height - 300, 200, 250, ['Animations', 'Character']);
-		UI_mainbox.scrollFactor.set();
-		UI_mainbox.cameras = [camHUD];
-		addAnimationsUI();
-		addCharacterUI();
-		add(UI_mainbox);
-		UI_mainbox.selectedName = 'Character';
-		lastTab = UI_mainbox.selectedName;
+	override function newName():String return 'my-character';
+	override function newFile():Dynamic
+		return {image: '', dialogue_pos: 'right', no_antialiasing: false, animations: [], position: [0, 0], scale: 1};
+
+	override function complete(data:Dynamic):String
+	{
+		if(openedPath != null && data.image == null && data.animations == null) return 'it has no image and no animations';
+		DialogueCharacter.complete(data);
+		return null;
 	}
 
-	var characterTypeRadio:PsychUIRadioGroup;
-	function addTypeUI() {
-		var tab_group = UI_typebox.getTab('Character Type').menu;
-		
-		characterTypeRadio = new PsychUIRadioGroup(10, 20, ['Left', 'Center', 'Right'], 40);
-		characterTypeRadio.checked = 0;
-		characterTypeRadio.onClick = function() {
-			switch(characterTypeRadio.checked)
-			{
-				case 0:
-					character.jsonFile.dialogue_pos = 'left';
-				case 1:
-					character.jsonFile.dialogue_pos = 'center';
-				case 2:
-					character.jsonFile.dialogue_pos = 'right';
-			}
-			updateCharTypeBox();
-		}
-		tab_group.add(characterTypeRadio);
-	}
+	// ---- the fields
 
-	var curSelectedAnim:String;
-	var animationArray:Array<String> = [];
-	var animationDropDown:PsychUIDropDownMenu;
-	var animationInputText:PsychUIInputText;
-	var loopInputText:PsychUIInputText;
-	var idleInputText:PsychUIInputText;
-	function addAnimationsUI() {
-		var tab_group = UI_mainbox.getTab('Animations').menu;
-
-		animationDropDown = new PsychUIDropDownMenu(10, 30, [''], function(id:Int, animation:String) {
-			if(character.dialogueAnimations.exists(animation)) {
-				ghostLoop.playAnim(animation);
-				ghostIdle.playAnim(animation, true);
-
-				curSelectedAnim = animation;
-				var animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
-				offsetLoopText.text = 'Loop: ' + animShit.loop_offsets;
-				offsetIdleText.text = 'Idle: ' + animShit.idle_offsets;
-
-				animationInputText.text = animShit.anim;
-				loopInputText.text = animShit.loop_name;
-				idleInputText.text = animShit.idle_name;
-			}
-		});
-		
-		animationInputText = new PsychUIInputText(15, 85, 80, '', 8);
-		loopInputText = new PsychUIInputText(animationInputText.x, animationInputText.y + 35, 150, '', 8);
-		idleInputText = new PsychUIInputText(loopInputText.x, loopInputText.y + 40, 150, '', 8);
-		
-		var addUpdateButton:PsychUIButton = new PsychUIButton(10, idleInputText.y + 30, "Add/Update", function() {
-			var theAnim:String = animationInputText.text.trim();
-			if(character.dialogueAnimations.exists(theAnim)) //Update
-			{
-				for (i in 0...character.jsonFile.animations.length) {
-					var animArray:DialogueAnimArray = character.jsonFile.animations[i];
-					if(animArray.anim.trim() == theAnim) {
-						animArray.loop_name = loopInputText.text;
-						animArray.idle_name = idleInputText.text;
-						break;
-					}
-				}
-
-				character.reloadAnimations();
-				ghostLoop.reloadAnimations();
-				ghostIdle.reloadAnimations();
-				if(curSelectedAnim == theAnim) {
-					ghostLoop.playAnim(theAnim);
-					ghostIdle.playAnim(theAnim, true);
-				}
-			}
-			else //Add
-			{
-				var newAnim:DialogueAnimArray = {
-					anim: theAnim,
-					loop_name: loopInputText.text,
-					loop_offsets: [0, 0],
-					idle_name: idleInputText.text,
-					idle_offsets: [0, 0]
-				}
-				character.jsonFile.animations.push(newAnim);
-
-				var lastSelected:String = animationDropDown.selectedLabel;
-				character.reloadAnimations();
-				ghostLoop.reloadAnimations();
-				ghostIdle.reloadAnimations();
-				reloadAnimationsDropDown();
-				animationDropDown.selectedLabel = lastSelected;
-			}
-		});
-		
-		var removeUpdateButton:PsychUIButton = new PsychUIButton(100, addUpdateButton.y, "Remove", function() {
-			for (i in 0...character.jsonFile.animations.length) {
-				var animArray:DialogueAnimArray = character.jsonFile.animations[i];
-				if(animArray != null && animArray.anim.trim() == animationInputText.text.trim()) {
-					var lastSelected:String = animationDropDown.selectedLabel;
-					character.jsonFile.animations.remove(animArray);
-					character.reloadAnimations();
-					ghostLoop.reloadAnimations();
-					ghostIdle.reloadAnimations();
-					reloadAnimationsDropDown();
-					if(character.jsonFile.animations.length > 0 && lastSelected == animArray.anim.trim()) {
-						var animToPlay:String = character.jsonFile.animations[0].anim;
-						ghostLoop.playAnim(animToPlay);
-						ghostIdle.playAnim(animToPlay, true);
-					}
-					animationDropDown.selectedLabel = lastSelected;
-					animationInputText.text = '';
-					loopInputText.text = '';
-					idleInputText.text = '';
-					break;
-				}
-			}
-		});
-		
-		tab_group.add(new FlxText(animationDropDown.x, animationDropDown.y - 18, 0, 'Animations:'));
-		tab_group.add(new FlxText(animationInputText.x, animationInputText.y - 18, 0, 'Animation name:'));
-		tab_group.add(new FlxText(loopInputText.x, loopInputText.y - 18, 0, 'Loop name on .XML file:'));
-		tab_group.add(new FlxText(idleInputText.x, idleInputText.y - 18, 0, 'Idle/Finished name on .XML file:'));
-		tab_group.add(animationInputText);
-		tab_group.add(loopInputText);
-		tab_group.add(idleInputText);
-		tab_group.add(addUpdateButton);
-		tab_group.add(removeUpdateButton);
-		tab_group.add(animationDropDown);
-		reloadAnimationsDropDown();
-	}
-
-	function reloadAnimationsDropDown() {
-		animationArray = [];
-		for (anim in character.jsonFile.animations) {
-			animationArray.push(anim.anim);
-		}
-
-		if(animationArray.length < 1) animationArray = [''];
-		animationDropDown.list = animationArray;
-	}
-
-	var imageInputText:PsychUIInputText;
+	var UI_box:PsychUIBox;
+	var imageDropDown:PsychUIDropDownMenu;
+	var sideRadio:PsychUIRadioGroup;
 	var scaleStepper:PsychUINumericStepper;
 	var xStepper:PsychUINumericStepper;
 	var yStepper:PsychUINumericStepper;
-	function addCharacterUI() {
-		var tab_group = UI_mainbox.getTab('Character').menu;
+	var noAntialiasingCheckbox:PsychUICheckBox;
 
-		imageInputText = new PsychUIInputText(10, 30, 80, character.jsonFile.image, 8);
-		xStepper = new PsychUINumericStepper(imageInputText.x, imageInputText.y + 50, 10, character.jsonFile.position[0], -2000, 2000, 0);
-		yStepper = new PsychUINumericStepper(imageInputText.x + 80, xStepper.y, 10, character.jsonFile.position[1], -2000, 2000, 0);
-		scaleStepper = new PsychUINumericStepper(imageInputText.x, xStepper.y + 50, 0.05, character.jsonFile.scale, 0.1, 10, 2);
+	static final SIDES:Array<String> = ['left', 'center', 'right'];
 
-		var noAntialiasingCheckbox:PsychUICheckBox = new PsychUICheckBox(scaleStepper.x + 80, scaleStepper.y, "No Antialiasing", 100);
-		noAntialiasingCheckbox.checked = (character.jsonFile.no_antialiasing == true);
-		noAntialiasingCheckbox.onClick = function()
+	function addCharacterTab():Void
+	{
+		var tab = UI_box.getTab('Character').menu;
+		function label(x:Float, y:Float, text:String, width:Float = 0) tab.add(new FlxText(x, y, width, text));
+
+		label(10, 8, 'Image (the ones in "images/dialogue"):');
+		imageDropDown = new PsychUIDropDownMenu(10, 23, [''], function(_, name:String)
 		{
-			character.jsonFile.no_antialiasing = noAntialiasingCheckbox.checked;
-			character.antialiasing = !character.jsonFile.no_antialiasing;
-		};
-		
-		tab_group.add(new FlxText(10, imageInputText.y - 18, 0, 'Image file name:'));
-		tab_group.add(new FlxText(10, xStepper.y - 18, 0, 'Position Offset:'));
-		tab_group.add(new FlxText(10, scaleStepper.y - 18, 0, 'Scale:'));
-		tab_group.add(imageInputText);
-		tab_group.add(xStepper);
-		tab_group.add(yStepper);
-		tab_group.add(scaleStepper);
-		tab_group.add(noAntialiasingCheckbox);
+			file.image = ModFileEditor.picked(name);
+			changed = true;
+			reloadCharacter();
+		}, 255);
 
-		var reloadImageButton:PsychUIButton = new PsychUIButton(10, scaleStepper.y + 60, "Reload Image", function() {
+		label(10, 55, 'Side of the screen:');
+		sideRadio = new PsychUIRadioGroup(10, 75, ['Left', 'Center', 'Right'], 25);
+		sideRadio.onClick = function()
+		{
+			file.dialogue_pos = SIDES[sideRadio.checked];
+			changed = true;
+			reloadCharacter();
+		}
+
+		label(130, 55, 'Position (X, Y):');
+		xStepper = new PsychUINumericStepper(130, 70, 10, 0, -2000, 2000, 0, 75);
+		yStepper = new PsychUINumericStepper(215, 70, 10, 0, -2000, 2000, 0, 75);
+		xStepper.onValueChange = yStepper.onValueChange = function()
+		{
+			if(file.position[0] == xStepper.value && file.position[1] == yStepper.value) return;
+			file.position = [xStepper.value, yStepper.value];
+			changed = true;
+			reloadCharacter();
+		}
+		label(130, 100, 'Scale:');
+		scaleStepper = new PsychUINumericStepper(130, 115, 0.05, 1, 0.1, 10, 2, 75);
+		scaleStepper.onValueChange = function()
+		{
+			if(file.scale == scaleStepper.value) return;
+			file.scale = scaleStepper.value;
+			changed = true;
+			reloadCharacter();
+		}
+		noAntialiasingCheckbox = new PsychUICheckBox(10, 165, 'No antialiasing (pixel art)', 200, function()
+		{
+			file.no_antialiasing = noAntialiasingCheckbox.checked;
+			changed = true;
 			reloadCharacter();
 		});
-		
-		var loadButton:PsychUIButton = new PsychUIButton(reloadImageButton.x + 100, reloadImageButton.y, "Load Character", function() {
-			loadCharacter();
-		});
-		var saveButton:PsychUIButton = new PsychUIButton(loadButton.x, reloadImageButton.y - 25, "Save Character", function() {
-			saveCharacter();
-		});
-		tab_group.add(reloadImageButton);
-		tab_group.add(loadButton);
-		tab_group.add(saveButton);
+
+		tab.add(sideRadio);
+		tab.add(xStepper);
+		tab.add(yStepper);
+		tab.add(scaleStepper);
+		tab.add(noAntialiasingCheckbox);
+		tab.add(imageDropDown);
 	}
-	
-	function updateCharTypeBox()
+
+	var animationDropDown:PsychUIDropDownMenu;
+	var animationInputText:PsychUIInputText;
+	var loopDropDown:PsychUIDropDownMenu;
+	var idleDropDown:PsychUIDropDownMenu;
+	var loopX:PsychUINumericStepper;
+	var loopY:PsychUINumericStepper;
+	var idleX:PsychUINumericStepper;
+	var idleY:PsychUINumericStepper;
+
+	function addAnimationsTab():Void
 	{
-		switch(character.jsonFile.dialogue_pos)
+		var tab = UI_box.getTab('Animations').menu;
+		function label(x:Float, y:Float, text:String) tab.add(new FlxText(x, y, 0, text));
+
+		label(10, 8, 'Expression:');
+		animationDropDown = new PsychUIDropDownMenu(10, 23, [''], function(at:Int, _) selectAnim(at), 130);
+		tab.add(new PsychUIButton(170, 23, 'Add', addAnim, 55));
+		tab.add(new PsychUIButton(232, 23, 'Remove', removeAnim, 58));
+
+		label(10, 52, 'Its name:');
+		animationInputText = new PsychUIInputText(10, 67, 150, '', 8);
+		animationInputText.onChange = function(_, text:String)
 		{
-			case 'left':
-				characterTypeRadio.checked = 0;
-			case 'center':
-				characterTypeRadio.checked = 1;
-			default:
-				characterTypeRadio.checked = 2;
+			if(anim == null) return;
+			text = text.trim();
+			// (two with the same name: the game only has the last one)
+			if(text.length < 1 || indexOf(text) > -1) return;
+			anim.anim = text;
+			changed = true;
+			showAnimations();
+			reloadCharacter();
 		}
-		reloadCharacter();
-		updateTextBox();
+
+		label(10, 96, 'While it talks (prefix in the .xml):');
+		loopDropDown = new PsychUIDropDownMenu(10, 111, [''], function(_, name:String) setPrefix('loop_name', name), 255);
+		label(10, 140, 'When it is done talking (prefix in the .xml):');
+		idleDropDown = new PsychUIDropDownMenu(10, 155, [''], function(_, name:String) setPrefix('idle_name', name), 255);
+
+		function offsets(x:Float, field:String):Array<PsychUINumericStepper>
+		{
+			var pair:Array<PsychUINumericStepper> = [for (num in 0...2) new PsychUINumericStepper(x + 68 * num, 200, 1, 0, -9999, 9999, 0, 66)];
+			for (stepper in pair)
+			{
+				stepper.onValueChange = function()
+				{
+					if(anim == null) return;
+					var now:Array<Float> = Reflect.field(anim, field);
+					if(now[0] == pair[0].value && now[1] == pair[1].value) return;
+					Reflect.setField(anim, field, [pair[0].value, pair[1].value]);
+					changed = true;
+					showOffsets();
+				}
+				tab.add(stepper);
+			}
+			return pair;
+		}
+		label(10, 185, 'Offset, talking (red):');
+		label(155, 185, 'Offset, idle (blue):');
+		var pair = offsets(10, 'loop_offsets');
+		loopX = pair[0];
+		loopY = pair[1];
+		pair = offsets(155, 'idle_offsets');
+		idleX = pair[0];
+		idleY = pair[1];
+
+		tab.add(animationInputText);
+		tab.add(idleDropDown);
+		tab.add(loopDropDown);
+		tab.add(animationDropDown);
 	}
 
-	private static var DEFAULT_TEXT:String = 'Lorem ipsum dolor sit amet';
+	function indexOf(name:String):Int
+	{
+		for (num => one in animations) if(one.anim == name) return num;
+		return -1;
+	}
 
-	function reloadCharacter() {
-		var charsArray:Array<DialogueCharacter> = [character, ghostLoop, ghostIdle];
-		for (char in charsArray) {
-			char.frames = Paths.getSparrowAtlas('dialogue/' + character.jsonFile.image);
-			char.jsonFile = character.jsonFile;
-			char.reloadAnimations();
-			char.setGraphicSize(Std.int(char.width * DialogueCharacter.DEFAULT_SCALE * character.jsonFile.scale));
-			char.updateHitbox();
+	function addAnim():Void
+	{
+		// (a dialogue starts with "talk", so it's the first one to have)
+		var name:String = (animations.length < 1) ? 'talk' : 'new';
+		var number:Int = 1;
+		while(indexOf(name) > -1) name = 'new${++number}';
+		var made:Dynamic = {anim: name, loop_name: '', loop_offsets: [0, 0], idle_name: '', idle_offsets: [0, 0]};
+		animations.push(OrderedJson.ordered(made, ANIM_ORDER));
+		changed = true;
+		curAnim = animations.length - 1;
+		reloadCharacter();
+		showAnimations();
+	}
+
+	function removeAnim():Void
+	{
+		if(anim == null) return;
+		animations.splice(curAnim, 1);
+		changed = true;
+		curAnim = Std.int(Math.max(0, Math.min(curAnim, animations.length - 1)));
+		reloadCharacter();
+		showAnimations();
+	}
+
+	function setPrefix(field:String, name:String):Void
+	{
+		if(anim == null)
+		{
+			showAnimations();
+			showOutput('Add an expression first', true);
+			return;
 		}
-		character.x = DialogueBoxPsych.LEFT_CHAR_X;
-		character.y = DialogueBoxPsych.DEFAULT_CHAR_Y;
+		Reflect.setField(anim, field, ModFileEditor.picked(name));
+		changed = true;
+		reloadCharacter();
+	}
 
-		switch(character.jsonFile.dialogue_pos) {
-			case 'right':
-				character.x = FlxG.width - character.width + DialogueBoxPsych.RIGHT_CHAR_X;
-			
-			case 'center':
-				character.x = FlxG.width / 2;
-				character.x -= character.width / 2;
-		}
-		character.x += character.jsonFile.position[0] + mainGroup.x;
-		character.y += character.jsonFile.position[1] + mainGroup.y;
-		character.playAnim(character.jsonFile.animations[0].anim);
-		if(character.jsonFile.animations.length > 0) {
-			curSelectedAnim = character.jsonFile.animations[0].anim;
-			var animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
-			ghostLoop.playAnim(animShit.anim);
-			ghostIdle.playAnim(animShit.anim, true);
-			offsetLoopText.text = 'Loop: ' + animShit.loop_offsets;
-			offsetIdleText.text = 'Idle: ' + animShit.idle_offsets;
-		}
+	function selectAnim(at:Int):Void
+	{
+		curAnim = (animations.length > 0) ? FlxMath.wrap(at, 0, animations.length - 1) : 0;
+		showAnimations();
+		playAnims();
+	}
 
-		curAnim = 0;
-		animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
+	// ---- how it looks
 
+	override function shown():Void
+	{
+		curAnim = Std.int(Math.max(0, Math.min(curAnim, animations.length - 1)));
+		var from:String = 'images/dialogue/';
+		var images:Array<String> = namesEverywhere(from, '.png');
+		var sheets:Array<String> = namesEverywhere(from, '.xml');
+		ModFileEditor.fill(imageDropDown, images.filter(function(name) return sheets.contains(name)), file.image, true);
+		sideRadio.checked = SIDES.indexOf(file.dialogue_pos);
+		xStepper.value = file.position[0];
+		yStepper.value = file.position[1];
+		scaleStepper.value = file.scale;
+		noAntialiasingCheckbox.checked = (file.no_antialiasing == true);
+		reloadCharacter();
+		showAnimations();
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
-		DiscordClient.changePresence("Dialogue Character Editor", "Editting: " + character.jsonFile.image);
+		DiscordClient.changePresence("Dialogue Character Editor", "Editing: " + fileName);
 		#end
 	}
 
-	function updateTextBox() {
-		box.flipX = false;
-		var anim:String = 'normal';
-		switch(character.jsonFile.dialogue_pos) {
-			case 'left':
-				box.flipX = true;
-			case 'center':
-				anim = 'center';
-		}
-		box.animation.play(anim, true);
-		DialogueBoxPsych.updateBoxOffsets(box);
+	// The fields of the expression that's picked
+	function showAnimations():Void
+	{
+		ModFileEditor.fill(animationDropDown, [for (one in animations) one.anim], (anim != null) ? anim.anim : null);
+		if(PsychUIInputText.focusOn != animationInputText) animationInputText.text = (anim != null) ? anim.anim : '';
+		var prefixes:Array<String> = ModFileEditor.prefixesOf(character);
+		if(character.jsonFile.image.length < 1) prefixes = [];
+		ModFileEditor.fill(loopDropDown, prefixes, (anim != null) ? anim.loop_name : '', true);
+		ModFileEditor.fill(idleDropDown, prefixes, (anim != null) ? anim.idle_name : '', true);
+		showOffsets();
+		showAnimText();
 	}
 
-	public function UIEvent(id:String, sender:Dynamic) {
-		//trace(id, sender);
-		if(id == PsychUICheckBox.CLICK_EVENT)
-			unsavedProgress = true;
+	function showAnimText():Void
+		animText.text = (anim != null) ? 'Expression: ${anim.anim} (${curAnim + 1} of ${animations.length})' : 'No expressions yet: add one on the Animations tab';
 
-		if(id == PsychUIInputText.CHANGE_EVENT && sender == imageInputText) {
-			character.jsonFile.image = imageInputText.text;
-			unsavedProgress = true;
-		} else if(id == PsychUINumericStepper.CHANGE_EVENT && (sender is PsychUINumericStepper)) {
-			if(sender == scaleStepper) {
-				character.jsonFile.scale = scaleStepper.value;
-				reloadCharacter();
-			} else if(sender == xStepper) {
-				character.jsonFile.position[0] = xStepper.value;
-				reloadCharacter();
-			} else if(sender == yStepper) {
-				character.jsonFile.position[1] = yStepper.value;
-				reloadCharacter();
-			}
-			unsavedProgress = true;
-		}
+	function showOffsets():Void
+	{
+		var loop:Array<Float> = (anim != null) ? anim.loop_offsets : [0, 0];
+		var idle:Array<Float> = (anim != null) ? anim.idle_offsets : [0, 0];
+		loopX.value = loop[0];
+		loopY.value = loop[1];
+		idleX.value = idle[0];
+		idleY.value = idle[1];
+		// (one with no talking animation has the idle one on both)
+		var both:Bool = (anim != null && (anim.loop_name == '' || anim.loop_name == anim.idle_name));
+		if(both) loop = idle;
+		ghostLoop.offset.set(loop[0], loop[1]);
+		ghostIdle.offset.set(idle[0], idle[1]);
 	}
 
-	var currentGhosts:Int = 0;
-	var lastTab:String = 'Character';
-	var transitioning:Bool = false;
-	override function update(elapsed:Float) {
-		super.update(elapsed);
-		if(transitioning)
-			return;
-
-		if(character.animation.curAnim != null) {
-			if(daText.finishedText) {
-				if(character.animationIsLoop()) {
-					character.playAnim(character.animation.curAnim.name, true);
-				}
-			} else if(character.animation.curAnim.finished) {
-				character.animation.curAnim.restart();
-			}
-		}
-
-		if(PsychUIInputText.focusOn == null)
+	function reloadCharacter():Void
+	{
+		for (char in [character, ghostLoop, ghostIdle])
 		{
-			ClientPrefs.toggleVolumeKeys(true);
-			if(FlxG.keys.justPressed.SPACE && UI_mainbox.selectedName == 'Character') {
-				character.playAnim(character.jsonFile.animations[curAnim].anim);
-				daText.resetDialogue();
-				updateTextBox();
-			}
+			char.jsonFile = file;
+			char.loadImage();
+			char.reloadAnimations();
+			char.antialiasing = ClientPrefs.data.antialiasing && file.no_antialiasing != true;
+			DialogueBoxPsych.placeCharacter(char);
+			char.x += mainGroup.x;
+			char.y += mainGroup.y;
+		}
+		var center:Bool = (file.dialogue_pos == 'center');
+		box.flipX = (file.dialogue_pos == 'left');
+		box.animation.play(center ? 'center' : 'normal', true);
+		DialogueBoxPsych.updateBoxOffsets(box);
+		playAnims();
+	}
 
-			//lots of Ifs lol get trolled
-			var offsetAdd:Int = 1;
-			var speed:Float = 300;
-			if(FlxG.keys.pressed.SHIFT) {
-				speed = 1200;
-				offsetAdd = 10;
-			}
+	function playAnims():Void
+	{
+		showAnimText();
+		if(anim == null) return;
+		character.playAnim(anim.anim, daText.finishedText);
+		ghostLoop.playAnim(anim.anim);
+		ghostIdle.playAnim(anim.anim, true);
+	}
 
-			// the mouse: the wheel zooms, the middle button moves everything, a drag moves an offset (see below)
-			var onUI:Bool = FlxG.mouse.overlaps(UI_mainbox.bg, camHUD) || FlxG.mouse.overlaps(UI_typebox.bg, camHUD);
-			if(FlxG.mouse.justPressed || FlxG.mouse.justPressedRight)
-			{
-				mouseDragAllowed = !onUI;
-				mouseDragRest.set(0, 0);
-			}
-			if(!onUI && FlxG.mouse.wheel != 0)
-				camGame.zoom = FlxMath.bound(camGame.zoom * Math.pow(1.1, FlxG.mouse.wheel), 0.1, 1);
-			#if FLX_MOUSE_ADVANCED
-			if(!onUI && FlxG.mouse.pressedMiddle)
+	// ---- what won't work
+
+	override function check():Array<String>
+	{
+		var found:Array<String> = [];
+		if(fileName.contains('/')) found.push('The name has a folder on it: a dialogue has to call it "$fileName"');
+		if(file.image.length < 1) return found.concat(['It has no image']);
+		if(!Paths.fileExists('images/dialogue/${file.image}.png', IMAGE)) found.push('No image: images/dialogue/${file.image}.png');
+		if(!Paths.fileExists('images/dialogue/${file.image}.xml', TEXT)) found.push('No .xml: images/dialogue/${file.image}.xml');
+		if(animations.length < 1) found.push('It has no expressions: it is not seen on the dialogues');
+		else if(indexOf('talk') < 0) found.push('It has no "talk", the expression new lines start with');
+
+		var prefixes:Array<String> = [for (frame in character.frames.frames) if(frame.name != null) frame.name];
+		var seen:Array<String> = [];
+		for (one in animations)
+		{
+			if(seen.contains(one.anim)) found.push('There are two "${one.anim}"');
+			seen.push(one.anim);
+			if(one.loop_name.length < 1 && one.idle_name.length < 1) found.push('"${one.anim}" has no animation of the image');
+			for (prefix in [one.loop_name, one.idle_name])
+				if(prefix.length > 0 && !Lambda.exists(prefixes, function(name) return name.startsWith(prefix)))
+					found.push('"${one.anim}": the .xml has no "$prefix"');
+		}
+		return found;
+	}
+
+	// ------------------------------------------------------------------------------------------
+
+	var shownTab:String = null;
+	var currentGhosts:Int = 0;
+	function showTab():Void
+	{
+		var offsets:Bool = (UI_box.selectedName == 'Animations');
+		hudGroup.visible = !offsets;
+		character.visible = !offsets;
+		ghostLoop.visible = offsets && currentGhosts != 1;
+		ghostIdle.visible = offsets && currentGhosts != 2;
+		ghostLoop.alpha = (currentGhosts == 2) ? 1 : 0.6;
+		ghostIdle.alpha = (currentGhosts == 1) ? 1 : 0.6;
+		tipText.text = (offsets ? TIP_TEXT_OFFSET : TIP_TEXT_MAIN) + TIP_TEXT_CAMERA;
+	}
+
+	function onUI():Bool return FlxG.mouse.overlaps(UI_box.bg, camHUD) || FlxG.mouse.getPositionInCameraView(camHUD).y < ModFileEditor.BAR_HEIGHT;
+
+	var dragging:Array<Float> = null; //(what's left of the pixels moved)
+	override function keys(elapsed:Float):Void
+	{
+		if(FlxG.mouse.justPressed || FlxG.mouse.justPressedRight) dragging = onUI() ? null : [0, 0];
+		else if(!FlxG.mouse.pressed && !FlxG.mouse.pressedRight) dragging = null;
+		if(!onUI())
+		{
+			if(FlxG.mouse.wheel != 0) camGame.zoom = FlxMath.bound(camGame.zoom * Math.pow(1.1, FlxG.mouse.wheel), 0.1, 1);
+			if(FlxG.mouse.pressedMiddle)
 			{
 				mainGroup.x += FlxG.mouse.deltaScreenX / camGame.zoom;
 				mainGroup.y += FlxG.mouse.deltaScreenY / camGame.zoom;
 			}
-			#end
+		}
+		if(UI_box.selectedName == 'Animations' && anim != null && dragging != null && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		{
+			dragging[0] += FlxG.mouse.deltaScreenX / camGame.zoom;
+			dragging[1] += FlxG.mouse.deltaScreenY / camGame.zoom;
+			var x:Int = Std.int(dragging[0]), y:Int = Std.int(dragging[1]);
+			dragging[0] -= x;
+			dragging[1] -= y;
+			moveOffset(FlxG.mouse.pressed ? 'idle_offsets' : 'loop_offsets', -x, -y);
+		}
+		if(FlxG.keys.pressed.CONTROL) return;
 
-			var negaMult:Array<Int> = [1, 1, -1, -1];
-			var controlArray:Array<Bool> = [FlxG.keys.pressed.J, FlxG.keys.pressed.I, FlxG.keys.pressed.L, FlxG.keys.pressed.K];
-			for (i in 0...controlArray.length) {
-				if(controlArray[i]) {
-					if(i % 2 == 1) {
-						mainGroup.y += speed * elapsed * negaMult[i];
-					} else {
-						mainGroup.x += speed * elapsed * negaMult[i];
-					}
-				}
-			}
+		var just = FlxG.keys.justPressed, held = FlxG.keys.pressed;
+		function axis(less:Bool, more:Bool):Int return (more ? 1 : 0) - (less ? 1 : 0);
 
-			if(UI_mainbox.selectedName == 'Animations' && curSelectedAnim != null && character.dialogueAnimations.exists(curSelectedAnim)) {
-				var moved:Bool = false;
-				var animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
-				var controlArrayLoop:Array<Bool> = [FlxG.keys.justPressed.A, FlxG.keys.justPressed.W, FlxG.keys.justPressed.D, FlxG.keys.justPressed.S];
-				var controlArrayIdle:Array<Bool> = [FlxG.keys.justPressed.LEFT, FlxG.keys.justPressed.UP, FlxG.keys.justPressed.RIGHT, FlxG.keys.justPressed.DOWN];
-				for (i in 0...controlArrayLoop.length) {
-					if(controlArrayLoop[i]) {
-						if(i % 2 == 1) {
-							animShit.loop_offsets[1] += offsetAdd * negaMult[i];
-						} else {
-							animShit.loop_offsets[0] += offsetAdd * negaMult[i];
-						}
-						moved = true;
-					}
-				}
-				for (i in 0...controlArrayIdle.length) {
-					if(controlArrayIdle[i]) {
-						if(i % 2 == 1) {
-							animShit.idle_offsets[1] += offsetAdd * negaMult[i];
-						} else {
-							animShit.idle_offsets[0] += offsetAdd * negaMult[i];
-						}
-						moved = true;
-					}
-				}
+		var speed:Float = (held.SHIFT ? 1200 : 300) * elapsed;
+		mainGroup.x += axis(held.L, held.J) * speed;
+		mainGroup.y += axis(held.K, held.I) * speed;
+		camGame.zoom = FlxMath.bound(camGame.zoom * (1 + axis(held.Q, held.E) * elapsed), 0.1, 1);
+		if(just.R)
+		{
+			camGame.zoom = 1;
+			mainGroup.setPosition(0, 0);
+		}
 
-				// dragged with the left button: the idle offset (blue), with the right: the looping one (red)
-				var dragging:Bool = mouseDragAllowed && (FlxG.mouse.pressed || FlxG.mouse.pressedRight);
-				if(dragging && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
-				{
-					mouseDragRest.x += FlxG.mouse.deltaScreenX / camGame.zoom;
-					mouseDragRest.y += FlxG.mouse.deltaScreenY / camGame.zoom;
-					var moveX:Int = Std.int(mouseDragRest.x);
-					var moveY:Int = Std.int(mouseDragRest.y);
-					mouseDragRest.x -= moveX;
-					mouseDragRest.y -= moveY;
-
-					var offsets:Array<Int> = FlxG.mouse.pressed ? animShit.idle_offsets : animShit.loop_offsets;
-					offsets[0] -= moveX;
-					offsets[1] -= moveY;
-					moved = true;
-					unsavedProgress = true;
-				}
-
-				if(moved) {
-					offsetLoopText.text = 'Loop: ' + animShit.loop_offsets;
-					offsetIdleText.text = 'Idle: ' + animShit.idle_offsets;
-					ghostLoop.offset.set(animShit.loop_offsets[0], animShit.loop_offsets[1]);
-					ghostIdle.offset.set(animShit.idle_offsets[0], animShit.idle_offsets[1]);
-				}
-			}
-
-			if (FlxG.keys.pressed.Q && camGame.zoom > 0.1) {
-				camGame.zoom -= elapsed * camGame.zoom;
-				if(camGame.zoom < 0.1) camGame.zoom = 0.1;
-			}
-			if (FlxG.keys.pressed.E && camGame.zoom < 1) {
-				camGame.zoom += elapsed * camGame.zoom;
-				if(camGame.zoom > 1) camGame.zoom = 1;
-			}
-			if(FlxG.keys.justPressed.H) {
-				if(UI_mainbox.selectedName == 'Animations') {
-					currentGhosts++;
-					if(currentGhosts > 2) currentGhosts = 0;
-
-					ghostLoop.visible = (currentGhosts != 1);
-					ghostIdle.visible = (currentGhosts != 2);
-					ghostLoop.alpha = (currentGhosts == 2 ? 1 : 0.6);
-					ghostIdle.alpha = (currentGhosts == 1 ? 1 : 0.6);
-				} else {
-					hudGroup.visible = !hudGroup.visible;
-				}
-			}
-			if(FlxG.keys.justPressed.R) {
-				camGame.zoom = 1;
-				mainGroup.setPosition(0, 0);
-				hudGroup.visible = true;
-			}
-
-			if(UI_mainbox.selectedName != lastTab) {
-				if(UI_mainbox.selectedName == 'Animations') {
-					hudGroup.alpha = 0;
-					mainGroup.alpha = 0;
-					ghostLoop.alpha = 0.6;
-					ghostIdle.alpha = 0.6;
-					tipText.text = TIP_TEXT_OFFSET;
-					offsetLoopText.visible = true;
-					offsetIdleText.visible = true;
-					animText.visible = false;
-					currentGhosts = 0;
-				} else {
-					hudGroup.alpha = 1;
-					mainGroup.alpha = 1;
-					ghostLoop.alpha = 0;
-					ghostIdle.alpha = 0;
-					tipText.text = TIP_TEXT_MAIN;
-					offsetLoopText.visible = false;
-					offsetIdleText.visible = false;
-					animText.visible = true;
-					updateTextBox();
-					daText.resetDialogue();
-					
-					if(curAnim < 0) curAnim = character.jsonFile.animations.length - 1;
-					else if(curAnim >= character.jsonFile.animations.length) curAnim = 0;
-					
-					character.playAnim(character.jsonFile.animations[curAnim].anim);
-					animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
-				}
-				lastTab = UI_mainbox.selectedName;
-				currentGhosts = 0;
-			}
-			
-			if(UI_mainbox.selectedName == 'Character')
+		if(UI_box.selectedName == 'Animations')
+		{
+			var by:Int = held.SHIFT ? 10 : 1;
+			moveOffset('loop_offsets', axis(just.D, just.A) * by, axis(just.S, just.W) * by);
+			moveOffset('idle_offsets', axis(just.RIGHT, just.LEFT) * by, axis(just.DOWN, just.UP) * by);
+			if(just.H)
 			{
-				var negaMult:Array<Int> = [1, -1];
-				var controlAnim:Array<Bool> = [FlxG.keys.justPressed.W, FlxG.keys.justPressed.S];
-
-				if(controlAnim.contains(true))
-				{
-					for (i in 0...controlAnim.length) {
-						if(controlAnim[i] && character.jsonFile.animations.length > 0) {
-							curAnim -= negaMult[i];
-							if(curAnim < 0) curAnim = character.jsonFile.animations.length - 1;
-							else if(curAnim >= character.jsonFile.animations.length) curAnim = 0;
-
-							var animToPlay:String = character.jsonFile.animations[curAnim].anim;
-							if(character.dialogueAnimations.exists(animToPlay)) {
-								character.playAnim(animToPlay, daText.finishedText);
-							}
-						}
-					}
-					animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
-				}
-			}
-
-			if(FlxG.keys.justPressed.ESCAPE) {
-				if(!unsavedProgress)
-				{
-					MusicBeatState.switchState(new states.editors.MasterEditorMenu());
-					FlxG.sound.playMusic(Paths.music('freakyMenu'));
-					transitioning = true;
-				}
-				else openSubState(new ExitConfirmationPrompt(function() transitioning = true));
-			}
-
-			ghostLoop.setPosition(character.x, character.y);
-			ghostIdle.setPosition(character.x, character.y);
-			hudGroup.x = mainGroup.x;
-			hudGroup.y = mainGroup.y;
-		}
-		else ClientPrefs.toggleVolumeKeys(false);
-	}
-	
-	var _file:FileReference = null;
-	function loadCharacter() {
-		var jsonFilter:FileFilter = new FileFilter('JSON', 'json');
-		_file = new FileReference();
-		_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.addEventListener(Event.CANCEL, onLoadCancel);
-		_file.addEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file.browse([#if !mac jsonFilter #end]);
-	}
-
-	function onLoadComplete(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-
-		#if sys
-		var fullPath:String = null;
-		@:privateAccess
-		if(_file.__path != null) fullPath = _file.__path;
-
-		if(fullPath != null) {
-			var rawJson:String = File.getContent(fullPath);
-			if(rawJson != null) {
-				var loadedChar:DialogueCharacterFile = cast Json.parse(rawJson);
-				if(loadedChar.dialogue_pos != null) //Make sure it's really a dialogue character
-				{
-					var cutName:String = _file.name.substr(0, _file.name.length - 5);
-					trace("Successfully loaded file: " + cutName);
-					character.jsonFile = loadedChar;
-					reloadCharacter();
-					reloadAnimationsDropDown();
-					updateCharTypeBox();
-					updateTextBox();
-					daText.resetDialogue();
-					imageInputText.text = character.jsonFile.image;
-					scaleStepper.value = character.jsonFile.scale;
-					xStepper.value = character.jsonFile.position[0];
-					yStepper.value = character.jsonFile.position[1];
-					_file = null;
-					return;
-				}
+				currentGhosts = (currentGhosts + 1) % 3;
+				showTab();
 			}
 		}
-		_file = null;
-		#else
-		trace("File couldn't be loaded! You aren't on Desktop, are you?");
-		#end
-	}
-
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
-	function onLoadCancel(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file = null;
-		trace("Cancelled file loading.");
-	}
-
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
-	function onLoadError(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onLoadComplete);
-		_file.removeEventListener(Event.CANCEL, onLoadCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onLoadError);
-		_file = null;
-		trace("Problem loading file");
-	}
-
-	function saveCharacter() {
-		var data:String = haxe.Json.stringify(character.jsonFile, "\t");
-		if (data.length > 0)
+		else
 		{
-			var splittedImage:Array<String> = imageInputText.text.trim().split('_');
-			var characterName:String = splittedImage[0].toLowerCase().replace(' ', '');
-
-			_file = new FileReference();
-			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-			_file.addEventListener(Event.CANCEL, onSaveCancel);
-			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-			_file.save(data, characterName + ".json");
+			var turn:Int = axis(just.W, just.S);
+			if(turn != 0) selectAnim(curAnim + turn);
+			if(just.H) hudGroup.visible = !hudGroup.visible;
+			if(just.SPACE)
+			{
+				daText.resetDialogue();
+				playAnims();
+			}
 		}
 	}
 
-	function onSaveComplete(_):Void
+	function moveOffset(field:String, x:Float, y:Float):Void
 	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.notice("Successfully saved file.");
+		if(anim == null || (x == 0 && y == 0)) return;
+		var now:Array<Float> = Reflect.field(anim, field);
+		Reflect.setField(anim, field, [now[0] + x, now[1] + y]);
+		changed = true;
+		showOffsets();
 	}
 
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
-	function onSaveCancel(_):Void
+	override function update(elapsed:Float):Void
 	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-	}
-
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
-	function onSaveError(_):Void
-	{
-		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
-		FlxG.log.error("Problem saving file");
-	}
-
-	function ClipboardAdd(prefix:String = ''):String {
-		if(prefix.toLowerCase().endsWith('v')) //probably copy paste attempt
+		super.update(elapsed);
+		if(UI_box.selectedName != shownTab)
 		{
-			prefix = prefix.substring(0, prefix.length-1);
+			shownTab = UI_box.selectedName;
+			currentGhosts = 0;
+			showTab();
+			if(shownTab != 'Animations')
+			{
+				daText.resetDialogue();
+				playAnims();
+			}
 		}
+		hudGroup.setPosition(mainGroup.x, mainGroup.y);
 
-		var text:String = prefix + Clipboard.text.replace('\n', '');
-		return text;
+		if(character.animation.curAnim != null)
+		{
+			if(daText.finishedText)
+			{
+				if(character.animationIsLoop()) character.playAnim(character.animation.curAnim.name, true);
+			}
+			else if(character.animation.curAnim.finished) character.animation.curAnim.restart();
+		}
 	}
 }

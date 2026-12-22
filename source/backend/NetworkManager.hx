@@ -37,6 +37,11 @@ class NetworkManager {
      * whether it's an official build of the Vortex Engine. */
     public static var opponentVersion(default, null):String = null;
     public static var opponentOfficial(default, null):Bool = false;
+    static var opponentKnows:Array<String> = [];
+
+    /** If the other player's game says it knows how to do something older ones don't (see `HELLO`). */
+    public static function opponentCan(what:String):Bool
+        return opponentKnows.contains(what);
 
     /**
      * What to tell the player about the other one's game, or null if it's the same version, official: an older or newer version,
@@ -75,25 +80,33 @@ class NetworkManager {
     public static var incomingMessages:Array<String> = [];
     // The mutex keeps the game from crashing when the network's thread and the game's thread touch the messages at the same time
     static var mutex:Mutex = new Mutex();
-    // (the reading thread answers pings by itself, while the game sends its own things)
-    static var sendMutex:Mutex = new Mutex();
+    /** The match's connection, with its own thread to write (see OnlineConnection). */
+    static var link:OnlineConnection = null;
+    // The most messages kept for a game that isn't reading them (loading...): a match has some hundreds a second at the very most
+    static inline var MOST_INCOMING:Int = 100000;
+    static inline var MOST_INCOMING_LENGTH:Int = 32 * 1024 * 1024;
+    static var incomingLength:Int = 0;
 
     // The one waiting for players (only while hosting) and the one being connected with (only while joining)
     static var server:OnlineListener = null;
     static var connecting:Socket = null;
 
     // Goes up with every connection made or dropped: a thread of an older one knows it's not the current one anymore
-    static var session:Int = 0;
+    public static var session(default, null):Int = 0;
     #end
 
     // Where the host's song was, with the moment each one got here (see `takeTimeSamples()`)
     static var timeSamples:Array<{time:Float, arrival:Float}> = [];
 
+    // (given when there's nothing, which is almost every frame: never added to)
+    static final NO_SAMPLES:Array<{time:Float, arrival:Float}> = [];
+    static final NO_MESSAGES:Array<String> = [];
+
     /**
      * The host's song positions that came since the last time (`SYNC_TIME`), each with the moment it got here (`haxe.Timer.stamp()`).
      */
     public static function takeTimeSamples():Array<{time:Float, arrival:Float}> {
-        var samples:Array<{time:Float, arrival:Float}> = [];
+        var samples:Array<{time:Float, arrival:Float}> = NO_SAMPLES;
         #if sys
         mutex.acquire();
         if (timeSamples.length > 0) {
@@ -119,7 +132,7 @@ class NetworkManager {
         if (busy || connected) return;
         busy = true;
         hosting = true;
-        startPinging();
+        startWatching();
         statusString = Language.getPhrase('online_status_waiting', "Waiting for player 2...");
         var mySession:Int = session;
 
@@ -165,9 +178,8 @@ class NetworkManager {
                 // ---> ANTI-LAG: DESLIGA O ALGORITMO DE NAGLE (TCP_NODELAY) <---
                 client.setFastSend(true);
                 writeLine(client, HELLO); //(the other game is told this one is here)
-                statusString = Language.getPhrase('online_status_joined', "Player 2 connected!");
                 log('hosting: player 2 connected');
-                startSession(client, true, first); // (listens here until the connection ends)
+                startSession(client, true, first, mySession, Language.getPhrase('online_status_joined', "Player 2 connected!")); // (listens here until the connection ends)
             } catch(e:Dynamic) {
                 if (listener != null) listener.close();
                 if (server == listener) server = null;
@@ -192,16 +204,19 @@ class NetworkManager {
         var port:Int = target.port;
         busy = true;
         hosting = false;
-        startPinging();
+        startWatching();
         statusString = Language.getPhrase('online_status_connecting', "Connecting to {1}...", [ip]);
         var mySession:Int = session;
 
         Thread.create(function() {
             var attempt:Socket = new Socket();
-            connecting = attempt;
+            // (cancelled and tried again: only the last try says how it goes, and only it is the one to cancel)
+            function current():Bool return mySession == session;
+            function over() if (connecting == attempt) connecting = null;
+            if (current()) connecting = attempt;
             try {
                 attempt.connect(OnlineListener.resolveHost(ip), port); //(a name, like a tunnel's, is looked up here too)
-                if (mySession != session) { connecting = null; closeQuietly(attempt); return; } // cancelado enquanto conectava
+                if (!current()) { over(); closeQuietly(attempt); return; } // cancelado enquanto conectava
 
                 // ---> ANTI-LAG: DESLIGA O ALGORITMO DE NAGLE (TCP_NODELAY) <---
                 attempt.setFastSend(true);
@@ -209,11 +224,11 @@ class NetworkManager {
                 // A tunnel takes the connection by itself, even with the host's game not there (or not hosting): it only counts
                 // once the host's game answers
                 writeLine(attempt, HELLO);
-                statusString = Language.getPhrase('online_status_answer', "Waiting for the host's game to answer...");
+                if (current()) statusString = Language.getPhrase('online_status_answer', "Waiting for the host's game to answer...");
                 log('joining: connected, waiting for the host to answer');
                 var first:String = firstLine(attempt, ANSWER_WAIT);
-                connecting = null;
-                if (mySession != session) { closeQuietly(attempt); return; } // cancelado enquanto esperava
+                over();
+                if (!current()) { closeQuietly(attempt); return; } // cancelado enquanto esperava
                 if (first == null) {
                     log('joining: the host never answered');
                     closeQuietly(attempt);
@@ -222,14 +237,14 @@ class NetworkManager {
                     return;
                 }
 
-                statusString = Language.getPhrase('online_status_connected', "Connected to the host!");
                 log('joined the host');
-                startSession(attempt, false, first); // (listens here until the connection ends)
+                startSession(attempt, false, first, mySession, Language.getPhrase('online_status_connected', "Connected to the host!")); // (listens here until the connection ends)
             } catch(e:Dynamic) {
-                connecting = null;
+                over();
                 closeQuietly(attempt);
+                if (!current()) return;
                 busy = false;
-                if (mySession == session) statusString = Language.getPhrase('online_status_join_error', "Couldn't connect to that address.");
+                statusString = Language.getPhrase('online_status_join_error', "Couldn't connect to that address.");
             }
         });
         #end
@@ -240,8 +255,11 @@ class NetworkManager {
      */
     public static function cancel() {
         #if sys
-        if (!busy || connected) return;
-        session++;
+        mutex.acquire();
+        var waiting:Bool = busy && !connected;
+        if (waiting) session++;
+        mutex.release();
+        if (!waiting) return;
         busy = false;
         if (server != null) server.close();
         closeQuietly(connecting);
@@ -264,11 +282,14 @@ class NetworkManager {
      */
     public static function disconnect(?reason:String) {
         #if sys
-        if (connected) sendNow("BYE");
+        mutex.acquire();
         session++;
         connected = false;
         busy = false;
-        closeQuietly(socket);
+        var old:OnlineConnection = link;
+        link = null;
+        mutex.release();
+        if (old != null) old.finish("BYE"); //(the game doesn't wait for it to go)
         if (server != null) server.close();
         closeQuietly(connecting);
         socket = null;
@@ -276,6 +297,7 @@ class NetworkManager {
         connecting = null;
         mutex.acquire();
         incomingMessages = [];
+        incomingLength = 0;
         pendingLoadSong = null;
         mutex.release();
         closeUpnpPort();
@@ -337,14 +359,12 @@ class NetworkManager {
 
     #if sys
     // The first thing each game says (anything of the game counts: an older one says "PING" first): its version, and whether it's an
-    // official build. (1.7 and older only said "HELLO|vortex")
+    // official build. (1.7 and older only said "HELLO|vortex".) The last part is what this game knows how to do that older ones don't
+    // ("rounds": it says when it saw the host's draw, see states.OnlineRoomState)
     static var HELLO(get, never):String;
     static function get_HELLO():String
-        return "HELLO|vortex|" + states.MainMenuState.vortexEngineVersion + "|" + (officialBuild ? "official" : "unofficial");
+        return "HELLO|vortex|" + states.MainMenuState.vortexEngineVersion + "|" + (officialBuild ? "official" : "unofficial") + "|rounds";
 
-    /** The longest line read from the other player (a mod's list of files can be long): anything longer ends the connection, so
-     * a game that sends lines without end can't fill up the memory. */
-    static inline var MAX_LINE:Int = 8 * 1024 * 1024;
     // How long the host waits for whoever connected to talk like the game, and how long the other player waits for the host's game
     static inline var GREETING_WAIT:Float = 5;
     static inline var ANSWER_WAIT:Float = 15;
@@ -377,12 +397,19 @@ class NetworkManager {
     }
 
     // The connection is there: everything about it is set before it counts as connected (other code reads `isHost` once it is).
-    // `first` is the line that came first (see firstLine())
-    static function startSession(client:Socket, host:Bool, first:String) {
+    // `first` is the line that came first (see firstLine()), `from` the session it was waited for in (if it was cancelled right now, it
+    // isn't started)
+    static function startSession(client:Socket, host:Bool, first:String, from:Int, status:String) {
+        mutex.acquire();
+        if (from != session) {
+            mutex.release();
+            closeQuietly(client);
+            return;
+        }
         session++;
         var mySession:Int = session;
-        mutex.acquire();
         incomingMessages = [];
+        incomingLength = 0;
         timeSamples = [];
         pendingLoadSong = null;
         mutex.release();
@@ -392,19 +419,51 @@ class NetworkManager {
         opponentPrefs = new Map();
         opponentVersion = null;
         opponentOfficial = false;
+        opponentKnows = [];
         opponentNickname = "Opponent";
 
-        socket = client;
-        isHost = host;
+        var mine:OnlineConnection = new OnlineConnection(client);
+        mutex.acquire();
+        var cancelled:Bool = mySession != session;
+        if (!cancelled) {
+            link = mine;
+            socket = client;
+            isHost = host;
+            statusString = status;
+        }
+        mutex.release();
         // (what the other game said first, its version, is known before the screens see the connection)
-        if (first != null && !handleMessage(first, null, mySession)) { busy = false; closeQuietly(client); return; }
-        busy = false;
-        connected = true;
-        listenToSocket(client, mySession);
+        if (cancelled || (first != null && !handleMessage(first, null, mySession))) {
+            if (!cancelled) busy = false;
+            mine.doneReading();
+            return;
+        }
+        mutex.acquire();
+        if (mySession == session) {
+            busy = false;
+            connected = true;
+        }
+        mutex.release();
+        listenToSocket(mine, mySession);
+    }
+
+    // The connection ended by itself (it was lost, or the other player left): said once, and only if it's still the current one
+    static function ended(mySession:Int, status:String) {
+        mutex.acquire();
+        var mine:Bool = mySession == session && connected;
+        if (mine) {
+            connected = false;
+            link = null;
+            statusString = status;
+        }
+        mutex.release();
+        if (mine) closeUpnpPort();
     }
 
     static function closeQuietly(target:Socket) {
         if (target == null) return;
+        // (closing isn't enough to wake up a thread waiting on it on Android and Linux)
+        try { target.shutdown(true, true); } catch(e:Dynamic) {}
         try { target.close(); } catch(e:Dynamic) {}
     }
     #end
@@ -414,7 +473,7 @@ class NetworkManager {
     // ==========================================
     #if sys
     // On the thread of the connection, with the connection itself: a newer one never gets read by this one
-    static function listenToSocket(client:Socket, mySession:Int) {
+    static function listenToSocket(from:OnlineConnection, mySession:Int) {
         // Test runs with `testDelay`: what comes is handed over that much later by another thread, while this one goes on reading.
         // (Waiting here instead held every message after it too: a few in a row, and they all came seconds late)
         var delayed:sys.thread.Deque<DelayedMessage> = null;
@@ -434,13 +493,9 @@ class NetworkManager {
         while (mySession == session) {
             var msg:String = null;
             try {
-                msg = readLine(client.input); // Fica escutando...
+                msg = from.readLine(); // Fica escutando...
             } catch(e:Dynamic) {
-                log('connection lost: ' + e);
-                if (mySession == session) {
-                    connected = false;
-                    statusString = Language.getPhrase('online_status_lost', "Connection lost.");
-                }
+                if (mySession == session) log('connection lost: ' + e);
                 break;
             }
             if (msg == null || mySession != session) continue;
@@ -450,23 +505,19 @@ class NetworkManager {
             var bin:haxe.io.Bytes = null;
             if (msg.startsWith("MOD_BIN|")) {
                 var length:Null<Int> = Std.parseInt(msg.substr(8));
-                if (length == null || length < 0 || length > 16 * 1024 * 1024) break; //(not one of ours: the connection can't be read anymore)
+                if (length == null || length < 0 || length > 1024 * 1024) break; //(not one of ours, they're 64 KB: the connection can't be read anymore)
                 if (delayed != null) bin = haxe.io.Bytes.alloc(length); //(kept until it's handed over: a buffer of its own)
                 else {
                     if (modBuffer == null || modBuffer.length < length) modBuffer = haxe.io.Bytes.alloc(length);
                     bin = modBuffer;
                 }
-                try {
-                    client.input.readFullBytes(bin, 0, length);
-                } catch(e:Dynamic) {
-                    if (mySession == session) {
-                        connected = false;
-                        statusString = Language.getPhrase('online_status_lost', "Connection lost.");
-                    }
+                try from.readBlock(bin, length) catch(e:Dynamic) {
+                    if (mySession == session) log('connection lost: ' + e);
                     break;
                 }
             }
 
+            if (mySession != session) break;
             if (delayed != null) {
                 // (in order, like a real connection: one late message doesn't get passed by the next one)
                 var deliverAt:Float = haxe.Timer.stamp() + (testDelay + Math.random() * testJitter) / 1000;
@@ -478,20 +529,8 @@ class NetworkManager {
             if (!handleMessage(msg, bin, mySession)) break;
         }
         if (delayed != null) delayed.add({at: 0, msg: null, bin: null});
-        closeQuietly(client);
-    }
-
-    // A line from the other player, up to MAX_LINE (throws past that, or when the connection ends). The same as Input.readLine():
-    // read a byte at a time too, without the "\r"
-    static function readLine(input:haxe.io.Input):String {
-        var line:haxe.io.BytesBuffer = new haxe.io.BytesBuffer();
-        while (true) {
-            var byte:Int = input.readByte();
-            if (byte == 10) break; //("\n")
-            if (line.length >= MAX_LINE) throw 'line too long';
-            line.addByte(byte);
-        }
-        return line.getBytes().toString();
+        ended(mySession, Language.getPhrase('online_status_lost', "Connection lost."));
+        from.doneReading();
     }
 
     // What came from the other player: answered right here, or kept for whichever screen asks for it. False once nothing more is read
@@ -502,9 +541,10 @@ class NetworkManager {
                 var parts:Array<String> = msg.split("|");
                 opponentVersion = (parts.length > 2 && parts[2].length > 0 && parts[2].length <= 16) ? cleanText(parts[2], 16) : null;
                 opponentOfficial = parts.length > 3 && parts[3] == "official";
+                opponentKnows = (parts.length > 4) ? parts[4].split(",") : [];
                 log('the other game: ' + (opponentVersion != null ? opponentVersion : 'older than 1.8') + (opponentOfficial ? ' (official)' : ' (not official)'));
             case "PING":
-                sendNow("PONG|" + msg.substr(5));
+                if (mySession == session && link != null) link.send("PONG|" + msg.substr(5));
             case "PONG":
                 var sent:Float = Std.parseFloat(msg.substr(5));
                 if (!Math.isNaN(sent)) {
@@ -522,7 +562,7 @@ class NetworkManager {
                 var prefs:Map<String, String> = new Map();
                 for (pair in msg.substr(name.length + 1).split("|")) {
                     var equals:Int = pair.indexOf("=");
-                    if (equals > 0) prefs.set(pair.substr(0, equals), pair.substr(equals + 1));
+                    if (equals > 0 && Lambda.count(prefs) < 40) prefs.set(cleanText(pair.substr(0, equals), 40), cleanText(pair.substr(equals + 1), 40));
                 }
                 opponentPrefs = prefs; //(a new map, never one being changed: the game reads it on its own thread)
             case "SYNC_TIME":
@@ -540,7 +580,7 @@ class NetworkManager {
             // a mod being sent by the host (see ModTransfer): its files are written here, as they come
             case "MOD_FILE":
                 var parts:Array<String> = msg.split("|");
-                ModTransfer.beginFile(parts.length > 1 ? parts[1] : null);
+                ModTransfer.beginFile(parts.length > 1 ? parts[1] : null, parts.length > 2 ? Std.parseFloat(parts[2]) : Math.NaN);
             case "MOD_BIN":
                 // (a skin's file's, or a mod's: they never come at the same time, see states.OnlineRoomState)
                 if (bin != null && OnlineSkin.writing) OnlineSkin.writeBlock(bin, Std.parseInt(msg.substr(8)));
@@ -550,7 +590,7 @@ class NetworkManager {
             // the other player's skin (see OnlineSkin)
             case "SKIN_FILE":
                 var parts:Array<String> = msg.split("|");
-                OnlineSkin.beginFile(parts.length > 1 ? parts[1] : null);
+                OnlineSkin.beginFile(parts.length > 1 ? parts[1] : null, parts.length > 2 ? Std.parseFloat(parts[2]) : Math.NaN);
             case "SKIN_FILE_END":
                 OnlineSkin.closeFile();
             case "LOADSONG":
@@ -559,15 +599,18 @@ class NetworkManager {
                 mutex.release();
                 log('received ' + msg);
             case "BYE":
-                if (mySession == session) {
-                    connected = false;
-                    statusString = Language.getPhrase('online_status_left', "The other player left.");
-                }
+                ended(mySession, Language.getPhrase('online_status_left', "The other player left."));
                 return false;
             default:
                 mutex.acquire();
                 incomingMessages.push(msg); // Guarda a mensagem para o jogo ler no Update()
+                incomingLength += msg.length;
+                var tooMuch:Bool = incomingMessages.length > MOST_INCOMING || incomingLength > MOST_INCOMING_LENGTH;
                 mutex.release();
+                if (tooMuch) {
+                    log('connection lost: too many messages');
+                    return false;
+                }
         }
         return true;
     }
@@ -576,9 +619,11 @@ class NetworkManager {
     // ==========================================
     // ENVIAR DADOS
     // ==========================================
+    /** A message to the other player. It's written by the connection's own thread: the game never waits for the network. */
     public static function send(msg:String) {
         #if sys
-        if (connected && socket != null) sendNow(msg);
+        var current:OnlineConnection = link;
+        if (connected && current != null) current.send(msg);
         #end
     }
 
@@ -612,40 +657,52 @@ class NetworkManager {
     static var modBuffer:haxe.io.Bytes = null;
 
     /**
-     * A block of bytes, right after a "MOD_BIN|length" line (see ModTransfer): the other side reads it as it is.
+     * The files of a mod or a skin start being sent (whatever was being sent before stops): the number to give to `sendFile()`, -1
+     * without a connection.
      */
-    public static function sendBinary(bytes:haxe.io.Bytes, length:Int) {
-        var target:Socket = socket;
-        if (target == null || !connected) return;
-        sendMutex.acquire();
-        try {
-            target.output.writeString("MOD_BIN|" + length + "\n");
-            target.output.writeFullBytes(bytes, 0, length);
-            target.output.flush();
-        } catch(e:Dynamic) {}
-        sendMutex.release();
+    public static function startFiles():Int {
+        var current:OnlineConnection = link;
+        return (connected && current != null) ? current.startFiles() : -1;
     }
 
-    static function sendNow(msg:String) {
-        var target:Socket = socket;
-        if (target == null) return;
-        sendMutex.acquire();
-        try {
-            target.output.writeString(msg + "\n");
-            target.output.flush(); // Sends the message right away
-        } catch(e:Dynamic) {}
-        sendMutex.release();
+    /** The files being sent stop (the round was called off). */
+    public static function cancelFiles() {
+        var current:OnlineConnection = link;
+        if (current != null) current.cancelFiles();
+    }
+
+    /**
+     * A line of the files being sent, or with `bytes` a block of them right after it (a "MOD_BIN|length" line, see ModTransfer): the other
+     * side reads it as it is. Waits for the ones before it (on a thread of its own). False once nothing more goes.
+     */
+    public static function sendFile(ticket:Int, line:String, ?bytes:haxe.io.Bytes, length:Int = 0):Bool {
+        var current:OnlineConnection = link;
+        return ticket >= 0 && connected && current != null && current.sendFile(ticket, line, bytes, length);
     }
     #end
 
     // Pega as mensagens para o jogo rodar (e limpa a fila)
-    public static function getNewMessages():Array<String> {
-        var msgs:Array<String> = [];
+    // With `only`, just the ones with those names: the others stay, for whoever comes next (the song under the pause menu)
+    public static function getNewMessages(?only:Array<String>):Array<String> {
+        var msgs:Array<String> = NO_MESSAGES;
         #if sys
         mutex.acquire();
         if (incomingMessages.length > 0) {
-            msgs = incomingMessages;
-            incomingMessages = [];
+            if (only == null) {
+                msgs = incomingMessages;
+                incomingMessages = [];
+                incomingLength = 0;
+            } else {
+                var kept:Array<String> = [];
+                for (msg in incomingMessages) {
+                    var bar:Int = msg.indexOf("|");
+                    if (only.contains(bar < 0 ? msg : msg.substr(0, bar))) {
+                        if (msgs == NO_MESSAGES) msgs = [];
+                        msgs.push(msg);
+                    } else kept.push(msg);
+                }
+                if (msgs != NO_MESSAGES) incomingMessages = kept;
+            }
         }
         mutex.release();
         #end
@@ -667,18 +724,20 @@ class NetworkManager {
         return msg;
     }
 
-    // A ping every couple of seconds while connected, to know the latency (see `latency`). On the game's thread
-    static var pinging:Bool = false;
-    static var lastPing:Float = 0;
-    static function startPinging() {
-        if (pinging) return;
-        pinging = true;
+    // A connection nothing comes from anymore (the other phone lost its signal: nothing says it's gone) is ended. Looked at on the game's
+    // thread, as the connection's own can be waiting on the network
+    static var watching:Bool = false;
+    static function startWatching() {
+        if (watching) return;
+        watching = true;
         flixel.FlxG.signals.preUpdate.add(function() {
-            if (!connected) return;
-            var now:Float = haxe.Timer.stamp();
-            if (now - lastPing < 2) return;
-            lastPing = now;
-            send("PING|" + (now * 1000));
+            #if sys
+            var current:OnlineConnection = link;
+            if (!connected || current == null || !current.silent()) return;
+            log('connection lost: no answer');
+            ended(session, Language.getPhrase('online_status_lost', "Connection lost."));
+            current.drop();
+            #end
         });
     }
 
@@ -725,10 +784,10 @@ class NetworkManager {
 
     // The host sends the song, the difficulty (its number and name), if it wants to be 'bf' or 'dad', the folder of the song's mod and
     // como se ganha a partida (see `winCondition`)
-    public static function sendLoadSong(songName:String, difficulty:Int, hostRole:String, ?difficultyName:String, ?folder:String, ?condition:String) {
+    public static function sendLoadSong(songName:String, difficulty:Int, hostRole:String, ?difficultyName:String, ?folder:String, ?condition:String, ?variation:String) {
         // Exemplo: LOADSONG|Bopeebo|1|dad|Normal||score
         send("LOADSONG|" + songName + "|" + difficulty + "|" + hostRole + "|" + (difficultyName != null ? difficultyName : "") + "|" + (folder != null ? folder : "")
-            + "|" + (condition != null ? condition : winCondition));
+            + "|" + (condition != null ? condition : winCondition) + (variation != null && variation != "" ? "|" + variation : ""));
     }
 
     // ==========================================
@@ -834,6 +893,10 @@ class NetworkManager {
         settings.set('playasopponent', playAsOpponent);
         if (testBotplay) settings.set('botplay', true);
     }
+
+    /** A match was opened, and the player's own settings weren't put back yet. */
+    public static function inMatch():Bool
+        return flixel.FlxG.save.data.multiplayerSettingsBackup != null;
 
     public static function restoreSettings() {
         var backup:Dynamic = flixel.FlxG.save.data.multiplayerSettingsBackup;

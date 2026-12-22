@@ -1115,12 +1115,14 @@ class TouchMenus implements TouchArea
 
 	static final MOUSE_SCREENS:Array<String> = ['states.MainMenuState', 'states.ModsMenuState', 'states.GalleryState', 'states.LanguageSelectState', 'states.AchievementsMenuState',
 		'options.OptionsMenu', 'options.NotesColorSubState', 'options.NoteOffsetState', 'options.LanguageSubState', 'substates.ModCompatSubState'];
-	static final LIST_GROUPS:Array<String> = ['grpMenuShit', 'grpSongs', 'grpWeekText', 'grpOptions', 'grpControls', 'grpTexts', 'menuItems'];
+	public static final LIST_GROUPS:Array<String> = ['grpMenuShit', 'grpSongs', 'grpWeekText', 'grpOptions', 'grpControls', 'grpTexts', 'menuItems'];
 	static final LIST_MOVES:Array<String> = ['changeSelection', 'changeItem', 'changeWeek'];
 
 	public static var tapTarget(default, null):flixel.FlxState;
 	public static var tapX(default, null):Float;
 	public static var tapY(default, null):Float;
+	/** The back button is being held (not only touched): the way out of a mod's own menu, see psychlua.StateScripts.menuKeys(). */
+	public static var backHeld(default, null):Bool = false;
 	var gestureScreen:flixel.FlxState;
 	var tracking:Bool = false;
 	var moved:Bool = false;
@@ -1386,6 +1388,7 @@ class TouchMenus implements TouchArea
 	public function touch(points:Array<FlxPoint>, held:Map<String, Bool>):Void
 	{
 		tapTarget = null;
+		backHeld = false;
 		var target:flixel.FlxState = screen();
 		// (the touch buttons' editor is used with the finger as the mouse, and the pad would be over the buttons being moved)
 		if(Std.isOfType(target, options.TouchButtonsEditorSubState)) target = null;
@@ -1469,6 +1472,7 @@ class TouchMenus implements TouchArea
 			if(points.length > 1) moved = true;
 			lastX = point.x;
 			lastY = point.y;
+			if(!moved && haxe.Timer.stamp() - startTime > 1.2 && onBack(point.x, point.y)) backHeld = true;
 			if(Math.abs(point.x - startX) > TAP_MOVE || Math.abs(point.y - startY) > TAP_MOVE) moved = true;
 
 			// (a finger going up brings the next item, like scrolling a list)
@@ -1544,6 +1548,8 @@ class TouchMenus implements TouchArea
 		return false;
 	}
 
+	static var layoutPoint:FlxPoint = new FlxPoint();
+
 	/**
 	 * If a point of the game's pixels is on a sprite, as its camera shows it.
 	 */
@@ -1551,8 +1557,12 @@ class TouchMenus implements TouchArea
 	{
 		var camera:FlxCamera = sprite.camera;
 		if(camera == null) return false;
+		if(MenuLayout.pointFor(sprite, x, y, layoutPoint) == null) return false; //(a mod's layout hides it)
 		var cameraX:Float = (x - camera.x - camera.width / 2) / camera.zoom + camera.width / 2;
 		var cameraY:Float = (y - camera.y - camera.height / 2) / camera.zoom + camera.height / 2;
+		// (a list a mod's layout moved: the screen has it in its own place, see MenuLayout.raise())
+		cameraX += layoutPoint.x - x;
+		cameraY += layoutPoint.y - y;
 		var left:Float = sprite.x - camera.scroll.x * sprite.scrollFactor.x;
 		var top:Float = sprite.y - camera.scroll.y * sprite.scrollFactor.y;
 		return cameraX >= left && cameraX <= left + sprite.width && cameraY >= top && cameraY <= top + sprite.height;

@@ -2528,6 +2528,7 @@ class FreeplayStateVslice extends MusicBeatState
 		FlxTween.tween(FlxG.camera, {zoom: 1.1}, 0.6, {ease: FlxEase.sineIn});
 
 		capsule.cameras = [rankCamera];
+		backend.MenuLayout.free = capsule; //(in the middle, also when a mod's layout has the list somewhere else)
 		capsule.setPosition((FlxG.width / 2) - (capsule.capsule.width / 2), (FlxG.height / 2) - (capsule.capsule.height / 2));
 
 		new FlxTimer().start(0.5, function(_) rankDisplayNew(capsule, rank, oldRank != null));
@@ -2589,7 +2590,8 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			FlxTween.tween(FlxG.camera, {zoom: 1}, 0.8, {ease: FlxEase.sineIn});
 			FlxTween.tween(rankCamera, {zoom: 1.2}, 0.8, {ease: FlxEase.backIn});
-			FlxTween.tween(capsule, {x: selectedCapsuleX - 7, y: selectedCapsuleY - 80}, 0.8 + 0.5, {ease: FlxEase.quartIn});
+			FlxTween.tween(capsule, {x: selectedCapsuleX - 7 + backend.MenuLayout.movedX(this, 'songList'),
+				y: selectedCapsuleY - 80 + backend.MenuLayout.movedY(this, 'songList')}, 0.8 + 0.5, {ease: FlxEase.quartIn});
 		});
 
 		new FlxTimer().start(0.6, function(_) rankAnimSlam(capsule, rank));
@@ -2636,6 +2638,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 					capsule.doLerp = false;
 					capsule.angle = 0;
+					backend.MenuLayout.free = null;
 					capsule.setPosition(selectedCapsuleX, selectedCapsuleY);
 					capsule.targetPos.set(selectedCapsuleX, selectedCapsuleY);
 					intervalShake(capsule, 0.6, 1 / 24, 0.12, FlxEase.quadOut, function()
@@ -2737,8 +2740,12 @@ class FreeplayStateVslice extends MusicBeatState
 			return true;
 		}
 
-		// (V-Slice's DJ hitbox: the bottom left corner)
-		if(x >= 0 && x <= 400 && y >= 320 && y <= FlxG.height)
+		// (V-Slice's DJ hitbox: the bottom left corner. A mod's layout can move the DJ, or put the songs over that corner)
+		var djX:Float = x - backend.MenuLayout.movedX(this, 'dj');
+		var djY:Float = y - backend.MenuLayout.movedY(this, 'dj');
+		var listMoved:Bool = backend.MenuLayout.movedX(this, 'songList') != 0 || backend.MenuLayout.movedY(this, 'songList') != 0;
+		var onDJ:Bool = djX >= 0 && djX <= 400 && djY >= 320 && djY <= FlxG.height;
+		if(onDJ && !listMoved)
 		{
 			tryOpenCharSelect();
 			return true;
@@ -2753,7 +2760,8 @@ class FreeplayStateVslice extends MusicBeatState
 			else changeSelectionByPlayer(capsule.songIndex - curSelected);
 			return true;
 		}
-		return false;
+		if(onDJ) tryOpenCharSelect();
+		return onDJ;
 	}
 
 	function tryOpenCharSelect():Void

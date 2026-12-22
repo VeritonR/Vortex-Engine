@@ -1018,7 +1018,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	{
 		if(mainBox == null || mainBox.selectedName == lastBoxTab) return;
 		lastBoxTab = mainBox.selectedName;
-		if(lastBoxTab != null && !mainBox.isMinimized) mainBox.resize(340, (lastBoxTab == 'Extras') ? 322 : 280);
+		if(lastBoxTab != null && !mainBox.isMinimized) mainBox.resize(340, (lastBoxTab == 'Extras') ? 297 : 280);
 	}
 
 	function writeAutoSave(path:String, data:String):Bool
@@ -3846,6 +3846,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var extraRemoveButton:PsychUIButton;
 	var extraInfoText:FlxText;
 	var extraFields:Array<FlxSprite> = [];
+	// Where it stands is the Stage Editor's. A V-Slice stage has no place to keep it: only there it's still the chart's
+	var extraStageButton:PsychUIButton;
+	var extraPlaceFields:Array<FlxSprite> = [];
 	var extraStrumFields:Array<FlxSprite> = [];
 
 	function getExtras():Array<Dynamic>
@@ -3902,7 +3905,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	/** The most extra characters with a field of their own (the columns get smaller with each one). */
 	static inline final MAX_EXTRA_FIELDS:Int = 4;
 	/** The tab the editor goes back to when it's made again for a new field. */
-	static var reopenTab:String = null;
+	public static var reopenTab:String = null;
 
 	/** The extra characters that have a field, in order, after the opponent's. */
 	var extraColumns:Array<Dynamic> = [];
@@ -4169,17 +4172,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(extra != null) extra.y = extraYStepper.value;
 		};
 
+		extraBehindCheckBox = new PsychUICheckBox(objX + 220, objY, 'Behind the main character', 85, function()
+		{
+			var extra:Dynamic = getCurExtra();
+			if(extra != null) extra.behind = extraBehindCheckBox.checked;
+		});
+		extraStageButton = new PsychUIButton(objX, objY - 8, Language.getPhrase('editor_extra_stage', 'Place it in the Stage Editor'), openStageForExtra, 220);
+
 		objY += 25;
 		extraSingsAllCheckBox = new PsychUICheckBox(objX, objY, 'Sings every note of its side (duet)', 220, function()
 		{
 			var extra:Dynamic = getCurExtra();
 			if(extra != null) extra.singsAll = extraSingsAllCheckBox.checked;
-		});
-		objY += 25;
-		extraBehindCheckBox = new PsychUICheckBox(objX, objY, 'Behind the main character', 220, function()
-		{
-			var extra:Dynamic = getCurExtra();
-			if(extra != null) extra.behind = extraBehindCheckBox.checked;
 		});
 
 		// Its notes on the side's receptors (shared), or on receptors of its own: a strumline of its own, like Codename Engine's
@@ -4259,6 +4263,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(extraYStepper);
 		tab_group.add(extraSingsAllCheckBox);
 		tab_group.add(extraBehindCheckBox);
+		tab_group.add(extraStageButton);
 		tab_group.add(extraOwnStrumCheckBox);
 		tab_group.add(controlAllStrumsCheckBox);
 		tab_group.add(extraStrumXStepper);
@@ -4272,9 +4277,29 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(extraSelectDropDown);
 
 		// (what's hidden while there are none)
-		extraFields = [extraRemoveButton, extraTagInputText, extraSideDropDown, extraCharDropDown, extraXStepper, extraYStepper,
-			extraSingsAllCheckBox, extraBehindCheckBox, extraOwnStrumCheckBox, controlAllStrumsCheckBox, labels[1], labels[2], labels[3], labels[4], labels[5]];
+		extraFields = [extraRemoveButton, extraTagInputText, extraSideDropDown, extraCharDropDown,
+			extraSingsAllCheckBox, extraOwnStrumCheckBox, controlAllStrumsCheckBox, labels[1], labels[2], labels[3]];
+		extraPlaceFields = [extraXStepper, extraYStepper, extraBehindCheckBox, labels[4], labels[5]];
 		extraStrumFields = [extraStrumXStepper, extraStrumYStepper, extraStrumVisibleCheckBox, extraStrumAutoCheckBox, labels[6], labels[7]];
+	}
+
+	// The song's stage, on its Extras tab, with this character picked. Leaving it comes back here
+	function openStageForExtra():Void
+	{
+		var extra:Dynamic = getCurExtra();
+		if(extra == null) return;
+		setSongPlaying(false);
+		editorMusic.stop();
+		updateChartData();
+		chartEditorSave.flush();
+		StageData.loadDirectory(PlayState.SONG);
+		LoadingState.loadAndSwitchState(new StageEditorState(songStage(), null, Std.string(extra.tag)));
+	}
+
+	function songStage():String
+	{
+		if(PlayState.SONG.stage != null && PlayState.SONG.stage.length > 0) return PlayState.SONG.stage;
+		return StageData.vanillaSongStage(Paths.formatToSongPath(Song.loadedSongName));
 	}
 
 	function extraTagExists(tag:String):Bool
@@ -4317,6 +4342,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 		var has:Bool = (extra != null);
 		for (field in extraFields) field.visible = field.active = has;
+		var onStage:Bool = !has || StageData.getStageFile(songStage()).vslice == null;
+		extraStageButton.visible = extraStageButton.active = has && onStage;
+		for (field in extraPlaceFields) field.visible = field.active = has && !onStage;
 		// (where its receptors are: only with receptors of its own)
 		var ownStrum:Bool = has && extra.ownStrum == true;
 		for (field in extraStrumFields) field.visible = field.active = ownStrum;
@@ -4937,6 +4965,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			PlayState.SONG.stage = stage;
 			StageData.loadDirectory(PlayState.SONG);
 			trace('selected $stage');
+			refreshExtrasTab(); //(where an extra character is placed depends on the stage)
 		});
 		
 		opponentDropDown = new PsychUIDropDownMenu(objX, objY + 40, [''], function(id:Int, character:String)

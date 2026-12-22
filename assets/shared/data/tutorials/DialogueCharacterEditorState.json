@@ -1,0 +1,36 @@
+{
+	"button": "top-right",
+	"steps": [
+		{
+			"text": "The Dialogue Portrait Editor! It makes the characters that talk on the dialogues."
+		},
+		{
+			"text": "Pick a mod, and one of its files. New starts another one, and Open File takes one from anywhere.",
+			"target": [
+				"placeDropDown",
+				"fileDropDown"
+			]
+		},
+		{
+			"text": "Character: its image (from the \"images/dialogue\" folder of the mod), the side of the screen it stands on, its place and its size.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Character"
+			}
+		},
+		{
+			"text": "Animations: each expression has one animation while it talks and another one when it's done. Pick them from the lists, and drag them so both match: the left button moves the blue one, the right button the red one.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Animations"
+			}
+		},
+		{
+			"text": "File: its name, and what is missing for it to work. Save (CTRL+S) writes it in the mod, and the * means there are changes that weren't saved. CTRL+Z and CTRL+Y undo and redo.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "File"
+			}
+		}
+	]
+}

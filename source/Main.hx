@@ -117,6 +117,7 @@ class Main extends Sprite
 		#if LUA_ALLOWED
 		Mods.pushGlobalMods();
 		#end
+		#if sys backend.ModInstall.recover(); #end //(a mod whose files were being changed when the game closed)
 		Mods.loadTopMod();
 
 		FlxG.save.bind('funkin', CoolUtil.getSavePath());

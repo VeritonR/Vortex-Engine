@@ -149,14 +149,17 @@ class OnlineChat extends Sprite
 		if(!connected && typing) close();
 
 		// the other player's messages
-		#if sys inboxMutex.acquire(); #end
-		var arrived:Array<String> = inbox;
-		inbox = [];
-		#if sys inboxMutex.release(); #end
-		for (text in arrived)
+		if(inbox.length > 0)
 		{
-			addLine(NetworkManager.opponentNickname + ': ' + text, false);
-			NetworkManager.log('chat from ' + NetworkManager.opponentNickname + ': ' + text);
+			#if sys inboxMutex.acquire(); #end
+			var arrived:Array<String> = inbox;
+			inbox = [];
+			#if sys inboxMutex.release(); #end
+			for (text in arrived)
+			{
+				addLine(NetworkManager.opponentNickname + ': ' + text, false);
+				NetworkManager.log('chat from ' + NetworkManager.opponentNickname + ': ' + text);
+			}
 		}
 
 		// the chat key, when nothing else is being typed (FlxG.keys sees it before it's turned off)

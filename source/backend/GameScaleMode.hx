@@ -38,6 +38,8 @@ class GameScaleMode extends RatioScaleMode
 			pausedMenus = [];
 			centeredMenus = [];
 			menuPadding = 0;
+			covered = [];
+			ScreenCover.active = false;
 			if(!Std.isOfType(state, states.PlayState) && Std.isOfType(FlxG.scaleMode, GameScaleMode))
 				cast(FlxG.scaleMode, GameScaleMode).restoreSize();
 		});
@@ -78,7 +80,7 @@ class GameScaleMode extends RatioScaleMode
 	}
 
 	/**
-	 * The cameras of the song's HUD (the HUD's and the long notes'), which with the Widescreen option show what's past the game's
+	 * The cameras of the song's HUD (the HUD's and the ones under it: the long notes', what's behind them and the lanes'), which with the Widescreen option show what's past the game's
 	 * 1280x720 on the sides too. They stay the game's size where they are: the HUD's coordinates don't change for the scripts, only
 	 * more of them is shown (see openZoomedCameras()).
 	 */
@@ -90,6 +92,10 @@ class GameScaleMode extends RatioScaleMode
 	public static function widenHud(cameras:Array<FlxCamera>):Void
 		hudCameras = [for (camera in cameras) if(camera != null) camera];
 
+	/** One more of them, made in the middle of the song. */
+	public static function widenHudWith(camera:FlxCamera):Void
+		if(hudCameras != null && camera != null && !hudCameras.contains(camera)) hudCameras.push(camera);
+
 	/**
 	 * How far the HUD goes past the game on the left (or above, `vertical`), in the game's pixels: 0 without Widescreen.
 	 */
@@ -98,6 +104,59 @@ class GameScaleMode extends RatioScaleMode
 		if(hudCameras == null || !ClientPrefs.data.wideScreen || wideCamera == null || !FlxG.cameras.list.contains(wideCamera)) return 0;
 		return vertical ? padY : padX;
 	}
+
+	/** If it's the song's world camera, which fills the window. */
+	public static inline function isWide(camera:FlxCamera):Bool return camera == wideCamera;
+
+	/**
+	 * How far the window of a song goes past the game on the left (or above, `vertical`), in the game's pixels: 0 without Widescreen.
+	 */
+	public static function songPad(vertical:Bool = false):Float return !ScreenCover.active ? 0 : vertical ? padY : padX;
+
+	// The cameras with something that covers the screen (see backend.ScreenCover), drawn on this frame
+	static var covered:Array<FlxCamera> = [];
+
+	/**
+	 * A camera of the song shows the sides of the window too, on the frame that's being drawn. What's all outside of the game on it
+	 * stays hidden.
+	 */
+	public static function showSides(camera:FlxCamera):Void
+	{
+		if(covered.contains(camera)) return;
+		covered.push(camera);
+		if(!seesWindow(camera)) setViewport(camera, padX, padY, 0, 0);
+	}
+
+	/**
+	 * Draws something the engine puts against the window's edge, on a camera of the song that's the game's size: also the part of it
+	 * that's past the game. The rest of what's hidden there on that camera stays hidden.
+	 */
+	public static function drawOnSides(camera:FlxCamera, draw:Void->Void):Void
+	{
+		if(!ScreenCover.active || camera == null || camera.width != FlxG.width || camera.height != FlxG.height || seesWindow(camera))
+		{
+			draw();
+			return;
+		}
+
+		showSides(camera);
+		@:privateAccess
+		{
+			// (flixel skips what's outside of these)
+			var marginX:Float = camera.viewMarginX;
+			var marginY:Float = camera.viewMarginY;
+			camera.viewMarginX = marginX - padX * camera.initialZoom / camera.scaleX;
+			camera.viewMarginY = marginY - padY * camera.initialZoom / camera.scaleY;
+			draw();
+			camera.viewMarginX = marginX;
+			camera.viewMarginY = marginY;
+		}
+	}
+
+	// (the HUD's, and one with a background of its own, which covers everything under it)
+	static function seesWindow(camera:FlxCamera):Bool
+		return (hudCameras != null && hudCameras.contains(camera))
+			|| (camera.bgColor.alpha == 255 && camera.width == FlxG.width && camera.height == FlxG.height);
 
 	static function fitWideCamera():Void
 	{
@@ -144,7 +203,9 @@ class GameScaleMode extends RatioScaleMode
 	static function openZoomedCameras():Void
 	{
 		var wide:FlxCamera = wideCamera;
-		if(wide == null || !FlxG.cameras.list.contains(wide)) return;
+		var inSong:Bool = wide != null && FlxG.cameras.list.contains(wide);
+		ScreenCover.active = inSong && (padX > 0 || padY > 0);
+		if(!inSong) return;
 
 		for (camera in FlxG.cameras.list)
 		{
@@ -155,17 +216,18 @@ class GameScaleMode extends RatioScaleMode
 			// all of the window, whatever their zoom)
 			var zoomX:Float = camera.scaleX / camera.initialZoom;
 			var zoomY:Float = camera.scaleY / camera.initialZoom;
-			var wholeWindow:Bool = hudCameras != null && hudCameras.contains(camera);
+			var wholeWindow:Bool = seesWindow(camera);
 			var extraX:Float = wholeWindow ? padX : (zoomX > 1) ? Math.min(padX, 0.5 * camera.width * (zoomX - 1)) : 0;
 			var extraY:Float = wholeWindow ? padY : (zoomY > 1) ? Math.min(padY, 0.5 * camera.height * (zoomY - 1)) : 0;
 
 			setViewport(camera, extraX, extraY);
 		}
+		covered.resize(0);
 	}
 
 	@:access(flixel.FlxCamera)
 	@:access(openfl.display.DisplayObject)
-	static function setViewport(camera:FlxCamera, extraX:Float, extraY:Float):Void
+	static function setViewport(camera:FlxCamera, extraX:Float, extraY:Float, ?drawnX:Float, ?drawnY:Float):Void
 	{
 		var rect = camera._scrollRect != null ? camera._scrollRect.__scrollRect : null;
 		if(rect == null) return;
@@ -203,8 +265,10 @@ class GameScaleMode extends RatioScaleMode
 			}
 		}
 		// and what's there is drawn (flixel skips what's outside of what the camera shows)
-		camera.viewMarginX = 0.5 * camera.width * (camera.scaleX - camera.initialZoom) / camera.scaleX - extraX * camera.initialZoom / camera.scaleX;
-		camera.viewMarginY = 0.5 * camera.height * (camera.scaleY - camera.initialZoom) / camera.scaleY - extraY * camera.initialZoom / camera.scaleY;
+		if(drawnX == null) drawnX = extraX;
+		if(drawnY == null) drawnY = extraY;
+		camera.viewMarginX = 0.5 * camera.width * (camera.scaleX - camera.initialZoom) / camera.scaleX - drawnX * camera.initialZoom / camera.scaleX;
+		camera.viewMarginY = 0.5 * camera.height * (camera.scaleY - camera.initialZoom) / camera.scaleY - drawnY * camera.initialZoom / camera.scaleY;
 	}
 
 	static final viewport = new openfl.geom.Rectangle();
@@ -229,8 +293,7 @@ class GameScaleMode extends RatioScaleMode
 
 	/**
 	 * Called by the world camera after it drew its flashes and fades: where it goes past the game, it also gets the ones of
-	 * the cameras over it, which only cover the middle (a song that fades the HUD to black at its end, a white flash). And the
-	 * pause menu's darkness.
+	 * the cameras over it, which only cover the middle (a white flash on a script's camera).
 	 */
 	public static function coverSides(camera:FlxCamera):Void
 	{
@@ -239,14 +302,10 @@ class GameScaleMode extends RatioScaleMode
 		@:privateAccess
 		for (other in FlxG.cameras.list)
 		{
-			if(other == camera || other == null || !other.exists || !other.visible) continue;
+			if(other == camera || other == null || !other.exists || !other.visible || seesWindow(other)) continue; //(those cover it all)
 			if(other._fxFlashAlpha > 0) coverWith(camera, other._fxFlashColor, other._fxFlashAlpha);
 			if(other._fxFadeAlpha > 0) coverWith(camera, other._fxFadeColor, other._fxFadeAlpha);
 		}
-
-		var pause:substates.PauseSubState = Std.downcast(FlxG.state.subState, substates.PauseSubState);
-		if(pause != null && pause.background != null && pause.background.visible && pause.background.alpha > 0)
-			coverWith(camera, FlxColor.BLACK, pause.background.alpha);
 	}
 
 	static function coverWith(camera:FlxCamera, color:FlxColor, amount:Float):Void

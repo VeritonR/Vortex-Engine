@@ -33,6 +33,8 @@ class DialogueBoxPsych extends FlxSpriteGroup
 	public var finishThing:Void->Void;
 	public var nextDialogueThing:Void->Void = null;
 	public var skipDialogueThing:Void->Void = null;
+	/** A click goes on too, and the music that's playing stays (the Dialogue Editor's "Play"). */
+	public var isPreview:Bool = false;
 	var bgFade:FlxSprite = null;
 	var box:FlxSprite;
 	var textToType:String = '';
@@ -67,7 +69,10 @@ class DialogueBoxPsych extends FlxSpriteGroup
 		bgFade.alpha = 0;
 		add(bgFade);
 
-		this.dialogueList = dialogueList;
+		// (a line that's missing on the file froze the game, looking for it forever)
+		this.dialogueList = {dialogue: [for (line in dialogueList.dialogue) if(line != null) line]};
+		if(this.dialogueList.dialogue.length < 1) this.dialogueList = dummy();
+		for (line in this.dialogueList.dialogue) if(line.portrait == null) line.portrait = DialogueCharacter.DEFAULT_CHARACTER;
 		spawnCharacters();
 
 		box = new FlxSprite(70, 370);
@@ -167,7 +172,7 @@ class DialogueBoxPsych extends FlxSpriteGroup
 			if(bgFade.alpha > 0.5) bgFade.alpha = 0.5;
 
 			var back:Bool = Controls.instance.BACK;
-			if(Controls.instance.ACCEPT || back) {
+			if(Controls.instance.ACCEPT || back || (isPreview && FlxG.mouse.justPressed)) {
 				if(!daText.finishedText && !back)
 				{
 					daText.finishText();
@@ -198,7 +203,7 @@ class DialogueBoxPsych extends FlxSpriteGroup
 					}
 					skipText.visible = false;
 					updateBoxOffsets(box);
-					FlxG.sound.music.fadeOut(1, 0, (_) -> FlxG.sound.music.stop());
+					if(!isPreview && FlxG.sound.music != null) FlxG.sound.music.fadeOut(1, 0, (_) -> FlxG.sound.music.stop());
 				} else {
 					startNextDialog();
 				}
@@ -318,10 +323,7 @@ class DialogueBoxPsych extends FlxSpriteGroup
 	var lastBoxType:String = '';
 	function startNextDialog():Void
 	{
-		var curDialogue:DialogueLine = null;
-		do {
-			curDialogue = dialogueList.dialogue[currentText];
-		} while(curDialogue == null);
+		var curDialogue:DialogueLine = dialogueList.dialogue[currentText];
 
 		if(curDialogue.text == null || curDialogue.text.length < 1) curDialogue.text = ' ';
 		if(curDialogue.boxState == null) curDialogue.boxState = 'normal';
@@ -383,12 +385,19 @@ class DialogueBoxPsych extends FlxSpriteGroup
 		}
 	}
 
-	inline public static function parseDialogue(path:String):DialogueFile {
-		#if MODS_ALLOWED
-		return cast (FileSystem.exists(path)) ? Json.parse(File.getContent(path)) : dummy();
-		#else
-		return cast (Assets.exists(path, TEXT)) ? Json.parse(Assets.getText(path)) : dummy();
-		#end
+	public static function parseDialogue(path:String):DialogueFile {
+		var file:Dynamic = null;
+		try
+		{
+			#if MODS_ALLOWED
+			file = FileSystem.exists(path) ? Json.parse(File.getContent(path)) : dummy();
+			#else
+			file = Assets.exists(path, TEXT) ? Json.parse(Assets.getText(path)) : dummy();
+			#end
+		}
+		catch(e:Dynamic) trace('Could not read the dialogue "$path": $e');
+		// (with no lines, it's said to be badly formatted and the song starts)
+		return (file != null && Std.isOfType(file.dialogue, Array)) ? file : {dialogue: []};
 	}
 
 	inline public static function dummy():DialogueFile
@@ -402,6 +411,24 @@ class DialogueBoxPsych extends FlxSpriteGroup
 				portrait: "bf"
 			}
 		]};
+	}
+
+	/** Where a character stands while it talks, for the editors: its size and place, without its position's offset being animated. */
+	public static function placeCharacter(char:DialogueCharacter):Void
+	{
+		char.scale.set(1, 1);
+		char.updateHitbox();
+		char.setGraphicSize(Std.int(char.width * DialogueCharacter.DEFAULT_SCALE * char.jsonFile.scale));
+		char.updateHitbox();
+		char.setPosition(LEFT_CHAR_X, DEFAULT_CHAR_Y);
+		switch(char.jsonFile.dialogue_pos) {
+			case 'right':
+				char.x = FlxG.width - char.width + RIGHT_CHAR_X;
+			case 'center':
+				char.x = (FlxG.width - char.width) / 2;
+		}
+		char.x += char.jsonFile.position[0];
+		char.y += char.jsonFile.position[1];
 	}
 
 	public static function updateBoxOffsets(box:FlxSprite) { //Had to make it static because of the editors

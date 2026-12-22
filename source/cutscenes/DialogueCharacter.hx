@@ -43,7 +43,7 @@ class DialogueCharacter extends FlxSprite
 		this.curCharacter = character;
 
 		reloadCharacterJson(character);
-		frames = Paths.getSparrowAtlas('dialogue/' + jsonFile.image);
+		loadImage();
 		reloadAnimations();
 
 		antialiasing = ClientPrefs.data.antialiasing;
@@ -70,15 +70,51 @@ class DialogueCharacter extends FlxSprite
 		rawJson = Assets.getText(path);
 		#end
 		
-		jsonFile = cast Json.parse(rawJson);
+		try jsonFile = complete(Json.parse(rawJson))
+		catch(e:Dynamic)
+		{
+			trace('Could not read the dialogue character "$character": $e');
+			jsonFile = complete(null);
+		}
+	}
+
+	/** Gives a file what it doesn't have: one with no position, scale or offsets closed the game when its dialogue started. */
+	public static function complete(data:Dynamic):DialogueCharacterFile
+	{
+		if(data == null) data = {};
+		if(data.image == null) data.image = '';
+		if(!['left', 'center', 'right'].contains(data.dialogue_pos)) data.dialogue_pos = 'left';
+		if(data.scale == null) data.scale = 1;
+		if(!Std.isOfType(data.position, Array) || data.position.length < 2) data.position = [0, 0];
+		var animations:Array<Dynamic> = Std.isOfType(data.animations, Array) ? data.animations : [];
+		data.animations = [for (anim in animations) if(anim != null && anim.anim != null) anim];
+		for (anim in (data.animations:Array<Dynamic>))
+		{
+			if(anim.loop_name == null) anim.loop_name = '';
+			if(anim.idle_name == null) anim.idle_name = '';
+			if(!Std.isOfType(anim.loop_offsets, Array) || anim.loop_offsets.length < 2) anim.loop_offsets = [0, 0];
+			if(!Std.isOfType(anim.idle_offsets, Array) || anim.idle_offsets.length < 2) anim.idle_offsets = [0, 0];
+		}
+		return data;
+	}
+
+	/** The spritesheet of the character, or nothing to be seen if there's none (it closed the game). */
+	public function loadImage():Bool
+	{
+		var sheet = (jsonFile.image.length > 0) ? Paths.getSparrowAtlas('dialogue/' + jsonFile.image) : null;
+		if(sheet == null) makeGraphic(1, 1, FlxColor.TRANSPARENT);
+		else frames = sheet;
+		return sheet != null;
 	}
 
 	public function reloadAnimations() {
 		dialogueAnimations.clear();
 		if(jsonFile.animations != null && jsonFile.animations.length > 0) {
 			for (anim in jsonFile.animations) {
-				animation.addByPrefix(anim.anim, anim.loop_name, 24, isGhost);
-				animation.addByPrefix(anim.anim + IDLE_POSTFIX, anim.idle_name, 24, true);
+				// (an empty name takes every frame of the image)
+				if(anim.loop_name.length > 0) animation.addByPrefix(anim.anim, anim.loop_name, 24, isGhost);
+				var idle:String = (anim.idle_name.length > 0) ? anim.idle_name : anim.loop_name;
+				if(idle.length > 0) animation.addByPrefix(anim.anim + IDLE_POSTFIX, idle, 24, true);
 				dialogueAnimations.set(anim.anim, anim);
 			}
 		}

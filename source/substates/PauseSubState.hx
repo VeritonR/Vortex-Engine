@@ -14,6 +14,7 @@ import options.OptionsState;
 
 class PauseSubState extends MusicBeatSubstate
 {
+	static final PAUSE_MESSAGES:Array<String> = ['UNPAUSE_GAME', 'PAUSE_GAME', 'RETURN_TO_LOBBY'];
 	var grpMenuShit:FlxTypedGroup<Alphabet>;
 
 	var menuItems:Array<String> = [];
@@ -23,12 +24,18 @@ class PauseSubState extends MusicBeatSubstate
 	 * Opened during V-Slice 0.9's cutscenes (its `PauseMode.Cutscene`): the options are to skip the cutscene or start it over.
 	 */
 	public var cutsceneMode:Bool = false;
+
+	/**
+	 * Opened only to count down to the song going on, after a simulation (see `backend.SongSimulation`).
+	 */
+	public var countAtOnce:Bool = false;
 	var difficultyChoices = [];
 	var curSelected:Int = 0;
 
 	var pauseMusic:FlxSound;
 	var practiceText:FlxText;
 	var skipTimeText:FlxText;
+	var simulateText:FlxText;
 	var skipTimeTracker:Alphabet;
 	var curTime:Float = Math.max(0, Conductor.songPosition);
 
@@ -58,12 +65,15 @@ class PauseSubState extends MusicBeatSubstate
 	@:keep public var metadataDeaths(default, null):FlxText;
 	@:keep public var metadataPractice(default, null):FlxText;
 
+	var pauseLabels:Array<FlxText> = []; //(all of its small texts, hidden while it counts to resume)
+
 	function addMetadataLabel(text:String, y:Float):FlxText
 	{
 		var label = new FlxText(20, y, metadata == null ? 0 : FlxG.width - 40, text, 32);
 		label.scrollFactor.set();
 		label.setFormat(Paths.font('vcr.ttf'), 32, FlxColor.WHITE, RIGHT);
 		label.updateHitbox();
+		pauseLabels.push(label);
 		if(metadata != null) metadata.add(label);
 		else
 		{
@@ -272,7 +282,7 @@ class PauseSubState extends MusicBeatSubstate
 		practiceText.visible = PlayState.instance.practiceMode;
 		metadataPractice = practiceText;
 
-		var chartingText:FlxText = new FlxText(20, 15 + 101, 0, Language.getPhrase("Charting Mode").toUpperCase(), 32);
+		chartingText = new FlxText(20, 15 + 101, 0, Language.getPhrase("Charting Mode").toUpperCase(), 32);
 		chartingText.scrollFactor.set();
 		chartingText.setFormat(Paths.font('vcr.ttf'), 32);
 		chartingText.x = FlxG.width - (chartingText.width + 20);
@@ -280,6 +290,7 @@ class PauseSubState extends MusicBeatSubstate
 		chartingText.updateHitbox();
 		chartingText.visible = PlayState.chartingMode;
 		add(chartingText);
+		pauseLabels.push(chartingText);
 
 		blueballedTxt.alpha = 0;
 		levelDifficulty.alpha = 0;
@@ -310,6 +321,7 @@ class PauseSubState extends MusicBeatSubstate
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 
 		super.create();
+		if(countAtOnce) startResumeCountdown();
 	}
 	
 	function getPauseSong()
@@ -327,8 +339,14 @@ class PauseSubState extends MusicBeatSubstate
 	var holdTime:Float = 0;
 	var cantUnpause:Float = 0.1;
 
-	// Online: resuming counts "3, 2, 1" on both screens first, so both players are ready. Seconds left, -1 when not counting
+	// Online: resuming counts "3, 2, 1" on both screens first, so both players are ready. Seconds left, -1 when not counting.
+	// Playing alone it's the "Resume Countdown" option: "3, 2, 1, GO!" at the song's tempo, and it can be called off
 	var resumeCountdown:Float = -1;
+	var countdownStep:Float = 1; //how long each number stays, in seconds
+	var countdownAlone:Bool = false;
+	var countdownHid:Array<FlxText> = []; //the labels to show again if it's called off
+	var skipTo:Float = -1; //"Skip Time": where the song goes when the count ends
+	var chartingText:FlxText;
 	var countdownText:FlxText;
 	var countdownShown:Int = -1;
 
@@ -339,7 +357,24 @@ class PauseSubState extends MusicBeatSubstate
 	public function startResumeCountdown(delay:Float = 0):Void
 	{
 		if(resumeCountdown >= 0) return;
-		resumeCountdown = 3 + Math.max(0, delay);
+		countdownAlone = !backend.NetworkManager.connected;
+		if(countdownAlone)
+		{
+			countdownStep = FlxMath.bound(Conductor.crochet / 1000 / PlayState.instance.playbackRate, 0.35, 0.7);
+			resumeCountdown = countdownStep * 4;
+
+			// (the song is seen while it counts, to get ready for the notes)
+			for (label in pauseLabels)
+				if(label != null && label.visible)
+				{
+					label.visible = false;
+					countdownHid.push(label);
+				}
+			FlxTween.cancelTweensOf(background);
+			FlxTween.tween(background, {alpha: 0.2}, 0.25);
+			if(skipTimeText != null) skipTimeText.visible = simulateText.visible = false;
+		}
+		else resumeCountdown = 3 + Math.max(0, delay);
 		countdownShown = -1;
 
 		grpMenuShit.visible = false;
@@ -358,7 +393,18 @@ class PauseSubState extends MusicBeatSubstate
 	{
 		if(resumeCountdown < 0) return false;
 
+		if(countdownAlone && allowInput && controls.BACK) //(not PAUSE: ENTER is it too, and pressing it twice would call it off)
+		{
+			stopResumeCountdown();
+			return true;
+		}
+
 		resumeCountdown -= elapsed;
+		if(resumeCountdown <= 0 && countdownAlone)
+		{
+			goOn();
+			return true;
+		}
 		if(resumeCountdown <= 0)
 		{
 			FlxG.sound.play(Paths.sound('introGo'), 0.6);
@@ -368,33 +414,75 @@ class PauseSubState extends MusicBeatSubstate
 			return true;
 		}
 
-		var number:Int = Math.ceil(resumeCountdown);
+		var number:Int = Math.ceil(resumeCountdown / countdownStep) - (countdownAlone ? 1 : 0); //(0: "GO!")
 		if(number <= 3 && number != countdownShown)
 		{
 			countdownShown = number;
-			countdownText.text = Std.string(number);
+			countdownText.text = (number > 0) ? Std.string(number) : Language.getPhrase('resume_go', 'GO!');
 			countdownText.alpha = 1;
 			countdownText.scale.set(1.3, 1.3);
 			FlxTween.cancelTweensOf(countdownText);
-			FlxTween.tween(countdownText.scale, {x: 1, y: 1}, 0.3, {ease: FlxEase.backOut});
-			FlxTween.tween(countdownText, {alpha: 0.25}, 0.9, {startDelay: 0.1});
-			FlxG.sound.play(Paths.sound('intro' + number), 0.6);
+			FlxTween.cancelTweensOf(countdownText.scale);
+			FlxTween.tween(countdownText.scale, {x: 1, y: 1}, 0.3 * countdownStep, {ease: FlxEase.backOut});
+			FlxTween.tween(countdownText, {alpha: 0.25}, 0.9 * countdownStep, {startDelay: 0.1 * countdownStep});
+			FlxG.sound.play(Paths.sound('intro' + ((number > 0) ? Std.string(number) : 'Go') + (countdownAlone ? PlayState.instance.introSoundsSuffix : '')), 0.6);
 		}
 		return true;
 	}
 
-	// Resuming: online it's counted down on both screens first
+	// Back to the menu in the middle of the count (playing alone)
+	function stopResumeCountdown():Void
+	{
+		resumeCountdown = -1;
+		skipTo = -1;
+		cantUnpause = 0.1;
+		FlxTween.cancelTweensOf(countdownText);
+		FlxTween.cancelTweensOf(countdownText.scale);
+		remove(countdownText, true);
+		countdownText = flixel.util.FlxDestroyUtil.destroy(countdownText);
+
+		for (label in countdownHid) label.visible = true;
+		countdownHid = [];
+		FlxTween.cancelTweensOf(background);
+		FlxTween.tween(background, {alpha: 0.6}, 0.25);
+		grpMenuShit.visible = true;
+		pauseMusic.play();
+		FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
+	}
+
+	// (not on a cutscene, nor before the song starts: it has its own countdown)
+	function countsToResume():Bool
+	{
+		var game:PlayState = PlayState.instance;
+		return ClientPrefs.data.resumeCountdown && !cutsceneMode && !game.startingSong && !game.endingSong && !game.inCutscene;
+	}
+
+	function goOn():Void
+	{
+		if(skipTo >= 0 && ClientPrefs.data.simulateScripts) PlayState.instance.simulateTo(skipTo);
+		else if(skipTo >= 0)
+		{
+			PlayState.instance.clearNotesBefore(skipTo);
+			PlayState.instance.setSongTime(skipTo);
+		}
+		close();
+	}
+
+	// Resuming: online it's counted down on both screens first, and playing alone with the "Resume Countdown" option
 	public function resume():Void
 	{
+		if(resumeCountdown >= 0) return;
 		if(backend.NetworkManager.connected)
 		{
-			if(resumeCountdown >= 0) return;
 			backend.NetworkManager.send("UNPAUSE_GAME");
 			startResumeCountdown(backend.NetworkManager.latency / 1000);
 			return;
 		}
-		close();
+		// (with "Simulate Scripts" it counts when the simulation is over)
+		if(countsToResume() && !(skipTo >= 0 && ClientPrefs.data.simulateScripts)) startResumeCountdown();
+		else goOn();
 	}
+
 	override function update(elapsed:Float)
 	{
 		cantUnpause -= elapsed;
@@ -410,7 +498,8 @@ class PauseSubState extends MusicBeatSubstate
 		// Online: the other player resumed (both count down), or left the song
 		if(backend.NetworkManager.connected)
 		{
-			for (msg in backend.NetworkManager.getNewMessages())
+			// (the rest is for the song, once it goes on: the other player can have died or finished it right before the pause)
+			for (msg in backend.NetworkManager.getNewMessages(PAUSE_MESSAGES))
 			{
 				if(msg == "UNPAUSE_GAME") startResumeCountdown();
 				if(msg == "RETURN_TO_LOBBY")
@@ -475,6 +564,16 @@ class PauseSubState extends MusicBeatSubstate
 					if(curTime >= FlxG.sound.music.length) curTime -= FlxG.sound.music.length;
 					else if(curTime < 0) curTime += FlxG.sound.music.length;
 					updateSkipTimeText();
+				}
+
+				if(FlxG.keys.justPressed.CONTROL || FlxG.keys.justPressed.ALT || FlxG.gamepads.anyJustPressed(X)
+					|| (FlxG.mouse.justPressed && FlxG.mouse.overlaps(simulateText, camera)))
+				{
+					ClientPrefs.data.simulateScripts = !ClientPrefs.data.simulateScripts;
+					ClientPrefs.saveSettings();
+					FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+					updateSimulateText();
+					return; //(a tap on it doesn't pick the option too)
 				}
 		}
 
@@ -570,17 +669,14 @@ class PauseSubState extends MusicBeatSubstate
 				case 'Skip Time':
 					if(curTime < Conductor.songPosition)
 					{
-						PlayState.startOnTime = curTime;
+						if(ClientPrefs.data.simulateScripts) PlayState.simulateOnStart = curTime;
+						else PlayState.startOnTime = curTime;
 						restartSong(true);
 					}
 					else
 					{
-						if (curTime != Conductor.songPosition)
-						{
-							PlayState.instance.clearNotesBefore(curTime);
-							PlayState.instance.setSongTime(curTime);
-						}
-						close();
+						if (curTime != Conductor.songPosition) skipTo = curTime;
+						resume();
 					}
 				case 'End Song':
 					close();
@@ -673,8 +769,11 @@ class PauseSubState extends MusicBeatSubstate
 			skipTimeText.kill();
 			remove(skipTimeText);
 			skipTimeText.destroy();
+			remove(simulateText);
+			simulateText.destroy();
 		}
 		skipTimeText = null;
+		simulateText = null;
 		skipTimeTracker = null;
 	}
 
@@ -744,6 +843,13 @@ class PauseSubState extends MusicBeatSubstate
 				skipTimeTracker = item;
 				add(skipTimeText);
 
+				simulateText = new FlxText(0, 0, 0, '', 22);
+				simulateText.setFormat(Paths.font("vcr.ttf"), 22, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+				simulateText.scrollFactor.set();
+				simulateText.borderSize = 2;
+				add(simulateText);
+				updateSimulateText();
+
 				updateSkipTextStuff();
 				updateSkipTimeText();
 			}
@@ -759,6 +865,20 @@ class PauseSubState extends MusicBeatSubstate
 		skipTimeText.x = skipTimeTracker.x + skipTimeTracker.width + 60;
 		skipTimeText.y = skipTimeTracker.y;
 		skipTimeText.visible = (skipTimeTracker.alpha >= 1);
+
+		simulateText.x = skipTimeText.x;
+		simulateText.y = skipTimeText.y + 74;
+		simulateText.visible = skipTimeText.visible;
+	}
+
+	// "Simulate Scripts": instead of jumping there, the song is played hidden up to that time (see backend.SongSimulation)
+	function updateSimulateText()
+	{
+		var on:Bool = ClientPrefs.data.simulateScripts;
+		var key:String = backend.TouchControls.touchLayout() ? Language.getPhrase('simulate_tap', 'TAP HERE') : (controls.controllerMode ? 'X' : 'CTRL');
+		simulateText.text = Language.getPhrase('simulate_scripts', 'Simulate Scripts: {1} ({2})', [on ? Language.getPhrase('simulate_on', 'ON') : Language.getPhrase('simulate_off', 'OFF'), key])
+			+ '\n' + (on ? Language.getPhrase('simulate_on_info', 'Runs what the scripts did up to there') : Language.getPhrase('simulate_off_info', 'Jumps there, skipping the scripts'));
+		simulateText.color = on ? 0xFF66FF66 : 0xFFCCCCCC;
 	}
 
 	function updateSkipTimeText()

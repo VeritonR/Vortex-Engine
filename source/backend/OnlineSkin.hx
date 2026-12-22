@@ -3,7 +3,6 @@ package backend;
 #if sys
 import sys.FileSystem;
 import sys.io.File;
-import sys.io.FileOutput;
 import sys.thread.Thread;
 #end
 import objects.Character;
@@ -70,7 +69,7 @@ class OnlineSkin
 	 */
 	public static function available(choice:SkinChoice):Bool
 	{
-		if(choice == null || choice.id == null || choice.id.length < 1) return false;
+		if(!validId(choice)) return false;
 		#if MODS_ALLOWED
 		if(!isBase(choice.folder) && (!ModTransfer.validFolder(choice.folder) || !Mods.parseList().enabled.contains(choice.folder))) return false;
 		#end
@@ -78,6 +77,10 @@ class OnlineSkin
 		inFolder(choice.folder, function() exists = Character.characterExists(choice.id));
 		return exists;
 	}
+
+	/** If its name can be a character's (what the other player sends could be a path to somewhere else, or a book). */
+	public static function validId(choice:SkinChoice):Bool
+		return choice != null && choice.id != null && choice.id.length <= 120 && ModTransfer.safePath(choice.id) != null;
 
 	/** If it's one of the game's own: everyone has it, nothing has to be sent. */
 	public static function isBase(folder:String):Bool
@@ -241,6 +244,9 @@ class OnlineSkin
 	{
 		if(choice == null || isBase(choice.folder)) return [];
 		var root:String = Paths.mods(choice.folder) + '/';
+		// (making the character takes a moment: the same skin is played with for many rounds. Not if one of its files changed)
+		var last = lastFiles;
+		if(last != null && same(last.choice, choice) && last.stamp == stampOf(root, last.files)) return last.files;
 		Paths.recordedFiles = [];
 		try
 		{
@@ -284,7 +290,20 @@ class OnlineSkin
 		}
 		// (a V-Slice mod's: what says it's one, so its characters are read the V-Slice way there too)
 		if(PolymodCompat.isPolymod(choice.folder)) keep(root + '_polymod_meta.json');
+		if(files.length > 0) lastFiles = {choice: choice, files: files, stamp: stampOf(root, files)};
 		return files;
+	}
+
+	static var lastFiles:{choice:SkinChoice, files:Array<String>, stamp:String} = null;
+	static function stampOf(root:String, files:Array<String>):String
+	{
+		var stamp:StringBuf = new StringBuf();
+		for (file in files)
+		{
+			var stat = try FileSystem.stat(root + file) catch(e:Dynamic) null;
+			stamp.add(stat != null ? stat.size + ':' + stat.mtime.getTime() + ' ' : '- ');
+		}
+		return stamp.toString();
 	}
 
 	/** "md5 path" of each file (inside the mod's folder), and how big they are in all. */
@@ -297,9 +316,12 @@ class OnlineSkin
 		{
 			try
 			{
-				var data:haxe.io.Bytes = File.getBytes(root + file);
-				bytes += data.length;
-				lines.push(haxe.crypto.Md5.make(data).toHex() + ' ' + file);
+				if (ModTransfer.safePath(file) != file || !SENT.contains(haxe.io.Path.extension(file).toLowerCase())
+					|| ModTransfer.fileSize(root + file) > MAX_BYTES - bytes) break;
+				var md5:String = OnlineGuard.fileMd5(root + file); //(kept while the file is the same: only the first match reads it)
+				if (md5 == null) break;
+				bytes += ModTransfer.fileSize(root + file);
+				lines.push(md5 + ' ' + file);
 			}
 			catch(e:Dynamic) {}
 		}
@@ -314,7 +336,10 @@ class OnlineSkin
 		if(isBase(folder)) return true;
 		if(!ModTransfer.validFolder(folder) || !FileSystem.exists(Paths.mods(folder))) return false;
 		var files:Array<String> = [];
-		for (line in lines) if(line.length > 33) files.push(line.substr(33));
+		for (line in lines) {
+			if (line.length <= 33 || line.charAt(32) != ' ') return false;
+			files.push(line.substr(33));
+		}
 		var mine:Array<String> = manifest(folder, files).lines;
 		if(mine.length != lines.length) return false;
 		for (i in 0...lines.length) if(mine[i] != lines[i]) return false;
@@ -325,41 +350,43 @@ class OnlineSkin
 	// Sending (on a thread of its own)
 	// ------------------------------------------------------------------------------------------
 
-	public static var sending(default, null):Bool = false;
+	/** Goes up as the files of a skin go or come: while it does, a slow connection isn't one that stopped. */
+	public static var moved(default, null):Float = 0;
 
 	public static function send(folder:String, files:Array<String>):Void
 	{
-		if(sending) return;
-		sending = true;
+		var ticket:Int = NetworkManager.startFiles();
 		Thread.create(function() {
 			var root:String = Paths.mods(folder) + '/';
 			var buffer:haxe.io.Bytes = haxe.io.Bytes.alloc(64 * 1024);
+			var input:sys.io.FileInput = null;
 			try
 			{
+				var going:Bool = true;
 				for (file in files)
 				{
-					if(!NetworkManager.connected) break;
-					var size:Float = FileSystem.stat(root + file).size;
-					NetworkManager.send('SKIN_FILE|$file|${Std.int(size)}');
-					var input = File.read(root + file, true);
-					while(true)
+					going = NetworkManager.sendFile(ticket, 'SKIN_FILE|$file|${ModTransfer.fileSize(root + file)}');
+					input = File.read(root + file, true);
+					while(going)
 					{
 						var read:Int = 0;
-						try read = input.readBytes(buffer, 0, buffer.length) catch(e:haxe.io.Eof) read = 0;
+						try read = input.readBytes(buffer, 0, buffer.length) catch(e:haxe.io.Eof) break;
 						if(read <= 0) break;
-						NetworkManager.sendBinary(buffer, read);
+						going = NetworkManager.sendFile(ticket, 'MOD_BIN|$read', buffer, read);
+						moved += read;
 					}
 					input.close();
-					NetworkManager.send('SKIN_FILE_END');
+					input = null;
+					if(!going || !NetworkManager.sendFile(ticket, 'SKIN_FILE_END')) return;
 				}
-				NetworkManager.send('SKIN_DONE');
+				NetworkManager.sendFile(ticket, 'SKIN_DONE');
 			}
 			catch(e:Dynamic)
 			{
+				if (input != null) try input.close() catch (_:Dynamic) {}
 				trace('[ONLINE] Could not send the skin: $e');
-				NetworkManager.send('SKIN_FAILED');
+				NetworkManager.sendFile(ticket, 'SKIN_FAILED');
 			}
-			sending = false;
 		});
 	}
 
@@ -368,80 +395,74 @@ class OnlineSkin
 	// ------------------------------------------------------------------------------------------
 
 	/** If the blocks that come ("MOD_BIN") are a skin's file's (between "SKIN_FILE" and "SKIN_FILE_END"). */
-	public static var writing(default, null):Bool = false;
-	static var receivedBytes:Float = 0;
-	static var failed:Bool = false;
-	static var output:FileOutput = null;
+	public static var writing(get, never):Bool;
+	static var batch:IncomingFiles;
+	static function get_writing():Bool {
+		var current = batch;
+		return current != null && current.writing;
+	}
 
-	/** The other player is about to send their skin's files: what was there of the last one is gone. */
-	public static function startReceiving():Bool
+	public static function startReceiving(bytes:Float, lines:Array<String>):Bool
 	{
-		receivedBytes = 0;
-		failed = false;
-		try
-		{
-			deleteFolder(Paths.mods(INCOMING));
-			FileSystem.createDirectory(Paths.mods(INCOMING));
+		if (batch != null || !Math.isFinite(bytes) || bytes < 0 || bytes > MAX_BYTES
+			|| lines.length < 1 || lines.length > IncomingFiles.MAX_FILES) return false;
+		var paths = [];
+		for (line in lines) {
+			if (line.length <= 33 || line.charAt(32) != ' ') return false;
+			paths.push(line.substr(33));
 		}
-		catch(e:Dynamic)
-		{
-			return false;
-		}
+		var root = Paths.mods(INCOMING);
+		var next = new IncomingFiles(root, bytes, lines.length, paths);
+		if (next.failed) return false;
+		try {
+			deleteFolder(root);
+			FileSystem.createDirectory(root);
+		} catch (_:Dynamic) return false;
+		batch = next;
 		return true;
 	}
 
-	public static function beginFile(path:String):Void
+	public static function beginFile(path:String, size:Float):Void
 	{
-		closeFile();
-		writing = true;
-		var safe:String = ModTransfer.safePath(path);
-		var dot:Int = (safe != null) ? safe.lastIndexOf('.') : -1;
-		// (only the kinds of files a skin has: a script that comes is never written)
-		if(safe == null || dot < 0 || !SENT.contains(safe.substr(dot + 1).toLowerCase()))
-		{
-			failed = true;
-			return;
-		}
-		try
-		{
-			var full:String = Paths.mods(INCOMING + '/' + safe);
-			var dir:String = full.substr(0, full.lastIndexOf('/'));
-			if(!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
-			output = File.write(full, true);
-		}
-		catch(e:Dynamic)
-		{
-			failed = true;
-		}
+		var current = batch;
+		if (current != null) current.begin(path, size, SENT);
 	}
 
 	public static function writeBlock(bytes:haxe.io.Bytes, length:Int):Void
 	{
-		receivedBytes += length;
-		if(receivedBytes > MAX_BYTES) failed = true;
-		if(output == null || failed) return;
-		try output.writeBytes(bytes, 0, length) catch(e:Dynamic) failed = true;
+		var current = batch;
+		if (current == null) return;
+		current.write(bytes, length);
+		moved += length;
 	}
 
 	public static function closeFile():Void
 	{
-		writing = false;
-		if(output == null) return;
-		try output.close() catch(e:Dynamic) {}
-		output = null;
+		var current = batch;
+		if (current != null) current.close();
 	}
 
-	/**
-	 * All of it came: it's put in `RECEIVED` (in place of the last one). False if something went wrong (then it isn't kept).
-	 */
+	public static function cancelReceiving():Void
+	{
+		var current = batch;
+		if (current == null) return;
+		batch = null;
+		current.close();
+		try deleteFolder(Paths.mods(INCOMING)) catch (_:Dynamic) {}
+	}
+
 	public static function finishReceiving():Bool
 	{
-		closeFile();
+		var current = batch;
+		if (current == null || !current.complete()) {
+			cancelReceiving();
+			return false;
+		}
+		batch = null;
 		try
 		{
 			deleteFolder(Paths.mods(RECEIVED));
-			if(failed) throw 'a file could not be written';
-			FileSystem.rename(Paths.mods(INCOMING), Paths.mods(RECEIVED));
+			ModInstall.insist(function() FileSystem.rename(Paths.mods(INCOMING), Paths.mods(RECEIVED)), 0.5);
 		}
 		catch(e:Dynamic)
 		{
@@ -458,7 +479,7 @@ class OnlineSkin
 	/** The other player's skin is gone (a new match, or the game closing the connection). */
 	public static function clearReceived():Void
 	{
-		closeFile();
+		cancelReceiving();
 		var had:Bool = FileSystem.exists(Paths.mods(RECEIVED));
 		try deleteFolder(Paths.mods(INCOMING)) catch(e:Dynamic) {}
 		try deleteFolder(Paths.mods(RECEIVED)) catch(e:Dynamic) {}

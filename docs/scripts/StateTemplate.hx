@@ -1,6 +1,8 @@
 // Vortex Engine - State Script template
 // Copy this file to your mod's "states" folder and rename it after the screen it's for
 // (MainMenuState.hx, TitleState.hx, LoadingState.hx, FreeplayState.hx... or Global.hx for every screen).
+// It also works for what opens over a screen or a song (PauseSubState.hx, OptionsMenu.hx), without onCreate, onStepHit and onBeatHit.
+// F5 on a menu reads the file again. To only move things, see section 13 of the guide: no script is needed.
 // Every function is optional: delete the ones you don't need. Full guide: docs/STATE_SCRIPTS.md
 
 // The screen was opened, before it makes its things

@@ -1,0 +1,43 @@
+{
+	"button": "top-right",
+	"steps": [
+		{
+			"text": "The Dialogue Editor! Here you write what the characters say before or after a song."
+		},
+		{
+			"text": "Pick a mod, and one of its files. New starts another one, and Open File takes one from anywhere.",
+			"target": [
+				"placeDropDown",
+				"fileDropDown"
+			]
+		},
+		{
+			"text": "Line: each line is what one character says. Pick one here (or with A and D), and add, copy, remove or move them.",
+			"target": "lineDropDown",
+			"set": {
+				"UI_box.selectedName": "Line"
+			}
+		},
+		{
+			"text": "Who says it and the face they make, how fast the letters come and their sound. Then the text: Shift + Enter goes to another row.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Line"
+			}
+		},
+		{
+			"text": "\"Play from this line\" shows the dialogue the way the game does.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "Line"
+			}
+		},
+		{
+			"text": "File: its name, and what is missing for it to work. Save (CTRL+S) writes it in the mod, and the * means there are changes that weren't saved. CTRL+Z and CTRL+Y undo and redo.",
+			"target": "UI_box",
+			"set": {
+				"UI_box.selectedName": "File"
+			}
+		}
+	]
+}

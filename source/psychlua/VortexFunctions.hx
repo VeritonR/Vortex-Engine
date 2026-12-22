@@ -219,7 +219,7 @@ class VortexFunctions
 		// ------------------------------------------------------------------------------------------
 
 		Lua_helper.add_callback(lua, "setWindowTitle", function(title:String) {
-			keepWindow();
+			keepWindow(false);
 			FlxG.stage.window.title = (title != null) ? title : '';
 		});
 		Lua_helper.add_callback(lua, "getWindowTitle", function() return FlxG.stage.window.title);
@@ -271,7 +271,7 @@ class VortexFunctions
 		});
 		// Fullscreen or a window (the Window Mode option says so too; it goes back to how it was when the song is left)
 		Lua_helper.add_callback(lua, "setWindowFullscreen", function(fullscreen:Bool) {
-			keepWindow();
+			keepWindow(false);
 			FlxG.fullscreen = fullscreen;
 			return true;
 		});
@@ -532,8 +532,23 @@ class VortexFunctions
 	// What the window was before a script changed it, put back when the song is left
 	static var windowBefore:{title:String, x:Int, y:Int, width:Int, height:Int, ?fullscreen:Null<Bool>} = null;
 
-	static function keepWindow():Void
+	// (if it was moved or resized too: its title alone doesn't put back a size the player changed since)
+	static var windowPlaced:Bool = false;
+
+	static function keepWindow(placed:Bool = true):Void
 	{
+		if(placed && !windowPlaced)
+		{
+			windowPlaced = true;
+			if(windowBefore != null)
+			{
+				var window = FlxG.stage.window;
+				windowBefore.x = window.x;
+				windowBefore.y = window.y;
+				windowBefore.width = window.width;
+				windowBefore.height = window.height;
+			}
+		}
 		if(windowBefore != null) return;
 		var window = FlxG.stage.window;
 		windowBefore = {title: window.title, x: window.x, y: window.y, width: window.width, height: window.height, fullscreen: window.fullscreen};
@@ -632,11 +647,16 @@ class VortexFunctions
 		var window = FlxG.stage.window;
 		window.title = windowBefore.title;
 		if(windowBefore.fullscreen != null && window.fullscreen != windowBefore.fullscreen) FlxG.fullscreen = windowBefore.fullscreen;
-		if(!window.fullscreen)
+		if(!window.fullscreen && windowPlaced)
 		{
-			if(window.width != windowBefore.width || window.height != windowBefore.height) window.resize(windowBefore.width, windowBefore.height);
-			if(window.x != windowBefore.x || window.y != windowBefore.y) window.move(windowBefore.x, windowBefore.y);
+			var place = windowBefore;
+			var resized:Bool = !backend.WindowKeeper.playerResized; //(the player can have changed it after the script)
+			backend.WindowKeeper.free(function() {
+				if(resized && (window.width != place.width || window.height != place.height)) window.resize(place.width, place.height);
+				if(window.x != place.x || window.y != place.y) window.move(place.x, place.y);
+			});
 		}
 		windowBefore = null;
+		windowPlaced = false;
 	}
 }

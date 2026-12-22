@@ -3,7 +3,6 @@ package backend;
 #if sys
 import sys.FileSystem;
 import sys.io.File;
-import sys.io.FileOutput;
 import sys.thread.Thread;
 #end
 
@@ -18,17 +17,35 @@ import sys.thread.Thread;
  *  5. The other player puts it in "mods" (it's written in "mods_incoming" first, and only moved there once it's whole), turns it on,
  *     and answers "MOD_INSTALLED|folder": then the host opens the song like always
  *
- * The files are only written inside the mod's own folder: a path with ".." or that starts at a drive is refused.
+ * The files are only written inside the mod's own folder: a path with ".." or that starts at a drive is refused. Programs (".exe",
+ * ".dll"...) are never sent nor kept: no mod needs them.
  *
  * A mod both have, with files that aren't the same (see OnlineGuard): the host offers only those, "MOD_SYNC_OFFER|folder|bytes|count|
  * paths...", the first `count` paths to be sent and the rest to be taken away. Accepted ("MOD_SYNC_ACCEPT"), they go like above;
  * when they're all there, the other player's own copies of them are moved to "mods_backup" and the new ones take their place.
+ *
+ * Right before either offer comes "MOD_OFFER_INFO|folder|scripts|bytes of the scripts|paths..." (the paths only for a whole mod that isn't
+ * huge), for the other player to see what they'd be taking. Scripts run on their computer, so they can take everything else and leave
+ * them ("MOD_ACCEPT|folder|noscripts"). Older games don't know that message, and don't send it: then it's all or nothing.
  */
 class ModTransfer
 {
 	public static inline var INCOMING:String = 'mods_incoming/';
 	public static inline var BACKUP:String = 'mods_backup/';
 	static inline var BLOCK:Int = 64 * 1024; //(small: the game's own messages wait for a block to go)
+	/** The most files whose names are told before sending a whole mod. */
+	static inline var MOST_LISTED:Int = 20000;
+	/** The kinds of files of a mod that are run by the game. */
+	public static final SCRIPTS:Array<String> = ['lua', 'hx', 'hxc', 'hxs', 'hscript', 'cppia'];
+	/** Programs, or what starts one: nothing the game reads. */
+	static final REFUSED:Array<String> = ['exe', 'dll', 'com', 'scr', 'pif', 'cpl', 'msi', 'bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'wsf', 'hta', 'jar', 'lnk',
+		'url', 'reg', 'inf', 'sh', 'so', 'dylib', 'ndll', 'hdll', 'apk'];
+
+	public static function isScript(path:String):Bool
+		return SCRIPTS.contains(haxe.io.Path.extension(path).toLowerCase());
+
+	public static function refused(path:String):Bool
+		return REFUSED.contains(haxe.io.Path.extension(path).toLowerCase());
 
 	// The one receiving
 	public static var receiving(default, null):Bool = false;
@@ -36,17 +53,20 @@ class ModTransfer
 	public static var expectedBytes(default, null):Float = 0;
 	public static var receivingFolder(default, null):String = null;
 	public static var receiveFailed(default, null):Bool = false;
-	// only some files of a mod that's here (and the ones to take away from it)
-	static var syncing:Bool = false;
+	// only some files of a mod that's here: the ones to take away from it (null: a whole mod)
 	static var syncRemoved:Array<String> = null;
 	#if sys
-	static var output:FileOutput = null;
+	static var batch:IncomingFiles;
+	// (each one is received in a folder of its own: the last one can still be being deleted)
+	static var incoming:String = null;
+	static var serial:Int = 0;
 	#end
 
 	// The one sending
 	public static var sending(default, null):Bool = false;
 	public static var sentBytes(default, null):Float = 0;
 	public static var totalBytes(default, null):Float = 0;
+	static var ticket:Int = -1;
 
 	/**
 	 * A folder name that's only a folder of "mods" (not a path to somewhere else).
@@ -74,10 +94,7 @@ class ModTransfer
 		return true;
 	}
 
-	/** How many bytes past what the host said it would send are taken (a file can change a little while it's sent), and the most of
-	 * all a mod can have when it didn't say. Past that, the mod isn't kept: it can't fill up the other player's disk. */
-	static inline var EXTRA_BYTES:Float = 1024 * 1024;
-	static inline var MAX_BYTES:Float = 8.0 * 1024 * 1024 * 1024;
+	public static inline var MAX_BYTES:Float = 8.0 * 1024 * 1024 * 1024;
 
 	/**
 	 * A path inside a mod's folder, with "/": null if it would go out of it.
@@ -94,31 +111,48 @@ class ModTransfer
 
 	#if sys
 	/**
-	 * The files of a mod's folder (paths inside it, with "/") and how big it is in all.
+	 * How big a file is (past 2 GB too).
 	 */
-	public static function measure(folder:String):{files:Array<String>, bytes:Float}
+	public static function fileSize(path:String):Float
+	{
+		var size:Float = FileSystem.stat(path).size;
+		return size < 0 ? size + 4294967296.0 : size;
+	}
+
+	/**
+	 * The files of a mod's folder that are sent (paths inside it, with "/"), how big it is in all, and how much of it is scripts.
+	 */
+	public static function measure(folder:String):{files:Array<String>, bytes:Float, scripts:Int, scriptBytes:Float}
 	{
 		var root:String = Paths.mods(folder);
 		var files:Array<String> = [];
 		var bytes:Float = 0.0;
+		var scripts:Int = 0;
+		var scriptBytes:Float = 0.0;
 		function walk(relative:String)
 		{
 			var dir:String = (relative.length > 0) ? root + '/' + relative : root;
 			for (name in FileSystem.readDirectory(dir))
 			{
+				if(name.startsWith('.')) continue; //(".git" and the like: not the mod)
 				var rel:String = (relative.length > 0) ? relative + '/' + name : name;
 				var full:String = root + '/' + rel;
 				if(FileSystem.isDirectory(full)) walk(rel);
-				else
+				else if(safePath(rel) != null && !refused(rel))
 				{
+					var size:Float = fileSize(full);
 					files.push(rel);
-					var size:Float = FileSystem.stat(full).size;
-					bytes += (size < 0) ? size + 4294967296 : size;
+					bytes += size;
+					if(isScript(rel))
+					{
+						scripts++;
+						scriptBytes += size;
+					}
 				}
 			}
 		}
 		if(FileSystem.exists(root) && FileSystem.isDirectory(root)) walk('');
-		return {files: files, bytes: bytes};
+		return {files: files, bytes: bytes, scripts: scripts, scriptBytes: scriptBytes};
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -130,80 +164,95 @@ class ModTransfer
 	 */
 	public static function offer(folder:String):Void
 	{
+		var session = NetworkManager.session;
 		Thread.create(function() {
-			var info = measure(folder);
-			NetworkManager.send('MOD_OFFER|$folder|${Std.int(info.bytes)}|${info.files.length}');
-		});
-	}
-
-	/**
-	 * Sends every file of the mod, on a thread of its own.
-	 */
-	public static function sendMod(folder:String):Void
-	{
-		if(sending || !validFolder(folder)) return;
-		sending = true;
-		sentBytes = 0;
-		Thread.create(function() {
-			var info = measure(folder);
-			sendList(folder, info.files, info.bytes);
-		});
-	}
-
-	/**
-	 * Sends only these files of the mod (paths inside its folder), on a thread of its own.
-	 */
-	public static function sendFiles(folder:String, files:Array<String>):Void
-	{
-		if(sending || !validFolder(folder)) return;
-		sending = true;
-		sentBytes = 0;
-		Thread.create(function() {
-			var bytes:Float = 0;
-			var root:String = Paths.mods(folder) + '/';
-			var kept:Array<String> = [];
-			for (file in files)
-			{
-				if(safePath(file) == null || !FileSystem.exists(root + file)) continue;
-				kept.push(file);
-				bytes += FileSystem.stat(root + file).size;
+			try {
+				var info = measure(folder);
+				if (session != NetworkManager.session) return;
+				NetworkManager.send('MOD_OFFER_INFO|' + folder + '|' + info.scripts + '|' + info.scriptBytes
+					+ (info.files.length <= MOST_LISTED ? '|' + info.files.join('|') : ''));
+				NetworkManager.send('MOD_OFFER|' + folder + '|' + info.bytes + '|' + info.files.length);
+			} catch (_:Dynamic) {
+				if (session == NetworkManager.session) NetworkManager.send('MOD_FAILED|$folder');
 			}
-			sendList(folder, kept, bytes);
 		});
 	}
 
-	static function sendList(folder:String, files:Array<String>, bytes:Float):Void
+	/**
+	 * Offers some files of a mod both have (`send`), and to take out the ones only the other one has (`remove`).
+	 */
+	public static function offerFiles(folder:String, send:Array<String>, remove:Array<String>):Void
 	{
-		try
+		var bytes:Float = 0;
+		var scripts:Int = 0;
+		var scriptBytes:Float = 0;
+		for (file in send)
 		{
-			totalBytes = bytes;
-			var root:String = Paths.mods(folder) + '/';
-			for (file in files)
-			{
-				if(!NetworkManager.connected) break;
-				var size:Float = FileSystem.stat(root + file).size;
-				NetworkManager.send('MOD_FILE|$file|${Std.int(size)}');
-				var input = File.read(root + file, true);
-				var buffer:haxe.io.Bytes = haxe.io.Bytes.alloc(BLOCK);
-				while(true)
-				{
-					var read:Int = 0;
-					try read = input.readBytes(buffer, 0, BLOCK) catch(e:haxe.io.Eof) read = 0;
-					if(read <= 0) break;
-					NetworkManager.sendBinary(buffer, read);
-					sentBytes += read;
+			var size:Float = 0;
+			try size = fileSize(Paths.mods(folder) + '/' + file) catch(e:Dynamic) {}
+			bytes += size;
+			if(isScript(file)) scriptBytes += size;
+		}
+		for (file in send.concat(remove)) if(isScript(file)) scripts++;
+		NetworkManager.send('MOD_OFFER_INFO|' + folder + '|' + scripts + '|' + scriptBytes);
+		NetworkManager.send('MOD_SYNC_OFFER|' + folder + '|' + bytes + '|' + send.length + '|' + send.concat(remove).join('|'));
+	}
+
+	/**
+	 * Sends every file of the mod, or only `files`, on a thread of its own. `scripts`: false to leave the scripts out.
+	 */
+	public static function sendFiles(folder:String, files:Array<String>, scripts:Bool = true):Void
+	{
+		if (!validFolder(folder)) return;
+		var mine:Int = ticket = NetworkManager.startFiles();
+		sending = true;
+		sentBytes = totalBytes = 0;
+		Thread.create(function() {
+			var input:sys.io.FileInput = null;
+			try {
+				var root = Paths.mods(folder) + '/';
+				var buffer = haxe.io.Bytes.alloc(BLOCK);
+				var list = files == null ? measure(folder).files : files;
+				if (!scripts) list = list.filter(file -> !isScript(file));
+				var total:Float = 0;
+				for (file in list) {
+					if (safePath(file) == null) throw 'Invalid file name';
+					total += fileSize(root + file);
 				}
-				input.close();
-				NetworkManager.send('MOD_FILE_END');
+				if (mine == ticket) totalBytes = total;
+				var going:Bool = true;
+				for (file in list) {
+					var size = fileSize(root + file);
+					input = File.read(root + file, true);
+					going = NetworkManager.sendFile(mine, 'MOD_FILE|$file|$size');
+					while (going) {
+						var read = 0;
+						try read = input.readBytes(buffer, 0, BLOCK) catch (_:haxe.io.Eof) break;
+						if (read <= 0) break;
+						going = NetworkManager.sendFile(mine, 'MOD_BIN|$read', buffer, read);
+						if (going && mine == ticket) sentBytes += read;
+					}
+					input.close();
+					input = null;
+					if (!going || !NetworkManager.sendFile(mine, 'MOD_FILE_END')) { going = false; break; }
+				}
+				if (going) NetworkManager.sendFile(mine, 'MOD_DONE|$folder');
+			} catch (e:Dynamic) {
+				if (input != null) try input.close() catch (_:Dynamic) {}
+				trace('Could not send the mod "$folder": $e');
+				if (mine == ticket) NetworkManager.send('MOD_FAILED|$folder');
 			}
-			if(NetworkManager.connected) NetworkManager.send('MOD_DONE|$folder');
-		}
-		catch(e:Dynamic)
-		{
-			trace('Could not send the mod "$folder": $e');
-			NetworkManager.send('MOD_FAILED|$folder');
-		}
+			if (mine == ticket) sending = false;
+		});
+	}
+
+	/** Whatever was being sent stops (the round was called off). */
+	public static function cancelSending():Void
+	{
+		if (!sending) return;
+		ticket = -1;
 		sending = false;
+		NetworkManager.cancelFiles();
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -213,186 +262,123 @@ class ModTransfer
 	/**
 	 * The other player accepted it: what's coming, to write it in "mods_incoming".
 	 */
-	public static function startReceiving(folder:String, bytes:Float):Bool
+	public static function startReceiving(folder:String, bytes:Float, count:Int, ?paths:Array<String>, noScripts:Bool = false):Bool
 	{
-		if(!validFolder(folder) || FileSystem.exists(Paths.mods(folder))) return false;
-		var temp:String = INCOMING + folder;
-		try
-		{
-			if(FileSystem.exists(temp)) deleteFolder(temp);
+		return count > 0 && startBatch(folder, bytes, count, paths, null, noScripts);
+	}
+
+	/** If there's no room for what's coming (with some left for the game itself). */
+	public static function lacksSpace(bytes:Float):Bool
+	{
+		var free:Float = ModInstall.freeSpace();
+		return free >= 0 && free < bytes + SPARE_SPACE;
+	}
+	public static inline var SPARE_SPACE:Float = 200.0 * 1024 * 1024;
+
+	public static function startSync(folder:String, bytes:Float, removed:Array<String>, changed:Array<String>):Bool
+	{
+		if (removed == null || changed == null || removed.length + changed.length > IncomingFiles.MAX_FILES) return false;
+		var paths:Map<String, Bool> = [];
+		for (path in changed.concat(removed)) {
+			var safe = safePath(path);
+			if (safe == null || paths.exists(safe)) return false;
+			paths.set(safe, true);
+		}
+		return startBatch(folder, bytes, changed.length, changed, [for (path in removed) safePath(path)]);
+	}
+
+	static function startBatch(folder:String, bytes:Float, count:Int, paths:Array<String>, removed:Array<String>, noScripts:Bool = false):Bool
+	{
+		if (batch != null || !validFolder(folder) || folder == PolymodCompat.BASE_MOD
+			|| !Math.isFinite(bytes) || bytes < 0 || bytes > MAX_BYTES || bytes != Math.ffloor(bytes)
+			|| count > IncomingFiles.MAX_FILES || lacksSpace(bytes)) return false;
+		var temp = INCOMING + (++serial) + '/' + folder;
+		var next = new IncomingFiles(temp, bytes, count, paths, noScripts);
+		if (next.failed) return false;
+		try {
+			var target = Paths.mods(folder);
+			if (removed == null ? FileSystem.exists(target) : (!FileSystem.exists(target) || !FileSystem.isDirectory(target))) return false;
+			ModInstall.deleteFolder(temp);
 			FileSystem.createDirectory(temp);
-		}
-		catch(e:Dynamic)
-		{
-			return false;
-		}
+		} catch (_:Dynamic) return false;
 		receivingFolder = folder;
 		expectedBytes = bytes;
 		receivedBytes = 0;
 		receiveFailed = false;
-		syncing = false;
-		syncRemoved = null;
+		syncRemoved = removed;
+		incoming = temp;
+		batch = next;
 		receiving = true;
 		return true;
 	}
 
-	/**
-	 * The other player accepted the host's files of a mod they have: they're written in "mods_incoming" too, and put in the mod
-	 * once they're all there (`removed`: the files only they had, which are taken away).
-	 */
-	public static function startSync(folder:String, bytes:Float, removed:Array<String>):Bool
+	public static function beginFile(path:String, size:Float):Void
 	{
-		if(!validFolder(folder) || !FileSystem.exists(Paths.mods(folder))) return false;
-		var temp:String = INCOMING + folder;
-		try
-		{
-			if(FileSystem.exists(temp)) deleteFolder(temp);
-			FileSystem.createDirectory(temp);
-		}
-		catch(e:Dynamic)
-		{
-			return false;
-		}
-		receivingFolder = folder;
-		expectedBytes = bytes;
-		receivedBytes = 0;
-		receiveFailed = false;
-		syncing = true;
-		syncRemoved = (removed != null) ? [for (path in removed) if(safePath(path) != null) safePath(path)] : [];
-		receiving = true;
-		return true;
-	}
-
-	public static function beginFile(path:String):Void
-	{
-		closeFile();
-		if(!receiving || receiveFailed) return; //(once it failed, nothing more of it is written)
-		var safe:String = safePath(path);
-		if(safe == null)
-		{
-			receiveFailed = true;
-			return;
-		}
-		try
-		{
-			var full:String = INCOMING + receivingFolder + '/' + safe;
-			var dir:String = full.substr(0, full.lastIndexOf('/'));
-			if(!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
-			output = File.write(full, true);
-		}
-		catch(e:Dynamic)
-		{
-			receiveFailed = true;
-		}
+		var current = batch;
+		if (current != null) current.begin(path, size);
 	}
 
 	public static function writeBlock(bytes:haxe.io.Bytes, length:Int):Void
 	{
-		receivedBytes += length;
-		if(receiving && receivedBytes > ((expectedBytes > 0) ? expectedBytes + EXTRA_BYTES : MAX_BYTES))
-		{
-			if(!receiveFailed) trace('[ONLINE] The mod "$receivingFolder" is bigger than the host said: it won\'t be kept');
-			receiveFailed = true;
-			closeFile();
-		}
-		if(output == null || receiveFailed) return;
-		try output.writeBytes(bytes, 0, length) catch(e:Dynamic) receiveFailed = true;
+		var current = batch;
+		if (current == null) return;
+		current.write(bytes, length);
+		receivedBytes = current.received;
 	}
 
 	public static function closeFile():Void
 	{
-		if(output == null) return;
-		try output.close() catch(e:Dynamic) {}
-		output = null;
+		var current = batch;
+		if (current != null) current.close();
 	}
 
 	/**
-	 * All of it came: the mod goes to "mods", turned on. False if something went wrong (then nothing of it is kept).
+	 * Everything came: what's left is to put it in its place (`ModInstall.place()`) and turn the mod on (`enable()`). Null if what came isn't
+	 * what was accepted.
 	 */
-	public static function finishReceiving():Bool
+	public static function takeReceived(folder:String):ModInstall
 	{
-		closeFile();
+		var current = batch;
+		if (current == null) return null;
+		if (folder != receivingFolder || !current.complete()) {
+			receiveFailed = true;
+			cancelReceiving();
+			return null;
+		}
+		batch = null;
 		receiving = false;
-		var folder:String = receivingFolder;
-		var temp:String = INCOMING + folder;
-		if(syncing && !receiveFailed && folder != null) return finishSync(folder, temp);
-		if(receiveFailed || folder == null || FileSystem.exists(Paths.mods(folder)))
-		{
-			try deleteFolder(temp) catch(e:Dynamic) {}
-			return false;
-		}
-		try
-		{
-			FileSystem.rename(temp, Paths.mods(folder));
-			try if(FileSystem.readDirectory(INCOMING).length < 1) FileSystem.deleteDirectory(INCOMING) catch(e:Dynamic) {}
-			enable(folder);
-		}
-		catch(e:Dynamic)
-		{
-			trace('Could not put the mod "$folder" in the mods folder: $e');
+		return new ModInstall(folder, incoming, current.files, syncRemoved);
+	}
+
+	/** All of it at once, right here (the room does the slow part on another thread). */
+	public static function finishReceiving(folder:String):Bool
+	{
+		var install = takeReceived(folder);
+		return install != null && install.place() && activate(install);
+	}
+
+	/** Turns on a mod that was just put in its place. If it can't be, the mod goes back to what it was. */
+	public static function activate(install:ModInstall):Bool
+	{
+		try enable(install.folder) catch (e:Dynamic) {
+			trace('Could not turn on "${install.folder}": $e');
+			install.undo();
+			receiveFailed = true;
 			return false;
 		}
 		return true;
-	}
-
-	// The files that came take the place of the ones of the mod, which go to "mods_backup/<mod> <date>/" (the same for the ones taken away)
-	static function finishSync(folder:String, temp:String):Bool
-	{
-		syncing = false;
-		var target:String = Paths.mods(folder) + '/';
-		var backup:String = BACKUP + folder + ' ' + DateTools.format(Date.now(), '%Y-%m-%d %H-%M-%S') + '/';
-		function keep(rel:String)
-		{
-			if(!FileSystem.exists(target + rel)) return;
-			makeFolderFor(backup + rel);
-			FileSystem.rename(target + rel, backup + rel);
-		}
-		function walk(relative:String)
-		{
-			var dir:String = (relative.length > 0) ? temp + '/' + relative : temp;
-			for (name in FileSystem.readDirectory(dir))
-			{
-				var rel:String = (relative.length > 0) ? relative + '/' + name : name;
-				if(FileSystem.isDirectory(temp + '/' + rel)) walk(rel);
-				else
-				{
-					keep(rel);
-					makeFolderFor(target + rel);
-					FileSystem.rename(temp + '/' + rel, target + rel);
-				}
-			}
-		}
-		try
-		{
-			walk('');
-			for (rel in syncRemoved) keep(rel);
-			trace('[ONLINE] The files of "$folder" are the host\'s now (the old ones are in "$backup")');
-		}
-		catch(e:Dynamic)
-		{
-			trace('Could not put the files in the mod "$folder": $e');
-			try deleteFolder(temp) catch(e:Dynamic) {}
-			return false;
-		}
-		try deleteFolder(temp) catch(e:Dynamic) {}
-		try if(FileSystem.readDirectory(INCOMING).length < 1) FileSystem.deleteDirectory(INCOMING) catch(e:Dynamic) {}
-		enable(folder);
-		return true;
-	}
-
-	static function makeFolderFor(file:String):Void
-	{
-		var dir:String = file.substr(0, file.lastIndexOf('/'));
-		if(dir.length > 0 && !FileSystem.exists(dir)) FileSystem.createDirectory(dir);
 	}
 
 	public static function cancelReceiving():Void
 	{
-		closeFile();
+		var current = batch;
+		if (current == null) return;
+		batch = null;
 		receiving = false;
-		syncing = false;
-		if(receivingFolder != null) try deleteFolder(INCOMING + receivingFolder) catch(e:Dynamic) {}
-		try if(FileSystem.exists(INCOMING) && FileSystem.readDirectory(INCOMING).length < 1) FileSystem.deleteDirectory(INCOMING) catch(e:Dynamic) {}
+		current.close();
+		// (thousands of files, on a big mod)
+		var temp = incoming;
+		Thread.create(function() ModInstall.deleteFolder(temp));
 	}
 
 	/**
@@ -400,13 +386,20 @@ class ModTransfer
 	 */
 	public static function enable(folder:String):Void
 	{
-		var lines:Array<String> = FileSystem.exists('modsList.txt') ? File.getContent('modsList.txt').replace('\r', '').split('\n') : [];
+		var previous = FileSystem.exists('modsList.txt') ? File.getContent('modsList.txt') : null;
+		var lines:Array<String> = previous != null ? previous.replace('\r', '').split('\n') : [];
 		var kept:Array<String> = [for (line in lines) if(line.trim().length > 0 && line.split('|')[0] != folder) line];
 		kept.unshift('$folder|1');
-		File.saveContent('modsList.txt', kept.join('\n'));
-		Mods.parseList();
-		Mods.loadTopMod();
-		WeekData.reloadWeekFiles(false);
+		try {
+			File.saveContent('modsList.txt', kept.join('\n'));
+			Mods.parseList();
+			Mods.loadTopMod();
+			WeekData.reloadWeekFiles(false);
+		} catch (e:Dynamic) {
+			if (previous != null) File.saveContent('modsList.txt', previous);
+			else if (FileSystem.exists('modsList.txt')) FileSystem.deleteFile('modsList.txt');
+			throw e;
+		}
 	}
 
 	/**
@@ -415,17 +408,6 @@ class ModTransfer
 	public static function isDisabled(folder:String):Bool
 	{
 		return validFolder(folder) && FileSystem.exists(Paths.mods(folder)) && Mods.parseList().disabled.contains(folder);
-	}
-
-	static function deleteFolder(path:String):Void
-	{
-		for (name in FileSystem.readDirectory(path))
-		{
-			var full:String = path + '/' + name;
-			if(FileSystem.isDirectory(full)) deleteFolder(full);
-			else FileSystem.deleteFile(full);
-		}
-		FileSystem.deleteDirectory(path);
 	}
 	#end
 }

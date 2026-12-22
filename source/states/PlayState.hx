@@ -446,7 +446,8 @@ class PlayState extends MusicBeatState
 	var lastSentHealth:Float = -1;
 	var lastHealthStep:Int = -100;
 	// if this song is being played online (to know when the connection is lost in the middle of it)
-	var playedOnline:Bool = false;
+	// (from the start: it can be lost while the song loads)
+	var playedOnline:Bool = backend.NetworkManager.inMatch();
 	var onlineNotice:FlxText;
 
 	public var iconP1:HealthIcon;
@@ -807,7 +808,7 @@ public var cameraSpeed:Float = 1;
 		camOverlay.bgColor.alpha = 0;
 		FlxG.cameras.add(camOverlay, false);
 		backend.GameScaleMode.widen(camGame); //(the Widescreen option)
-		backend.GameScaleMode.widenHud([camHUD, camSus]); //(its HUD too)
+		backend.GameScaleMode.widenHud([camHUD, camHUDUnder, camSus, camLanes]); //(its HUD too)
 		FlxG.signals.gameResized.add(onWideHudResized);
 		if(ClientPrefs.data.touchControls != 'Off') touchNotes = new backend.TouchControls.TouchNotes(this);
 
@@ -1953,7 +1954,12 @@ public var cameraSpeed:Float = 1;
 			
 			if (syncWaitText == null) {
 				syncWaitText = new FlxText(0, FlxG.height / 2 - 50, FlxG.width, onlineResync ? Language.getPhrase('online_waiting_other', "Waiting for the other player...") : Language.getPhrase('online_waiting_load', "Waiting for the other player to load..."), 48);
+				var hint:String = backend.TouchControls.menusTouched() ? Language.getPhrase('online_waiting_leave_touch', "Pause button: back to the lobby")
+					: Language.getPhrase('online_waiting_leave', "BACK: back to the lobby");
+				var waiting:Int = syncWaitText.text.length;
+				syncWaitText.text += "\n" + hint;
 				syncWaitText.setFormat(Paths.font("vcr.ttf"), 48, FlxColor.CYAN, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+				syncWaitText.addFormat(new FlxTextFormat(FlxColor.WHITE, 24), waiting, syncWaitText.text.length);
 				syncWaitText.cameras = [camOther];
 				add(syncWaitText);
 			}
@@ -3180,6 +3186,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	// The score on Discord follows the song, a few seconds at a time (Discord takes a few changes every 20 seconds)
 	function updateDiscordScore(elapsed:Float):Void
 	{
+		if(simulation != null) return;
 		discordCheck += elapsed;
 		if(discordCheck < 5) return;
 		discordCheck = 0;
@@ -3197,6 +3204,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		var music = FlxG.sound.music;
 		if(music == null) return 0;
+		if(simulation != null) return Conductor.songPosition - Conductor.offset; //(the music isn't heard then)
 
 		var raw:Float = music.time;
 		var now:Float = haxe.Timer.stamp() * 1000;
@@ -3264,8 +3272,51 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		while (i-- > 0) if(list[i].manager == null) list.splice(i, 1);
 	}
 
+	/**
+	 * The song being played hidden and fast up to a point ("Simulate Scripts" of the pause menu), null when it isn't.
+	 */
+	public var simulation:backend.SongSimulation = null;
+
+	/**
+	 * The next song opened is simulated from its start up to this time (milliseconds), -1 for none.
+	 */
+	public static var simulateOnStart:Float = -1;
+
+	public function simulateTo(time:Float):Void
+	{
+		if(simulation != null || backend.NetworkManager.connected) return;
+		if(songLength > 0) time = Math.min(time, songLength - 1000);
+		simulation = new backend.SongSimulation(this, time);
+	}
+
+	// (called when it's over: the song goes on from here, with the notes about to come taken away like when skipping)
+	public function simulationEnded():Void
+	{
+		if(health <= 0) health = 1;
+		for (strums in [playableStrums, otherStrums])
+			if(strums != null)
+				for (strum in strums)
+				{
+					strum.playAnim('static');
+					strum.resetAnim = 0;
+				}
+		if(startingSong) return;
+
+		clearNotesBefore(Conductor.songPosition);
+		setSongTime(Conductor.songPosition);
+		if(ClientPrefs.data.resumeCountdown && subState == null && !paused) openPauseMenu(false, false, true);
+	}
+
 	override public function update(elapsed:Float)
 	{
+		if(simulateOnStart >= 0)
+		{
+			var time:Float = simulateOnStart;
+			simulateOnStart = -1;
+			simulateTo(time);
+		}
+		if(simulation != null && !simulation.stepping && !simulation.run(elapsed)) return;
+
 		backend.FrameProfile.start(); //(the parts of a frame, for the test tool's --perf)
 		dropDestroyedTweens();
 		#if DISCORD_ALLOWED updateDiscordScore(elapsed); #end
@@ -3367,6 +3418,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		else if (playedOnline) onlineConnectionLost();
 		if (backend.NetworkManager.connected && !paused && !isDead) updateOnlineTime(elapsed);
 
+		// (the other game can take forever to load, or never do it)
+		if (syncWaitText != null && !multiplayerSynced && !endingSong && backend.NetworkManager.connected
+			&& (controls.BACK || (controls.PAUSE && backend.TouchControls.menusTouched()))) {
+			backend.NetworkManager.send("RETURN_TO_LOBBY");
+			onlineBackToLobby();
+			return;
+		}
+
 		if (backend.NetworkManager.connected && !paused && !isDead) {
 			sendOnlineStats(elapsed);
 			backend.OnlineGuard.update(elapsed);
@@ -3391,15 +3450,15 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					openSubState(new states.VictorySubstate());
 				}
 				else if (data[0] == "HIT") {
-					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
+					var nData:Null<Int> = backend.NetworkManager.readInt(data[1], 0, totalColumns - 1);
 					if (nData != null) networkOpponentHit(nData, (data[2] == "1"));
 				}
 				else if (data[0] == "MISS") {
-					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
+					var nData:Null<Int> = backend.NetworkManager.readInt(data[1], 0, totalColumns - 1);
 					if (nData != null) networkOpponentMiss(nData, false, (data[2] == "1"));
 				}
 				else if (data[0] == "MISSPRESS") {
-					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
+					var nData:Null<Int> = backend.NetworkManager.readInt(data[1], 0, totalColumns - 1);
 					if (nData != null) networkOpponentMiss(nData, true);
 				}
 				else if (data[0] == "SYNC_HEALTH") {
@@ -3407,7 +3466,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					if (!backend.NetworkManager.isHost) {
 						var hostHealth = Std.parseFloat(data[1]);
 						// The client turns it around, to its own side
-						if (!Math.isNaN(hostHealth)) health = 2.0 - hostHealth;
+						if (Math.isFinite(hostHealth)) health = 2.0 - hostHealth;
 					}
 				}
 				else if (data[0] == "LOAD_FAILED") {
@@ -3422,7 +3481,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				// ---> NOVOS COMANDOS: VISUALIZANDO AS TECLAS <---
 				// ===================================================
 				else if (data[0] == "KEY_PRESS") {
-					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
+					var nData:Null<Int> = backend.NetworkManager.readInt(data[1], 0, totalColumns - 1);
 					if (nData == null) continue;
 					var spr:StrumNote = otherStrums.members[nData];
 
@@ -3436,7 +3495,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					// Alone), which a plain "singLEFT" here would have replaced)
 				}
 				else if (data[0] == "KEY_RELEASE") {
-					var nData:Null<Int> = backend.NetworkManager.readInt(data[1]);
+					var nData:Null<Int> = backend.NetworkManager.readInt(data[1], 0, totalColumns - 1);
 					if (nData == null) continue;
 					var spr:StrumNote = otherStrums.members[nData];
 
@@ -3470,7 +3529,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						openPauseMenu(true); // pauses without sending the message back
 						// Both go on from the same point of the song: the one of who paused
 						var pausedAt:Float = Std.parseFloat(data[1]);
-						if (!Math.isNaN(pausedAt) && !startingSong && pausedAt >= 0) seekWhilePaused(pausedAt);
+						if (Math.isFinite(pausedAt) && !startingSong && pausedAt >= 0 && FlxG.sound.music != null && pausedAt <= FlxG.sound.music.length) seekWhilePaused(pausedAt);
 					}
 				}
 				else if (data[0] == "UNPAUSE_GAME") {
@@ -3683,7 +3742,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			if(backend.TouchControls.touchLayout()) backend.TouchControls.holdLayout(this);
 			if(!inCutscene)
 			{
-				if(!cpuControlled)
+				if(!cpuControlled && simulation == null)
 					keysCheck();
 				else
 					playerDance();
@@ -3730,7 +3789,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 							if(daNote.playable)
 							{
-								if(cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
+								if((cpuControlled || (simulation != null && !daNote.ignoreNote)) && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
 									goodNoteHit(daNote);
 							}
 							else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
@@ -3975,6 +4034,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	override function draw()
 	{
+		if(simulation != null) return; //(it covers the screen)
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.drawStage(this);
 		#end
@@ -4208,7 +4268,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		#end
 	}
 
-	function openPauseMenu(fromNetwork:Bool = false, cutscene:Bool = false)
+	function openPauseMenu(fromNetwork:Bool = false, cutscene:Bool = false, counting:Bool = false)
 	{
 		if (backend.NetworkManager.connected && !fromNetwork) {
 			backend.NetworkManager.send("PAUSE_GAME|" + Conductor.songPosition);
@@ -4236,6 +4296,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				}
 		}
 		var pauseMenu:PauseSubState = new PauseSubState();
+		pauseMenu.countAtOnce = counting;
 		#if HSCRIPT_ALLOWED
 		if(cutscene)
 		{
@@ -4294,6 +4355,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	public var isDead:Bool = false; //Don't mess with this on Lua!!!
 	public var gameOverTimer:FlxTimer;
 	function doDeathCheck(?skipHealthCheck:Bool = false) {
+		if (simulation != null) return false;
 		if (((skipHealthCheck && instakillOnMiss) || health <= 0) && !practiceMode && !isDead && gameOverTimer == null)
 		{
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
@@ -5050,6 +5112,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			stopEventVideos();
 			return;
 		}
+		if(simulation != null && eventVideoPauses(options)) return; //(the song stays where it is during it: it's as if it had been seen)
 		var key:String = name + '|' + options.join(',');
 		var video:VideoSprite = null;
 		var loaded:Array<VideoSprite> = eventVideos.get(key);
@@ -5890,6 +5953,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (camLanes != null) return;
 		camLanes = new FlxCamera();
 		camLanes.bgColor.alpha = 0;
+		backend.GameScaleMode.widenHudWith(camLanes); //(when the lanes are turned on in the middle of the song)
 		var under:Int = (camHUDUnder != null) ? FlxG.cameras.list.indexOf(camHUDUnder) : ((camSus != null) ? FlxG.cameras.list.indexOf(camSus) : -1);
 		if (under < 0)
 		{
@@ -6696,7 +6760,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	private function keyPressed(key:Int)
 	{
-		if(cpuControlled || paused || inCutscene || key < 0 || key >= playableStrums.length || !generatedMusic || endingSong || playableCharacter.stunned) return;
+		if(cpuControlled || simulation != null || paused || inCutscene || key < 0 || key >= playableStrums.length || !generatedMusic || endingSong || playableCharacter.stunned) return;
 
 		var ret:Dynamic = callOnScripts('onKeyPressPre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
@@ -6806,7 +6870,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	private function keyReleased(key:Int)
 	{
-		if(cpuControlled || !startedCountdown || paused || key < 0 || key >= playableStrums.length) return;
+		if(cpuControlled || simulation != null || !startedCountdown || paused || key < 0 || key >= playableStrums.length) return;
 
 		var ret:Dynamic = callOnScripts('onKeyReleasePre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
@@ -7376,7 +7440,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				}
 			}
 
-			if(!cpuControlled)
+			if(!cpuControlled && simulation == null)
 			{
 				var spr = strumOf(note);
 				if(spr != null) spr.playAnim('confirm', true);
@@ -7508,6 +7572,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	override function destroy() {
+		// (the song went on alone: the player's own settings for the next one)
+		if(backend.NetworkManager.inMatch() && !backend.NetworkManager.connected) backend.NetworkManager.restoreSettings();
+		if(simulation != null) simulation.destroy();
 		FlxG.signals.gameResized.remove(onWideHudResized);
 		backend.ExtraKeys.setFitScale(1); //(the menus' arrows are the usual size)
 		velocityLanes = null;
@@ -7766,6 +7833,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var char:Character = new Character(0, 0, name, extra.side == 'player');
 		startCharacterPos(char);
 		extra.place = StageData.extraPosition(extraStage, extra.tag);
+		// (only when it's made: a script can change it afterwards, before a "Change Character")
+		if(extra.char == null && extra.place != null && extra.place.behind != null) extra.behind = (extra.place.behind == true);
 		if(extra.place != null)
 		{
 			// FlxSpriteGroup adds its own position on insertion.
@@ -9035,41 +9104,26 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		var animTime:Float = 0.5;
 		var targetX:Float = -10;
-		var shown:Array<FlxSprite> = [];
+		var shown:Array<objects.SongCreditCard> = [];
 		var nextY:Float = 200;
 		for (i in 0...cards.length)
 		{
 			var first:Bool = (i == 0);
-			var bg = new FlxSprite(-600, nextY).loadGraphic(Paths.image('credit_bg' + (i + 1)));
-			bg.cameras = [camOther];
-			bg.scale.set(first ? 0.5 : 0.65, first ? 0.5 : 0.65);
-			bg.updateHitbox();
-			add(bg);
-			nextY = bg.y + bg.height + 10;
+			var card = new objects.SongCreditCard(nextY, 'credit_bg' + (i + 1), first ? 0.5 : 0.65, cards[i].text, cards[i].size, first ? 60 : 25);
+			card.cameras = [camOther];
+			add(card);
+			nextY = card.y + card.members[0].height + 10;
 
-			var text = new FlxText(-600, bg.y + (first ? 60 : 25), bg.width, cards[i].text, cards[i].size);
-			text.setFormat(Paths.font("vcr.ttf"), cards[i].size, FlxColor.WHITE, CENTER);
-			text.cameras = [camOther];
-			add(text);
-
-			var delay:Float = 0.15 * i;
-			var x:Float = first ? targetX - 25 : targetX;
-			for (sprite in [bg, text])
-			{
-				FlxTween.tween(sprite, {x: x}, animTime, {ease: FlxEase.circOut, startDelay: delay});
-				shown.push(sprite);
-			}
+			FlxTween.tween(card, {x: first ? targetX - 25 : targetX}, animTime, {ease: FlxEase.circOut, startDelay: 0.15 * i});
+			shown.push(card);
 		}
 
 		new FlxTimer().start(5, function(tmr:FlxTimer) {
-			for (i in 0...shown.length)
-			{
-				var sprite:FlxSprite = shown[i];
-				FlxTween.tween(sprite, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.15 * Std.int(i / 2), onComplete: function(twn:FlxTween) {
-					remove(sprite, true);
-					sprite.destroy();
+			for (i => card in shown)
+				FlxTween.tween(card, {x: -600}, animTime, {ease: FlxEase.circIn, startDelay: 0.15 * i, onComplete: function(twn:FlxTween) {
+					remove(card, true);
+					card.destroy();
 				}});
-			}
 		});
 	}
 

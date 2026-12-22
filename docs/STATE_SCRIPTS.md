@@ -23,6 +23,8 @@ Each screen of the game is a *state*. Put an `.hx` file named after a state in a
 10. [Examples](#10-examples)
 11. [Limits and tips](#11-limits-and-tips)
 12. [Standalone menus](#12-standalone-menus)
+13. [Moving things without a script](#13-moving-things-without-a-script)
+14. [The pause menu and other things that open over a screen](#14-the-pause-menu-and-other-things-that-open-over-a-screen)
 
 ---
 
@@ -152,6 +154,7 @@ Order on a screen: `onCreate` → the screen makes its things → `onCreatePost`
 | `stateName` | The screen's name (`"MainMenuState"`). |
 | `curStep`, `curBeat` | The music's step and beat (updated before `onStepHit` / `onBeatHit`). |
 | `controls` | The player's controls: `controls.ACCEPT`, `controls.BACK`, `controls.UI_LEFT_P`... |
+| `stateArgs` | What the screen was opened with: `switchState('ExtrasState', ['page 2'])` gives `['page 2']`. Empty on the engine's own screens. |
 | `sharedData` | An object kept from one screen to the next (see [section 8](#8-sharing-data-between-screens-and-songs)). |
 | `VortexEngine` | Always `true` on Vortex Engine. |
 | `Function_Stop`, `Function_Continue` | Values to return from callbacks. |
@@ -163,7 +166,7 @@ Everything Psych's HScript has is there too: `FlxG`, `FlxSprite`, `FlxText`, `Fl
 | Function | What it does |
 |---|---|
 | `add(object)`, `insert(position, object)`, `remove(object)` | Adds/removes things to/from the screen (they're the screen's own functions). |
-| `switchState(name)` | Goes to another screen by its name: `switchState('MainMenuState')`, `switchState('options.OptionsState')`. Returns `false` if there's no screen with that name. |
+| `switchState(name)` | Goes to another screen by its name: `switchState('MainMenuState')`, `switchState('options.OptionsState')`. Returns `false` if there's no screen with that name, or its file has an error (which is shown). A second value, a list, is given to the screen (`stateArgs`). |
 | `resetState()` | Opens the same screen again. |
 | `debugPrint(text, ?color)` | Shows a line at the top of the screen for a few seconds. |
 | `parseJson(text)` | Reads JSON text into an object (`null` if it can't). Use it instead of `haxe.Json`, which scripts can't import. |
@@ -183,7 +186,7 @@ The script runs *inside* the screen, so the screen's things are reached by their
 // MainMenuState.hx
 function onCreatePost()
 {
-	optionsGear.visible = false;         // hides the options gear
+	leftWatermarkText.visible = false;   // hides the text in the corner
 	vortexVer.text = 'My Mod v2.0';      // changes the version text
 	for (item in menuItems) item.color = 0xFFFFCCEE;
 }
@@ -389,6 +392,8 @@ function onCreatePost() {
   `ERROR: (onCreatePost) - mods/My Mod/states/TitleState.hx:2: Unknown variable: thisFunctionDoesNotExist`
 * A script with an error doesn't stop the screen: the rest of the screen (and the other scripts) keep working.
 * Everything is also written to the game's console/log.
+* **F5** on a menu reads its files again, so you can change a script or a layout and see it without closing the game.
+* If a standalone menu fails, the engine's main menu opens in its place and shows the error there. Fix the file and press F5.
 
 ---
 
@@ -442,6 +447,7 @@ A file with every callback and a short explanation of each is in [`docs/scripts/
 * **Songs aren't included.** For songs, use Psych's script folders as always.
 * **Menus use the mod at the top of the list.** For menu scripts that always run, set `"runsGlobally": true` in `pack.json`.
 * Matching overlay hooks can run together. Only one script owns a standalone screen.
+* `onUpdate` goes on while something is open over the screen (the fade, a window). To stop then: `if (game.subState != null) return;`.
 * An error in `onUpdate` or `onUpdatePost` stops that callback for that script until the next visit. The other callbacks continue.
 * V-Slice modules use their own `.hxc` callbacks. Keep essential gameplay code in song scripts for compatibility with Psych Engine.
 * **Hide, don't destroy** the screen's own things (see [section 6](#6-changing-what-a-screen-already-has)).
@@ -451,7 +457,7 @@ A file with every callback and a short explanation of each is in [`docs/scripts/
 
 Use `onCreate` or `onCreatePost` to customize an existing screen. A file that declares a top-level `create()` and neither of those two hooks builds a complete menu. The engine calls its optional `update(elapsed)` and `destroy()` functions while it runs and when it closes. Keep shared hooks in `Global.hx`.
 
-The first enabled mod can replace TitleState, MainMenuState, FreeplayState, FreeplayStateVslice, StoryMenuState, OptionsState and CreditsState. A file under `mods/states/` provides a shared fallback. Startup preferences and safety prompts still run before the custom title. A standalone `FreeplayState.hx` also handles V-Slice Freeplay when it has no standalone file of its own.
+The first enabled mod can replace TitleState, MainMenuState, FreeplayState, FreeplayStateVslice, StoryMenuState, OptionsState, CreditsState, CharacterSelectState, AchievementsMenuState, GalleryState, MultiplayerMenuState and ResultsState. The Mods menu always stays the engine's, because it's where a mod is turned off. ResultsState gets what was played in `stateArgs[0]` (`title`, `songId`, `difficultyId`, `scoreData.score`, `scoreData.tallies.sick`...). A file under `mods/states/` provides a shared fallback. Startup preferences and safety prompts still run before the custom title. A standalone `FreeplayState.hx` also handles V-Slice Freeplay when it has no standalone file of its own.
 
 You can add another screen by placing a file such as `ExtrasState.hx` in the same folder. Open it with `switchState('ExtrasState')` or `MusicBeatState.switchStateByName('ExtrasState')`. The latter requires `import backend.MusicBeatState;`. Use `sharedData` to carry values between scripts. You can read `stateName` and `sharedData` in initializers.
 
@@ -469,3 +475,71 @@ function update(elapsed) {
     if (controls.BACK) switchState('MainMenuState');
 }
 ```
+
+`onStepHit()` and `onBeatHit()` follow the menu music here too. On phones, a touch is the ENTER key unless the script has `onTouchTap(x, y)`, which returns `true` when it did something with it.
+
+> [!IMPORTANT]
+> A main menu of your own should have a way to the Mods menu (`switchState('ModsMenuState')`). If it doesn't, the player can still leave: **F4**, or holding the back button on a phone, opens the engine's main menu without mods.
+
+---
+
+## 13. Moving things without a script
+
+A `.json` file named after the screen, in the same `states` folder, places its things:
+
+```json
+{
+	"freeplay": {"x": 100, "y": 20},
+	"credits": {"visible": false},
+	"vortexVer": {"x": 500, "y": 9, "scale": 1.5}
+}
+```
+
+This is `states/MainMenuState.json`. Each thing goes by its name: a main menu button (`freeplay`), a variable of the screen (`vortexVer`), a member of one of its groups (`grpWeekCharacters.0`) or a variable made at the top of your own script.
+
+| Field | What it is |
+|---|---|
+| `x`, `y` | The place on the game's 1280x720. It stays there while the screen is open. |
+| `moveX`, `moveY` | How far from where the screen puts it. The screen goes on moving it as always. For lists and for the screens below. |
+| `scale` | How many times bigger than the screen makes it. |
+| `angle`, `alpha` | Turned (degrees) and see-through (0 to 1). |
+| `visible` | `false` hides it, and turns it off if it's a main menu button. |
+
+You don't need to write it by hand. On the main menu press **7** and pick **Menu Layout**: drag things with the mouse, press CTRL+S, and the file is saved in the first mod of the list. PAGE UP and PAGE DOWN go to the other menus, including the ones your mod adds.
+
+> [!NOTE]
+> A script shouldn't move `x` or `y` of something the file places.
+
+A list that scrolls is **one piece**: it's moved or hidden as a whole, with its icons, and it goes on scrolling and being touched where it's drawn. Its items can't be placed one by one, because a screen gives the same item to another song.
+
+| Screen | Pieces |
+|---|---|
+| `FreeplayStateVslice` | `songList`, `difficulty` |
+| `FreeplayState` | `songList`, `score` |
+| `StoryMenuState` | `weekList`, `difficulty`, `levelProps` (the characters of a V-Slice level) |
+| `CreditsState` | `creditsList`, `description` |
+| `AchievementsMenuState` | `grid` |
+| `MultiplayerMenuState` | `optionList` |
+| `GalleryState` | `picture` |
+
+```json
+{"songList": {"moveX": 40, "moveY": -10}, "dj": {"visible": false}}
+```
+
+On the two Freeplays, Story Mode, the credits and the achievements, use `moveX` and `moveY` for everything else too: those screens slide their things in and out, and `x` and `y` would hold them still. The editor picks the right one by itself. In a menu of your own, a group of `Alphabet` menu items is also one piece, by its variable's name.
+
+---
+
+## 14. The pause menu and other things that open over a screen
+
+What opens over a screen or a song has scripts and layouts too, by its class's name: `PauseSubState.hx`, `OptionsMenu.hx`, `GameOverSubstate.hx`, `GameplayChangersSubstate.hx`, `ResetScoreSubState.hx`... During a song they're the files of the song's mod.
+
+```haxe
+// mods/My Mod/states/PauseSubState.hx
+function onCreatePost()
+{
+	add(new FlxText(20, 680, 0, 'My Mod', 24));
+}
+```
+
+They have `onCreatePost()`, `onUpdate(elapsed)`, `onUpdatePost(elapsed)` and `onDestroy()`, with the window as `game`. There's no `onCreate()`, because they run once the window is made. They're left out of songs played online.

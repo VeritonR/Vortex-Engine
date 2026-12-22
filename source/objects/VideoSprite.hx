@@ -21,6 +21,7 @@ class VideoSprite extends FlxSpriteGroup {
 	private var videoName:String;
 
 	public var waiting:Bool = false;
+	public var loops(default, null):Bool = false;
 
 	public function new(videoName:String, isWaiting:Bool, canSkip:Bool = false, shouldLoop:Dynamic = false) {
 		super();
@@ -30,6 +31,7 @@ class VideoSprite extends FlxSpriteGroup {
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 
 		waiting = isWaiting;
+		loops = (shouldLoop == true);
 		if(!waiting)
 		{
 			cover = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
@@ -179,7 +181,12 @@ class VideoSprite extends FlxSpriteGroup {
 		skipSprite.alpha = FlxMath.remapToRange(skipSprite.amount, 0.025, 1, 0, 1);
 	}
 
-	public function play() videoSprite?.play();
+	public function play()
+	{
+		var game = states.PlayState.instance;
+		if(game != null && game.simulation != null && videoSprite != null) game.simulation.videoPlayed(videoSprite, loops);
+		return videoSprite?.play();
+	}
 	public function resume() videoSprite?.resume();
 	public function pause() videoSprite?.pause();
 	#end

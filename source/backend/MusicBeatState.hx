@@ -329,12 +329,13 @@ class MusicBeatState extends FlxState
 			backend.StepLog.add('Switching to ' + Type.getClassName(Type.getClass(nextState)) + ' was asked for while another screen was on its way: left out');
 			return;
 		}
+		// (the Freeplay the player picked in the options: mods' own pause menus and Lua's exitSong() ask for Psych's one. Before
+		// looking for a mod's own menu: the one it has for that Freeplay was missed when coming back from a song)
+		if(nextState != null && Type.getClass(nextState) == states.FreeplayState && states.FreeplayState.vsliceInstead())
+			nextState = new states.FreeplayStateVslice();
 		#if HSCRIPT_ALLOWED
 		if(nextState != FlxG.state) nextState = psychlua.StateScripts.menuFor(nextState);
 		#end
-		// (the Freeplay the player picked in the options: mods' own pause menus and Lua's exitSong() ask for Psych's one)
-		if(nextState != null && Type.getClass(nextState) == states.FreeplayState && states.FreeplayState.vsliceInstead())
-			nextState = new states.FreeplayStateVslice();
 		if(nextState == FlxG.state)
 		{
 			switching = false; //(resetState() asks for itself)

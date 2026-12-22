@@ -71,7 +71,7 @@ class OnlineGuard
 		return list;
 	}
 
-	static function fileMd5(full:String):String
+	public static function fileMd5(full:String):String
 	{
 		try
 		{

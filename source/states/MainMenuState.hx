@@ -224,8 +224,11 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 
 		#if HSCRIPT_ALLOWED
 		// The modules of V-Slice mods that do things on the main menu
-		backend.VSliceScripts.startMenu(this, true, true);
-		backend.VSliceScripts.menuOpened(this);
+		if (!psychlua.StateScripts.plain)
+		{
+			backend.VSliceScripts.startMenu(this, true, true);
+			backend.VSliceScripts.menuOpened(this);
+		}
 		#end
 
 		if (curColumn == LEFT && leftItem == null) curColumn = CENTER;
@@ -299,6 +302,16 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	{
 		selectedSomethin = true;
 		OptionsState.onPlayState = false;
+
+		#if HSCRIPT_ALLOWED
+		// (a mod changes the options' screen or has its own: that screen is opened, not the menu alone over this one)
+		if (psychlua.StateScripts.hasFiles('OptionsState', false))
+		{
+			FlxTransitionableState.skipNextTransIn = true; //(the screen is black already)
+			MusicBeatState.switchState(new OptionsState());
+			return;
+		}
+		#end
 
 		var menu:OptionsMenu = new OptionsMenu(false, true);
 		menu.onClosed = optionsClosed;
@@ -527,6 +540,10 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 
 		// V-Slice's Freeplay comes in over the menu, which stays as it is behind it (see FreeplayStateVslice.menuPicture)
 		var overMenu:Bool = (option == 'freeplay' && ClientPrefs.data.freeplayStyle == 'V-Slice');
+		#if HSCRIPT_ALLOWED
+		// (not a mod's own Freeplay, which doesn't have the menu behind it: it opens like the other screens)
+		if (overMenu && psychlua.StateScripts.isReplaced(states.FreeplayStateVslice)) overMenu = false;
+		#end
 
 		FlxFlicker.flicker(item, (option == 'close') ? 0.5 : 1, 0.06, overMenu, false, function(flick:FlxFlicker)
 		{

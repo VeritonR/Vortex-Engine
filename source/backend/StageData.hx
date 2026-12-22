@@ -10,6 +10,8 @@ typedef ExtraPosition = {
 	var x:Null<Float>;
 	var y:Null<Float>;
 	@:optional var camera:Array<Float>;
+	/** Behind the main character of its side, or in front (blank: as the chart says). */
+	@:optional var behind:Null<Bool>;
 }
 
 typedef StageFile = {
@@ -332,7 +334,7 @@ class StageData {
 					}
 
 				case 'square', 'sprite', 'animatedSprite':
-					if(!ignoreFilters && !validateVisibility(data.filters)) continue;
+					if(!ignoreFilters && data.filters != null && !validateVisibility(data.filters)) continue;
 
 					var spr:ModchartSprite = new ModchartSprite(data.x, data.y);
 					spr.ID = num;
@@ -381,8 +383,8 @@ class StageData {
 						spr.scale.set(data.scale[0], data.scale[1]);
 						spr.updateHitbox();
 					}
-					spr.scrollFactor.set(data.scroll[0], data.scroll[1]);
-					spr.color = CoolUtil.colorFromString(data.color);
+					if(data.scroll != null) spr.scrollFactor.set(data.scroll[0], data.scroll[1]);
+					if(data.color != null) spr.color = CoolUtil.colorFromString(data.color);
 					
 					for (varName in ['alpha', 'angle'])
 					{
@@ -395,7 +397,7 @@ class StageData {
 
 				// Texture atlases, on the stages of V-Slice mods (see VSliceConvert.convertProp())
 				case 'atlas':
-					if(!ignoreFilters && !validateVisibility(data.filters)) continue;
+					if(!ignoreFilters && data.filters != null && !validateVisibility(data.filters)) continue;
 
 					var prop:funkin.play.stage.StageProp = new funkin.play.stage.StageProp();
 					prop.setPosition(data.x, data.y);
@@ -460,10 +462,9 @@ class StageData {
 
 	public static function validateVisibility(filters:LoadFilters)
 	{
-		if((filters & STORY_MODE) == STORY_MODE)
-			if(!PlayState.isStoryMode) return false;
-		else if((filters & FREEPLAY) == FREEPLAY)
-			if(PlayState.isStoryMode) return false;
+		// (with both or none of them, it's for the two)
+		var story:Bool = (filters & STORY_MODE) == STORY_MODE;
+		if(story != ((filters & FREEPLAY) == FREEPLAY) && story != PlayState.isStoryMode) return false;
 
 		return ((ClientPrefs.data.lowQuality && (filters & LOW_QUALITY) == LOW_QUALITY) ||
 			(!ClientPrefs.data.lowQuality && (filters & HIGH_QUALITY) == HIGH_QUALITY));

@@ -149,7 +149,7 @@ class WeekData {
 					var path:String = directory + daWeek + '.json';
 					if(FileSystem.exists(path))
 					{
-						addWeek(daWeek, path, directories[i], i, originalLength);
+						addWeek(daWeek, path, directories[i], i, originalLength, isStoryMode);
 					}
 				}
 
@@ -158,7 +158,7 @@ class WeekData {
 					var path = haxe.io.Path.join([directory, file]);
 					if (!FileSystem.isDirectory(path) && file.endsWith('.json'))
 					{
-						addWeek(file.substr(0, file.length - 5), path, directories[i], i, originalLength);
+						addWeek(file.substr(0, file.length - 5), path, directories[i], i, originalLength, isStoryMode);
 					}
 				}
 			}
@@ -188,7 +188,7 @@ class WeekData {
 	}
 	#end
 
-	private static function addWeek(weekToCheck:String, path:String, directory:String, i:Int, originalLength:Int)
+	private static function addWeek(weekToCheck:String, path:String, directory:String, i:Int, originalLength:Int, isStoryMode:Null<Bool>)
 	{
 		if(!weeksLoaded.exists(weekToCheck))
 		{
@@ -202,7 +202,7 @@ class WeekData {
 					weekFile.folder = directory.substring(Paths.mods().length, directory.length-1);
 					#end
 				}
-				if((PlayState.isStoryMode && !weekFile.hideStoryMode) || (!PlayState.isStoryMode && !weekFile.hideFreeplay))
+				if(isStoryMode == null || (isStoryMode && !weekFile.hideStoryMode) || (!isStoryMode && !weekFile.hideFreeplay))
 				{
 					weeksLoaded.set(weekToCheck, weekFile);
 					weeksList.push(weekToCheck);
@@ -224,9 +224,36 @@ class WeekData {
 		#end
 
 		if(rawJson != null && rawJson.length > 0) {
-			return cast tjson.TJSON.parse(rawJson);
+			// (a file with a mistake in it leaves its week out, instead of every menu that reads the weeks)
+			try
+			{
+				var week:Dynamic = tjson.TJSON.parse(rawJson);
+				if(week != null && Std.isOfType(week.songs, Array)) return cast fillBlanks(week);
+				trace('"$path" is not a week');
+			}
+			catch(e:Dynamic) trace('Could not read the week "$path": $e');
 		}
 		return null;
+	}
+
+	/**
+	 * What the menus need of a week that its file may not have: they stopped working for every week when one had a song with no color
+	 * or was locked with no `weekBefore`.
+	 */
+	public static function fillBlanks(week:Dynamic):Dynamic
+	{
+		var songs:Array<Dynamic> = week.songs;
+		week.songs = [for (song in songs) if(Std.isOfType(song, Array) && song[0] != null) song];
+		for (song in (week.songs:Array<Dynamic>))
+		{
+			song[0] = Std.string(song[0]);
+			if(song[1] == null) song[1] = 'face';
+			if(!Std.isOfType(song[2], Array) || song[2].length < 3) song[2] = [146, 113, 253];
+		}
+		if(!Std.isOfType(week.weekCharacters, Array)) week.weekCharacters = [];
+		while(week.weekCharacters.length < 3) week.weekCharacters.push('');
+		if(week.weekBefore == null) week.weekBefore = '';
+		return week;
 	}
 
 	//   FUNCTIONS YOU WILL PROBABLY NEVER NEED TO USE

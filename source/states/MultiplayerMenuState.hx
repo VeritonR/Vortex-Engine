@@ -56,6 +56,8 @@ class MultiplayerMenuState extends MusicBeatState
     public static var testSong:String = null;
     // Test runs: a mod offered by the host is taken right away ("--onlineaccept")
     public static var testAcceptMods:Bool = false;
+    /** What's answered then: "yes", "noscripts" or "no" ("--onlineaccept=noscripts"). */
+    public static var testAnswer:String = 'yes';
     public static var testDifficulty:String = null;
     public static var testRole:String = 'bf';
     public static var testIntro:Bool = false; //(test runs skip the lights' intro unless "--onlineintro")

@@ -221,7 +221,14 @@ class PsychUIInputText extends FlxSpriteGroup
 			return;
 		}
 
-		static final ignored:Array<FlxKey> = [SHIFT, CONTROL, ESCAPE];
+		// (let go of when the frame ends: the screens leave on ESCAPE when no field is selected, and this one was for the field)
+		if(flxKey == ESCAPE)
+		{
+			FlxG.signals.postUpdate.addOnce(function() if(focusOn == this) focusOn = null);
+			return;
+		}
+
+		static final ignored:Array<FlxKey> = [SHIFT, CONTROL];
 		if(ignored.contains(flxKey)) return;
 
 		var lastAccent = _nextAccent;
@@ -355,9 +362,6 @@ class PsychUIInputText extends FlxSpriteGroup
 
 				_typeLetter(charCode);
 				_nextAccent = NONE;
-
-			case ESCAPE:
-				focusOn = null;
 
 			case ENTER:
 				onPressEnter(e);

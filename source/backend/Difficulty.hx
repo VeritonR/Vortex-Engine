@@ -30,20 +30,10 @@ class Difficulty
 		var diffStr:String = week.difficulties;
 		if(diffStr != null && diffStr.length > 0)
 		{
-			var diffs:Array<String> = diffStr.trim().split(',');
-			var i:Int = diffs.length - 1;
-			while (i > 0)
-			{
-				if(diffs[i] != null)
-				{
-					diffs[i] = diffs[i].trim();
-					if(diffs[i].length < 1) diffs.remove(diffs[i]);
-				}
-				--i;
-			}
-
-			if(diffs.length > 0 && diffs[0].length > 0)
-				list = diffs;
+			// (a comma at the start left the list of the week before)
+			var diffs:Array<String> = [for (diff in diffStr.split(',')) if(diff.trim().length > 0) diff.trim()];
+			if(diffs.length > 0) list = diffs;
+			else resetList();
 		}
 		else resetList();
 	}

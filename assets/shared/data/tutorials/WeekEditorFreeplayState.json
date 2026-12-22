@@ -1,0 +1,8 @@
+{
+	"button": "top-center",
+	"steps": [
+		{"text": "The songs of the week, the way Freeplay shows them. Pick one with the arrow keys, the wheel or a click."},
+		{"text": "The song's name, its icon and the color of the background. \"Color from Icon\" picks a color that goes with it, and Paste Color takes one like #9271FD too.", "target": "UI_box"},
+		{"text": "Move Up and Move Down (or Page Up and Page Down) change the order of the songs, here and on Story Mode.", "target": "UI_box"}
+	]
+}

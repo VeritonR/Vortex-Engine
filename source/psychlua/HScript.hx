@@ -719,6 +719,37 @@ class CustomInterp extends hxc.FlowInterp
 	}
 
 	/**
+	 * The variables made at the top of the file, by their names: only the functions of the script know them once it was run (for
+	 * backend.MenuLayout, which places what they have).
+	 */
+	public var topLocals(default, null):Map<String, {r:Dynamic}> = [];
+	var executing:Bool = false;
+
+	override public function execute(e:crowplexus.hscript.Expr):Dynamic
+	{
+		executing = true;
+		try
+		{
+			var result:Dynamic = super.execute(e);
+			executing = false;
+			return result;
+		}
+		catch(error:Dynamic)
+		{
+			executing = false;
+			throw error;
+		}
+	}
+
+	override function restore(old:Int):Void
+	{
+		// (the last time it goes back to nothing while the file runs is the end of the file)
+		if(executing && old == 0)
+			topLocals = [for (made in declared) if(locals.get(made.n) != null) made.n => cast locals.get(made.n)];
+		super.restore(old);
+	}
+
+	/**
 	 * A function a script makes without a name and gives to the game (`animation.finishCallback = function(name) {...}`, a tween's
 	 * or a timer's end) is called by the game later, outside of the script: an error in it went up to the game and closed it. It's
 	 * told like the script's other errors instead, and the script goes on.

@@ -2,6 +2,8 @@ package states;
 
 import backend.NetworkManager;
 import backend.OnlineChat;
+import backend.TouchControls;
+import backend.TouchControls.TouchMenus;
 import backend.ModTransfer;
 import backend.OnlineGuard;
 import backend.OnlineSkin;
@@ -28,7 +30,9 @@ import objects.VideoSprite;
  *  - "ROOM_STATE|song|mod folder|difficulty|side|skin|skin's folder|ready": what a player has picked ("" song: none), sent as it changes
  *  - "ROOM_TIMER|seconds" (the host): the time to pick started
  *  - "ROOM_SETTINGS|condition" (the host): how the match is won
- *  - "ROOM_DRAW|whose|song|folder|difficulty|host's side|condition" (the host): what was drawn ("host", "join" or "random")
+ *  - "ROOM_DRAW|whose|song|folder|difficulty|host's side|condition|round" (the host): what was drawn ("host", "join" or "random")
+ *  - "ROOM_DRAWN|round" (the other one): that draw got there. What came before it was about the last round, called off: the host doesn't
+ *    take it for this one's (games that don't say "rounds" in their HELLO don't send it)
  *  - "ROOM_SONG_READY": the one whose song it is has seen the other has it (or sent it, see ModTransfer)
  *  - then the skins (see OnlineSkin), and "ROOM_SKINS_READY" from the one who joined: the host opens the song ("LOADSONG")
  */
@@ -65,6 +69,12 @@ class OnlineRoomState extends MusicBeatState
 	var songWeeks:Array<String> = [];
 	var songFolders:Array<String> = [];
 	var songIcons:Array<String> = [];
+	var songLabels:Array<String> = [];
+	var songIndex:Map<String, Int> = [];
+	var drawTimer:FlxTimer;
+	#if sys
+	var completed:sys.thread.Deque<Void->Void> = new sys.thread.Deque();
+	#end
 	var cursor:Int = 0;
 	var cursorDifficulty:Int = 0;
 	var rows:Array<{text:Alphabet, icon:HealthIcon}> = [];
@@ -104,9 +114,17 @@ class OnlineRoomState extends MusicBeatState
 	var hostManifest:Array<String> = null;
 	var syncFiles:{send:Array<String>, remove:Array<String>} = null;
 	var comparingFiles:Bool = false;
-	var pendingOffer:{folder:String, bytes:Float, files:Int, ?changed:Array<String>, ?removed:Array<String>} = null;
+	var pendingOffer:ModOffer = null;
+	var offerInfo:{folder:String, scripts:Int, scriptBytes:Float, paths:Array<String>} = null;
+	var checkingOffer:Bool = false;
+	var installing:Bool = false;
+	// (the host) the draws are counted, and this one's answer didn't come yet
+	static var round:Int = 0;
+	var waitingEcho:Bool = false;
 	var skinsStarted:Bool = false;
 	var skinTime:Float = 0;
+	var skinTotalTime:Float = 0;
+	var skinMoved:Float = 0;
 	var mySkinFiles:Array<String> = null;
 	var mySkinDone:Bool = false;
 	var theirSkinDone:Bool = false;
@@ -133,6 +151,14 @@ class OnlineRoomState extends MusicBeatState
 	var noticeTime:Float = 0;
 	var transferBg:FlxSprite;
 	var transferText:FlxText;
+	static inline var OFFER_BUTTON:Int = 240;
+	static inline var OFFER_LINES:Int = 12;
+	var offerButtons:Array<{bg:FlxSprite, label:FlxText, action:String}> = [];
+	var offerAction:String = null; //(a button touched)
+	var offerFocus:Int = 0;
+	var offerFiles:Array<String> = null; //(the list of files being looked at)
+	var offerLine:Int = 0;
+	var offerArmed:Bool = false;
 	var prefsBg:FlxSprite;
 	var prefsText:FlxText;
 	var showingPrefs:Bool = false;
@@ -315,6 +341,13 @@ class OnlineRoomState extends MusicBeatState
 		add(transferBg);
 		transferText = text(transferBg.x + 20, transferBg.y + 20, transferBg.width - 40, 24, FlxColor.WHITE, CENTER);
 		transferText.visible = false;
+		for (i in 0...4) {
+			var bg = new FlxSprite().makeGraphic(OFFER_BUTTON, 68, FlxColor.WHITE);
+			add(bg);
+			var label = text(0, 0, OFFER_BUTTON, 22, FlxColor.WHITE, CENTER);
+			bg.visible = label.visible = false;
+			offerButtons.push({bg: bg, label: label, action: null});
+		}
 
 		prefsBg = new FlxSprite().makeGraphic(560, 330, 0xE01C0A30);
 		prefsBg.screenCenter();
@@ -447,6 +480,13 @@ class OnlineRoomState extends MusicBeatState
 	// ==========================================================================================
 
 	function loadSongs() {
+		// Preserve the selection by identity if installing a mod changes the order.
+		var selected = mySong < 0 ? null : songList[mySong];
+		var selectedFolder = mySong < 0 ? null : songFolders[mySong];
+		var current = songList[cursor];
+		var currentFolder = songFolders[cursor];
+		var seen:Map<String, Int> = [];
+		songIndex = [];
 		songList = [];
 		songWeeks = [];
 		songFolders = [];
@@ -460,7 +500,10 @@ class OnlineRoomState extends MusicBeatState
 			if (week == null || week.songs == null) continue;
 			for (song in week.songs) {
 				var name:String = song[0];
-				if (songList.contains(name)) continue;
+				var id = songKey(name, week.folder);
+				if (songIndex.exists(id)) continue;
+				songIndex.set(id, songList.length);
+				seen.set(name, seen.exists(name) ? 2 : 1);
 				songList.push(name);
 				songWeeks.push(WeekData.weeksList[i]);
 				songFolders.push(week.folder != null ? week.folder : '');
@@ -475,21 +518,33 @@ class OnlineRoomState extends MusicBeatState
 			songWeeks = [''];
 			songFolders = [''];
 			songIcons = ['dad'];
+			songIndex.set(songKey('Bopeebo', ''), 0);
+		}
+		songLabels = [for (i => title in songList)
+			seen.get(title) == 2 ? title + ' (' + (songFolders[i] == '' ? 'Psych' : songFolders[i]) + ')' : title];
+		if (current != null) {
+			cursor = findSong(current, currentFolder);
+			if (cursor < 0) cursor = 0;
+			mySong = selected == null ? -1 : findSong(selected, selectedFolder);
+			moveCursor(0, false);
 		}
 	}
 
 	// The song of the list with that name, the one of that mod's folder if there's more than one. -1 if it's not here
-	function findSong(songName:String, folder:String):Int {
-		var found:Int = -1;
-		for (i in 0...songList.length) {
-			if (songList[i] != songName) continue;
-			if (folder == null || folder.length < 1 || songFolders[i] == folder) return i;
-			if (found < 0) found = i;
-		}
-		return found;
+	static inline function songKey(name:String, folder:String):String {
+		return (folder == null ? '' : folder) + '|' + name;
 	}
 
-	// The difficulties of the week of a song of the list (in `Difficulty.list`)
+	function findSong(songName:String, folder:String):Int {
+		if (folder != null) {
+			var index = songIndex.get(songKey(songName, folder));
+			return index == null ? -1 : index;
+		}
+		// Older games omitted the folder. Only an unambiguous title can be used.
+		var index = songList.indexOf(songName);
+		return index == songList.lastIndexOf(songName) ? index : -1;
+	}
+
 	function selectWeekOf(index:Int) {
 		var week:WeekData = (songWeeks[index] != null && songWeeks[index].length > 0) ? WeekData.weeksLoaded.get(songWeeks[index]) : null;
 		#if MODS_ALLOWED
@@ -547,9 +602,9 @@ class OnlineRoomState extends MusicBeatState
 			var shown:Bool = index >= 0 && index < songList.length;
 			row.text.visible = row.icon.visible = shown;
 			if (!shown) continue;
-			if (row.text.text != songList[index]) {
+			if (row.text.text != songLabels[index]) {
 				row.text.setScale(1);
-				row.text.text = songList[index];
+				row.text.text = songLabels[index];
 			}
 			var natural:Float = row.text.width / row.text.scaleX;
 			row.text.setScale(Math.min(0.6, (COLUMN_WIDTH - 110) / Math.max(1, natural)));
@@ -559,7 +614,7 @@ class OnlineRoomState extends MusicBeatState
 			row.icon.updateHitbox();
 			row.icon.centerOffsets(); //(HealthIcon's own offsets are for its place on the health bar)
 			var picked:Bool = (index == mySong);
-			var theirs:Bool = (theirSong != null && songList[index] == theirSong);
+			var theirs:Bool = (theirSong != null && songList[index] == theirSong && songFolders[index] == theirFolder);
 			row.text.color = picked ? 0xFFFFE08A : (theirs ? 0xFF8AE8FF : FlxColor.WHITE);
 		}
 		var diffName:String = Difficulty.list[cursorDifficulty];
@@ -859,9 +914,20 @@ class OnlineRoomState extends MusicBeatState
 			return;
 		}
 
+		#if sys
+		var publish = completed.pop(false);
+		while (publish != null) {
+			publish();
+			publish = completed.pop(false);
+		}
+		#end
 		for (msg in NetworkManager.getNewMessages()) handleMessage(msg);
 		var loadMsg:String = NetworkManager.takePendingLoadSong();
-		if (loadMsg != null && !NetworkManager.isHost) loadFromHost(loadMsg);
+		if (loadMsg != null && !NetworkManager.isHost) {
+			// (called off here while it was on its way: the host is told, or it would wait in the song)
+			if (drawn != null) loadFromHost(loadMsg);
+			else NetworkManager.send("LOAD_FAILED|" + loadMsg.split("|")[1]);
+		}
 
 		if (phase == 'choosing' && timerRunning) {
 			timeLeft -= elapsed;
@@ -882,10 +948,18 @@ class OnlineRoomState extends MusicBeatState
 		if (subState != null || OnlineChat.typing) return;
 
 		if (pendingOffer != null) {
+			// Do not reuse the input that closed another prompt or selected the song.
+			if (!offerArmed && !MultiplayerMenuState.testAcceptMods) {
+				offerArmed = true;
+				offerAction = null;
+				return;
+			}
 			answerOffer();
 			return;
 		}
 
+		offerArmed = false;
+		offerAction = null;
 		if (FlxG.keys.justPressed.P) {
 			showingPrefs = !showingPrefs;
 			FlxG.sound.play(Paths.sound(showingPrefs ? 'scrollMenu' : 'cancelMenu'));
@@ -946,10 +1020,22 @@ class OnlineRoomState extends MusicBeatState
 	// The other player's messages
 	// ==========================================================================================
 
+	// (names that come from the other player, to show or to look for: no real one is longer)
+	static inline function short(value:String):String
+		return value.length > 200 ? value.substr(0, 200) : value;
+
 	function handleMessage(msg:String) {
 		var data:Array<String> = msg.split("|");
 		if (NetworkManager.testLog && (data[0].startsWith("ROOM_") || data[0].startsWith("SKIN_") || data[0].startsWith("HAS_")))
 			NetworkManager.log('room got ' + (msg.length > 120 ? msg.substr(0, 120) + '...' : msg) + ' (' + phase + ')');
+		if (waitingEcho) {
+			if (data[0] == "ROOM_DRAWN" && data[1] == Std.string(round)) waitingEcho = false;
+			else if (data[0] == "ROOM_SONG_READY" || data[0] == "ROOM_SKINS_READY" || data[0] == "LOAD_FAILED" || data[0].startsWith("SKIN_")
+				|| data[0].startsWith("HAS_") || data[0].startsWith("MOD_")) {
+				NetworkManager.log('of the last round: ' + data[0]);
+				return;
+			}
+		}
 		switch (data[0]) {
 			case "ROOM_HELLO":
 				lastState = null;
@@ -963,11 +1049,12 @@ class OnlineRoomState extends MusicBeatState
 				if (data.length < 8) return;
 				var firstTime:Bool = !theirHere;
 				theirHere = true;
-				theirSong = data[1].length > 0 ? data[1] : null;
-				theirFolder = data[2];
-				theirDifficulty = data[3];
+				theirSong = data[1].length > 0 ? short(data[1]) : null;
+				theirFolder = short(data[2]);
+				theirDifficulty = short(data[3]);
 				theirSide = (data[4] == 'dad') ? 'dad' : 'bf';
 				theirSkin = (data[5].length > 0) ? {id: data[5], folder: data[6]} : null;
+				if (!OnlineSkin.validId(theirSkin) || (!OnlineSkin.isBase(theirSkin.folder) && !ModTransfer.validFolder(theirSkin.folder))) theirSkin = null;
 				theirReady = (data[7] == '1');
 				refreshSlots();
 				refreshRows();
@@ -978,21 +1065,24 @@ class OnlineRoomState extends MusicBeatState
 			case "ROOM_TIMER" if (!NetworkManager.isHost):
 				var seconds:Null<Int> = Std.parseInt(data[1]);
 				if (seconds != null) {
-					timeLeft = seconds;
+					timeLeft = FlxMath.bound(seconds, 0, CHOOSING_TIME);
 					timerRunning = true;
 				}
 			case "ROOM_SETTINGS" if (!NetworkManager.isHost):
 				winCondition = NetworkManager.validCondition(data[1]);
 				NetworkManager.winCondition = winCondition;
-			case "ROOM_DRAW" if (!NetworkManager.isHost && data.length >= 7):
-				showDraw({whose: data[1], song: data[2], folder: data[3], difficulty: data[4], hostRole: (data[5] == 'dad') ? 'dad' : 'bf',
+			case "ROOM_DRAW" if (!NetworkManager.isHost && phase != "intro" && data.length >= 7):
+				// (the host called the last round off while this game was still on it)
+				if (phase != "choosing") dropRound();
+				if (data.length > 7) NetworkManager.send("ROOM_DRAWN|" + data[7]);
+				showDraw({whose: data[1], song: short(data[2]), folder: short(data[3]), difficulty: short(data[4]), hostRole: (data[5] == 'dad') ? 'dad' : 'bf',
 					condition: NetworkManager.validCondition(data[6])});
 			case "ROOM_SONG_READY":
 				if (phase == 'draw') songReadyCame = true;
 				else if (!songSender && phase == 'preparing') startSkins();
 			case "ROOM_SKINS_READY" if (NetworkManager.isHost):
 				otherSkinsReady = true;
-			case "LOAD_FAILED":
+			case "LOAD_FAILED" if (drawn != null):
 				showNotice(t('room_load_failed', "{1} couldn't open the song.", [NetworkManager.opponentNickname]));
 				newRound();
 			case "SKIN_OFFER", "SKIN_NONE", "SKIN_WANT", "SKIN_DONE", "SKIN_FAILED", "SKIN_OK", "SKIN_SKIP":
@@ -1035,18 +1125,21 @@ class OnlineRoomState extends MusicBeatState
 		var result = {whose: picked.whose, song: picked.song, folder: picked.folder, difficulty: picked.difficulty, hostRole: hostRole, condition: winCondition};
 		NetworkManager.log('drew ' + result.song + ' (' + result.difficulty + ') of ' + result.whose + ', the host plays ' + hostRole);
 		NetworkManager.send("ROOM_DRAW|" + result.whose + "|" + clean(result.song) + "|" + clean(result.folder) + "|" + clean(result.difficulty) + "|"
-			+ hostRole + "|" + winCondition);
+			+ hostRole + "|" + winCondition + "|" + (++round));
+		waitingEcho = NetworkManager.opponentCan('rounds');
 		showDraw(result);
 	}
 
 	// Both: the two songs go by in the middle, and stop on the one drawn
 	function showDraw(result:{whose:String, song:String, folder:String, difficulty:String, hostRole:String, condition:String}) {
+		cancelDraw();
 		phase = 'draw';
 		drawn = result;
+		songSender = (drawn.whose == 'join') ? !NetworkManager.isHost : NetworkManager.isHost;
 		timerRunning = false;
 		// (what the other one says about the skins can come before the draw is over here: it's kept from now on)
 		skinsStarted = false;
-		skinTime = 0;
+		skinTime = skinTotalTime = 0;
 		mySkinDone = false;
 		theirSkinDone = false;
 		otherSkinsReady = false;
@@ -1065,6 +1158,7 @@ class OnlineRoomState extends MusicBeatState
 		var spins:Int = (NetworkManager.testLog) ? 1 : 14;
 		var step:Int = 0;
 		function spin() {
+			if (drawn != result || phase != 'draw' || FlxG.state != this) return;
 			step++;
 			if (step >= spins) {
 				var who:String = switch (result.whose) {
@@ -1075,24 +1169,65 @@ class OnlineRoomState extends MusicBeatState
 				showCenter(result.song.toUpperCase() + '\n' + result.difficulty.toUpperCase() + '\n\n' + who);
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				FlxG.camera.flash(0x66FFFFFF, 0.4);
-				new FlxTimer().start(NetworkManager.testLog ? 0.2 : 1.6, function(_) startPreparing());
+				drawTimer = new FlxTimer().start(NetworkManager.testLog ? 0.2 : 1.6, function(_) {
+					if (drawn == result && phase == 'draw' && FlxG.state == this) startPreparing();
+				});
 				return;
 			}
 			showCenter(t('room_drawing', 'DRAWING...') + '\n\n' + names[step % names.length].toUpperCase());
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.7);
-			new FlxTimer().start(0.06 + step * 0.012, function(_) spin());
+			drawTimer = new FlxTimer().start(0.06 + step * 0.012, function(_) spin());
 		}
 		spin();
 		refreshTexts();
 	}
 
 	// The round didn't go on (the song couldn't be opened...): picking again
-	function newRound() {
-		phase = 'choosing';
+	function cancelDraw() {
+		if (drawTimer != null) drawTimer.cancel();
+		drawTimer = null;
+	}
+
+	override public function destroy():Void {
+		cancelIncoming();
+		cancelDraw();
+		drawn = null;
+		super.destroy();
+	}
+
+	// Nothing of a mod or a skin goes or comes anymore
+	function cancelIncoming() {
+		#if sys
+		ModTransfer.cancelReceiving();
+		OnlineSkin.cancelReceiving();
+		ModTransfer.cancelSending();
+		NetworkManager.cancelFiles();
+		#end
+	}
+
+	function dropRound() {
+		closeOffer();
+		cancelIncoming();
+		cancelDraw();
 		drawn = null;
 		transferStage = null;
-		pendingOffer = null;
+		comparingFiles = false;
 		skinsStarted = false;
+	}
+
+	function closeOffer() {
+		pendingOffer = null;
+		offerInfo = null;
+		checkingOffer = false;
+		offerAction = null;
+		offerFocus = 0;
+		offerFiles = null;
+		offerArmed = false;
+	}
+
+	function newRound() {
+		dropRound();
+		phase = 'choosing';
 		myReady = false;
 		showCenter(null);
 		lastState = null;
@@ -1106,9 +1241,9 @@ class OnlineRoomState extends MusicBeatState
 	// ==========================================================================================
 
 	function startPreparing() {
+		if (drawn == null || phase != 'draw') return;
 		phase = 'preparing';
 		// (whose song it is sees if the other one has it; a song at random is the host's)
-		songSender = (drawn.whose == 'join') ? !NetworkManager.isHost : NetworkManager.isHost;
 		showCenter(drawn.song.toUpperCase() + '\n' + drawn.difficulty.toUpperCase() + '\n\n' + t('room_preparing', 'Getting the match ready...'));
 		if (!songSender) {
 			if (songReadyCame) startSkins();
@@ -1127,11 +1262,16 @@ class OnlineRoomState extends MusicBeatState
 			var song:String = drawn.song;
 			#if sys
 			// (with the MD5 of the mod's files that change how it's played: the other one says if theirs are the same, see OnlineGuard)
+			var round = drawn;
 			sys.thread.Thread.create(function() {
-				var list:Array<String> = OnlineGuard.manifest(folder);
-				hostManifest = list;
-				transferTime = 0;
-				NetworkManager.send("HAS_SONG|" + song + "|" + folder + "|" + OnlineGuard.digest(list));
+				var list = OnlineGuard.manifest(folder);
+				var digest = OnlineGuard.digest(list);
+				completed.add(function() {
+					if (drawn != round || transferStage != "checking") return;
+					hostManifest = list;
+					transferTime = 0;
+					NetworkManager.send("HAS_SONG|" + clean(song) + "|" + clean(folder) + "|" + digest);
+				});
 			});
 			#else
 			NetworkManager.send("HAS_SONG|" + song + "|" + folder);
@@ -1151,8 +1291,20 @@ class OnlineRoomState extends MusicBeatState
 	function updatePreparing(elapsed:Float) {
 		if (!skinsStarted) return;
 		skinTime += elapsed;
+		skinTotalTime += elapsed;
+		#if sys
+		// (files going slowly aren't a game that doesn't answer)
+		if (skinMoved != OnlineSkin.moved) {
+			skinMoved = OnlineSkin.moved;
+			if (skinTotalTime < 240) skinTime = 0;
+		}
+		#end
 		// (a game that doesn't answer about the skins: the match goes on with the songs' own characters)
 		if (skinTime > 45) {
+			#if sys
+			if (!theirSkinDone) OnlineSkin.cancelReceiving();
+			if (!mySkinDone) NetworkManager.cancelFiles();
+			#end
 			mySkinDone = true;
 			theirSkinDone = true;
 		}
@@ -1183,50 +1335,78 @@ class OnlineRoomState extends MusicBeatState
 			NetworkManager.send("SKIN_OFFER|" + clean(mySkin.id) + "|" + clean(mySkin.folder) + "|0");
 			return;
 		}
-		mySkinFiles = OnlineSkin.filesOf(mySkin);
-		var manifest = OnlineSkin.manifest(mySkin.folder, mySkinFiles);
-		if (mySkinFiles.length < 1 || manifest.bytes > OnlineSkin.MAX_BYTES) {
-			NetworkManager.log('the skin ' + mySkin.id + ' is not sent (' + mySkinFiles.length + ' files, ' + manifest.bytes + ' bytes)');
-			NetworkManager.send("SKIN_NONE");
-			return;
-		}
-		NetworkManager.log('offering the skin ' + mySkin.id + ': ' + mySkinFiles.join(', '));
-		NetworkManager.send("SKIN_OFFER|" + clean(mySkin.id) + "|" + clean(mySkin.folder) + "|" + Std.int(manifest.bytes) + "|" + manifest.lines.join("|"));
+		// Creating the character needs Flixel. Reading its files does not.
+		var skin = mySkin;
+		var files = OnlineSkin.filesOf(skin);
+		var round = drawn;
+		sys.thread.Thread.create(function() {
+			var manifest = OnlineSkin.manifest(skin.folder, files);
+			completed.add(function() {
+				if (drawn != round || mySkinDone || !skinsStarted) return;
+				if (files.length < 1 || manifest.lines.length != files.length || manifest.bytes > OnlineSkin.MAX_BYTES) {
+					NetworkManager.send("SKIN_NONE");
+					return;
+				}
+				mySkinFiles = files;
+				NetworkManager.log('offering the skin ' + skin.id + ': ' + files.join(', '));
+				NetworkManager.send("SKIN_OFFER|" + clean(skin.id) + "|" + clean(skin.folder) + "|" + Std.int(manifest.bytes) + "|" + manifest.lines.join("|"));
+			});
+		});
 		#else
 		NetworkManager.send("SKIN_NONE");
 		#end
 	}
 
 	function skinMessage(data:Array<String>) {
+		if (drawn == null) return;
 		switch (data[0]) {
 			// the other player's skin
 			case "SKIN_NONE":
 				theirSkinForMatch = null;
 				theirSkinDone = true;
 				NetworkManager.send("SKIN_OK");
-			case "SKIN_OFFER" if (data.length >= 4):
+			case "SKIN_OFFER" if (!theirSkinDone && theirOfferedSkin == null && data.length >= 4):
 				var offered:SkinChoice = {id: data[1], folder: data[2]};
 				theirOfferedSkin = offered;
 				#if sys
 				var bytes:Null<Float> = Std.parseFloat(data[3]);
 				var lines:Array<String> = data.slice(4);
-				if (OnlineSkin.isBase(offered.folder) || OnlineSkin.haveSame(offered.folder, lines)) {
-					// (here too: read from this computer's own copy)
+				if (!OnlineSkin.validId(offered)) {
+					theirSkinDone = true;
+					NetworkManager.send("SKIN_SKIP");
+				} else if (OnlineSkin.isBase(offered.folder)) {
 					theirSkinForMatch = offered;
 					theirSkinDone = true;
 					NetworkManager.send("SKIN_OK");
-				} else if (bytes == null || Math.isNaN(bytes) || bytes > OnlineSkin.MAX_BYTES || !OnlineSkin.startReceiving()) {
+				} else if (!Math.isFinite(bytes) || bytes < 0 || bytes > OnlineSkin.MAX_BYTES
+					|| !ModTransfer.validFolder(offered.folder) || lines.length == 0 || lines.length > backend.IncomingFiles.MAX_FILES) {
 					theirSkinDone = true;
 					NetworkManager.send("SKIN_SKIP");
 				} else {
-					NetworkManager.log('asking for the skin ' + offered.id + ' (' + lines.length + ' files)');
-					NetworkManager.send("SKIN_WANT");
+					var round = drawn;
+					sys.thread.Thread.create(function() {
+						var same = OnlineSkin.haveSame(offered.folder, lines);
+						completed.add(function() {
+							if (drawn != round || theirOfferedSkin != offered || theirSkinDone) return;
+							if (same) {
+								theirSkinForMatch = offered;
+								theirSkinDone = true;
+								NetworkManager.send("SKIN_OK");
+							} else if (OnlineSkin.startReceiving(bytes, lines)) {
+								NetworkManager.log('asking for the skin ' + offered.id + ' (' + lines.length + ' files)');
+								NetworkManager.send("SKIN_WANT");
+							} else {
+								theirSkinDone = true;
+								NetworkManager.send("SKIN_SKIP");
+							}
+						});
+					});
 				}
 				#else
 				theirSkinDone = true;
 				NetworkManager.send("SKIN_SKIP");
 				#end
-			case "SKIN_DONE":
+			case "SKIN_DONE" if (!theirSkinDone):
 				#if sys
 				if (theirOfferedSkin != null && OnlineSkin.finishReceiving()) {
 					theirSkinForMatch = {id: theirOfferedSkin.id, folder: OnlineSkin.RECEIVED};
@@ -1236,7 +1416,7 @@ class OnlineRoomState extends MusicBeatState
 				#end
 				theirSkinDone = true;
 			case "SKIN_FAILED":
-				#if sys OnlineSkin.closeFile(); #end
+				#if sys OnlineSkin.cancelReceiving(); #end
 				theirSkinDone = true;
 				NetworkManager.send("SKIN_SKIP");
 
@@ -1261,24 +1441,24 @@ class OnlineRoomState extends MusicBeatState
 
 	// The host opens the song drawn, and asks the other player to
 	function startMatchNow() {
-		loadSongs(); //(a mod the other player sent is in the list now)
 		var index:Int = findSong(drawn.song, drawn.folder);
 		if (index < 0) {
+			NetworkManager.send("LOAD_FAILED|" + clean(drawn.song));
 			showNotice(t('cant_open_mod', "Couldn't open \"{1}\" (is the mod installed?)", [drawn.song]));
 			newRound();
 			return;
 		}
 		selectWeekOf(index);
-		var diffIndex:Int = 0;
+		var diffIndex:Int = -1;
 		for (i in 0...Difficulty.list.length)
 			if (Difficulty.list[i].toLowerCase() == drawn.difficulty.toLowerCase()) diffIndex = i;
-		var diffName:String = Difficulty.list[diffIndex];
+		var diffName:String = diffIndex < 0 ? null : Difficulty.list[diffIndex];
 		var result = drawn;
 		NetworkManager.winCondition = result.condition;
 		setMatchSkins(result.hostRole);
 		if (forceLoadSong(index, diffIndex, (result.hostRole == 'dad'), function() {
 			NetworkManager.log('asking for ' + result.song + ' (' + diffName + '), won by ' + result.condition);
-			NetworkManager.sendLoadSong(result.song, diffIndex, result.hostRole, diffName, songFolders[index], result.condition);
+			NetworkManager.sendLoadSong(result.song, diffIndex, result.hostRole, diffName, songFolders[index], result.condition, PlayState.SONG.vslice == null ? null : clean(PlayState.SONG.vslice.variation));
 		})) {
 			FlxG.sound.play(Paths.sound('confirmMenu'));
 		} else {
@@ -1291,25 +1471,26 @@ class OnlineRoomState extends MusicBeatState
 	// The one who joined: the host opened the song ("LOADSONG|song|difficulty|host's side|difficulty's name|folder|condition")
 	function loadFromHost(loadMsg:String) {
 		var data:Array<String> = loadMsg.split("|");
+		if (data.length < 4) return;
 		var songName:String = data[1];
 		var difficulty:Null<Int> = Std.parseInt(data[2]);
 		var hostRole:String = (data[3] == 'dad') ? 'dad' : 'bf';
 		var diffName:String = (data.length > 4) ? data[4] : "";
-		var folder:String = (data.length > 5) ? data[5] : "";
+		var folder:String = (data.length > 5) ? data[5] : null;
 		NetworkManager.winCondition = NetworkManager.validCondition((data.length > 6) ? data[6] : null);
 
-		loadSongs();
 		var index:Int = findSong(songName, folder);
 		if (index > -1) selectWeekOf(index);
-		else Difficulty.loadFromWeek();
 		// (the host's difficulty by its name: the number could be another one here)
-		if (diffName.length > 0)
+		if (diffName.length > 0) {
+			difficulty = -1;
 			for (i in 0...Difficulty.list.length)
 				if (Difficulty.list[i].toLowerCase() == diffName.toLowerCase()) { difficulty = i; break; }
+		}
 		if (difficulty == null) difficulty = 0;
 
 		setMatchSkins(hostRole);
-		if (index < 0 || !forceLoadSong(index, difficulty, hostRole == 'bf')) {
+		if (index < 0 || !forceLoadSong(index, difficulty, hostRole == 'bf', null, data.length > 7 ? data[7] : null)) {
 			NetworkManager.send("LOAD_FAILED|" + songName);
 			showNotice(t('cant_open_mod', "Couldn't open \"{1}\" (is the mod installed?)", [songName]));
 			FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -1321,19 +1502,36 @@ class OnlineRoomState extends MusicBeatState
 	 * Opens a song of the list, the way the Freeplay menu does. False if its chart couldn't be read (nothing happens then).
 	 * `onLoaded` is called once the chart was read, right before going to the song.
 	 */
-	function forceLoadSong(index:Int, diffIndex:Int, playAsOpponent:Bool, ?onLoaded:Void->Void):Bool {
+	function forceLoadSong(index:Int, diffIndex:Int, playAsOpponent:Bool, ?onLoaded:Void->Void, ?variation:String):Bool {
 		var songName:String = songList[index];
 		selectWeekOf(index);
 
 		var formatSong = Paths.formatToSongPath(songName);
+		if (diffIndex < 0 || diffIndex >= Difficulty.list.length) return false;
+		#if MODS_ALLOWED
+		var vslice = backend.PolymodCompat.isPolymod(Mods.currentModDirectory);
+		#else
+		var vslice = false;
+		#end
 		var poops:String = Highscore.formatSong(formatSong, diffIndex);
+		#if MODS_ALLOWED
+		var previous = backend.PolymodCompat.playlistVariation;
+		backend.PolymodCompat.playlistVariation = variation;
+		#end
+		var loaded = false;
 		try {
-			Song.loadFromJson(poops, formatSong);
+			loaded = Song.loadFromJson(poops, formatSong) != null;
 		} catch (e:Dynamic) {
-			try { Song.loadFromJson(formatSong, formatSong); }
-			catch (e2:Dynamic) { trace('Multiplayer: could not load "$songName": $e2'); return false; }
+			// Legacy Psych packs sometimes ship just one unlabelled chart.
+			if (!vslice && poops != formatSong && !FileSystem.exists(Paths.json('$formatSong/$poops')))
+				try loaded = Song.loadFromJson(formatSong, formatSong) != null catch (_:Dynamic) {}
 		}
-		if (PlayState.SONG == null) return false;
+		#if MODS_ALLOWED
+		backend.PolymodCompat.playlistVariation = previous;
+		#end
+		if (!loaded) return false;
+		var info:Dynamic = PlayState.SONG.vslice;
+		if (variation != null && variation != '' && (info == null || info.variation != variation)) return false;
 
 		if (onLoaded != null) onLoaded();
 
@@ -1362,9 +1560,8 @@ class OnlineRoomState extends MusicBeatState
 		var data:Array<String> = msg.split("|");
 		switch (data[0]) {
 			// the one whose song it isn't
-			case "HAS_SONG" if (!songSender):
-				var folder:String = (data.length > 2) ? data[2] : "";
-				loadSongs();
+			case "HAS_SONG" if (!songSender && drawn != null && !skinsStarted && data.length >= 2 && data[1] == clean(drawn.song) && (data.length < 3 || data[2] == clean(drawn.folder))):
+				var folder:String = (data.length > 2) ? data[2] : null;
 				if (findSong(data[1], folder) < 0)
 					NetworkManager.send("HAS_SONG_MISSING|" + folder + "|" + (ModTransfer.isDisabled(folder) ? "1" : "0"));
 				#if sys
@@ -1372,41 +1569,73 @@ class OnlineRoomState extends MusicBeatState
 					// the MD5 of their files: the same here, or which files are here (the other one works out what's different)
 					var theirDigest:String = data[3];
 					NetworkManager.send("HAS_SONG_CHECKING");
+					var round = drawn;
 					sys.thread.Thread.create(function() {
-						var list:Array<String> = OnlineGuard.manifest(folder);
-						if (OnlineGuard.digest(list) == theirDigest) NetworkManager.send("HAS_SONG_OK");
-						else NetworkManager.send("HAS_SONG_DIFFERENT|" + folder + (list.length > 0 ? "|" + list.join("|") : ""));
+						var list = OnlineGuard.manifest(folder);
+						var reply = OnlineGuard.digest(list) == theirDigest ? "HAS_SONG_OK"
+							: "HAS_SONG_DIFFERENT|" + folder + (list.length > 0 ? "|" + list.join("|") : "");
+						completed.add(function() {
+							if (round != null && drawn == round && !skinsStarted) NetworkManager.send(reply);
+						});
 					});
 				}
 				#end
 				else NetworkManager.send("HAS_SONG_OK");
-			case "MOD_SYNC_OFFER" if (!songSender):
+			case "MOD_OFFER_INFO" if (!songSender && drawn != null && data.length >= 4 && data[1] == drawn.folder):
+				var scripts:Null<Int> = Std.parseInt(data[2]);
+				var scriptBytes:Float = Std.parseFloat(data[3]);
+				if (scripts != null && scripts >= 0 && Math.isFinite(scriptBytes) && scriptBytes >= 0)
+					offerInfo = {folder: data[1], scripts: scripts, scriptBytes: scriptBytes, paths: data.slice(4)};
+			case "MOD_SYNC_OFFER" if (!songSender && pendingOffer == null && !checkingOffer && !ModTransfer.receiving && drawn != null && !skinsStarted):
 				// "MOD_SYNC_OFFER|folder|bytes|how many to change|paths to change...|paths to take away..."
-				var bytes:Null<Float> = Std.parseFloat(data[2]);
-				var count:Null<Int> = Std.parseInt(data[3]);
-				if (!ModTransfer.validFolder(data[1]) || count == null || count < 0) { NetworkManager.send("MOD_SYNC_DECLINE"); return; }
+				var bytes:Float = data.length > 2 ? Std.parseFloat(data[2]) : Math.NaN;
+				var count:Null<Int> = data.length > 3 ? Std.parseInt(data[3]) : null;
+				if (drawn.folder != data[1] || !ModTransfer.validFolder(data[1]) || count == null || count < 0 || count > data.length - 4
+					|| !Math.isFinite(bytes) || bytes < 0 || bytes > ModTransfer.MAX_BYTES || data.length - 4 > 100000) { NetworkManager.send("MOD_SYNC_DECLINE"); return; }
 				var paths:Array<String> = data.slice(4);
-				pendingOffer = {folder: data[1], bytes: (bytes == null || Math.isNaN(bytes)) ? 0 : bytes, files: paths.length,
-					changed: paths.slice(0, count), removed: paths.slice(count)};
-				FlxG.sound.play(Paths.sound('scrollMenu'));
-			case "MOD_OFFER" if (!songSender):
-				var bytes:Null<Float> = Std.parseFloat(data[2]);
-				var files:Null<Int> = Std.parseInt(data[3]);
-				if (!ModTransfer.validFolder(data[1])) { NetworkManager.send("MOD_DECLINE"); return; }
-				pendingOffer = {folder: data[1], bytes: (bytes == null || Math.isNaN(bytes)) ? 0 : bytes, files: (files != null) ? files : 0};
-				FlxG.sound.play(Paths.sound('scrollMenu'));
-			case "MOD_DONE" if (!songSender):
+				openOffer({folder: data[1], bytes: bytes, files: paths.length, changed: paths.slice(0, count), removed: paths.slice(count)});
+			case "MOD_OFFER" if (!songSender && pendingOffer == null && !checkingOffer && !ModTransfer.receiving && drawn != null && !skinsStarted):
+				var bytes:Float = data.length > 2 ? Std.parseFloat(data[2]) : Math.NaN;
+				var files:Null<Int> = data.length > 3 ? Std.parseInt(data[3]) : null;
+				if (drawn.folder != data[1] || !ModTransfer.validFolder(data[1]) || !Math.isFinite(bytes) || bytes > ModTransfer.MAX_BYTES || files == null
+					|| (bytes < 0 ? (bytes != -1 || files != 0 #if sys || !ModTransfer.isDisabled(data[1]) #end) : (files < 1 || files > 100000))) {
+					NetworkManager.send("MOD_DECLINE");
+					return;
+				}
+				openOffer({folder: data[1], bytes: bytes, files: files});
+			case "MOD_DONE" if (!songSender && ModTransfer.receiving):
 				#if sys
-				if (ModTransfer.finishReceiving()) {
-					NetworkManager.send("MOD_INSTALLED|" + data[1]);
-					FlxG.sound.play(Paths.sound('confirmMenu'));
-					loadSongs(); //(with the mod's songs)
-				} else {
-					NetworkManager.send("MOD_FAILED|" + data[1]);
+				// (moving thousands of files takes a moment on a phone: away from the game)
+				var install = ModTransfer.takeReceived(data[1]);
+				var folder:String = drawn != null ? drawn.folder : data[1];
+				var current = drawn;
+				function failed() {
+					if (drawn != current || current == null) return;
+					NetworkManager.send("MOD_FAILED|" + folder);
+					newRound();
 					showNotice(t('mod_failed', "The mod couldn't be saved."));
 				}
+				if (install == null) {
+					failed();
+					return;
+				}
+				installing = true;
+				sys.thread.Thread.create(function() {
+					var placed = install.place();
+					completed.add(function() {
+						installing = false;
+						if (!placed || !ModTransfer.activate(install)) {
+							failed();
+							return;
+						}
+						loadSongs(); //(with the mod's songs)
+						if (drawn != current) return;
+						NetworkManager.send("MOD_INSTALLED|" + folder);
+						FlxG.sound.play(Paths.sound('confirmMenu'));
+					});
+				});
 				#end
-			case "MOD_FAILED" if (!songSender):
+			case "MOD_FAILED" if (!songSender && drawn != null && data[1] == drawn.folder):
 				#if sys ModTransfer.cancelReceiving(); #end
 				showNotice(t('mod_failed', "The mod couldn't be saved."));
 				newRound();
@@ -1427,15 +1656,12 @@ class OnlineRoomState extends MusicBeatState
 				NetworkManager.log('the files of ' + transferFolder + ' are not the same: ' + syncFiles.send.join(', ') + ' / ' + syncFiles.remove.join(', '));
 				transferStage = "syncOffered";
 				transferTime = 0;
-				var bytes:Float = 0;
-				#if sys
-				for (file in syncFiles.send) try bytes += sys.FileSystem.stat(Paths.mods(transferFolder) + '/' + file).size catch (e:Dynamic) {}
-				#end
-				NetworkManager.send("MOD_SYNC_OFFER|" + transferFolder + "|" + Std.int(bytes) + "|" + syncFiles.send.length + "|" + syncFiles.send.concat(syncFiles.remove).join("|"));
+				#if sys ModTransfer.offerFiles(transferFolder, syncFiles.send, syncFiles.remove); #end
 			case "MOD_SYNC_ACCEPT" if (transferStage == "syncOffered" && syncFiles != null):
 				transferStage = "sending";
-				#if sys ModTransfer.sendFiles(transferFolder, syncFiles.send); #end
-			case "MOD_SYNC_DECLINE":
+				#if sys ModTransfer.sendFiles(transferFolder, syncFiles.send, data[2] != "noscripts"); #end
+				if (data[2] == "noscripts") showNotice(t('mod_no_scripts', "{1} is playing without your mod's scripts.", [NetworkManager.opponentNickname]));
+			case "MOD_SYNC_DECLINE" if (transferStage == "syncOffered"):
 				transferStage = null;
 				showNotice(t('mod_sync_declined', "{1} didn't take your files.\nThe match only starts when both have the same files of the mod.", [NetworkManager.opponentNickname]));
 				newRound();
@@ -1449,15 +1675,16 @@ class OnlineRoomState extends MusicBeatState
 				#end
 			case "MOD_ACCEPT" if (transferStage == "offered"):
 				transferStage = "sending";
-				#if sys ModTransfer.sendMod(transferFolder); #end
-			case "MOD_DECLINE":
+				#if sys ModTransfer.sendFiles(transferFolder, null, data[2] != "noscripts"); #end
+				if (data[2] == "noscripts") showNotice(t('mod_no_scripts', "{1} is playing without your mod's scripts.", [NetworkManager.opponentNickname]));
+			case "MOD_DECLINE" if (transferStage == "offered"):
 				transferStage = null;
 				showNotice(t('mod_declined', "{1} didn't want the mod.", [NetworkManager.opponentNickname]));
 				newRound();
-			case "MOD_INSTALLED" if (transferStage != null):
+			case "MOD_INSTALLED" if ((transferStage == "sending" || transferStage == "offered") && data[1] == transferFolder):
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				songReady();
-			case "MOD_FAILED":
+			case "MOD_FAILED" if (transferStage != null && data[1] == transferFolder):
 				transferStage = null;
 				showNotice(t('mod_failed_other', "{1} couldn't save the mod.", [NetworkManager.opponentNickname]));
 				newRound();
@@ -1465,39 +1692,208 @@ class OnlineRoomState extends MusicBeatState
 		}
 	}
 
-	// The one whose song it isn't, while an offer is open: ENTER takes it, ESC doesn't
+	// What the other player offers, to be answered: what it would do here is seen first (on a thread: a file at a time)
+	function openOffer(offer:ModOffer) {
+		var info = (offerInfo != null && offerInfo.folder == offer.folder) ? offerInfo : null;
+		offerInfo = null;
+		var decline:String = offer.changed != null ? "MOD_SYNC_DECLINE" : "MOD_DECLINE";
+		var paths:Array<String> = offer.changed != null ? offer.changed.concat(offer.removed) : (info != null && info.paths.length > 0 ? info.paths : null);
+		if (paths != null) {
+			var valid:Bool = paths.length == offer.files;
+			for (path in paths)
+				if (ModTransfer.safePath(path) == null) valid = false;
+			// (what it says it's sending isn't what it's sending, or it goes out of the mod's folder)
+			if (!valid) {
+				NetworkManager.send(decline);
+				newRound();
+				showNotice(t('mod_failed', "The mod couldn't be saved."));
+				return;
+			}
+			offer.paths = paths;
+			offer.scripts = paths.filter(ModTransfer.isScript).length;
+		} else if (info != null) offer.scripts = info.scripts;
+		// (a game that said how much of it is scripts can send it without them)
+		if (info != null && info.scriptBytes <= offer.bytes) offer.scriptBytes = info.scriptBytes;
+		else offer.scriptBytes = -1;
+
+		#if sys
+		checkingOffer = true;
+		var current = drawn;
+		sys.thread.Thread.create(function() {
+			var isNew:Map<String, Bool> = [];
+			if (offer.changed != null)
+				for (path in offer.changed) if (!sys.FileSystem.exists(Paths.mods(offer.folder) + '/' + path)) isNew.set(path, true);
+			var noRoom:Bool = offer.bytes > 0 && ModTransfer.lacksSpace(offer.bytes);
+			completed.add(function() {
+				if (drawn != current || !checkingOffer) return;
+				checkingOffer = false;
+				offer.isNew = isNew;
+				offer.noRoom = noRoom;
+				offerFocus = 0;
+				pendingOffer = offer;
+				FlxG.sound.play(Paths.sound('scrollMenu'));
+				NetworkManager.log('offered ' + offer.folder + ': ' + offerActions().join(' '));
+			});
+		});
+		#end
+	}
+
+	// The buttons of what's on the screen. The first one is the one ENTER presses: nothing is taken without choosing it
+	function offerActions():Array<String> {
+		if (offerFiles != null) return (offerFiles.length > OFFER_LINES) ? ['back', 'up', 'down'] : ['back'];
+		var actions:Array<String> = ['no'];
+		if (pendingOffer.paths != null) actions.push('files');
+		if (pendingOffer.noRoom) return actions;
+		if (pendingOffer.scripts > 0 && pendingOffer.scriptBytes >= 0) actions.push('noscripts');
+		actions.push('yes');
+		return actions;
+	}
+
+	function offerLabel(action:String):String {
+		return switch (action) {
+			case 'no': t('offer_no', 'Decline');
+			case 'files': t('offer_files', 'See files');
+			case 'noscripts': t('offer_noscripts', 'Without scripts');
+			case 'up': t('offer_up', 'Up');
+			case 'down': t('offer_down', 'Down');
+			case 'back': t('offer_back', 'Back');
+			default: (pendingOffer.bytes < 0) ? t('offer_enable', 'Turn it on') : t('offer_yes', 'Accept');
+		}
+	}
+
+	// The scripts first: they're what matters the most to see
+	function listOffer():Array<String> {
+		var changed:Array<String> = pendingOffer.changed != null ? pendingOffer.changed : pendingOffer.paths;
+		var lines:Array<{script:Bool, line:String}> = [];
+		function addAll(paths:Array<String>, sign:String->String)
+			for (path in paths) {
+				var script:Bool = ModTransfer.isScript(path);
+				var name:String = path.length > 58 ? '...' + path.substr(path.length - 55) : path;
+				lines.push({script: script, line: sign(path) + ' ' + name + (script ? ' [script]' : '')});
+			}
+		addAll(changed, path -> (pendingOffer.changed == null || pendingOffer.isNew.exists(path)) ? '+' : '~');
+		if (pendingOffer.removed != null) addAll(pendingOffer.removed, _ -> '-');
+		return [for (l in lines) if (l.script) l.line].concat([for (l in lines) if (!l.script) l.line]);
+	}
+
+	// A background tap must never turn into the menu's generic "accept".
+	@:keep public function onTouchTap(x:Float, y:Float):Bool {
+		if (pendingOffer == null) return false;
+		for (button in offerButtons)
+			if (offerArmed && button.bg.visible && TouchMenus.under(button.bg, x, y)) offerAction = button.action;
+		return true;
+	}
+
 	function answerOffer() {
-		if (FlxG.keys.justPressed.ENTER || MultiplayerMenuState.testAcceptMods) {
-			var offer = pendingOffer;
-			pendingOffer = null;
-			FlxG.sound.play(Paths.sound('confirmMenu'));
-			#if sys
-			if (offer.changed != null) {
-				// only some files of a mod that's here (the ones here go to "mods_backup")
-				if (ModTransfer.startSync(offer.folder, offer.bytes, offer.removed)) NetworkManager.send("MOD_SYNC_ACCEPT|" + offer.folder);
-				else {
-					NetworkManager.send("MOD_SYNC_DECLINE");
-					showNotice(t('mod_failed', "The mod couldn't be saved."));
-					newRound();
-				}
-			} else if (offer.bytes < 0) {
-				// already there, turned off
-				ModTransfer.enable(offer.folder);
+		var action:String = offerAction;
+		offerAction = null;
+		if (action == null && TouchControls.menuClick(this))
+			for (button in offerButtons)
+				if (button.bg.visible && FlxG.mouse.overlaps(button.bg)) action = button.action;
+
+		var actions:Array<String> = offerActions();
+		offerFocus = Std.int(FlxMath.bound(offerFocus, 0, actions.length - 1));
+		if (action == null) {
+			var move:Int = (controls.UI_RIGHT_P ? 1 : 0) - (controls.UI_LEFT_P ? 1 : 0);
+			if (move != 0 && actions.length > 1) {
+				offerFocus = FlxMath.wrap(offerFocus + move, 0, actions.length - 1);
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+			}
+			if (offerFiles != null) {
+				if (controls.UI_UP_P || FlxG.mouse.wheel > 0) moveFiles(-3);
+				if (controls.UI_DOWN_P || FlxG.mouse.wheel < 0) moveFiles(3);
+			}
+			if (controls.BACK) action = (offerFiles != null) ? 'back' : 'no';
+			else if (controls.ACCEPT) action = actions[offerFocus];
+			else if (MultiplayerMenuState.testAcceptMods) action = actions.contains(MultiplayerMenuState.testAnswer) ? MultiplayerMenuState.testAnswer : (actions.contains('yes') ? 'yes' : 'no');
+		}
+		switch (action) {
+			case null:
+			case 'files':
+				offerFiles = listOffer();
+				offerLine = offerFocus = 0;
+				FlxG.sound.play(Paths.sound('scrollMenu'));
+			case 'back':
+				offerFiles = null;
+				offerFocus = 0;
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+			case 'up': moveFiles(-OFFER_LINES);
+			case 'down': moveFiles(OFFER_LINES);
+			case 'no':
+				NetworkManager.send(pendingOffer.changed != null ? "MOD_SYNC_DECLINE" : "MOD_DECLINE");
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				newRound();
+			default: takeOffer(action != 'noscripts');
+		}
+	}
+
+	function moveFiles(change:Int)
+		offerLine = Std.int(FlxMath.bound(offerLine + change, 0, Math.max(0, offerFiles.length - OFFER_LINES)));
+
+	function takeOffer(scripts:Bool) {
+		var offer = pendingOffer;
+		closeOffer();
+		FlxG.sound.play(Paths.sound('confirmMenu'));
+		#if sys
+		var bytes:Float = offer.bytes - (scripts ? 0 : offer.scriptBytes);
+		var extra:String = scripts ? "" : "|noscripts";
+		function taken(paths:Array<String>):Array<String>
+			return (scripts || paths == null) ? paths : paths.filter(path -> !ModTransfer.isScript(path));
+
+		if (offer.changed != null) {
+			// only some files of a mod that's here (the ones here go to "mods_backup")
+			if (ModTransfer.startSync(offer.folder, bytes, taken(offer.removed), taken(offer.changed))) {
+				NetworkManager.send("MOD_SYNC_ACCEPT|" + offer.folder + extra);
+				return;
+			}
+			NetworkManager.send("MOD_SYNC_DECLINE");
+		} else if (offer.bytes < 0) {
+			// already there, turned off
+			var enabled:Bool = true;
+			try ModTransfer.enable(offer.folder) catch (_:Dynamic) enabled = false;
+			if (enabled) {
 				loadSongs();
 				NetworkManager.send("MOD_INSTALLED|" + offer.folder);
-			} else if (ModTransfer.startReceiving(offer.folder, offer.bytes)) NetworkManager.send("MOD_ACCEPT|" + offer.folder);
-			else {
-				NetworkManager.send("MOD_DECLINE");
-				showNotice(t('mod_failed', "The mod couldn't be saved."));
-				newRound();
+				return;
 			}
-			#end
-		} else if (FlxG.keys.justPressed.ESCAPE || FlxG.keys.justPressed.BACKSPACE) {
-			NetworkManager.send(pendingOffer.changed != null ? "MOD_SYNC_DECLINE" : "MOD_DECLINE");
-			pendingOffer = null;
-			FlxG.sound.play(Paths.sound('cancelMenu'));
-			newRound();
+			NetworkManager.send("MOD_FAILED|" + offer.folder);
+		} else {
+			// (if it said there are none, none comes)
+			var noScripts:Bool = !scripts || offer.scripts == 0;
+			if (ModTransfer.startReceiving(offer.folder, bytes, offer.files - (scripts ? 0 : offer.scripts), taken(offer.paths), noScripts)) {
+				NetworkManager.send("MOD_ACCEPT|" + offer.folder + extra);
+				return;
+			}
+			NetworkManager.send("MOD_DECLINE");
 		}
+		showNotice(t('mod_failed', "The mod couldn't be saved."));
+		newRound();
+		#end
+	}
+
+	function offerText():String {
+		var offer = pendingOffer;
+		if (offerFiles != null) {
+			var last:Int = Std.int(Math.min(offerFiles.length, offerLine + OFFER_LINES));
+			return t('offer_list', "+ new   ~ replaced   - taken out   ({1} to {2} of {3})", [offerLine + 1, last, offerFiles.length])
+				+ '\n\n' + offerFiles.slice(offerLine, last).join('\n');
+		}
+		if (offer.bytes < 0) return t('mod_enable_offer', "To play this song you need the mod \"{1}\", which you have turned off.", [offer.folder]);
+
+		var text:String;
+		if (offer.changed != null) {
+			var added:Int = Lambda.count(offer.isNew);
+			text = t('mod_sync_offer', "Your copy of the mod \"{1}\" isn't the same as {2}'s.\nTo take theirs: {3} new files, {4} replaced and {5} taken out ({6} MB).\nYours are kept in \"mods_backup\".",
+				[offer.folder, NetworkManager.opponentNickname, added, offer.changed.length - added, offer.removed.length, megabytes(offer.bytes)]);
+		} else text = t('mod_offer', "{1} wants to send you the mod \"{2}\" to play this song:\n{3} files, {4} MB.",
+			[NetworkManager.opponentNickname, offer.folder, offer.files, megabytes(offer.bytes)]);
+
+		if (offer.noRoom) return text + '\n\n' + t('offer_no_room', "There isn't enough free space on this device.");
+		text += '\n\n';
+		if (offer.scripts == null) text += t('offer_maybe_scripts', "Mods can have scripts, which run on your device: only take them from people you trust.");
+		else if (offer.scripts > 0) text += t('offer_scripts', "Scripts among the files: {1}. They run on your device: only take them from people you trust.", [offer.scripts]);
+		else text += t('offer_no_scripts', "None of the files is a script.");
+		return text;
 	}
 
 	static function megabytes(bytes:Float):String
@@ -1505,15 +1901,10 @@ class OnlineRoomState extends MusicBeatState
 
 	function updateTransferText(elapsed:Float) {
 		var text:String = null;
-		if (pendingOffer != null && pendingOffer.changed != null) {
-			var all:Array<String> = pendingOffer.changed.concat(pendingOffer.removed);
-			text = t('mod_sync_offer', "Your copy of the mod \"{1}\" isn't the same as {2}'s:\n{3} files are different (charts, scripts or data).\nThe match only starts with the same files. Only take them from people you trust.\n\n{4}\n\nENTER: take {2}'s files (yours are kept in \"mods_backup\") | ESC: no",
-				[pendingOffer.folder, NetworkManager.opponentNickname, all.length, OnlineGuard.shortList(all, 5)]);
-		} else if (pendingOffer != null) {
-			text = (pendingOffer.bytes < 0)
-				? t('mod_enable_offer', "To play this song you need the mod \"{1}\", which you have turned off.\n\nENTER: turn it on | ESC: no", [pendingOffer.folder])
-				: t('mod_offer', "{1} wants to send you the mod \"{2}\" ({3} MB, {4} files) to play this song.\nMods can have scripts: only take them from people you trust.\n\nENTER: accept | ESC: decline",
-					[NetworkManager.opponentNickname, pendingOffer.folder, megabytes(pendingOffer.bytes), pendingOffer.files]);
+		if (pendingOffer != null) {
+			text = offerText();
+		} else if (installing) {
+			text = t('mod_saving', "Saving the mod...");
 		} else if (ModTransfer.receiving) {
 			var percent:Int = (ModTransfer.expectedBytes > 0) ? Std.int(Math.min(100, ModTransfer.receivedBytes / ModTransfer.expectedBytes * 100)) : 0;
 			text = t('mod_receiving', "Receiving the mod \"{1}\"... {2}%\n({3} / {4} MB)", [ModTransfer.receivingFolder, percent, megabytes(ModTransfer.receivedBytes), megabytes(ModTransfer.expectedBytes)]);
@@ -1523,8 +1914,12 @@ class OnlineRoomState extends MusicBeatState
 				case "checking":
 					text = comparingFiles ? t('mod_comparing', "Comparing the mod's files with {1}'s...", [NetworkManager.opponentNickname])
 						: t('mod_checking', "Checking if {1} has the song...", [NetworkManager.opponentNickname]);
-					// (a game that doesn't answer: the song is opened like before. Comparing the files of a big mod can take longer)
-					if (transferTime > (comparingFiles ? 60 : 8) #if sys && hostManifest != null #end) songReady();
+					if (transferTime > (comparingFiles ? 60 : 8) #if sys && hostManifest != null #end) {
+						NetworkManager.send("LOAD_FAILED|" + clean(drawn.song));
+						showNotice(t('room_compare_timeout', "File comparison timed out. Please try again."));
+						newRound();
+						return;
+					}
 				case "syncOffered":
 					text = t('mod_sync_waiting', "{1}'s copy of the mod \"{2}\" isn't the same as yours ({3} files).\nWaiting for them to take your files...",
 						[NetworkManager.opponentNickname, transferFolder, syncFiles.send.length + syncFiles.remove.length]);
@@ -1540,10 +1935,41 @@ class OnlineRoomState extends MusicBeatState
 		} else if (skinsStarted && phase == 'preparing' && (!mySkinDone || !theirSkinDone)) {
 			text = t('room_skins', 'Sending the skins...');
 		}
-		transferBg.visible = transferText.visible = (text != null);
+		var prompt = pendingOffer != null;
+		if (prompt) {
+			showingPrefs = prefsBg.visible = prefsText.visible = false;
+		}
+		transferBg.visible = transferText.visible = text != null;
+		var actions:Array<String> = prompt ? offerActions() : null;
+		for (i => button in offerButtons) {
+			var shown:Bool = prompt && i < actions.length;
+			button.bg.visible = button.label.visible = shown;
+			if (!shown) continue;
+			button.action = actions[i];
+			button.bg.x = FlxG.width / 2 + (i - actions.length / 2) * (OFFER_BUTTON + 16) + 8;
+			button.label.x = button.bg.x;
+			var name:String = offerLabel(button.action);
+			if (button.label.text != name) button.label.text = name;
+			var color:FlxColor = switch (button.action) {
+				case 'no': 0xFF572742;
+				case 'yes': 0xFF185046;
+				case 'noscripts': 0xFF1F4A66;
+				default: 0xFF3A2F5C;
+			}
+			// (the one ENTER presses is lit)
+			button.bg.color = (i == offerFocus) ? FlxColor.interpolate(color, FlxColor.WHITE, 0.3) : color;
+		}
 		if (text != null && transferText.text != text) {
 			transferText.text = text;
-			transferText.y = transferBg.y + (transferBg.height - transferText.height) / 2;
+			var height = Math.max(150, transferText.height + (prompt ? 130 : 40));
+			transferBg.scale.y = height / transferBg.frameHeight;
+			transferBg.updateHitbox();
+			transferBg.screenCenter();
+			transferText.y = transferBg.y + (height - transferText.height - (prompt ? 90 : 0)) / 2;
+			for (button in offerButtons) {
+				button.bg.y = transferBg.y + height - 90;
+				button.label.y = button.bg.y + (button.bg.height - button.label.height) / 2;
+			}
 		}
 	}
 
@@ -1569,4 +1995,18 @@ class OnlineRoomState extends MusicBeatState
 		text += "\n\n" + t('prefs_close', "P / ESC: close");
 		if (prefsText.text != text) prefsText.text = text;
 	}
+}
+
+/** A mod, or some files of one, the other player offers. */
+private typedef ModOffer = {
+	folder:String,
+	bytes:Float, //(-1: it's here, turned off)
+	files:Int,
+	?changed:Array<String>, //(only for a mod that's here: the files to take, and the ones to take out)
+	?removed:Array<String>,
+	?paths:Array<String>, //(all of them, if the other game said)
+	?scripts:Null<Int>, //(how many are scripts, null if it didn't say)
+	?scriptBytes:Float,
+	?isNew:Map<String, Bool>,
+	?noRoom:Bool
 }

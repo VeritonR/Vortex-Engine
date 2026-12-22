@@ -62,14 +62,14 @@ class OnlineResultsSubstate extends MusicBeatSubstate
 			return (data != null && data.length > index) ? Std.parseInt(data[index]) : null;
 
 		var accuracy:Float = (data != null && data.length > 3) ? Std.parseFloat(data[3]) : -1;
-		if (Math.isNaN(accuracy)) accuracy = -1;
+		if (!Math.isFinite(accuracy)) accuracy = -1;
 		var score:Null<Int> = int(1);
 		var misses:Null<Int> = int(2);
 		return {
 			score: (score != null) ? score : 0,
 			misses: (misses != null) ? misses : 0,
 			accuracy: accuracy,
-			rating: (data != null && data.length > 4) ? data[4] : '',
+			rating: (data != null && data.length > 4) ? NetworkManager.cleanText(data[4], 24) : '',
 			sick: int(5),
 			good: int(6),
 			bad: int(7),

@@ -2,12 +2,45 @@
 
 ## v1.8.2 (Unreleased)
 
+### Online multiplayer
+
+- Songs with the same title now show their mod folders. Both players load the selected folder and difficulty. The host also sends the V-Slice variation to compatible clients.
+- Cancelling a draw now stops its timer and discards pending file comparisons. The room reuses its song list until the installed mods change.
+- Hits and misses on extra keys now reach the other player in charts with more than four lanes per side.
+- Sending a mod or a skin no longer freezes the game of the one who sends it on a slow connection: everything is written away from the game, and the match's messages and the chat go before the files.
+- Mod offers say how many files are new, replaced or taken out and how many are scripts, with a list of them. A mod can be taken **without its scripts**, and the other player is told. Decline, See files, Without scripts and Accept work by touch, mouse, keyboard and controller, and nothing is accepted by default.
+- Programs (`.exe`, `.dll`, `.bat`...) are never sent nor kept. The free space is checked before a mod is accepted, and file counts and sizes before it's installed.
+- If a mod update fails, the original files are put back, also when the game was closed in the middle of it (the next time it opens).
+- A connection the other player is no longer on (a phone that lost its signal) is seen as lost after 40 seconds. Before, the game waited forever.
+- "Waiting for the other player to load..." can be left with BACK (the pause button on phones), and a song the other player no longer waits for sends both back to the room.
+- If the connection falls while the song loads, it's played alone, the player is told, and their own settings come back afterwards.
+- What was still on its way from a round that was called off is no longer taken for the next one's. Cancelling a connection and trying again at once no longer breaks the new try.
+- If the other player died or finished the song right before a pause, that is no longer forgotten when the song goes on.
+
+### Custom menus
+
+- **Menu Layout** editor (7 on the main menu): move, resize, turn or hide the things of a menu with the mouse. It saves a small file in your mod, and no script is needed. PAGE UP and PAGE DOWN go through the menus. The lists of songs, weeks, credits and achievements move as one piece and keep scrolling.
+- Mods can replace more menus with their own: Achievements, Gallery, Character Select, Online and the results screen.
+- Scripts can change what opens over a screen or a song, like the pause menu (`states/PauseSubState.hx`) and the options (`states/OptionsMenu.hx`).
+- **F4**, or holding the back button on a phone, opens the main menu without mods. Before, a mod with a main menu of its own and no Mods button couldn't be turned off from the game.
+- **F5** on a menu reads its files again, so changes show without closing the game.
+- When a custom menu fails, the error is now shown on the menu that opens in its place. `switchState()` also tells the real error of a file.
+- Custom menus receive the values given to `switchState()`, and `onStepHit` and `onBeatHit` follow the music on them.
+- A custom V-Slice Freeplay is no longer skipped when coming back from a song. A custom options screen now opens from the main menu too.
+- `states/ResultsState.hx` now runs on the results screen, as the guide says.
+
 ### Gameplay options
 
 - Notes Direction previews Upscroll and Downscroll with your note skin and colors. The preview fits beside the translated option labels. Notes pass over the receptors, which keep their size during the hit animation.
 
 ### Widescreen
 
+- What mods make the size of the screen (vignettes, flashes, black bars, shader effects, pictures) now covers the whole window during songs, with no change to the mods. Before, the sides were left uncovered. Scripts still see a 1280×720 screen.
+- Videos that cover the screen keep their shape, with black on the sides instead of the stage.
+- Things fixed to the screen on the stage's camera (scroll factor 0), including 3D scenes, are no longer drawn too far to the left.
+- The pause menu and the HUD's fades darken the sides as much as the middle.
+- The Song Credits cards come in from the edge of the window and stop there, instead of being cut where the 1280×720 screen ends. They follow the window when it's resized.
+- With Sustain Wiggle on, what's behind the notes on the HUD (vignettes, bars, Lane Underlay) is no longer cut on the sides.
 - The title screen background now fills wide windows. The opening credits cover both edges even when the window is resized.
 - Resizing the window with Sharpness enabled no longer cuts off the right side of Freeplay when the mouse moves.
 - Fixed a thin line where the menu background met the sides of a wide window or the bottom of a taller one.
@@ -16,6 +49,15 @@
 ### Character Select
 
 - Switching characters briefly pixelates the name card. The selected pixel icon now uses V-Slice's white outline and offset black shadow, including during animated frames.
+
+### Dialogue, Dialogue Portrait and Note Splash editors
+
+- The three have lists of mods and files at the top, and **Save** (CTRL+S) writes straight into the mod. Everything can be undone (CTRL+Z), leaving or opening another file with unsaved changes asks first, and a **File** tab tells what is missing.
+- Dialogue: characters, expressions and sounds are picked from lists, lines can be copied and moved, and **Play from this line** shows the dialogue as the game does.
+- Dialogue Portrait: images and animations are picked from lists. A character with no expressions no longer closes the game.
+- Note Splash: the picked animation stays still over its arrow and can be dragged. **Make the animations from the image** does them all at once, and splashes with only a `.txt` (Psych 0.7) open directly.
+- Fixed in Note Splash: the last frame of a list of frames was lost, a new image took the size of the one before, moving one splash could move all of them, and the volume keys you chose were replaced when leaving.
+- In songs, incomplete dialogue and splash files (an empty line, a missing image, no FPS or offsets) no longer close or freeze the game.
 
 ### Character Select editor
 
@@ -54,6 +96,15 @@
 - It opens right away even with hundreds of songs: the lengths are read from the songs' files a little at a time, without loading their audio.
 - The Freeplay tutorials have a step about it.
 
+### Simulate Scripts
+
+- New toggle on **Skip Time**, in the pause menu of the Chart Editor's playtest and of Practice Mode: press CTRL (or ALT, X on a controller, or tap it) to turn **Simulate Scripts** on. Instead of jumping to the time you picked, the game plays the song hidden, in a few seconds, up to it: the steps and beats scripts wait for, their sprites, tweens, timers, sounds and videos, the chart's events and the notes are all done by then. Going back in time works too. Press BACK while it runs to play from where it got to.
+- Scripts can start it with `game.simulateTo(milliseconds)`.
+
+### Resume Countdown
+
+- New option in Options → Vortex Engine: **Resume Countdown** counts "3, 2, 1, GO!" at the song's tempo before the song goes on after a pause. Press BACK while it counts to return to the pause menu. Off by default.
+
 ### Judgement Counter
 
 - New option in Options → Vortex Engine: **Judgement Counter** shows how many Sicks, Goods, Bads and Shits you got so far, and your misses, on the left or the right of the screen during songs. Scripts can hide or move it (`judgementCounter`).
@@ -62,6 +113,41 @@
 
 - **Preview as Opponent**: File → "Preview as Opponent" (or Shift + F12) tests the chart from the opponent's side. You play the opponent's notes, and the player's play by themselves, so a chart meant to be played from either side can be tested on both.
 - The F1 help is now split by what each shortcut is for (moving around, playing, notes, selecting and editing), in two columns, with the shortcuts that were missing (Home, End, Ctrl + 0, Ctrl + Click, Delete) added.
+
+### Extra characters
+
+- Where an extra character stands is now set in the Stage Editor's Extras tab: position, camera and "Behind the main character". The Chart Editor keeps who it is, its strumline and its sections, and "Place it in the Stage Editor" opens the song's stage with it picked. Leaving goes back to the chart.
+- The Stage Editor lists the open chart's extra characters, so their tags no longer have to be typed, and shows each one where the song puts it, behind or in front of the main character. Charts with offsets of their own keep them.
+
+### Stage Editor
+
+- **Save** (or Ctrl + S) writes straight to the mod's stage file, and shows a * while there are changes that weren't saved. **Save As** (Ctrl + Shift + S) asks for another file. The game's own stages always ask where to save.
+- Ctrl + Z and Ctrl + Y undo and redo everything: moves, numbers, colors, animations, new and deleted objects, their order and extra characters' places.
+- The selected object's or character's X and Y are now boxes at the top that can be typed in. The arrow keys keep moving it while they're held.
+- New shortcuts: Delete, Ctrl + D (duplicate), Page Up/Page Down (order) and H (hide an object while working on what's behind it).
+- On the Extras tab, the mouse and the arrow keys move the extra character. Opened from a chart, the editor shows the song's own characters.
+- Squares can be smaller than 50 pixels, and scroll factors and angles can be negative.
+- Fixed: Duplicate squashed the original object, deleting and then undoing crashed the editor, and two objects with the same name crashed it when it opened.
+- Fixed: with more objects than fit on the list, a click could select a different one, and clicking a button also selected the object under it.
+- Fixed: saving threw away what the editor doesn't know about (`danceEvery`, objects from other engines), and an object with a missing image disappeared from the file.
+- Fixed: changing the image of an animated object lost its animations, and editing one moved it to the end of the list.
+- Fixed: the green rectangle of the selected object was out of place when the object had a scale.
+- Changing the stage, Reload and Load Template now ask first when there are unsaved changes, and ESC closes the open window or the help before leaving.
+- Stage objects set to show only in Story Mode or only in Freeplay now follow that.
+
+### Week Editor
+
+- Mod and week lists at the top: no more looking for the file in a window. **Up** and **Down** change the week's place on the menus (`weekList.txt`).
+- **Save** (or Ctrl + S) writes straight to the mod and shows a * while there are changes that weren't saved. A new name makes a new file, and replacing another week asks first. The game's own weeks always ask where to save.
+- Ctrl + Z and Ctrl + Y undo and redo everything, on both screens of the editor.
+- Characters, backgrounds and the week that unlocks this one are picked from lists. The difficulties are shown under the title, and the options no longer cover the characters.
+- New **Check** tab: says what is missing (a chart, the song's audio, a picture, an icon), and warns when the game already has a week with that name or when a week can never be unlocked.
+- On the Freeplay screen, songs can be added, removed, moved, renamed and picked with the mouse. "Color from Icon" picks the background's color, and Paste Color also takes colors like `#9271FD`.
+- Fixed: adding a song before the others gave each song the icon and color of another one.
+- Fixed: icon and color changes left without asking to save, and a file that isn't a week, or has something missing, could crash the editor.
+- Fixed: a new week was called `week1`, a name the game already has, so the mod's week never showed up.
+- A week file with a mistake in it now only leaves that week out, instead of stopping Story Mode and Freeplay.
+- Both screens have a tutorial.
 
 ### Song credits
 
@@ -81,6 +167,7 @@
 
 ### Performance
 
+- GPU Caching now also covers texture atlases, which are often a mod's largest images. On a base game song with five of them, that's 49 MB less RAM.
 - V-Slice songs read the built-in script files and font names during loading. Retries reuse the script text, and changing screens reuses the built-in asset index. External mod scripts still load from disk.
 - Scripts that make a shader again on every frame take much less time. What shaders with the same code share is worked out once, and no internal errors are thrown for each one: about 20 microseconds per shader instead of 175 on a computer. Each shader keeps its own colors and images. It helps V-Slice, Lua and HScript mods without changing them.
 - With the Shaders option off, the shaders scripts make are no longer compiled while the song loads.
@@ -95,6 +182,10 @@
 
 ### Fixes
 
+- With GPU Caching on, or Texture Quality on Half, images that scripts blur, cut, copy, stamp on or recolor no longer disappear or stay the same. Their pixels are read again from the file when a script needs them.
+- The window keeps the size you gave it when a song ends. Some mods put it back to 1280×720 after every song, including songs of other mods. They can still change it during a song.
+- A script that only changed the window's title no longer brings back the window's old size at the end of the song.
+- On phones, images sent to the graphics card again after leaving and returning to the game no longer have red and blue swapped.
 - Compiled V-Slice scripts (`.cppia`) with platform variants (`.windows`, `.desktop`, `.android`, `.mobile`...) load only the one made for this platform, as on V-Slice 0.9. Before, every variant loaded together.
 - Compiled V-Slice scripts made with the V-Slice 0.9 Preview 5 kit now link when they call functions whose number of arguments changed in it (scoring, note styles, sprites with `modId`, waveforms, saving JSON...). Scripts made for 0.8 still link too.
 - A compiled V-Slice script that changed on disk is linked again the next time scripts load, and so are the scripts that use it. One that failed is tried again once it's fixed, without restarting the game. A script made for another script version, or two scripts with the same class, are reported in `hxc_errors.txt`.
@@ -222,6 +313,8 @@
 
 ### Character Editor
 
+- ESC works again after changing something: the question about unsaved changes opened out of sight, and the editor looked frozen. ESC also lets go of a selected text field, on every editor, and changing tabs does too.
+- Moving an animation's offset and adding or removing an animation count as unsaved changes, so leaving asks first. Saving the character clears that.
 - A tab on the left edge of the screen (or Ctrl + F) opens the list of characters, which goes from the top of the screen to the bottom. A field at its top searches by name while you type: UP/DOWN go through what was found and ENTER opens it. The list scrolls with the mouse wheel or by dragging it with the mouse. A drag never picks a character, and a click that stops the list while it is still sliding only stops it. The animation list moved a little to the right to make room for the tab.
 - The lists of characters only show characters that can be opened. The game's list had "pico-player", which has no file, so picking it did nothing.
 

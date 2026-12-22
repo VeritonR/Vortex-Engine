@@ -254,8 +254,9 @@ On the chart editor, the "Extras" tab adds characters besides the opponent, the 
     Tag        the name notes and scripts know it by ("pico2")
     Side       Opponent, Player or Girlfriend: whose notes it can sing, and whose spot it stands next to
     Character  the character file
-    X / Y      offset from its stage position, falling back to the main character of its side
-    Sings every note of its side (duet) / Behind the main character
+    Place it in the Stage Editor   where it stands, its camera and behind or in front of the main character (see below).
+                           With a V-Slice format stage, the chart has an X / Y offset and "Behind the main character" instead
+    Sings every note of its side (duet)
     Receptors of its own   its notes come down receptors of its own instead of its side's (a strumline of its own, like
                            Codename Engine's): "Receptors X" is the left of the first one, "Receptors Y" the top (50 is
                            where the sides' are; with Downscroll it's mirrored), "Seen" hides them. On the player's side
@@ -264,9 +265,9 @@ On the chart editor, the "Extras" tab adds characters besides the opponent, the 
     Player controls all strumlines   for the whole song, on by default. Off ("vortexControlAllStrums": false in the
                            chart): the computer plays the extra characters' own receptors, like the opponent's.
                            Off (the default): its notes come down its side's receptors.
-Stage Editor > Extras stores anchors by tag in a Psych stage. The preview is separate from the chart character.
-    "extraPositions": [{"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20]}]
-The chart offsets are added to the stage position. Set both to zero to use the position as shown.
+Stage Editor > Extras stores where they stand by tag, in a Psych stage. The open chart's extra characters are on its list.
+    "extraPositions": [{"tag": "pico2", "x": 350, "y": 120, "camera": [30, -20], "behind": true}]
+A chart's own "x" and "y" are added to the stage position (the editor shows both together). No "behind": the chart's is used.
 Chart Editor > Section > Extra Section stores "extraSection": "pico2" in that section. Must Hit Sec. picks the player's
 notes when checked, the opponent's otherwise (choosing an extra of the player's or the opponent's side sets it to that
 side). The extra sings the default notes of that side and gets the camera.
@@ -420,6 +421,7 @@ Functions:
     switchState('MainMenuState')   goes to a screen by its name (or one the script made)
     MusicBeatState.switchStateByName('ExtrasState')   opens a native or standalone menu by name
     Standalone menus use create(), update(elapsed) and destroy(). See docs/STATE_SCRIPTS.md, section 12.
+    switchState('ExtrasState', ['page 2'])   the second value is "stateArgs" on that menu
     resetState()
     debugPrint(text, color)        shows a line on the screen (errors of these scripts show up the same way)
     parseJson(text)                reads JSON text (haxe.Json can't be imported by scripts)
@@ -436,6 +438,16 @@ MAIN MENU (states/MainMenuState.hx): its buttons are reached by their names, fro
     }                              // (freeplay goes straight to gallery); online.active = true turns it back on
     A button can be only a picture: images/mainmenu/menu_freeplay.png with no .xml next to it. Selected, it gets a white
     outline, or the picture images/mainmenu/menu_freeplay-selected.png if the mod has one.
+
+MOVING THINGS WITH NO SCRIPT (states/MainMenuState.json, or any screen's name):
+    {"freeplay": {"x": 100, "y": 20}, "credits": {"visible": false}, "vortexVer": {"scale": 1.5, "angle": 5, "alpha": 0.5}}
+    Lists that scroll are one piece, moved from where the screen puts them: {"songList": {"moveX": 40, "moveY": -10}}
+    The Menu Layout editor (7 on the main menu) makes it with the mouse. See docs/STATE_SCRIPTS.md, section 13.
+
+WHAT OPENS OVER A SCREEN OR A SONG (states/PauseSubState.hx, OptionsMenu.hx, GameOverSubstate.hx...):
+    onCreatePost(), onUpdate(elapsed), onUpdatePost(elapsed) and onDestroy(), with that window as "game". Not in online songs.
+
+F5 on a menu reads its files again. F4 (or holding the back button on a phone) opens the engine's main menu without mods.
 
 LOADING SCREEN (states/LoadingState.hx):
     onLoadingProgress(loaded, total, percent)   something more was loaded (percent from 0 to 1)

@@ -110,7 +110,8 @@ class GitarooPause extends MusicBeatState
       }
       else
       {
-        FlxG.switchState(() -> new MainMenuState());
+        // VORTEX ENGINE: the engine's way, which opens the mod's own main menu if it has one
+        backend.MusicBeatState.switchState(new states.MainMenuState());
       }
     }
 

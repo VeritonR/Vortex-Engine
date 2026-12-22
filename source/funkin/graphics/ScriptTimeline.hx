@@ -232,16 +232,10 @@ class ScriptRenderTexture
 		}
 	}
 
-	// (an image that's only on the graphics card, with GPU Caching or Texture Quality, has no pixels to copy: they're read from its file
-	// for it. What the scripts baked was empty)
 	static function paint(part:FlxFrame, onto:BitmapData):BitmapData
 	{
-		var sheet:FlxGraphic = part.parent;
-		var own:BitmapData = sheet.bitmap;
-		@:bypassAccessor sheet.bitmap = backend.Paths.readablePixels(sheet, true);
 		try { part.paint(onto); }
 		catch(e:Dynamic) {}
-		@:bypassAccessor sheet.bitmap = own;
 		return onto;
 	}
 
