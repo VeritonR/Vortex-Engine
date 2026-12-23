@@ -19,14 +19,6 @@ class InterfaceSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
-		#if SEASONAL_THEMES
-		var option:Option = new Option('Holiday Themes',
-			"If checked, the menus change their look on some holidays.",
-			'seasonalThemes',
-			BOOL);
-		addOption(option);
-		#end
-
 		var option:Option = new Option('Hold Note Covers',
 			"If checked, holding a long note makes sparks on its receptor,\nthat burst when it's held to the end.",
 			'holdCovers',

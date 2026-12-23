@@ -22,9 +22,9 @@ import flixel.util.FlxColor;
 #define attributeDarkMode 20
 #define attributeDarkModeFallback 19
 
-#define attributeCaptionColor 34
-#define attributeTextColor 35
-#define attributeBorderColor 36
+#define attributeBorderColor 34
+#define attributeCaptionColor 35
+#define attributeTextColor 36
 
 struct HandleData {
 	DWORD pid = 0;
@@ -52,6 +52,42 @@ void getHandle() {
 		EnumWindows(findByPID, (LPARAM)&data);
 		curHandle = data.handle;
 	}
+}
+
+// The title bar: light or dark, and on Windows 11 its color, its text\'s and the edge\'s (0x00BBGGRR, or -1 for the usual ones)
+static bool vortexColorWindow(bool dark, int caption, int text) {
+	getHandle();
+	if (curHandle == (HWND)0) return false;
+
+	BOOL darkMode = dark ? TRUE : FALSE;
+	bool done = SUCCEEDED(DwmSetWindowAttribute(curHandle, attributeDarkMode, &darkMode, sizeof(darkMode)))
+		|| SUCCEEDED(DwmSetWindowAttribute(curHandle, attributeDarkModeFallback, &darkMode, sizeof(darkMode)));
+
+	COLORREF captionColor = (COLORREF)caption;
+	COLORREF textColor = (COLORREF)text;
+	if (SUCCEEDED(DwmSetWindowAttribute(curHandle, attributeCaptionColor, &captionColor, sizeof(captionColor)))) {
+		DwmSetWindowAttribute(curHandle, attributeTextColor, &textColor, sizeof(textColor));
+		DwmSetWindowAttribute(curHandle, attributeBorderColor, &captionColor, sizeof(captionColor));
+		return true;
+	}
+
+	// (Windows 10 only draws the bar again when the window is used or left)
+	if (done) {
+		BOOL active = (GetForegroundWindow() == curHandle);
+		SendMessage(curHandle, WM_NCACTIVATE, !active, 0);
+		SendMessage(curHandle, WM_NCACTIVATE, active, 0);
+	}
+	return done;
+}
+
+// (colors came with Windows 11, build 22000. GetVersionEx tells programs an older version than the real one)
+static bool vortexTakesColors() {
+	typedef LONG (WINAPI *VersionOf)(OSVERSIONINFOW*);
+	HMODULE system = GetModuleHandleA("ntdll.dll");
+	VersionOf versionOf = system ? (VersionOf)GetProcAddress(system, "RtlGetVersion") : NULL;
+	OSVERSIONINFOW version = {};
+	version.dwOSVersionInfoSize = sizeof(version);
+	return versionOf && versionOf(&version) == 0 && version.dwBuildNumber >= 22000;
 }
 
 ')
@@ -142,6 +178,28 @@ class Native
 		}
 		window.onRestore.add(syncMode, false, 100);
 		window.onMaximize.add(syncMode, false, 100);
+		#end
+	}
+
+	/** Colors the window's title bar and edge. Without colors, they're the usual ones, light or dark. False if it couldn't be done. */
+	public static function colorWindow(dark:Bool, ?caption:FlxColor, ?text:FlxColor):Bool
+	{
+		#if (cpp && windows)
+		var captionColor:Int = (caption != null) ? (caption.blue << 16) | (caption.green << 8) | caption.red : -1;
+		var textColor:Int = (text != null) ? (text.blue << 16) | (text.green << 8) | text.red : -1;
+		return untyped __cpp__('vortexColorWindow({0}, {1}, {2})', dark, captionColor, textColor);
+		#else
+		return false;
+		#end
+	}
+
+	/** If the title bar can have any color (Windows 11), not only be light or dark. */
+	public static function windowTakesColors():Bool
+	{
+		#if (cpp && windows)
+		return untyped __cpp__('vortexTakesColors()');
+		#else
+		return false;
 		#end
 	}
 

@@ -11,7 +11,8 @@
 
 ### Themes
 
-- New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style and Classic BF Skin.
+- New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style, Window Color and Classic BF Skin.
+- **Window Color** (Windows): the title bar and the edge of the window can be dark, black, red, orange, yellow, green, cyan, blue, purple or pink. Windows 10 only has the dark one.
 - **Classic BF Skin**: Boyfriend with his white shirt and red cap in songs, Freeplay, Character Select, the cutscenes and the results screen. Mods with a Boyfriend of their own keep it.
 
 ### Loading screen
@@ -24,6 +25,7 @@
 ### Gameplay fixes
 
 - **Combo Stacking** off takes the last rating and numbers away on each hit again. It did nothing on V-Slice songs when any mod turned on had a script about the ratings.
+- Cameras that a song turns on the beat, pushes a bit to a side or shakes **cover the whole screen**: no black corners or strips. The black bars and cards that a mod keeps right outside of the screen don't show up on the corners, and with Widescreen a turned HUD keeps its sides.
 - **Ghost Notes**: the ghost of a character lit by its stage is see-through and fades, instead of being a second, reddish character that vanished at once. Ghosts of animated atlas characters no longer show their pieces through one another.
 
 ### Online multiplayer

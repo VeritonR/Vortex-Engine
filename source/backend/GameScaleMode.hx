@@ -124,7 +124,11 @@ class GameScaleMode extends RatioScaleMode
 	{
 		if(covered.contains(camera)) return;
 		covered.push(camera);
-		if(!seesWindow(camera)) setViewport(camera, padX, padY, 0, 0);
+		if(!seesWindow(camera))
+		{
+			setViewport(camera, padX, padY, 0, 0);
+			RotatedCameras.cutChanged(camera);
+		}
 	}
 
 	/**

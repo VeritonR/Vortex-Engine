@@ -78,6 +78,10 @@ gave on flixel 5 again (`getScreenPosition()` on the main camera), because Psych
 `backend.ScreenCover` when a song is wider (or taller) than 16:9 with the Widescreen option. What covers the game's 1280x720 is drawn
 covering the window. Without the option, or on a 16:9 window, it's one check and nothing else changes.
 
+`flixel/FlxSprite.hx` also calls `backend.RotatedCameras` while a camera is turned, pushed a bit or shaking, in two places: there, for a
+plain color that reaches the edge of the screen to go on to the corners, and in `isOnScreen()`, for what a script keeps right outside of
+the screen to stay hidden. The rest of the time it's one check too.
+
 ## openfl-9.5.2
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter

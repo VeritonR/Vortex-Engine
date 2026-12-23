@@ -31,12 +31,30 @@ class ThemesSettingsSubState extends BaseOptionsMenu
 			['V-Slice', 'Classic']);
 		addOption(option);
 
+		#if (cpp && windows)
+		var option:Option = new Option('Window Color',
+			"The color of the window's title bar and edge.\nDefault: the usual one of Windows. On Windows 10, there's only Default and Dark.",
+			'windowColor',
+			STRING,
+			backend.WindowColor.choices());
+		option.onChange = backend.WindowColor.apply;
+		addOption(option);
+		#end
+
 		var option:Option = new Option('Classic BF Skin',
 			"If checked, Boyfriend has his white shirt and red cap back on songs, Freeplay,\nCharacter Select and the results. A mod's own Boyfriend doesn't change.",
 			'classicBF',
 			BOOL);
 		option.onChange = backend.ClassicBF.changed;
 		addOption(option);
+
+		#if SEASONAL_THEMES
+		var option:Option = new Option('Holiday Themes',
+			"If checked, the menus change their look on some holidays.",
+			'seasonalThemes',
+			BOOL);
+		addOption(option);
+		#end
 
 		super();
 	}

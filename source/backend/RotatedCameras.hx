@@ -1,15 +1,23 @@
 package backend;
 
 import flixel.FlxCamera;
+import flixel.FlxSprite;
+import flixel.graphics.frames.FlxFrame;
+import flixel.math.FlxMatrix;
+import flixel.math.FlxRect;
 import openfl.geom.Rectangle;
 
 /**
- * Keeps a camera covered while it's turned (`camera.angle`).
+ * Keeps a camera covered while it's turned (`camera.angle`), pushed a bit to a side (`camera.x`) or shaking.
  *
  * Flixel cuts what a camera draws to its own rectangle and only draws what's inside of that rectangle, and the turning happens after
  * that, to the cut picture: the corners of the camera were left empty, showing its background (or the cameras under it).
  * While a camera is turned, the cut and what's drawn grow just enough for the turned picture to still cover all of the camera,
  * what's around the view is shown in the corners instead. It's what scripts like "zCameraFix" did on older versions of flixel.
+ * The same for a camera as big as the game that a script pushes a bit (a sway on the beat) or shakes: it left a side empty.
+ *
+ * What a script keeps right outside of the screen to hide it (the black bars of a cutscene, a card that slides in) stays hidden, and
+ * a plain color that reaches the edge of the screen (those bars once they're in, a flash) goes on to the corner.
  *
  * Also turns what a camera shows by V-Slice's `scrollAngle` (a field flixel doesn't have, see `hxc.FlxSpriteMacro.buildCamera()`):
  * V-Slice's flixel turns the picture inside of the camera's rectangle around its middle, which stays where it is, and draws what's
@@ -20,8 +28,15 @@ class RotatedCameras
 {
 	static var installed:Bool = false;
 
+	// a script can move a camera on purpose too, out of the screen or to share it with another: that isn't filled (part of the screen)
+	static inline final PUSHED:Float = 0.08;
+
+	/** If any camera has the bigger cut on this frame. */
+	public static var active:Bool = false;
+
 	// cameras that have the bigger cut right now, to give them back their own once they aren't turned
 	static var grown:Array<FlxCamera> = [];
+	static var views:Map<FlxCamera, GrownView> = new Map();
 
 	// how far what each of them draws was moved for the bigger cut, until the next frame (OpenFL shows it after flixel is done with
 	// the frame, see `grow()`)
@@ -57,18 +72,26 @@ class RotatedCameras
 			{
 				grown.splice(index, 1);
 				moved.remove(camera);
+				views.remove(camera);
 			}
-			else if(!isTurned(camera))
+			else if(!isTurned(camera) && !isPushed(camera))
 			{
 				grown.splice(index, 1);
-				putBack(camera);
-				@:privateAccess camera.updateScrollRect();
+				// (unless its own cut is already back, with the sides of the window on a wide one)
+				if(isOurs(camera))
+				{
+					putBack(camera);
+					@:privateAccess camera.updateScrollRect();
+				}
+				moved.remove(camera);
+				views.remove(camera);
 			}
 		}
 
 		for (camera in FlxG.cameras.list)
-			if(camera != null && camera.exists && camera.visible && camera.flashSprite != null && isTurned(camera))
+			if(camera != null && camera.exists && camera.visible && camera.flashSprite != null && (isTurned(camera) || isPushed(camera)))
 				grow(camera);
+		active = grown.length > 0;
 
 		for (camera in FlxG.cameras.list)
 			if(camera != null && camera.exists && camera.visible && camera.canvas != null && Math.abs(camera.scrollAngle % 360) > 0.001)
@@ -77,13 +100,16 @@ class RotatedCameras
 
 	static function afterDraw():Void
 	{
-		for (camera in grown.concat(scrolledList))
+		@:privateAccess for (camera in scrolledList)
 		{
-			@:privateAccess
-			{
-				camera.calcMarginX();
-				camera.calcMarginY();
-			}
+			camera.calcMarginX();
+			camera.calcMarginY();
+		}
+		for (camera in grown)
+		{
+			var view:GrownView = views.get(camera);
+			@:privateAccess camera.viewMarginX = view.marginX;
+			@:privateAccess camera.viewMarginY = view.marginY;
 		}
 	}
 
@@ -162,58 +188,200 @@ class RotatedCameras
 		return Math.abs(camera.flashSprite.rotation % 180) > 0.001;
 	}
 
+	// How far from its place on the screen it's shown, in the window's pixels
+	static inline function pushX(camera:FlxCamera):Float return camera.flashSprite.x - FlxG.width * 0.5 * FlxG.scaleMode.scale.x;
+	static inline function pushY(camera:FlxCamera):Float return camera.flashSprite.y - FlxG.height * 0.5 * FlxG.scaleMode.scale.y;
+
+	static function canBePushed(camera:FlxCamera):Bool
+	{
+		if(camera.width < FlxG.width || camera.height < FlxG.height) return false;
+		return Math.abs(pushX(camera)) <= FlxG.width * PUSHED * FlxG.scaleMode.scale.x
+			&& Math.abs(pushY(camera)) <= FlxG.height * PUSHED * FlxG.scaleMode.scale.y;
+	}
+
+	static function isPushed(camera:FlxCamera):Bool
+	{
+		if(Math.abs(pushX(camera)) < 0.01 && Math.abs(pushY(camera)) < 0.01) return false;
+		// (the picture its shaders are drawn on would have another size on every frame of a shake)
+		if(camera.filtersEnabled && camera.filters != null && camera.filters.length > 0) return false;
+		return canBePushed(camera);
+	}
+
+	// If the cut it has is still the bigger one
+	static function isOurs(camera:FlxCamera):Bool
+	{
+		var view:GrownView = views.get(camera);
+		var rect:Rectangle = @:privateAccess ((camera._scrollRect != null) ? camera._scrollRect.scrollRect : null);
+		return view != null && rect != null && rect.width == view.width && rect.height == view.height;
+	}
+
+	/** A camera's own cut was changed while the frame is drawn (the sides of a wide window, see backend.GameScaleMode). */
+	public static function cutChanged(camera:FlxCamera):Void
+	{
+		if(active && grown.contains(camera)) grow(camera);
+	}
+
 	static function grow(camera:FlxCamera):Void
 	{
-		// how much bigger the camera's rectangle has to be for it to still cover the camera when it's turned that much
-		var radians:Float = camera.flashSprite.rotation * Math.PI / 180;
-		var cos:Float = Math.abs(Math.cos(radians));
-		var sin:Float = Math.abs(Math.sin(radians));
-		var halfWidth:Float = camera.width / 2;
-		var halfHeight:Float = camera.height / 2;
-		// (never smaller: turned sideways, a camera taller than it's wide would lose the sides that the turned picture shows, which
-		// Psych shows. A mod can have notes come across the whole screen on one like that)
-		var extraX:Float = Math.max(0, (halfWidth * cos + halfHeight * sin) - halfWidth);
-		var extraY:Float = Math.max(0, (halfWidth * sin + halfHeight * cos) - halfHeight);
-
 		@:privateAccess
 		{
-			// what's drawn: the view, in the units of the world, which the camera's zoom changes
-			camera.calcMarginX();
-			camera.calcMarginY();
-			camera.viewMarginX -= extraX / camera.scaleX * camera.initialZoom;
-			camera.viewMarginY -= extraY / camera.scaleY * camera.initialZoom;
-
-			// where it's cut, on the screen
 			var rect:Rectangle = (camera._scrollRect != null) ? camera._scrollRect.scrollRect : null;
 			if(rect == null) return;
 
-			var screenX:Float = extraX * camera.initialZoom * FlxG.scaleMode.scale.x;
-			var screenY:Float = extraY * camera.initialZoom * FlxG.scaleMode.scale.y;
-			var width:Float = camera.width * camera.initialZoom * FlxG.scaleMode.scale.x;
-			var height:Float = camera.height * camera.initialZoom * FlxG.scaleMode.scale.y;
+			// its own cut, from its middle, in the window's pixels (a wide window's is bigger than the camera). Flixel and
+			// backend.GameScaleMode put it back when they place the camera again
+			var view:GrownView = views.get(camera);
+			if(view == null) views.set(camera, view = new GrownView());
+			if(rect.width != view.width || rect.height != view.height)
+			{
+				view.halfWidth = rect.width / 2;
+				view.halfHeight = rect.height / 2;
+			}
+
+			// how much bigger it has to be for it to still cover the camera when it's turned that much
+			var radians:Float = camera.flashSprite.rotation * Math.PI / 180;
+			var realCos:Float = Math.cos(radians);
+			var realSin:Float = Math.sin(radians);
+			var cos:Float = Math.abs(realCos);
+			var sin:Float = Math.abs(realSin);
+			// (never smaller: turned sideways, a camera taller than it's wide would lose the sides that the turned picture shows, which
+			// Psych shows. A mod can have notes come across the whole screen on one like that)
+			var extraX:Float = 0;
+			var extraY:Float = 0;
+			if(isTurned(camera))
+			{
+				extraX = Math.max(0, view.halfWidth * cos + view.halfHeight * sin - view.halfWidth);
+				extraY = Math.max(0, view.halfWidth * sin + view.halfHeight * cos - view.halfHeight);
+			}
+
+			// and to still cover the screen from where it was pushed to
+			if(canBePushed(camera))
+			{
+				var scale = FlxG.scaleMode.scale;
+				var screenWidth:Float = Math.min(view.halfWidth, (FlxG.width * 0.5 + GameScaleMode.songPad()) * scale.x);
+				var screenHeight:Float = Math.min(view.halfHeight, (FlxG.height * 0.5 + GameScaleMode.songPad(true)) * scale.y);
+				var x:Float = pushX(camera);
+				var y:Float = pushY(camera);
+				extraX = Math.max(extraX, screenWidth * cos + screenHeight * sin + Math.abs(x * realCos + y * realSin) - view.halfWidth);
+				extraY = Math.max(extraY, screenWidth * sin + screenHeight * cos + Math.abs(y * realCos - x * realSin) - view.halfHeight);
+			}
+
+			// what's drawn: the view, in the units of the world, which the camera's zoom changes
+			// (its own cut can be bigger than the camera, but what backend.GameScaleMode hides on its sides stays hidden)
+			view.marginX = camera.viewMarginX;
+			view.marginY = camera.viewMarginY;
+			camera.viewMarginX -= extraX / FlxG.scaleMode.scale.x / camera.scaleX;
+			camera.viewMarginY -= extraY / FlxG.scaleMode.scale.y / camera.scaleY;
+			view.small = extraX <= view.halfWidth * 0.16 && extraY <= view.halfHeight * 0.16;
+
+			// where it's cut, on the screen
+			view.width = (view.halfWidth + extraX) * 2;
+			view.height = (view.halfHeight + extraY) * 2;
 			// (the cut starts at its corner, and what's drawn moves instead: OpenFL takes a cut that starts somewhere else for where it
 			// is, and the shaders of a camera with filters (`setFilters`) got a picture that far from what was drawn, cut off on a side)
-			rect.setTo(0, 0, width + screenX * 2, height + screenY * 2);
+			rect.setTo(0, 0, view.width, view.height);
 			camera._scrollRect.scrollRect = rect;
-			camera._scrollRect.x = -0.5 * width - screenX;
-			camera._scrollRect.y = -0.5 * height - screenY;
+			camera._scrollRect.x = -0.5 * view.width;
+			camera._scrollRect.y = -0.5 * view.height;
 
 			putBack(camera); //(a camera turned since last time: flixel didn't put it back)
 			if(camera.canvas != null)
 			{
-				camera.canvas.x += screenX;
-				camera.canvas.y += screenY;
-				moved.set(camera, [screenX, screenY, camera.canvas.x, camera.canvas.y]);
+				camera.canvas.x += extraX;
+				camera.canvas.y += extraY;
+				moved.set(camera, [extraX, extraY, camera.canvas.x, camera.canvas.y]);
 			}
 			#if FLX_DEBUG
 			if(camera.debugLayer != null)
 			{
-				camera.debugLayer.x += screenX;
-				camera.debugLayer.y += screenY;
+				camera.debugLayer.x += extraX;
+				camera.debugLayer.y += extraY;
 			}
 			#end
 		}
 
 		if(!grown.contains(camera)) grown.push(camera);
 	}
+
+	// ------------------------------------------------------------------------------------------
+	// What's drawn on them (called by flixel's sprites, fixes/flixel-6.1.2)
+	// ------------------------------------------------------------------------------------------
+
+	static var bounds:FlxRect = FlxRect.get();
+
+	// What has its place on the screen, not on the stage
+	static inline function isOnTheScreen(sprite:FlxSprite, camera:FlxCamera):Bool
+		return camera.bgColor.alpha == 0 || (sprite.scrollFactor.x == 0 && sprite.scrollFactor.y == 0);
+
+	/**
+	 * If a sprite is all outside of what the camera shows when it's straight: it's hidden there.
+	 */
+	public static function hides(sprite:FlxSprite, camera:FlxCamera):Bool
+	{
+		var view:GrownView = views.get(camera);
+		if(view == null || !isOnTheScreen(sprite, camera)) return false;
+
+		sprite.getScreenBounds(bounds, camera);
+		var width:Float = camera.width - view.marginX * 2;
+		var height:Float = camera.height - view.marginY * 2;
+		var besides:Bool = bounds.right <= view.marginX + 0.01 || bounds.x >= view.marginX + width - 0.01;
+		var over:Bool = bounds.bottom <= view.marginY + 0.01 || bounds.y >= view.marginY + height - 0.01;
+		if(!besides && !over) return false;
+		// (turned a lot, the corners show a big part of what's outside, and notes come from there: only what covers a whole side is
+		// hidden then)
+		return view.small || (over && bounds.width >= camera.width - 2) || (besides && bounds.height >= camera.height - 2);
+	}
+
+	/**
+	 * A plain color that reaches the edge of the screen goes on to the corners: moves its matrix, right before it's drawn.
+	 */
+	public static function cover(sprite:FlxSprite, frame:FlxFrame, camera:FlxCamera, matrix:FlxMatrix):Void
+	{
+		var view:GrownView = views.get(camera);
+		if(view == null || matrix.b != 0 || matrix.c != 0 || matrix.a == 0 || matrix.d == 0) return;
+		if(!isOnTheScreen(sprite, camera) || !isPlain(frame)) return;
+
+		var width:Float = frame.frame.width * matrix.a;
+		var height:Float = frame.frame.height * matrix.d;
+		var left:Float = Math.min(matrix.tx, matrix.tx + width);
+		var right:Float = Math.max(matrix.tx, matrix.tx + width);
+		var top:Float = Math.min(matrix.ty, matrix.ty + height);
+		var bottom:Float = Math.max(matrix.ty, matrix.ty + height);
+
+		var newLeft:Float = (left <= view.marginX + 1) ? Math.min(left, camera.viewMarginLeft) : left;
+		var newRight:Float = (right >= camera.width - view.marginX - 1) ? Math.max(right, camera.viewMarginRight) : right;
+		var newTop:Float = (top <= view.marginY + 1) ? Math.min(top, camera.viewMarginTop) : top;
+		var newBottom:Float = (bottom >= camera.height - view.marginY - 1) ? Math.max(bottom, camera.viewMarginBottom) : bottom;
+
+		var byX:Float = (newRight - newLeft) / (right - left);
+		var byY:Float = (newBottom - newTop) / (bottom - top);
+		matrix.a *= byX;
+		matrix.tx = newLeft + (matrix.tx - left) * byX;
+		matrix.d *= byY;
+		matrix.ty = newTop + (matrix.ty - top) * byY;
+	}
+
+	// (flixel's name for the picture of a `makeGraphic()`, and V-Slice's for the one of a `makeSolidColor()`)
+	static var plainKey:EReg = ~/^([0-9]+x[0-9]+:-?[0-9]+$|solid#)/;
+
+	static function isPlain(frame:FlxFrame):Bool
+		return frame.parent != null && frame.parent.key != null && plainKey.match(frame.parent.key);
+}
+
+/** What a camera with the bigger cut shows. */
+private class GrownView
+{
+	// half of its own cut
+	public var halfWidth:Float = 0;
+	public var halfHeight:Float = 0;
+	// the bigger one
+	public var width:Float = -1;
+	public var height:Float = -1;
+	// where its own view starts
+	public var marginX:Float = 0;
+	public var marginY:Float = 0;
+	// if only a bit of what's outside is seen
+	public var small:Bool = true;
+
+	public function new() {}
 }

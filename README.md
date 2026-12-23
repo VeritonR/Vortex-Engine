@@ -13,7 +13,14 @@
 </p>
 
 > [!IMPORTANT]
-> **The only official place to download Vortex Engine is this GitHub repository ([Releases](https://github.com/VeritonR/Vortex-Engine/releases)).** Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
+> **I only publish Vortex Engine here, on this GitHub repository ([Releases](https://github.com/VeritonR/Vortex-Engine/releases)).** Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
+
+> [!NOTE]
+> **Making your own engine? Get inspired, but make it yours.**
+>
+> You're welcome to learn from Vortex Engine, and to use a piece of its code when it really helps you. I just ask you **not to bring most of it into your own engine**. I've put a lot of time and care into this project, and what makes this community fun is each engine having its own ideas and identity.
+>
+> If you do use something, please **credit me (VeritonR)** and keep the license notices. Not sure about something? Ask on the [engine's server](https://discord.gg/V6Qc84zYku) or message me on Discord, I'm happy to help!
 
 This page has the technical details and the notices. **Everything the engine does, with pictures, is on the [website](https://veritonr.github.io/Vortex-Engine/):**
 
@@ -32,22 +39,22 @@ This page has the technical details and the notices. **Everything the engine doe
 > **Mods have scripts, and scripts run code on your computer.** Only use mods, and only accept mods sent to you online, from people you trust.
 
 * **Online is a direct connection** (TCP, port `8888`): the players connect by IP, so each one can see the other's address unless a VPN or a tunnel is used. Hosting asks the router to open the port (UPnP). IPv6 works too, when both players have it and the host's router lets port `8888` in.
-* **Online is only supported between official builds** (the releases of this repository). A fork or a copy built from the source says so in the online menu, and the other player is told when the game they're playing with isn't official or is another version. Playing online with forks, or using their features, is at your own risk: a modified copy can send anything.
+* **I only support online between official builds** (the releases of this repository). A fork or a copy built from the source says so in the online menu, and the other player is told when the game they're playing with isn't official or is another version. Playing online with forks, or using their features, is at your own risk: a modified copy can send anything.
 * **Online checks the mod's files.** Before a song of a mod, both games compare its charts, scripts and data by MD5. A player whose copy is different can take the host's files: the ones that change are moved to `mods_backup` (next to `mods`), not deleted. The scripts can be left out, and the other player is told.
 * **Online is not encrypted, and the "official build" notice is not proof of who the other player is.** It only says what their game reports. Play with people you know.
-* **Mods made with Vortex Engine are not recommended for other engines.** One that uses what only Vortex has (its functions, blend modes, gameplay changers, editors' files...) breaks or behaves differently on Psych Engine, V-Slice or other forks. Check for Vortex with the `VortexEngine` variable before using them; the **CHECK MOD** button of the mods menu lists everything, with the file and line.
+* **I don't recommend using mods made with Vortex Engine on other engines.** One that uses what only Vortex has (its functions, blend modes, gameplay changers, editors' files...) breaks or behaves differently on Psych Engine, V-Slice or other forks. Check for Vortex with the `VortexEngine` variable before using them; the **CHECK MOD** button of the mods menu lists everything, with the file and line.
 * **Android:** an APK signed with another key can't be installed over the official one. Uninstalling it first takes its save data with it.
 
 ---
 
 ## ⚠️ Development note and community rules
 
-Vortex Engine is made and maintained by **VeritonR**, who has been modding FNF since the Kade Engine days (4+ years). The code is written with the help of **Claude Code**, an AI coding assistant, to get things done faster. VeritonR decides what goes into the engine, and every change is played and tested in the game before it's released.
+I'm **VeritonR**, and I make and maintain Vortex Engine. I've been modding FNF since the Kade Engine days (4+ years). The code is written with the help of **Claude Code**, an AI coding assistant, so I can get things done faster. I decide what goes into the engine, and every change is played and tested in the game before I release it.
 
 **Before joining the [Discord server](https://discord.gg/V6Qc84zYku):**
 
 * The server is about the engine and mods: help, bug reports, suggestions and showing what you made.
-* AI is part of how Vortex Engine is made, and that won't change. Arguments and complaints about it aren't allowed in the server. If that's a deal-breaker for you, this engine isn't for you.
+* AI is part of how I make Vortex Engine, and that won't change. I don't allow arguments and complaints about it in the server. If that's a deal-breaker for you, this engine isn't for you.
 
 ---
 
@@ -93,7 +100,7 @@ See the **[build instructions](docs/BUILDING.md)** (Windows, Linux, Mac and Andr
 
 ### Reporting a problem
 
-Use the [issue forms](https://github.com/VeritonR/Vortex-Engine/issues/new/choose). For a mod that doesn't work, say where to download it and send `hxc_errors.txt`; for a crash, the report in `crash`.
+Tell me about it with the [issue forms](https://github.com/VeritonR/Vortex-Engine/issues/new/choose). For a mod that doesn't work, say where I can download it and send me `hxc_errors.txt`; for a crash, send the report in `crash`.
 
 ---
 
@@ -101,15 +108,15 @@ Use the [issue forms](https://github.com/VeritonR/Vortex-Engine/issues/new/choos
 
 ### Using Vortex Engine in your own project
 
-* **Give credit.** Forks of Vortex Engine, and projects that take any of its code, must credit **VeritonR** as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.
+* **Give me credit.** If you fork Vortex Engine, or your project takes any of its code, you must credit me, **VeritonR**, as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.
 * **No viruses or malware.** Don't use Vortex Engine to make or share mods, builds or files with viruses, malware or anything meant to harm the people who play them.
-* **Don't pass yourself off as its creator.** Don't present Vortex Engine, or a copy of it with a new name, as something you made.
-* **Official downloads are only on GitHub.** The only official place to get Vortex Engine is [this repository's Releases page](https://github.com/VeritonR/Vortex-Engine/releases). Other places may have viruses or something malicious.
+* **Don't say you created it.** Please don't present Vortex Engine, or a copy of it with a new name, as something you made.
+* **My downloads are only on GitHub.** I only publish Vortex Engine on [this repository's Releases page](https://github.com/VeritonR/Vortex-Engine/releases). Other places may have viruses or something malicious.
 
 ### About Vortex Engine
 
-* Vortex Engine was **not made to compete with other engines**.
-* It's built on **Psych Engine 1.0.4**, credited below. Everything Vortex adds on top of it was written for Vortex: **no code was copied from other engines or forks**. The only other code it follows is the base game's (**V-Slice**), which is needed so its mods run the way they do there.
+* I did **not make Vortex Engine to compete with other engines**.
+* I built it on **Psych Engine 1.0.4**, credited below. Everything Vortex adds on top of it was written for Vortex: **no code was copied from other engines or forks**. The only other code it follows is the base game's (**V-Slice**), which is needed so its mods run the way they do there.
 * The libraries it uses belong to their authors and are credited below.
 
 ---

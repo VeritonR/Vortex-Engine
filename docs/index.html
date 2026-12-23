@@ -44,6 +44,15 @@
 				<a class="button" href="lua.html">Lua API</a>
 				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
 			</div>
+			<div class="own-engine" id="own-engine">
+				<h2>Making your own engine? Get inspired, but make it yours</h2>
+				<p>You're welcome to learn from Vortex Engine, and to use a piece of its code when it really helps you. I just ask you
+				<strong>not to bring most of it into your own engine</strong>. I've put a lot of time and care into this project, and what makes
+				this community fun is each engine having its own ideas and identity.</p>
+				<p>If you do use something, please <strong>credit me (VeritonR)</strong> and keep the license notices. Not sure about something?
+				Ask on the engine's server or message me on Discord, I'm happy to help!</p>
+				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Ask on the server</a>
+			</div>
 			<div class="hero-shots">
 				<div class="shot"><img src="img/vortex/title.png" alt="Vortex Engine's title screen" width="960" height="540" loading="lazy"></div>
 				<div class="shot"><img src="img/vortex/mainmenu.png" alt="Vortex Engine's main menu" width="960" height="540" loading="lazy"></div>
@@ -73,7 +82,7 @@
 		<div class="container">
 			<span class="eyebrow">Highlights</span>
 			<h2>What's inside</h2>
-			<p class="lead">Everything Psych Engine has, plus V-Slice mods, multiplayer, and a lot of new options and tools for players and modders.</p>
+			<p class="lead">I kept everything Psych Engine has, and added V-Slice mods, multiplayer, and a lot of new options and tools for players and modders.</p>
 			<div class="grid three" style="margin-top:28px">
 				<div class="card"><h3>V-Slice mod support</h3><p>Play mods made for the official game (Polymod, <code>.hxc</code> scripts) next to your Psych mods, with no porting.</p></div>
 				<div class="card"><h3>Online multiplayer</h3><p>Play a song against a friend by IP. The port opens by itself, there's a chat, and a missing mod can be sent to the other player.</p></div>
@@ -183,7 +192,7 @@
 				<li><strong>IPv4:</strong> the host's router needs an IP of its own (not shared by the provider, called CGNAT) and port <code>8888</code> open. Hosting tries to open it by itself (UPnP) and says when the provider shares the IP.</li>
 				<li><strong>IPv6:</strong> connects directly even when the provider shares the IPv4 address, as long as <strong>both players have IPv6 turned on</strong> and port <code>8888</code> is open for IPv6 on the host's router (many routers block connections coming from outside on IPv6: it's in the router's firewall settings). To check, open <a href="https://test-ipv6.com/">test-ipv6.com</a>: 10/10 means IPv6 works on that PC. Type the address as the game shows it (with another port: <code>[address]:port</code>).</li>
 				<li><strong>Is it safe to send my IP?</strong> An IP shows your internet provider and roughly your city, not your address. Send it to friends, not on public channels: someone who has it could flood your connection. A tunnel hides it (the other player only sees the tunnel's address).</li>
-				<li><strong>Forks:</strong> online is made and tested for the official builds (the releases on this site). Playing online with a fork or a modified copy, or using its features, is at your own risk: the game says when the other player's isn't official or is another version, and a copy that isn't official says so in its online menu. Mods sent online can have scripts: only accept them from people you trust.</li>
+				<li><strong>Forks:</strong> I make and test online for the official builds (my releases on GitHub). Playing online with a fork or a modified copy, or using its features, is at your own risk: the game says when the other player's isn't official or is another version, and a copy that isn't official says so in its online menu. Mods sent online can have scripts: only accept them from people you trust.</li>
 			</ul>
 
 			<h3 id="tunnels" style="margin-top:34px">Playing without a VPN: TCP tunnels</h3>
@@ -251,6 +260,7 @@
 						<li><strong>Check for Updates:</strong> the main menu tells you when a new version of the engine is out.</li>
 						<li><strong>Main Menu Style:</strong> the buttons around a disc that turns with the music, or the classic list in the middle.</li>
 						<li><strong>Loading Screen Style:</strong> V-Slice's black screen with a character running on the corner, or the classic picture with a bar. Mods can add their own runners.</li>
+						<li><strong>Window Color</strong> (Windows): a dark title bar, or one of nine colors on Windows 11.</li>
 						<li><strong>Classic BF Skin:</strong> Boyfriend with his white shirt and red cap everywhere in the game. With the menu styles, it's in Options &gt; More &gt; Themes.</li>
 						<li><strong>Menu Music:</strong> the mods' (as always), off, the game's own, or the one of any mod you have, on every menu.</li>
 						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
@@ -418,7 +428,7 @@ function onBeatHit()
 end</code></pre>
 			</div>
 			<div class="callout" style="margin-top:28px">
-				<strong>Mods made with Vortex Engine are not recommended for other engines.</strong>
+				<strong>I don't recommend using mods made with Vortex Engine on other engines.</strong>
 				A mod that uses what only Vortex has (the functions on the Lua API page, the extra blend modes, the gameplay changers, extra characters...)
 				will break or behave differently on Psych Engine, V-Slice or other forks. Check for Vortex with the <code>VortexEngine</code> variable before using them,
 				and use the <strong>CHECK MOD</strong> button in the mods menu: it lists everything a mod uses that only Vortex has, with the file and line.
@@ -432,24 +442,24 @@ end</code></pre>
 			<span class="eyebrow">Notices</span>
 			<h2>Before you use or share Vortex Engine</h2>
 			<div class="callout" style="margin-top:22px">
-				<strong>The only official place to download Vortex Engine is its GitHub page</strong>
+				<strong>I only publish Vortex Engine on its GitHub page</strong>
 				(<a href="https://github.com/VeritonR/Vortex-Engine/releases">Releases</a>). Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
 			</div>
 			<div class="grid two" style="margin-top:22px">
 				<div class="card">
 					<h3>Using Vortex Engine in your own project</h3>
 					<ul class="feature-list">
-						<li><strong>Give credit.</strong> Forks of Vortex Engine, and projects that take any of its code, must credit <strong>VeritonR</strong> as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.</li>
+						<li><strong>Give me credit.</strong> If you fork Vortex Engine, or your project takes any of its code, you must credit me, <strong>VeritonR</strong>, as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.</li>
 						<li><strong>No viruses or malware.</strong> Don't use Vortex Engine to make or share mods, builds or files with viruses, malware or anything meant to harm the people who play them.</li>
-						<li><strong>Don't pass yourself off as its creator.</strong> Don't present Vortex Engine, or a copy of it with a new name, as something you made.</li>
-						<li><strong>Official downloads are only on GitHub.</strong> Other places may have viruses or something malicious.</li>
+						<li><strong>Don't say you created it.</strong> Please don't present Vortex Engine, or a copy of it with a new name, as something you made.</li>
+						<li><strong>My downloads are only on GitHub.</strong> Other places may have viruses or something malicious.</li>
 					</ul>
 				</div>
 				<div class="card">
 					<h3>About Vortex Engine</h3>
 					<ul class="feature-list">
-						<li>Vortex Engine was <strong>not made to compete with other engines</strong>.</li>
-						<li>It's built on <strong>Psych Engine 1.0.4</strong>. Everything Vortex adds on top of it was written for Vortex: <strong>no code was copied from other engines or forks</strong>. The only other code it follows is the base game's (<strong>V-Slice</strong>), which is needed so its mods run the way they do there.</li>
+						<li>I did <strong>not make Vortex Engine to compete with other engines</strong>.</li>
+						<li>I built it on <strong>Psych Engine 1.0.4</strong>. Everything Vortex adds on top of it was written for Vortex: <strong>no code was copied from other engines or forks</strong>. The only other code it follows is the base game's (<strong>V-Slice</strong>), which is needed so its mods run the way they do there.</li>
 						<li>The libraries it uses belong to their authors and are credited on the <a href="https://github.com/VeritonR/Vortex-Engine#credits">GitHub page</a>.</li>
 					</ul>
 				</div>
@@ -462,7 +472,7 @@ end</code></pre>
 		<div class="container" style="text-align:center">
 			<span class="eyebrow">Community</span>
 			<h2>Questions, bugs, mods, or someone to play online with</h2>
-			<p class="lead" style="margin:0 auto 24px">Join the Vortex Engine Discord server.</p>
+			<p class="lead" style="margin:0 auto 24px">Come to the engine's Discord server and talk to me and to everyone who plays and mods with it.</p>
 			<div class="buttons">
 				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
 				<a class="button" href="https://github.com/VeritonR/Vortex-Engine">Source on GitHub</a>

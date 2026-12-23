@@ -1088,6 +1088,7 @@ class DirectPlay
 			if(name == 'showFPS' || name == 'fpsCounter') ClientPrefs.applyFPSCounter();
 			// (the phone's resolution too)
 			if(name == 'renderResolution') MobileGraphics.apply();
+			if(name == 'windowColor') WindowColor.apply();
 			// (the texts and images of that language, like when it's picked on the options)
 			if(name == 'language') Language.reloadPhrases();
 			// (the window goes fullscreen or back, like when it's picked on the options)

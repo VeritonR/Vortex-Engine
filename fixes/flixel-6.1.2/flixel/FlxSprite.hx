@@ -900,6 +900,8 @@ class FlxSprite extends FlxObject
 		
 		// VORTEX ENGINE: with the Widescreen option, what covers the game covers the window (see backend.ScreenCover)
 		#if !macro if (backend.ScreenCover.active) backend.ScreenCover.fit(this, frame, camera, matrix); #end
+		// VORTEX ENGINE: and the corners of a turned camera (see backend.RotatedCameras)
+		#if !macro if (backend.RotatedCameras.active) backend.RotatedCameras.cover(this, frame, camera, matrix); #end
 		camera.drawPixels(frame, framePixels, matrix, colorTransform, blend, antialiasing, shader);
 	}
 
@@ -1323,7 +1325,11 @@ class FlxSprite extends FlxObject
 		if (camera == null)
 			camera = getDefaultCamera();
 		
-		return camera.containsRect(getScreenBounds(_rect, camera));
+		if (!camera.containsRect(getScreenBounds(_rect, camera)))
+			return false;
+		// VORTEX ENGINE: what's kept outside of the screen isn't seen on the corners of a turned camera (see backend.RotatedCameras)
+		#if !macro if (backend.RotatedCameras.active && backend.RotatedCameras.hides(this, camera)) return false; #end
+		return true;
 	}
 
 	/**

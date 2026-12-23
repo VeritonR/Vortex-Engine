@@ -220,6 +220,22 @@ section.block { padding: 80px 0; border-top: 1px solid var(--line-soft); }
 figure { margin: 0; }
 figcaption { font-size: 0.84rem; color: var(--text-faint); padding: 9px 12px; }
 
+/* ---------------------------------------------------------------- the notice for who makes an engine */
+
+.own-engine {
+	background: var(--accent-dim);
+	border: 2px solid var(--accent);
+	border-radius: var(--radius);
+	padding: 30px 34px 32px;
+	margin: 34px auto 0;
+	max-width: 860px;
+	text-align: center;
+}
+.own-engine h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); line-height: 1.3; margin: 0 0 14px; }
+.own-engine p { font-size: 1.05rem; color: var(--text); margin: 0 auto 14px; max-width: 720px; }
+.own-engine strong { color: var(--accent-soft); }
+.own-engine .button { margin-top: 6px; }
+
 /* ---------------------------------------------------------------- the Psych Lua notice */
 
 .notice {
