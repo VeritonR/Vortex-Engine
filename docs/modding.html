@@ -49,6 +49,7 @@
 			<h4>Assets</h4>
 			<a href="#freeplay-albums">Freeplay albums and stars</a>
 			<a href="#playable-characters">Playable characters</a>
+			<a href="#loading-characters">Loading screen characters</a>
 			<a href="#icons">Health icons</a>
 			<a href="#cursor">Mouse cursor</a>
 			<h4>Sharing</h4>
@@ -120,6 +121,10 @@
 			</div>
 			<p>Each extra character gets a field of its own on the grid (up to 4): a note put on it is a note of its side that only it sings. The Note tab's <strong>Sung by</strong> also picks who sings each note:
 			the main character, an extra one, or everyone on that side. They dance, sing, hold long notes and miss like the main ones, also online and with Play as Opponent.</p>
+			<h3>Give a singer vocals of its own</h3>
+			<p>Put the file in the song's folder, next to <code>Voices-Player.ogg</code> and <code>Voices-Opponent.ogg</code>: <code>Voices-pico2.ogg</code>, by the character's tag, or <code>Voices-Extra1.ogg</code>, by its number on the list (1 is the first one). The Extras tab says which file it uses, and <strong>Song → Reload Audio</strong> reads it again.</p>
+			<p>It plays along with the song. With <strong>View → Waveform</strong> on, its waveform shows on the character's own columns. The file is optional, and V-Slice format songs name their vocals their own way.</p>
+			<p>Scripts can change its volume: <code>setProperty('pico2Vocals.volume', 0)</code>.</p>
 			<h3>Give a singer a section</h3>
 			<p>In <strong>Section → Extra Section</strong>, choose a tag. With <strong>Must Hit Sec.</strong> checked, it sings the player's unassigned notes. With it unchecked, it sings the opponent's. Choosing an extra of the player's or the opponent's side sets <strong>Must Hit Sec.</strong> to that side. The camera follows the extra character. The player still presses the same keys.</p>
 			<p>Choosing <strong>GF Section</strong> clears the extra selection and choosing an extra clears GF Section. A specific <strong>Sung by</strong> choice or <strong>GF Sing</strong> note takes priority. Select <strong>None</strong> to restore normal sections. The section stores <code>"extraSection": "pico2"</code>.</p>
@@ -262,6 +267,7 @@ function onCreatePost() {
 				<li><strong>Callbacks:</strong> <code>onCreate</code>, <code>onCreatePost</code>, <code>onUpdate</code>, <code>onUpdatePost</code>, <code>onStepHit</code>, <code>onBeatHit</code>, <code>onOpenSubState</code>, <code>onCloseSubState</code>, <code>onDestroy</code>.</li>
 				<li>The screen's own things are reached by their names (<code>vortexVer.visible = false;</code>), and <code>add()</code> / <code>insert()</code> / <code>remove()</code> work on it.</li>
 				<li><strong>Main menu buttons:</strong> by their names, <code>freeplay.x = 100;</code> or <code>story_mode.y = 20;</code> (also <code>online</code>, <code>gallery</code>, <code>mods</code>, <code>credits</code>, <code>options</code>, <code>achievements</code>, <code>close</code>). A moved button stays where it was put. <code>freeplay.active = false;</code> turns a button off: it's hidden, can't be picked by keys, mouse or touch, and the list closes up without it (story mode goes straight to the button after freeplay). <code>true</code> turns it back on. A button can be only a picture, <code>images/mainmenu/menu_freeplay.png</code> with no <code>.xml</code>: selected, it gets a white outline (or shows <code>menu_freeplay-selected.png</code>).</li>
+				<li><strong>Main menu disc:</strong> put your own square picture in <code>images/mainmenu/wheel.png</code>. Scripts reach it as <code>wheel</code>, which is <code>null</code> when the player uses the Classic style.</li>
 				<li><strong>Loading screens:</strong> <code>onLoadingProgress(loaded, total, percent)</code>, and <code>onFinishedLoading()</code> returning <code>Function_Stop</code> keeps the screen on until <code>finishLoading()</code>.</li>
 				<li><code>switchState('CreditsState')</code>, <code>debugPrint()</code>, <code>parseJson()</code> and <code>sharedData</code> (kept from one screen to the next).</li>
 			</ul>
@@ -277,6 +283,34 @@ function onCreatePost() {
 				<li><strong>F4</strong> (or holding the back button on a phone) opens the engine's main menu without mods, for when a mod's menu has no way to the Mods menu.</li>
 			</ul>
 			<p>The full guide, with every screen name, callback and function: <a href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/STATE_SCRIPTS.md">STATE_SCRIPTS.md</a> · Template: <a href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/scripts/StateTemplate.hx">StateTemplate.hx</a></p>
+		</section>
+
+		<!-- ======================================================== loading screen characters -->
+		<section class="docs-section" id="loading-characters">
+			<h2>Loading screen characters</h2>
+			<p>While a song loads, a character runs on the corner of the screen, a different one each time. A mod can add its own, with no script:</p>
+<pre><code class="language-text">mods/My Mod/images/ui/loading/characters/       ← Psych mods
+mods/My Mod/ui/loading/characters/              ← V-Slice 0.9 mods
+└─ dad/
+   ├─ dad.json
+   ├─ dad.png
+   └─ dad.xml        ← animation "run", played in a loop</code></pre>
+<pre><code class="language-json">{
+	"offsets": [40, 105],
+	"scale": 0.38,
+	"weight": 400
+}</code></pre>
+			<ul class="feature-list">
+				<li><code>offsets</code>: how far it is from the right and from the bottom of the screen.</li>
+				<li><code>weight</code>: how often it shows up. Boyfriend, Girlfriend and Vex have 400 each, so 400 is as often as them, and 0 is never.</li>
+				<li><code>isPixel</code> (optional): <code>true</code> for pixel art, which isn't smoothed.</li>
+				<li><code>renderType</code> (optional): <code>"packer"</code> for a <code>.txt</code> list instead of the <code>.xml</code>, or <code>"animateatlas"</code> for an Adobe Animate atlas in a folder with the character's name (<code>dad/dad/Animation.json</code>), with the frame label <code>run</code>.</li>
+				<li><strong>Only your characters:</strong> name one of them <code>bf</code> and the other <code>gf</code> to replace the game's, or give those two a file with only <code>{"weight": 0}</code>. Vex steps aside when both are changed.</li>
+				<li>A Psych mod's characters show up on its own songs, or on every song if the mod runs globally. A V-Slice mod's show up whenever it's turned on.</li>
+				<li><strong>The stand:</strong> <code>ui/loading/mic-stand.png</code> in the same place replaces it.</li>
+				<li><strong>Your own picture:</strong> a mod with <code>images/funkay.png</code> gets the classic screen with it. For anything else, use a <a href="#state-scripts">state script</a>.</li>
+				<li><strong>V-Slice songs:</strong> <code>"loadingScreen": "black"</code> or <code>"throbber"</code> in the <code>playData</code> of the metadata shows only a black screen, or one with a small spinning circle.</li>
+			</ul>
 		</section>
 
 		<!-- ======================================================== icons -->

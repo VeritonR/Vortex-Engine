@@ -2390,6 +2390,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 			var oppVocals:String = getVocalFromCharacter(PlayState.SONG.player2);
 			files[2] = FreeplayState.getVocalsFile(songName, (oppVocals != null && oppVocals.length > 0) ? oppVocals : 'Opponent', false);
+			FreeplayState.addExtraFiles(files, playerVocals, oppVocals);
 		}
 
 		var selected:Int = curSelected;
@@ -2408,6 +2409,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 			FreeplayState.vocals = FreeplayState.makeVocals(sounds[1]);
 			FreeplayState.opponentVocals = FreeplayState.makeVocals(sounds[2]);
+			FreeplayState.makeExtraVocals(sounds);
 
 			if(FlxG.sound.music != null) FlxG.sound.music.pitch = 1.0;
 			FlxG.sound.playMusic(sounds[0], 0.8);

@@ -214,6 +214,8 @@ function onCreatePost()
 }
 ```
 
+The buttons go around a disc, `wheel` (`images/mainmenu/wheel.png`, a square picture a mod can have its own of). The size a script gives a button is kept as times the size it has on its place: `freeplay.scale.x *= 1.2;`. With the **Main Menu Style** option on Classic the buttons are a list in the middle, and `wheel` is `null`: check it before using it (`if (wheel != null) wheel.alpha = 0.5;`).
+
 A button doesn't need an `.xml`: a picture alone, `images/mainmenu/menu_freeplay.png`, is the button. When it's selected it gets a white outline, or shows `images/mainmenu/menu_freeplay-selected.png` if the mod has that picture. A name that the script already uses for something of its own stays the script's.
 
 Open the screen's file in `source/states/` to see the names of its things. Everything you `add()` is drawn on top of what's already there; use `insert(0, sprite)` to put something behind everything.
@@ -232,7 +234,14 @@ Open the screen's file in `source/states/` to see the names of its things. Every
   * a minimum time on the screen, so your art can be seen even on fast loads;
   * a "Press ENTER to continue" screen;
   * an animation or a fade before the song.
-* `hideLoadingScreen(?hideBar)` – hides the engine's default picture, so yours is the only one.
+* `hideLoadingScreen(?hideBar)` – hides the engine's default screen, so yours is the only one. Without `true`, the plain bar at the bottom stays.
+
+What you add is drawn over the default screen, whichever the player chose in Options > More > Themes > Loading Screen Style:
+
+* **V-Slice:** `progressBar` is the piece on the corner (`progressBar.character`, `progressBar.micStand`, `progressBar.displayProgress` from 0 to 1). It's `null` on the classic screen.
+* **Classic:** `funkay` is the picture, `defaultBg` the color behind it and `barGroup` / `bar` the bar. A script that uses one of these names always gets the classic screen.
+
+To only change who runs on the corner, no script is needed: see [Loading screen characters](modding.html#loading-characters).
 
 The loaded song is already in `PlayState.SONG` (`PlayState.SONG.song` is its name), so you can show a different picture for each song.
 

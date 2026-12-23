@@ -80,7 +80,7 @@
 			"set": {"mainBox.selectedName": "Data"}
 		},
 		{
-			"text": "Extras: more singers! Add a character, pick its side and who it is, and it gets a field of its own on the grid for its notes.\n\"Sings every note of its side\" makes it sing along with the main one (a duet), and \"Place it in the Stage Editor\" goes there to put it where you want.",
+			"text": "Extras: more singers! Add a character, pick its side and who it is, and it gets a field of its own on the grid for its notes.\n\"Sings every note of its side\" makes it sing along with the main one (a duet), and \"Place it in the Stage Editor\" goes there to put it where you want.\nIt can have its own vocals: put a file with the name shown next to \"Character\" in the song's folder.",
 			"target": "mainBox",
 			"set": {"mainBox.selectedName": "Extras", "extrasPreview": true}
 		},

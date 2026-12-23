@@ -628,49 +628,75 @@ public var cameraSpeed:Float = 1;
 	 * More vocal tracks of a side: V-Slice songs can have several for each (`playerVocals: ["bf", "gf"]`), all played together. VS
 	 * Fliqpy's Flippin' Out has Pico's as Boyfriend's second, which its script turns up when he sings (`vocals.getPlayerVoice(1)`).
 	 * They follow their side's first track (see followMainVoices()): their volume is theirs.
+	 * The ones of the chart's extra characters ("Voices-<tag>.ogg", see objects.ExtraCharacter.voicesOf()) are here too, with their tag.
 	 */
-	public var extraVocals:Array<{sound:FlxSound, player:Bool}> = [];
+	public var extraVocals:Array<{sound:FlxSound, player:Bool, ?tag:String}> = [];
 
 	function loadExtraVoices(songData:SwagSong):Void
 	{
 		extraVocals = [];
+		for (own in ExtraCharacter.voicesOf(songData, [boyfriend.vocalsFile, dad.vocalsFile]))
+			addExtraVoice(own.key, own.side == 'player', own.tag);
+		for (extra in extraCharacters) loadVoiceOf(extra); //(the ones a script added before)
+
 		#if MODS_ALLOWED
 		var audio:Dynamic = (songData != null && songData.needsVoices) ? backend.PolymodCompat.getSongAudio(songData.song) : null;
 		if(audio == null) return;
 		for (side in [{files: audio.extraPlayerVoices, player: true}, {files: audio.extraOpponentVoices, player: false}])
 		{
 			if(side.files == null) continue;
-			for (file in (side.files:Array<String>))
-			{
-				var sound:openfl.media.Sound = null;
-				try sound = Paths.returnSound(file, 'songs', true, false) catch(e:Dynamic) {}
-				if(sound == null) continue;
-				var voice:FlxSound = new FlxSound().loadEmbedded(sound);
-				#if FLX_PITCH voice.pitch = playbackRate; #end
-				FlxG.sound.list.add(voice);
-				extraVocals.push({sound: voice, player: side.player});
-			}
+			for (file in (side.files:Array<String>)) addExtraVoice(file, side.player);
 		}
 		#end
+	}
+
+	function addExtraVoice(file:String, player:Bool, ?tag:String):Void
+	{
+		var sound:openfl.media.Sound = null;
+		try sound = Paths.returnSound(file, 'songs', true, false) catch(e:Dynamic) {}
+		if(sound == null) return;
+		var voice:FlxSound = new FlxSound().loadEmbedded(sound);
+		#if FLX_PITCH voice.pitch = playbackRate; #end
+		FlxG.sound.list.add(voice);
+		extraVocals.push({sound: voice, player: player, tag: tag});
+		// (scripts: setProperty('pico2Vocals.volume', 0))
+		if(tag != null && !variables.exists(tag + 'Vocals')) variables.set(tag + 'Vocals', voice);
+	}
+
+	// The vocals of an extra character that isn't in the chart (a script added it): by its tag only, the numbers are the chart's
+	function loadVoiceOf(extra:ExtraCharacter):Void
+	{
+		if(SONG == null || !SONG.needsVoices || SONG.vslice != null) return;
+		for (voice in extraVocals) if(voice.tag == extra.tag) return;
+
+		var key:String = ExtraCharacter.voicesKey(SONG.song, extra.tag, 0, [boyfriend.vocalsFile, dad.vocalsFile]);
+		if(key != null) addExtraVoice(key, extra.side == 'player', extra.tag);
+	}
+
+	function removeVoiceOf(tag:String):Void
+	{
+		for (voice in extraVocals.copy())
+		{
+			if(voice.tag != tag) continue;
+			extraVocals.remove(voice);
+			if(variables.get(tag + 'Vocals') == voice.sound) variables.remove(tag + 'Vocals');
+			voice.sound.stop();
+			FlxG.sound.list.remove(voice.sound, true);
+			voice.sound.destroy();
+		}
 	}
 
 	// The extra tracks do what their side's first one does: playing, paused (the pause menu, a game over), where it is and how fast
 	function followMainVoices():Void
 	{
 		if(extraVocals.length < 1) return;
+
+		// (an extra character's goes with the instrumental: its side can have no vocals, or shorter ones. Not with another music that
+		// took its place, the game over's)
+		var music:FlxSound = FlxG.sound.music;
+		@:privateAccess var song:Bool = (music != null && inst != null && music._sound != null && music._sound == inst._sound);
 		for (extra in extraVocals)
-		{
-			var main:FlxSound = extra.player ? vocals : opponentVocals;
-			var voice:FlxSound = extra.sound;
-			if(main == null || voice == null) continue;
-			if(main.playing)
-			{
-				if(!voice.playing) voice.play(false, main.time);
-				else if(Math.abs(voice.time - main.time) > 30) voice.time = main.time;
-			}
-			else if(voice.playing) voice.pause();
-			#if FLX_PITCH if(voice.pitch != main.pitch) voice.pitch = main.pitch; #end
-		}
+			backend.SoundLoader.followTrack(extra.sound, (extra.tag != null && song) ? music : (extra.player ? vocals : opponentVocals));
 	}
 
 	override public function create()
@@ -2349,6 +2375,7 @@ public var cameraSpeed:Float = 1;
 			}
 			else voc.pause();
 		}
+		followMainVoices();
 		Conductor.songPosition = time;
 	}
 
@@ -5739,6 +5766,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		vocals.pause();
 		opponentVocals.volume = 0;
 		opponentVocals.pause();
+		for (extra in extraVocals) if(extra.tag != null) extra.sound.volume = 0;
 
 		if(ClientPrefs.data.noteOffset <= 0 || ignoreNoteOffset) {
 			endCallback();
@@ -6524,6 +6552,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	function showComboBreak():Void
 	{
 		if(cpuControlled || ClientPrefs.data.hideHud) return;
+		hideLastPopUps();
 		var uiFolder:String = "";
 		var antialias:Bool = ClientPrefs.data.antialiasing;
 		if (stageUI != "normal")
@@ -6535,24 +6564,35 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		showComboNumbers(0, FlxG.width * 0.35, popUpStyle(), uiFolder, antialias, 0);
 	}
 
+	// Without Combo Stacking, the ratings and numbers still on the screen go away for the new ones
+	function hideLastPopUps():Void
+	{
+		if (ClientPrefs.data.comboStacking || comboGroup.members.length < 1) return;
+
+		// (V-Slice's scripts that move the ratings themselves destroy them when their own animation ends, and one the game destroyed
+		// before was an error then, My Fully Customizable HUD's: those are only hidden, and go when their fade is over)
+		var onlyHide:Bool = scriptsWatchPopUps() && vslicePopUpsWatched;
+		for (spr in comboGroup.members.copy())
+		{
+			if(spr == null || spr == msOffsetText) continue; //(that one is used again)
+			if(onlyHide)
+			{
+				spr.visible = false;
+				continue;
+			}
+
+			comboGroup.remove(spr, true);
+			if(popUpImages.exists(spr)) spr.exists = false; //(used again when its fade is over)
+			else spr.destroy();
+		}
+	}
+
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
 		vocals.volume = 1;
 
-		// (not with V-Slice's scripts that move the ratings themselves: they destroy them when their own animation ends, and one the game
-		// destroyed before was an error then, My Fully Customizable HUD's)
-		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0 && !(scriptsWatchPopUps() && vslicePopUpsWatched))
-		{
-			for (spr in comboGroup.members.copy())
-			{
-				if(spr == null || spr == msOffsetText) continue; //(that one is used again)
-
-				comboGroup.remove(spr, true);
-				if(popUpImages.exists(spr)) spr.exists = false; //(used again when its fade is over)
-				else spr.destroy();
-			}
-		}
+		hideLastPopUps();
 
 		var placement:Float = FlxG.width * 0.35;
 		var rating:FlxSprite = null;
@@ -8069,6 +8109,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		extra.characters.set(character, extra.char);
 		extraCharacters.push(extra);
 		variables.set(extra.tag, extra.char);
+		if(inst != null) loadVoiceOf(extra); //(before the song's tracks are loaded it's loaded with them)
 		startCharacterScripts(character);
 		extra.char.dance();
 		return true;
@@ -8084,6 +8125,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if(extra == null) return false;
 
 		extraCharacters.remove(extra);
+		removeVoiceOf(extra.tag);
 		if(extra.strums != null)
 		{
 			// Notes already in flight and their holds fall back to the side's receptors.
@@ -9217,7 +9259,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         #end
         if (char.frames == null || char.frame == null) return;
 
-        var ghost:FlxSprite = new FlxSprite(char.x, char.y);
+        var ghost:FlxSprite = #if flxanimate new objects.GhostPaint.SheetGhost(char.x, char.y) #else new FlxSprite(char.x, char.y) #end;
         ghost.frames = char.frames;
         ghost.frame = char.frame;
         ghost.offset.set(char.offset.x, char.offset.y);

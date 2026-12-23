@@ -1525,9 +1525,19 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	/**
 	 * Draws another moment of the atlas than the one it's on, which it goes back to right after (see `objects.AtlasGhost`).
 	 */
-	public function drawPose(instance:FlxElement, frame:Int):Void
+	public function drawPose(instance:FlxElement, frame:Int, ?paint:objects.GhostPaint):Void
 	{
 		if(anim == null || instance == null) return;
+
+		// (as one image, on textures of its own: the atlas's is the one of what it's showing)
+		var ownGraphic:FlxGraphic = _wholeGraphic;
+		var ownFrame:flixel.graphics.frames.FlxFrame = wholeFrame;
+		if(paint != null)
+		{
+			_wholeGraphic = paint.wholeGraphic;
+			wholeFrame = paint.wholeFrame;
+			_ghostPaint = paint;
+		}
 
 		var shown:FlxElement = anim.curInstance;
 		var shownFrame:Int = anim.curFrame;
@@ -1542,7 +1552,17 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		anim.curInstance = shown;
 		anim.curFrame = shownFrame;
 		if(shown != null) shown.updateRender(0, shownFrame, anim.symbolDictionary, anim.swfRender);
+
+		if(paint != null)
+		{
+			paint.wholeGraphic = _wholeGraphic;
+			paint.wholeFrame = wholeFrame;
+			_wholeGraphic = ownGraphic;
+			wholeFrame = ownFrame;
+			_ghostPaint = null;
+		}
 	}
+	var _ghostPaint:objects.GhostPaint = null;
 
 	// ------------------------------------------------------------------------------------------
 	// The whole atlas on a texture of its own
@@ -1641,6 +1661,15 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 		_wholeMatrix.setTo(1, 0, 0, 1, bounds.x, bounds.y);
 		_wholeMatrix.concat(m);
+		var painted:flixel.graphics.frames.FlxFrame = (_ghostPaint != null && shader != null) ? _ghostPaint.paint(wholeFrame, shader, antialiasing) : null;
+		if(painted != null)
+		{
+			var kept = shader;
+			shader = null;
+			drawLimb(painted, _wholeMatrix, tint, false, instance.symbol.blendMode, cameras);
+			shader = kept;
+			return true;
+		}
 		drawLimb(wholeFrame, _wholeMatrix, tint, false, instance.symbol.blendMode, cameras);
 		return true;
 	}
@@ -1677,6 +1706,17 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		return drawn;
 	}
 
+	function _renderWhole(graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle, atX:Float = 0, atY:Float = 0, clear:Bool = true):Bool
+		return _renderWith(@:privateAccess renderer.renderer, graphics, target, bounds, atX, atY, clear);
+
+	/** The same, for what isn't an atlas (see `objects.GhostPaint`). */
+	static function renderOn(graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle):Bool
+	{
+		if(_sharedRenderer == null) _sharedRenderer = new flxanimate.display.FlxAnimateFilterRenderer();
+		return _renderWith(@:privateAccess _sharedRenderer.renderer, graphics, target, bounds, 0, 0, true);
+	}
+	static var _sharedRenderer:flxanimate.display.FlxAnimateFilterRenderer = null;
+
 	// What a camera had drawn on it, on a bitmap's texture: the texture only, the bitmap's own pixels are left as they were
 	// (reading them back from the graphics card on every frame is what makes the library's own way of doing this slow)
 	@:access(openfl.display.OpenGLRenderer)
@@ -1687,9 +1727,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	@:access(flxanimate.display.FlxAnimateFilterRenderer)
 	@:access(openfl.display.Stage)
 	@:access(openfl.display._internal.Context3DGraphics)
-	function _renderWhole(graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle, atX:Float = 0, atY:Float = 0, clear:Bool = true):Bool
+	static function _renderWith(drawer:openfl.display.OpenGLRenderer, graphics:openfl.display.Graphics, target:BitmapData, bounds:Rectangle, atX:Float, atY:Float, clear:Bool):Bool
 	{
-		var drawer:openfl.display.OpenGLRenderer = renderer.renderer;
 		if(drawer == null || graphics.__bounds == null) return false;
 
 		var context = drawer.__context3D;
@@ -1767,6 +1806,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 	function _getGraphic(path:String):FlxGraphic
 	{
+		path = backend.ClassicBF.file(path);
 		var graphic:FlxGraphic = FlxG.bitmap.get(path);
 		if(graphic != null) return graphic;
 

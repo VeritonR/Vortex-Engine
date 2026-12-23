@@ -27,6 +27,7 @@ class Preferences
 	static function set_vsyncMode(value:Int):Int
 	{
 		ClientPrefs.data.vsyncMode = applyVSync(value);
+		ClientPrefs.applyFramerate(); //(who sets the pace changes with it)
 		ClientPrefs.saveSettings();
 		return ClientPrefs.data.vsyncMode;
 	}
@@ -143,7 +144,7 @@ class Preferences
 	static function get_framerate():Int return ClientPrefs.data.framerate;
 	static function set_framerate(value:Int):Int
 	{
-		ClientPrefs.data.framerate = Std.int(flixel.math.FlxMath.bound(value, 60, 320));
+		ClientPrefs.data.framerate = Std.int(flixel.math.FlxMath.bound(value, 30, 320));
 		ClientPrefs.applyFramerate();
 		ClientPrefs.saveSettings();
 		return ClientPrefs.data.framerate;

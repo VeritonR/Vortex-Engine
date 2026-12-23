@@ -7,13 +7,6 @@ class InterfaceSettingsSubState extends BaseOptionsMenu
 		title = Language.getPhrase('vslice_menu', 'V-Slice Settings');
 		rpcTitle = 'V-Slice Settings Menu';
 
-		var option:Option = new Option('Freeplay Style',
-			'Choose the visual style for the Freeplay Menu.',
-			'freeplayStyle',
-			STRING,
-			['Standard', 'V-Slice']);
-		addOption(option);
-
 		var option:Option = new Option('Results Screen',
 			"If checked, the score, the tallies and the rank of what you played\nare shown after a song on Freeplay and after a week on Story Mode.",
 			'resultsScreen',

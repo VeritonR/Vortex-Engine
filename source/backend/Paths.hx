@@ -573,7 +573,7 @@ class Paths
 			var readIn:String = imageMods.get(key);
 			if (readIn != null && readIn != currentMod())
 			{
-				var file:String = getPath(key, IMAGE, parentFolder, true);
+				var file:String = ClassicBF.file(getPath(key, IMAGE, parentFolder, true));
 				if (file != imageFiles.get(key)) return otherModImage(file, allowGPU);
 			}
 			#end
@@ -614,6 +614,16 @@ class Paths
 		return cacheBitmap(file, null, bitmap, allowGPU, file);
 	}
 	#end
+
+	/** The image of a file, by its whole path, whichever mod is the current one. Kept and let go like the others. */
+	public static function imageOfFile(file:String):FlxGraphic
+	{
+		#if MODS_ALLOWED
+		return otherModImage(file, true);
+		#else
+		return cacheBitmap(file, null, OpenFlAssets.getBitmapData(file), true, file);
+		#end
+	}
 
 	#if MODS_ALLOWED
 	/**
@@ -682,7 +692,7 @@ class Paths
 		var file:String = sourceFile; //(the file a bitmap given here was read from, when it's known)
 		if (bitmap == null)
 		{
-			file = getPath(key, IMAGE, parentFolder, true);
+			file = ClassicBF.file(getPath(key, IMAGE, parentFolder, true));
 			#if MODS_ALLOWED
 			if (FileSystem.exists(file))
 				bitmap = AstcDecoder.bitmapFromAnyFile(file, allowGPU); //(".astc" ones too: see AstcDecoder)
@@ -707,7 +717,7 @@ class Paths
 		if (!lightened && bitmap.image == null && bitmap.__texture != null) lightened = true;
 		if (!lightened && allowGPU) lightened = onlyOnGPU(bitmap);
 		if (lightened) ScreenCover.rememberEdges(key, edges);
-		if (lightened) keepOnGPU(key, (file != null) ? file : getPath(key, IMAGE, parentFolder, true), bitmap);
+		if (lightened) keepOnGPU(key, (file != null) ? file : ClassicBF.file(getPath(key, IMAGE, parentFolder, true)), bitmap);
 
 		var graph:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, key);
 		graph.persist = true;
@@ -724,6 +734,36 @@ class Paths
 		#end
 		trackLocal(key);
 		return graph;
+	}
+
+	/**
+	 * Forgets the images read from the files `which` says, for them to be read again. One that's still on the screen stays there until
+	 * what shows it goes away.
+	 */
+	public static function forgetImages(which:String->Bool):Void
+	{
+		for (key in [for (key in currentTrackedAssets.keys()) key])
+		{
+			var file:String = #if MODS_ALLOWED imageFiles.exists(key) ? imageFiles.get(key) : #end key;
+			if (!which(file)) continue;
+
+			var graphic:FlxGraphic = currentTrackedAssets.get(key);
+			currentTrackedAssets.remove(key);
+			untrackLocal(key);
+			if (graphic == null) continue;
+			if (graphic.useCount < 1)
+			{
+				destroyGraphic(graphic);
+				continue;
+			}
+			@:privateAccess
+			{
+				FlxG.bitmap.removeKey(key);
+				graphic.key = '$key (forgotten)'; //(not the name of the one that comes in its place)
+			}
+			graphic.persist = false;
+			graphic.destroyOnNoUse = true;
+		}
 	}
 
 	static public function getTextFromFile(key:String, ?ignoreMods:Bool = false):String

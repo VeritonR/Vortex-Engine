@@ -394,6 +394,8 @@ class FreeplayState extends MusicBeatState
 	var instPlaying:Int = -1;
 	public static var vocals:FlxSound = null;
 	public static var opponentVocals:FlxSound = null;
+	/** The own vocals of the song's extra characters (see objects.ExtraCharacter.voicesOf()). */
+	public static var extraVocals:Array<FlxSound> = [];
 	var holdTime:Float = 0;
 
 	var stopMusicPlay:Bool = false;
@@ -565,6 +567,7 @@ class FreeplayState extends MusicBeatState
 
 					var oppVocals:String = getVocalFromCharacter(PlayState.SONG.player2);
 					files[2] = getVocalsFile(songName, (oppVocals != null && oppVocals.length > 0) ? oppVocals : 'Opponent', false);
+					addExtraFiles(files, playerVocals, oppVocals);
 				}
 
 				var selected:Int = curSelected;
@@ -584,6 +587,7 @@ class FreeplayState extends MusicBeatState
 
 					vocals = makeVocals(sounds[1]);
 					opponentVocals = makeVocals(sounds[2]);
+					makeExtraVocals(sounds);
 
 					FlxG.sound.playMusic(sounds[0], 0.8);
 					FlxG.sound.music.pause();
@@ -729,6 +733,24 @@ class FreeplayState extends MusicBeatState
 	}
 
 	/**
+	 * Adds to the files of a song to listen to (the instrumental and the vocals of both sides) the ones of its extra characters.
+	 */
+	public static function addExtraFiles(files:Array<String>, playerVocals:String, oppVocals:String):Void
+	{
+		for (own in objects.ExtraCharacter.voicesOf(PlayState.SONG, [playerVocals, oppVocals]))
+			files.push(SoundLoader.getFile(own.key, 'songs'));
+	}
+
+	public static function makeExtraVocals(sounds:Array<openfl.media.Sound>):Void
+	{
+		for (i in 3...sounds.length)
+		{
+			var voice:FlxSound = makeVocals(sounds[i]);
+			if(voice != null) extraVocals.push(voice);
+		}
+	}
+
+	/**
 	 * Goes to the next or the previous of the characters the songs can be played with.
 	 * On songs from V-Slice mods that picks the chart made for that character, when there is one; on the others it takes Boyfriend's place.
 	 */
@@ -765,6 +787,13 @@ class FreeplayState extends MusicBeatState
 
 		if(opponentVocals != null) opponentVocals.stop();
 		opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
+
+		for (voice in extraVocals)
+		{
+			voice.stop();
+			voice.destroy();
+		}
+		extraVocals = [];
 	}
 
 	// The name the scores of the selected song are kept under: each mix of a V-Slice song has its own, see Highscore.scoreName()

@@ -25,6 +25,7 @@ class EditorPlayState extends MusicBeatSubstate
 	var inst:FlxSound = new FlxSound();
 	var vocals:FlxSound;
 	var opponentVocals:FlxSound;
+	var extraVocals:Array<FlxSound> = []; //(the extra characters' own)
 	
 	var notes:FlxTypedGroup<Note>;
 	var unspawnNotes:Array<Note> = [];
@@ -81,6 +82,7 @@ class EditorPlayState extends MusicBeatSubstate
 		/* setting up some important data */
 		this.vocals = allVocals[0];
 		this.opponentVocals = allVocals[1];
+		this.extraVocals = allVocals.slice(2);
 		this._noteList = noteList;
 		this.startPos = Conductor.songPosition;
 		Conductor.songPosition = startPos;
@@ -185,6 +187,7 @@ class EditorPlayState extends MusicBeatSubstate
 		}
 		else
 		{
+			for (voice in extraVocals) backend.SoundLoader.followTrack(voice, inst);
 			Conductor.songPosition += elapsed * 1000 * playbackRate;
 			if (Conductor.songPosition >= 0)
 			{
@@ -290,6 +293,7 @@ class EditorPlayState extends MusicBeatSubstate
 		@:privateAccess inst.loadEmbedded(FlxG.sound.music._sound);
 		inst.looped = false;
 		inst.onComplete = finishSong;
+		#if FLX_PITCH inst.pitch = playbackRate; #end //(the editor's speed, as the vocals have it)
 		inst.volume = vocals.volume = opponentVocals.volume = 1;
 		FlxG.sound.list.add(inst);
 
@@ -298,6 +302,7 @@ class EditorPlayState extends MusicBeatSubstate
 		vocals.play();
 		opponentVocals.play();
 		inst.time = vocals.time = opponentVocals.time = startPos - Conductor.offset;
+		for (voice in extraVocals) voice.volume = 1;
 
 		// Song duration in a float, useful for the time left feature
 		songLength = inst.length;
@@ -511,6 +516,7 @@ class EditorPlayState extends MusicBeatSubstate
 		inst.pause();
 		vocals.pause();
 		opponentVocals.pause();
+		for (voice in extraVocals) voice.pause();
 
 		if(finishTimer != null)
 			finishTimer.destroy();

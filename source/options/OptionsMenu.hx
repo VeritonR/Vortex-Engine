@@ -11,7 +11,7 @@ import states.editors.content.ChartEditorStyle as Style;
 
 /**
  * The options menu itself: a panel with a tab for each kind of setting (Gameplay, Graphics, Visuals, V-Slice, Vortex Engine and
- * "More": note colors, controls, delay and combo, language), the settings of the tab as "Name: < value >" lines, and what the
+ * "More": themes, note colors, controls, delay and combo, language), the settings of the tab as "Name: < value >" lines, and what the
  * selected one does at the bottom. It has the engine's dark look, the chart editor's (`ChartEditorStyle`): near black panels,
  * warm off-white text and the pink accent on what's selected.
  *
@@ -37,7 +37,7 @@ class OptionsMenu extends MusicBeatSubstate
 
 	// The tabs, in their order, and what the "More" one lists (each opens a menu of its own)
 	static final TABS:Array<String> = ['Gameplay', 'Graphics', 'Visuals', 'V-Slice', 'Vortex Engine', 'Mods', 'More'];
-	static final MORE:Array<String> = ['Note Colors', 'Controls', 'Extra Keys', 'Adjust Delay and Combo', 'Mobile Options' #if TRANSLATIONS_ALLOWED , 'Language' #end];
+	static final MORE:Array<String> = ['Themes', 'Note Colors', 'Controls', 'Extra Keys', 'Adjust Delay and Combo', 'Mobile Options' #if TRANSLATIONS_ALLOWED , 'Language' #end];
 	static final MOBILE_MORE = MORE.filter(name -> name != 'Controls' && name != 'Extra Keys');
 	// (the settings V-Slice mods add are on V-Slice's own options menu, opened from here: Psych mods have theirs on the mods menu)
 	static final MOD_LINKS:Array<String> = ['Open Mod Configs'];
@@ -284,6 +284,7 @@ class OptionsMenu extends MusicBeatSubstate
 				case 'V-Slice': new options.InterfaceSettingsSubState();
 				case 'Vortex Engine': new options.VortexSettingsSubState();
 				case 'Mobile Options': new options.MobileSettingsSubState();
+				case 'Themes': new options.ThemesSettingsSubState();
 				default: null;
 			}
 			if(menu == null) return [];
@@ -680,7 +681,7 @@ class OptionsMenu extends MusicBeatSubstate
 			case 'Adjust Delay and Combo':
 				exiting = true;
 				MusicBeatState.switchState(new options.NoteOffsetState());
-			case 'Mobile Options':
+			case 'Mobile Options', 'Themes':
 				showList(label);
 			case 'Language':
 				openSubState(new options.LanguageSubState());

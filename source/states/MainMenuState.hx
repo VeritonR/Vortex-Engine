@@ -6,6 +6,10 @@ import states.editors.MasterEditorMenu;
 import options.OptionsState;
 import options.OptionsMenu;
 
+// A button around the disc (MainMenuState.placeOnWheel()): its own size, the width of the picture it shows, how much it's shrunk to
+// fit, the size its place gives it, how many times that a script made it, and where it was put
+private typedef WheelLook = {width:Float, height:Float, shown:Float, fit:Float, base:Float, scaleX:Float, scaleY:Float, x:Float, y:Float};
+
 enum MainMenuColumn {
 	LEFT;
 	CENTER;
@@ -14,8 +18,9 @@ enum MainMenuColumn {
 }
 
 /**
- * Psych Engine's main menu: the list in the middle, the achievements on the bottom left, the options on the bottom right, and the X
- * on the top right that closes the game.
+ * The main menu: the buttons around a disc that turns (objects.MenuWheel), with the achievements, the options and the X that closes
+ * the game on the top right. With the Main Menu Style option on Classic it's Psych Engine's: the list in the middle, the
+ * achievements on the bottom left, the options on the bottom right.
  */
 class MainMenuState extends MusicBeatState implements psychlua.StateScripts.NamedObjects
 {
@@ -78,6 +83,15 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	var vortexVer:FlxText;
 	var vsliceVer:FlxText;
 	var psychVer:FlxText;
+
+	// The disc the buttons go around, null with the Classic style
+	public var wheel:objects.MenuWheel;
+	var style:String;
+	// The size of each button on the disc: its own, and what it was last given (a script or a layout may make it bigger)
+	var wheelLooks:Map<FlxSprite, WheelLook> = [];
+	// The button the disc turns to: not the one the mouse is only over, which would go away from it
+	var wheelSelected:Int = 0;
+	var listSeen:Bool = true;
 
 	// The list doesn't fit on the screen: it goes up and down with the selected option, the background a little with it
 	var menuScroll:Float = 0;
@@ -172,6 +186,13 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		add(menuFlash);
 		bgBaseY = menuBG.y;
 
+		style = ClientPrefs.data.mainMenuStyle;
+		if (style != 'Classic')
+		{
+			wheel = new objects.MenuWheel(screenHeight);
+			add(wheel);
+		}
+
 		if (backend.Seasonal.christmas)
 		{
 			// (the gifts are drawn for the engine's own background: not over one a mod put in its place)
@@ -209,6 +230,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		closeItem = makeOptionSprite('close', 0, 20);
 		closeItem.x = screenWidth - 20 - closeItem.width;
 		add(closeItem);
+		if (wheel != null) placeCorners();
 
 		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion, screenHeight - 74);
 		vsliceVer = makeVersionText("V-Slice v" + vSliceVersion, screenHeight - 94);
@@ -234,6 +256,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		if (curColumn == LEFT && leftItem == null) curColumn = CENTER;
 		changeItem();
 		menuScroll = scrollTarget();
+		turnWheel(true);
 		placeScrolled();
 		laidWidth = screenWidth;
 		laidHeight = screenHeight;
@@ -322,6 +345,13 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 
 	function optionsClosed():Void
 	{
+		if (style != ClientPrefs.data.mainMenuStyle)
+		{
+			// (the Main Menu Style option was changed: made again with it)
+			MusicBeatState.switchState(new MainMenuState());
+			return;
+		}
+
 		// the menu as it was before the options were picked (the other items faded out with them)
 		menuFlash.visible = false;
 		for (memb in allItems())
@@ -359,16 +389,20 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 
 		if (!selectedSomethin && subState == null && menuItems.enabled && !menuItems.busy && uiStateMachine.canInteract())
 		{
-			if (controls.UI_UP_P)
+			if (wheel != null) wheelKeys();
+			else
 			{
-				if (curColumn == RIGHT && isOn(closeItem)) selectColumn(CLOSE);
-				else changeItem(-1);
-			}
+				if (controls.UI_UP_P)
+				{
+					if (curColumn == RIGHT && isOn(closeItem)) selectColumn(CLOSE);
+					else changeItem(-1);
+				}
 
-			if (controls.UI_DOWN_P)
-			{
-				if (curColumn == CLOSE && isOn(rightItem)) selectColumn(RIGHT);
-				else changeItem(1);
+				if (controls.UI_DOWN_P)
+				{
+					if (curColumn == CLOSE && isOn(rightItem)) selectColumn(RIGHT);
+					else changeItem(1);
+				}
 			}
 
 			var allowMouse:Bool = allowMouse;
@@ -413,7 +447,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 					{
 						curColumn = CENTER;
 						curSelected = distItem;
-						changeItem();
+						changeItem(0, false, false);
 					}
 				}
 			}
@@ -423,7 +457,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				if (timeNotMoving > 2) FlxG.mouse.visible = false;
 			}
 
-			switch (curColumn)
+			if (wheel == null) switch (curColumn)
 			{
 				case CENTER:
 					if (controls.UI_LEFT_P && isOn(leftItem)) selectColumn(LEFT);
@@ -465,6 +499,12 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		#if HSCRIPT_ALLOWED
 		backend.VSliceScripts.menuUpdate(elapsed);
 		#end
+		if (wheel != null)
+		{
+			// (a mod that hides the list to put its own there doesn't want the disc either)
+			if (listSeen != menuItems.visible) wheel.visible = listSeen = menuItems.visible;
+			wheel.picked = selectedSomethin;
+		}
 		super.update(elapsed);
 
 		// (as the camera following the selected option did on Psych, at its speed)
@@ -483,6 +523,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				option = optionShit[curSelected];
 				item = menuItems.members[curSelected];
 				if (!isOn(item)) return;
+				turnWheel();
 				// (one a mod added, or one of the engine's a mod gave something else to do: it does what its script says)
 				var given:Dynamic = engineCallbacks.get(engineOptionName(curSelected));
 				if (option.startsWith(SCRIPT_OPTION) || given != null)
@@ -647,6 +688,11 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			var item:FlxSprite = menuItems.members[i];
 			if (item == null || i >= itemsBaseY.length) continue;
+			if (wheel != null)
+			{
+				placeOnWheel(i, item);
+				continue;
+			}
 			var last:Array<Float> = placedAt.get(item);
 			if (last == null) placedAt.set(item, last = [Math.NaN, Math.NaN]);
 			else
@@ -661,6 +707,112 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		}
 		for (layer in [menuBG, menuFlash, snowBG])
 			if (layer != null) layer.y = bgBaseY - menuScroll * bgScroll;
+	}
+
+	// Where a button goes around the disc, bigger the nearer it is to the front. What a script or a layout does to it is kept: a place
+	// it's put on stays, and a size is times the one it has here
+	function placeOnWheel(index:Int, item:FlxSprite):Void
+	{
+		var look:WheelLook = wheelLooks.get(item);
+		if (look == null)
+		{
+			var width:Float = item.width / Math.abs(item.scale.x);
+			look = {width: width, height: item.height / Math.abs(item.scale.y), shown: item.frameWidth, fit: Math.min(1, 760 / width),
+				base: 1, scaleX: 1, scaleY: 1, x: Math.NaN, y: Math.NaN};
+			wheelLooks.set(item, look);
+		}
+		else
+		{
+			if (item.x != look.x) movedX.set(item, true);
+			if (item.y != look.y) movedY.set(item, true);
+		}
+
+		// (one that was given a place doesn't change size as the others go round)
+		var distance:Float = wheel.distanceTo(wheelPlaces[index]);
+		var own:Bool = movedX.exists(item) || movedY.exists(item);
+		var size:Float = own ? ((curColumn == CENTER && index == curSelected) ? 0 : 1) : distance;
+		var base:Float = objects.MenuWheel.sizeAt(size) * look.fit;
+
+		if (item.scale.x != look.scaleX * look.base || item.scale.y != look.scaleY * look.base)
+		{
+			look.scaleX = item.scale.x / look.base;
+			look.scaleY = item.scale.y / look.base;
+		}
+		if (base != look.base)
+		{
+			look.base = base;
+			item.scale.set(look.scaleX * base, look.scaleY * base);
+			item.width = look.width * Math.abs(item.scale.x);
+			item.height = look.height * Math.abs(item.scale.y);
+			centerItem(item);
+		}
+
+		// (the picture of a selected button is wider: it starts at the same place)
+		if (!movedX.exists(item)) item.x = wheel.edgeX(distance) + (look.shown * Math.abs(item.scale.x) - item.width) / 2;
+		if (!movedY.exists(item)) item.y = wheel.middleY(distance) - item.height / 2;
+		look.x = item.x;
+		look.y = item.y;
+	}
+
+	// The picture of a button on the middle of it, whichever size it has now
+	function centerItem(item:FlxSprite):Void
+	{
+		item.centerOffsets();
+		if (wheel == null) return;
+		item.centerOrigin();
+		var look:WheelLook = wheelLooks.get(item);
+		if (look != null) look.shown = item.frameWidth;
+	}
+
+	// The three on the top right, in a row: the options first, so that right goes to them as it does on the Classic style
+	function placeCorners():Void
+	{
+		var right:Float = screenWidth - 20;
+		for (item in [closeItem, leftItem, rightItem])
+		{
+			if (item == null) continue;
+			if (item != closeItem)
+			{
+				item.scale.set(0.5, 0.5);
+				item.updateHitbox();
+			}
+			item.setPosition(right - item.width, 78 - item.height / 2);
+			right = item.x - 20;
+		}
+	}
+
+	// The disc turns to the selected button
+	function turnWheel(now:Bool = false):Void
+	{
+		if (wheel == null) return;
+		wheelSelected = curSelected;
+		wheel.turnTo(wheelPlaces[wheelSelected], shownCount, now);
+	}
+
+	// Up and down (and the mouse's wheel) go round the disc, right goes to the three on the top right, one by one, and left comes back
+	function wheelKeys():Void
+	{
+		var corners:Array<MainMenuColumn> = [for (column in [RIGHT, LEFT, CLOSE]) if (isOn(columnItem(column))) column];
+		var corner:Int = corners.indexOf(curColumn);
+
+		if (controls.UI_RIGHT_P && corner < corners.length - 1) selectColumn(corners[corner + 1]);
+		else if (controls.UI_LEFT_P && corner >= 0) selectColumn((corner > 0) ? corners[corner - 1] : CENTER);
+		else if (controls.UI_DOWN_P)
+		{
+			if (corner >= 0) selectColumn(CENTER);
+			else changeItem(1);
+		}
+		else if (controls.UI_UP_P)
+		{
+			if (corner < 0) changeItem(-1);
+		}
+		else if (allowMouse && FlxG.mouse.wheel != 0) changeItem((FlxG.mouse.wheel > 0) ? -1 : 1);
+	}
+
+	override function beatHit():Void
+	{
+		super.beatHit();
+		if (wheel != null) wheel.beat();
 	}
 
 	/**
@@ -707,7 +859,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		MusicBeatState.switchState(nextState);
 	}
 
-	function changeItem(change:Int = 0, silent:Bool = false)
+	function changeItem(change:Int = 0, silent:Bool = false, turn:Bool = true)
 	{
 		if (change != 0) curColumn = CENTER;
 		var count:Int = optionShit.length;
@@ -725,8 +877,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		for (item in allItems())
 		{
 			item.animation.play('idle');
-			item.centerOffsets();
+			centerItem(item);
 		}
+		if (turn && curColumn == CENTER) turnWheel();
 
 		var selectedItem:FlxSprite = columnItem(curColumn);
 		if (!isOn(selectedItem))
@@ -735,7 +888,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			selectedItem = menuItems.members[curSelected];
 		}
 		selectedItem.animation.play('selected');
-		selectedItem.centerOffsets();
+		centerItem(selectedItem);
 		if (menuItems != null) menuItems.onChange.dispatch(selectedItem);
 	}
 
@@ -776,7 +929,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			if (memb == null) continue;
 			memb.animation.play((curColumn == CENTER && num == curSelected) ? 'selected' : 'idle');
-			memb.centerOffsets();
+			centerItem(memb);
 		}
 		placeScrolled();
 	}
@@ -792,7 +945,12 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		laidHeight = screenHeight;
 
 		for (item in [rightItem, closeItem]) if (item != null) item.x += moveX;
-		for (item in [leftItem, rightItem]) if (item != null) item.y += moveY;
+		if (wheel != null)
+		{
+			if (leftItem != null) leftItem.x += moveX;
+			wheel.setArea(screenHeight);
+		}
+		else for (item in [leftItem, rightItem]) if (item != null) item.y += moveY;
 		for (text in [vsliceVer, vortexVer, psychVer, leftWatermarkText, rightWatermarkText]) if (text != null) text.y += moveY;
 		if (rightWatermarkText != null) rightWatermarkText.fieldWidth = screenWidth - 12;
 
@@ -809,6 +967,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		placeScrolled();
 	}
 
+	// The place of each button around the disc, without the ones that are off
+	var wheelPlaces:Array<Int> = [];
+
 	// Where each option of the list goes, for how many there are (the list scrolls once they don't fit)
 	function layoutOptions():Void
 	{
@@ -822,14 +983,17 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		var top:Float = (screenHeight - FlxG.height) / 2;
 		var offset:Float = 108 - (Math.max(count, 4) - 4) * 80;
 		itemsBaseY = [];
+		wheelPlaces = [];
 		var place:Int = 0;
 		for (num in 0...optionShit.length)
 		{
 			var item:FlxSprite = menuItems.members[num];
 			if (item != null) item.ID = num;
 			itemsBaseY.push(top + (place * 140) + offset);
+			wheelPlaces.push(place);
 			if (isOn(item)) place++;
 		}
+		if (wheel != null) wheel.turnTo(wheelPlaces[wheelSelected], shownCount);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -867,7 +1031,11 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			layoutOptions();
 			if (!isOn(columnItem(curColumn)) || !isOn(menuItems.members[curSelected])) changeItem(0, true);
 			// (turned off as the menu opened: it's laid out without them at once, not scrolling to its place)
-			if (!checkedOnce) menuScroll = scrollTarget();
+			if (!checkedOnce)
+			{
+				menuScroll = scrollTarget();
+				turnWheel(true);
+			}
 			placeScrolled();
 		}
 		checkedOnce = true;

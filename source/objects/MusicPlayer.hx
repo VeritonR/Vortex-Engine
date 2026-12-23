@@ -222,6 +222,7 @@ class MusicPlayer extends FlxGroup
 				pauseOrResume(true);
 			}
 		}
+		for (voice in FreeplayState.extraVocals) backend.SoundLoader.followTrack(voice, FlxG.sound.music);
 
 		positionSong();
 		updateTimeTxt();
@@ -257,6 +258,7 @@ class MusicPlayer extends FlxGroup
 			if (FreeplayState.opponentVocals != null)
 				FreeplayState.opponentVocals.pause();
 		}
+		for (voice in FreeplayState.extraVocals) backend.SoundLoader.followTrack(voice, FlxG.sound.music);
 	}
 
 	public function switchPlayMusic()

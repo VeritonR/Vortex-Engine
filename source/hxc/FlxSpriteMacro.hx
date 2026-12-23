@@ -108,9 +108,9 @@ class FlxSpriteMacro
 		// Flixel fills it on every frame anyway, and OpenFL draws it: a rectangle the size of the screen for each of those cameras, that
 		// costs a phone's graphics card as much as one that's seen. It's still filled where its size matters: a camera with effects,
 		// or a game with them (OpenFL draws those on a picture as big as what's on it)
-		for (field in fields) if (field.name == 'fill') switch (field.kind)
+		for (field in fields) switch (field.kind)
 		{
-			case FFun(fn) if (fn.expr != null):
+			case FFun(fn) if (fn.expr != null && field.name == 'fill'):
 				fn.expr = macro
 				{
 					if (!FlxG.renderBlit && FxAlpha <= 0 && graphics == null && !(filtersEnabled && filters != null && filters.length > 0)
@@ -118,6 +118,14 @@ class FlxSpriteMacro
 						return;
 					${fn.expr};
 				};
+			// The Anti-Aliasing option turned off is off for everything that's drawn, also what a mod's script smooths by itself. Here and
+			// not on the sprites: what a script reads from them stays what it set, and turning it off shows right away
+			case FFun(fn) if (fn.expr != null && (field.name == 'startQuadBatch' || field.name == 'startTrianglesBatch' || field.name == 'getNewDrawTrianglesItem')):
+				for (arg in fn.args) if (arg.name == 'smooth' || arg.name == 'smoothing')
+				{
+					var smooth:Expr = macro $i{arg.name};
+					fn.expr = macro { if ($smooth && !backend.ClientPrefs.data.antialiasing) $smooth = false; ${fn.expr}; };
+				}
 			default:
 		}
 

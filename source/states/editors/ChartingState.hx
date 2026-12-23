@@ -170,6 +170,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var gridBg:ChartingGridSprite;
 	var nextGridBg:ChartingGridSprite;
 	var waveformSprite:FlxSprite;
+	var extraWaveforms:Array<FlxSprite> = []; //on the fields of the extra characters, with their own vocals
 	var scrollY:Float = 0;
 	
 	var zoomList:Array<Float> = [
@@ -207,6 +208,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	
 	var vocals:FlxSound = new FlxSound();
 	var opponentVocals:FlxSound = new FlxSound();
+	/** The vocals of the extra characters that have a file of their own, see objects.ExtraCharacter.voicesOf(). */
+	var extraVoices:Array<{tag:String, key:String, sound:FlxSound}> = [];
 
 	var timeLine:FlxSprite;
 	var infoText:FlxText;
@@ -367,6 +370,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		waveformSprite.scrollFactor.x = 0;
 		waveformSprite.visible = false;
 		add(waveformSprite);
+		for (num in 0...extraColumns.length)
+		{
+			var wave:FlxSprite = new FlxSprite(waveformSprite.x + GRID_SIZE * GRID_COLUMNS_PER_PLAYER * (GRID_PLAYERS + num), 0).makeGraphic(1, 1, 0x00FFFFFF, true);
+			wave.scrollFactor.x = 0;
+			wave.visible = false;
+			add(wave);
+			extraWaveforms.push(wave);
+		}
 
 		dummyArrow = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 		dummyArrow.setGraphicSize(GRID_SIZE, GRID_SIZE);
@@ -1393,6 +1404,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				vocals.pause();
 			if(FlxG.sound.music.time >= opponentVocals.length)
 				opponentVocals.pause();
+			for (voice in extraVoices) backend.SoundLoader.followTrack(voice.sound, FlxG.sound.music);
 
 			while(curSec > 0 && Conductor.songPosition < cachedSectionTimes[curSec])
 				loadSection(curSec - 1);
@@ -2528,6 +2540,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				}
 			}
 
+			dropExtraVoices([]);
 			for (key in sndsToKill)
 			{
 				Assets.cache.clear(key);
@@ -2574,6 +2587,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 			catch (e:Dynamic) {}
 		}
+		loadExtraVoices();
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence('Chart Editor', 'Song: ' + PlayState.SONG.song);
@@ -2582,6 +2596,46 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		updateAudioVolume();
 		setPitch();
 		_cacheSections();
+	}
+
+	// The extra characters' own vocals, as the chart has them now: only the ones that changed are read
+	function loadExtraVoices():Void
+	{
+		var wanted = #if MODS_ALLOWED PolymodCompat.isVSliceChart(PlayState.SONG) ? [] : #end
+			ExtraCharacter.voicesOf(PlayState.SONG, [characterData.vocalsP1, characterData.vocalsP2]);
+		dropExtraVoices([for (own in wanted) own.tag + '/' + own.key]);
+		for (own in wanted)
+		{
+			if(extraVoices.filter(voice -> voice.tag == own.tag).length > 0) continue;
+			var loaded:Sound = null;
+			try loaded = Paths.returnSound(own.key, 'songs', true, false) catch(e:Dynamic) {}
+			if(loaded == null || loaded.length <= 0) continue;
+
+			var sound:FlxSound = new FlxSound();
+			sound.loadEmbedded(loaded, true, false);
+			FlxG.sound.list.add(sound);
+			extraVoices.push({tag: own.tag, key: own.key, sound: sound});
+		}
+		updateAudioVolume();
+		showExtraVoice();
+	}
+
+	function dropExtraVoices(keep:Array<String>):Void
+	{
+		for (voice in extraVoices.copy())
+		{
+			if(keep.contains(voice.tag + '/' + voice.key)) continue;
+			extraVoices.remove(voice);
+			voice.sound.stop();
+			FlxG.sound.list.remove(voice.sound, true);
+			voice.sound.destroy();
+		}
+	}
+
+	function extraVoiceOf(tag:String):FlxSound
+	{
+		for (voice in extraVoices) if(voice.tag == tag) return voice.sound;
+		return null;
 	}
 
 	function onSongComplete()
@@ -2601,6 +2655,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(instMuteCheckBox.checked) FlxG.sound.music.volume = 0;
 		if(playerMuteCheckBox.checked) vocals.volume = 0;
 		if(opponentMuteCheckBox.checked) opponentVocals.volume = 0;
+		for (voice in extraVoices) voice.sound.volume = extraMuteCheckBox.checked ? 0 : extraVolumeStepper.value;
 	}
 
 	var playbackRate:Float = 1;
@@ -2634,6 +2689,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			vocals.pause();
 			opponentVocals.pause();
 		}
+		for (voice in extraVoices) backend.SoundLoader.followTrack(voice.sound, FlxG.sound.music);
 
 		for (note in strumLineNotes)
 		{
@@ -3386,6 +3442,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var playerMuteCheckBox:PsychUICheckBox;
 	var opponentVolumeStepper:PsychUINumericStepper;
 	var opponentMuteCheckBox:PsychUICheckBox;
+	var extraVolumeStepper:PsychUINumericStepper;
+	var extraMuteCheckBox:PsychUICheckBox;
 	function addChartingTab()
 	{
 		var tab_group = mainBox.getTab('Charting').menu;
@@ -3415,15 +3473,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		objY += 50;
 		instVolumeStepper = new PsychUINumericStepper(objX, objY, 0.1, 0.6, 0, 1, 1);
 		instVolumeStepper.onValueChange = updateAudioVolume;
-		playerVolumeStepper = new PsychUINumericStepper(objX + 100, objY, 0.1, 1, 0, 1, 1);
+		playerVolumeStepper = new PsychUINumericStepper(objX + 80, objY, 0.1, 1, 0, 1, 1);
 		playerVolumeStepper.onValueChange = updateAudioVolume;
-		opponentVolumeStepper = new PsychUINumericStepper(objX + 200, objY, 0.1, 1, 0, 1, 1);
+		opponentVolumeStepper = new PsychUINumericStepper(objX + 160, objY, 0.1, 1, 0, 1, 1);
 		opponentVolumeStepper.onValueChange = updateAudioVolume;
+		extraVolumeStepper = new PsychUINumericStepper(objX + 240, objY, 0.1, 1, 0, 1, 1);
+		extraVolumeStepper.onValueChange = updateAudioVolume;
 
 		objY += 25;
 		instMuteCheckBox = new PsychUICheckBox(objX, objY, 'Mute', 60, updateAudioVolume);
-		playerMuteCheckBox = new PsychUICheckBox(objX + 100, objY, 'Mute', 60, updateAudioVolume);
-		opponentMuteCheckBox = new PsychUICheckBox(objX + 200, objY, 'Mute', 60, updateAudioVolume);
+		playerMuteCheckBox = new PsychUICheckBox(objX + 80, objY, 'Mute', 60, updateAudioVolume);
+		opponentMuteCheckBox = new PsychUICheckBox(objX + 160, objY, 'Mute', 60, updateAudioVolume);
+		extraMuteCheckBox = new PsychUICheckBox(objX + 240, objY, 'Mute', 60, updateAudioVolume);
 
 		tab_group.add(playbackSlider);
 		tab_group.add(mouseSnapCheckBox);
@@ -3439,12 +3500,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(new FlxText(instVolumeStepper.x, instVolumeStepper.y - 15, 100, 'Inst. Volume:'));
 		tab_group.add(new FlxText(playerVolumeStepper.x, playerVolumeStepper.y - 15, 100, 'Main Vocals:'));
 		tab_group.add(new FlxText(opponentVolumeStepper.x, opponentVolumeStepper.y - 15, 100, 'Opp. Vocals:'));
+		tab_group.add(new FlxText(extraVolumeStepper.x, extraVolumeStepper.y - 15, 100, 'Extra Vocals:'));
 		tab_group.add(instVolumeStepper);
 		tab_group.add(instMuteCheckBox);
 		tab_group.add(playerVolumeStepper);
 		tab_group.add(playerMuteCheckBox);
 		tab_group.add(opponentVolumeStepper);
 		tab_group.add(opponentMuteCheckBox);
+		tab_group.add(extraVolumeStepper);
+		tab_group.add(extraMuteCheckBox);
 	}
 
 	var gameOverCharDropDown:PsychUIDropDownMenu;
@@ -3845,6 +3909,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var extraStrumYStepper:PsychUINumericStepper;
 	var extraRemoveButton:PsychUIButton;
 	var extraInfoText:FlxText;
+	var extraVoiceText:FlxText; //its own vocals' file, or the names it can have
 	var extraFields:Array<FlxSprite> = [];
 	// Where it stands is the Stage Editor's. A V-Slice stage has no place to keep it: only there it's still the chart's
 	var extraStageButton:PsychUIButton;
@@ -4124,6 +4189,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(field > -1 && field < extraLabels.length) extraLabels[field].text = cur;
 			refreshExtraLists();
 			updateHeads(true);
+			loadExtraVoices();
+			updateWaveform();
 		};
 
 		extraSideDropDown = new PsychUIDropDownMenu(objX + 140, objY, SIDE_NAMES, function(id:Int, label:String)
@@ -4246,6 +4313,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		extraInfoText = new FlxText(objX, extraOwnStrumCheckBox.y + 30, 280, '', 8); //(where the receptors' fields go: only shown without them)
 
+		extraVoiceText = new FlxText(extraCharDropDown.x + 175, extraCharDropDown.y - 15, 150, '', 8);
+
 		var labels:Array<FlxText> = [
 			new FlxText(extraSelectDropDown.x, extraSelectDropDown.y - 15, 200, 'Extra character:'),
 			new FlxText(extraTagInputText.x, extraTagInputText.y - 15, 130, 'Tag (notes, scripts):'),
@@ -4271,6 +4340,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(extraStrumVisibleCheckBox);
 		tab_group.add(extraStrumAutoCheckBox);
 		tab_group.add(extraInfoText);
+		tab_group.add(extraVoiceText);
 		tab_group.add(extraTagInputText);
 		tab_group.add(extraCharDropDown);
 		tab_group.add(extraSideDropDown);
@@ -4376,6 +4446,26 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			extraStrumAutoCheckBox.checked = (extra.strumX == null);
 			extraInfoText.text = 'Who sings each note: Note tab, "Sung by".\nScripts get it by its tag; "Change Character" with\nthe tag changes it. (Vortex Engine only)';
 		}
+		showExtraVoice();
+	}
+
+	function showExtraVoice():Void
+	{
+		if(extraVoiceText == null) return;
+		var fromVSlice:Bool = #if MODS_ALLOWED PolymodCompat.isVSliceChart(PlayState.SONG) #else false #end;
+		var extra:Dynamic = fromVSlice ? null : getCurExtra();
+		extraVoiceText.visible = (extra != null || (extrasPreview && !fromVSlice));
+		if(!extraVoiceText.visible) return;
+
+		for (voice in extraVoices)
+			if(extra != null && voice.tag == extra.tag)
+			{
+				extraVoiceText.text = Language.getPhrase('editor_extra_voice', 'Own vocals:\n{1}', [voice.key.substr(voice.key.lastIndexOf('/') + 1) + '.' + Paths.SOUND_EXT]);
+				return;
+			}
+		var names:Array<String> = ExtraCharacter.voicesNames(extra != null ? Std.string(extra.tag) : null, curExtra + 1);
+		extraVoiceText.text = Language.getPhrase('editor_extra_no_voice', 'No vocals of its own.\nIts file would be:\n{1}',
+			['Voices-' + names[names.length - 1] + '.' + Paths.SOUND_EXT]);
 	}
 
 	// The names on the lists of extra characters: the one to edit, and who can sing a note
@@ -6096,6 +6186,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					{
 						chartEditorSave.data.waveformColor = cur;
 						waveformSprite.color = CoolUtil.colorFromString(cur);
+						for (wave in extraWaveforms) wave.color = waveformSprite.color;
 					}
 					input.maxLength = 6;
 					input.filterMode = ONLY_HEXADECIMAL;
@@ -6117,6 +6208,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					txt1.cameras = state.cameras;
 					state.add(txt1);
 					state.add(input);
+					if(extraWaveforms.length > 0)
+					{
+						var extrasText:FlxText = new FlxText(state.bg.x + 10, state.bg.y + state.bg.height - 34, state.bg.width - 20,
+							Language.getPhrase('editor_waveform_extras', "Extra characters' own vocals are always on their columns."));
+						extrasText.alignment = CENTER;
+						extrasText.cameras = state.cameras;
+						state.add(extrasText);
+					}
 				}
 			));
 		}, btnWid);
@@ -6631,7 +6730,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		editorMusic.stop();
 		chartEditorSave.flush(); //just in case a random crash happens before loading
 
-		openSubState(new EditorPlayState(cast notes, [vocals, opponentVocals], asOpponent));
+		openSubState(new EditorPlayState(cast notes, [vocals, opponentVocals].concat([for (voice in extraVoices) voice.sound]), asOpponent));
 		upperBox.isMinimized = true;
 		upperBox.visible = mainBox.visible = infoBox.visible = false;
 	}
@@ -6962,27 +7061,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(curSec < 0 || curSec >= cachedSectionTimes.length || !waveformEnabled)
 		{
 			waveformSprite.visible = false;
+			for (wave in extraWaveforms) wave.visible = false;
 			return;
 		}
 
-		waveformSprite.visible = true;
-		waveformSprite.y = gridBg.y;
-		var width:Int = Std.int(GRID_SIZE * GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS);
-		var height:Int = Std.int(gridBg.height);
-		if(Std.int(waveformSprite.height) != height && waveformSprite.pixels != null)
-		{
-			waveformSprite.pixels.dispose();
-			waveformSprite.pixels.disposeImage();
-			waveformSprite.makeGraphic(width, height, 0x00FFFFFF);
-		}
-		waveformSprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);
-
-		wavData[0][0].resize(0);
-		wavData[0][1].resize(0);
-		wavData[1][0].resize(0);
-		wavData[1][1].resize(0);
-
-		var sound:FlxSound = switch(waveformTarget)
+		drawWaveform(waveformSprite, switch(waveformTarget)
 		{
 			case INST:
 				FlxG.sound.music;
@@ -6992,8 +7075,41 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				opponentVocals;
 			default:
 				null;
+		}, GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS);
+
+		// (each extra character's own vocals on its field, whatever is shown on the main ones)
+		for (num => wave in extraWaveforms)
+		{
+			var voice:FlxSound = (num < extraColumns.length) ? extraVoiceOf(extraColumns[num].tag) : null;
+			wave.color = waveformSprite.color;
+			if(voice != null) drawWaveform(wave, voice, GRID_COLUMNS_PER_PLAYER);
+			else wave.visible = false;
 		}
-		
+		#else
+		waveformSprite.visible = false;
+		#end
+	}
+
+	#if (lime_cffi && !macro)
+	function drawWaveform(sprite:FlxSprite, sound:FlxSound, columns:Int):Void
+	{
+		sprite.visible = true;
+		sprite.y = gridBg.y;
+		var width:Int = Std.int(GRID_SIZE * columns);
+		var height:Int = Std.int(gridBg.height);
+		if(Std.int(sprite.height) != height && sprite.pixels != null)
+		{
+			sprite.pixels.dispose();
+			sprite.pixels.disposeImage();
+			sprite.makeGraphic(width, height, 0x00FFFFFF, sprite != waveformSprite);
+		}
+		sprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);
+
+		wavData[0][0].resize(0);
+		wavData[0][1].resize(0);
+		wavData[1][0].resize(0);
+		wavData[1][1].resize(0);
+
 		@:privateAccess
 		if (sound != null && sound._sound != null && sound._sound.__buffer != null)
 		{
@@ -7002,7 +7118,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 
 		// Draws
-		var gSize:Int = Std.int(GRID_SIZE * 8);
+		var gSize:Int = width;
 		var hSize:Int = Std.int(gSize / 2);
 		var size:Float = 1;
 
@@ -7019,12 +7135,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var rmin:Float = FlxMath.bound(((index < wavData[1][0].length && index >= 0) ? wavData[1][0][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
 			var rmax:Float = FlxMath.bound(((index < wavData[1][1].length && index >= 0) ? wavData[1][1][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
 
-			waveformSprite.pixels.fillRect(new Rectangle(hSize - (lmin + rmin), index * size, (lmin + rmin) + (lmax + rmax), size), FlxColor.WHITE);
+			sprite.pixels.fillRect(new Rectangle(hSize - (lmin + rmin), index * size, (lmin + rmin) + (lmax + rmax), size), FlxColor.WHITE);
 		}
-		#else
-		waveformSprite.visible = false;
-		#end
 	}
+	#end
 
 	function waveformData(buffer:AudioBuffer, bytes:Bytes, time:Float, endTime:Float, multiply:Float = 1, ?array:Array<Array<Array<Float>>>, ?steps:Float):Array<Array<Array<Float>>>
 	{
@@ -7066,10 +7180,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 				var sample:Float = (byte / 65535);
 
-				if (sample > 0)
+				// (without the braces the "else" was the inner "if"'s: the left side of the wave was never drawn)
+				if (sample > 0) {
 					if (sample > lmax) lmax = sample;
-				else if (sample < 0)
+				} else if (sample < 0) {
 					if (sample < lmin) lmin = sample;
+				}
 
 				if (channels >= 2) {
 					byte = bytes.getUInt16((index * channels * 2) + 2);

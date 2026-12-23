@@ -255,6 +255,28 @@ class SoundLoader
 	public static function isDestroyed(sound:FlxSound):Bool
 		return sound != null && destroyed(sound);
 
+	/**
+	 * Keeps a track of a song where another one of it is: playing or paused, its time and its speed. Its volume is its own. Called on
+	 * every frame. One shorter than the song stops at its end (a sound sent past it closes the game).
+	 */
+	public static function followTrack(track:FlxSound, lead:FlxSound):Void
+	{
+		if(track == null || lead == null || destroyed(track)) return;
+
+		#if FLX_PITCH if(track.pitch != lead.pitch) track.pitch = lead.pitch; #end
+		var time:Float = lead.time;
+		if(!lead.playing || time >= track.length - 20)
+		{
+			if(track.playing) track.pause();
+		}
+		else if(!track.playing)
+		{
+			track.time = time; //(a paused one goes on from its own time, whatever play() is given)
+			track.play(false, time);
+		}
+		else if(Math.abs(track.time - time) > 30) track.time = time;
+	}
+
 	static function warnInvalid(file:String):Void
 		trace('The sound "$file" is empty or is not one that can be played: it was left out');
 

@@ -2,6 +2,30 @@
 
 ## v1.8.2 (Unreleased)
 
+### Main menu
+
+- The main menu has a **new look**: the buttons go around a big disc on the left that turns with the music. Arrow keys, the mouse wheel and dragging a finger turn it. The mouse only highlights a button, and a click opens it.
+- Options, Achievements and Close are together on the top right: RIGHT goes to them, LEFT comes back.
+- Prefer the old one? Options > More > Themes > **Main Menu Style** > Classic.
+- Mods' own buttons, scripts and layouts work on both. The disc is `images/mainmenu/wheel.png`, and scripts reach it as `wheel`.
+
+### Themes
+
+- New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style and Classic BF Skin.
+- **Classic BF Skin**: Boyfriend with his white shirt and red cap in songs, Freeplay, Character Select, the cutscenes and the results screen. Mods with a Boyfriend of their own keep it.
+
+### Loading screen
+
+- V-Slice 0.9's **loading screen**: black, with a character running on the corner over a microphone stand that fills up. Boyfriend, Girlfriend and **Vex**, the engine's new mascot, take turns. The old one is in Options > More > Themes > **Loading Screen Style** > Classic.
+- Mods can add their own running characters: V-Slice 0.9 mods in `ui/loading/characters`, as on V-Slice, and Psych mods in `images/ui/loading/characters`. A character called `bf`, `gf` or `vex` takes the place of the game's.
+- V-Slice songs that ask for a black screen or for the small spinning circle get it.
+- Mods with a loading screen of their own keep it.
+
+### Gameplay fixes
+
+- **Combo Stacking** off takes the last rating and numbers away on each hit again. It did nothing on V-Slice songs when any mod turned on had a script about the ratings.
+- **Ghost Notes**: the ghost of a character lit by its stage is see-through and fades, instead of being a second, reddish character that vanished at once. Ghosts of animated atlas characters no longer show their pieces through one another.
+
 ### Online multiplayer
 
 - Songs with the same title now show their mod folders. Both players load the selected folder and difficulty. The host also sends the V-Slice variation to compatible clients.
@@ -32,6 +56,22 @@
 ### Gameplay options
 
 - Notes Direction previews Upscroll and Downscroll with your note skin and colors. The preview fits beside the translated option labels. Notes pass over the receptors, which keep their size during the hit animation.
+
+### Graphics options
+
+- New **VSync** option on Windows (Off, On, Adaptive): no lines cutting the image, and even movement. Off by default.
+- **Low Quality** now works on the base game's V-Slice stages, where it did nothing. Crowds, lights, smoke and other details aren't loaded or drawn: 49 MB less of images on the limo.
+- **Anti-Aliasing** turned off is now off for everything, including what mods' scripts smooth by themselves.
+- **Framerate** goes down to 30, for weak phones and computers.
+- Resetting an option that's a list gives the value the game starts with. Before, it took the first of the list: Pause Music went silent, and Render Resolution on phones went to the heaviest one.
+- The Graphics tab opens sooner: it loaded a hidden Boyfriend every time.
+
+### Extra characters
+
+- Each one can have **vocals of its own**: put `Voices-Extra1.ogg` (or `Voices-` and the character's tag) in the song's folder. It plays in the song, in the chart editor and when listening on Freeplay.
+- With the waveform on, the chart editor shows it on the character's own columns. The Charting tab has a volume for the extra vocals.
+- Scripts can change its volume: `setProperty('extra1Vocals.volume', 0)`.
+- Fixed in the chart editor: the left half of a waveform wasn't drawn, and the test play (F12) with another playback rate kept the instrumental at the normal speed.
 
 ### Widescreen
 
@@ -182,6 +222,7 @@
 
 ### Fixes
 
+- Sprites that V-Slice scripts make are smoothed unless the script says otherwise, as on V-Slice. They were drawn with hard edges.
 - With GPU Caching on, or Texture Quality on Half, images that scripts blur, cut, copy, stamp on or recolor no longer disappear or stay the same. Their pixels are read again from the file when a script needs them.
 - The window keeps the size you gave it when a song ends. Some mods put it back to 1280×720 after every song, including songs of other mods. They can still change it during a song.
 - A script that only changed the window's title no longer brings back the window's old size at the end of the song.

@@ -54,7 +54,7 @@ class ModCompatibility
 		'playableCharacter', 'otherCharacter', 'playableStrums', 'otherStrums', 'restCountdownTxt', 'restTimerBar', 'restportrait',
 		'laneUnderlays', 'camSus', 'camLanes', 'susWiggle', 'grpHoldCovers', 'onlineStatsTxt', 'conversation', 'extraCharacters'];
 	static final OPTIONS:Array<String> = ['ghostNotes', 'breakTimer', 'iconBop', 'sustainWiggle', 'laneUnderlay', 'holdCovers',
-		'scoreCamera', 'smoothHealthBar', 'songCredits', 'resultsScreen', 'stickerTransition', 'freeplayStyle', 'naughtyness',
+		'scoreCamera', 'smoothHealthBar', 'songCredits', 'resultsScreen', 'stickerTransition', 'freeplayStyle', 'naughtyness', 'mainMenuStyle', 'classicBF', 'loadingScreenStyle',
 		'windowMode', 'sharpness', 'supersampling'];
 	static final CHANGERS:Array<String> = ['healthdrain', 'hiddennotes', 'speedmiss', 'onlysick', 'randomchart', 'scrollswap', 'notefadein', 'notefadeout', 'randomspeed'];
 	static final BLENDS:Array<String> = ['overlay', 'hardlight', 'difference', 'invert'];

@@ -154,6 +154,58 @@ class ExtraCharacter
 		return found;
 	}
 
+	/**
+	 * The vocals of a chart's extra characters that have a file of their own in the song's folder: "Voices-<tag>.ogg" ("extra1" can be
+	 * "Voices-Extra1.ogg" too), or "Voices-Extra1.ogg" for the first one of the list, whatever its tag is. `mains`: the names the main
+	 * characters' own ones have (their "vocals_file"), which aren't played twice. A V-Slice song names its own files.
+	 */
+	public static function voicesOf(song:SwagSong, ?mains:Array<String>):Array<{tag:String, side:String, key:String}>
+	{
+		var found:Array<{tag:String, side:String, key:String}> = [];
+		if(song == null || !song.needsVoices || song.vslice != null) return found;
+
+		var list:Array<ExtraCharacterFile> = listOf(song);
+		var tags:Array<String> = [for (extra in list) extra.tag.toLowerCase()];
+		for (num => extra in list)
+		{
+			// (the number of one that's another's tag is that one's: "extra2", the first of the list once "extra1" was removed)
+			var byNumber:Bool = !tags.contains('extra${num + 1}');
+			var key:String = voicesKey(song.song, extra.tag, byNumber ? num + 1 : 0, mains);
+			if(key != null) found.push({tag: extra.tag, side: extra.side, key: key});
+		}
+		return found;
+	}
+
+	/** Where the vocals of one extra character are in the "songs" folder, null if the song has none for it. `number`: 0 for none. */
+	public static function voicesKey(song:String, tag:String, number:Int = 0, ?mains:Array<String>):String
+	{
+		#if MODS_ALLOWED
+		if(backend.PolymodCompat.getSongAudio(song) != null) return null;
+		#end
+		for (name in voicesNames(tag, number))
+		{
+			if(mains != null && mains.filter(main -> main != null && main.toLowerCase() == name.toLowerCase()).length > 0) continue;
+			var key:String = '${Paths.formatToSongPath(song)}/Voices-$name';
+			if(Paths.fileExists('$key.${Paths.SOUND_EXT}', openfl.utils.AssetType.SOUND, false, 'songs')) return key;
+		}
+		return null;
+	}
+
+	/** What the file can be called after "Voices-", the first one that's there being the one used. */
+	public static function voicesNames(tag:String, number:Int = 0):Array<String>
+	{
+		var names:Array<String> = [];
+		if(tag != null && tag.length > 0 && !~/[\\\/:*?"<>|]/.match(tag))
+		{
+			// (phones and Linux tell capital letters apart)
+			names.push(tag);
+			var capital:String = tag.charAt(0).toUpperCase() + tag.substr(1);
+			if(capital != tag) names.push(capital);
+		}
+		if(number > 0 && !names.contains('Extra$number')) names.push('Extra$number');
+		return names;
+	}
+
 	/** The side of the song a note is on, as extra characters say it. */
 	public static function sideOf(note:Note):String
 		return note.gfNote ? 'gf' : (note.mustPress ? 'player' : 'opponent');

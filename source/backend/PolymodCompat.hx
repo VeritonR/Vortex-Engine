@@ -1451,6 +1451,7 @@ class PolymodCompat
 		if(!isPolymod(mod) || stage == null) return null;
 
 		var path:String = (mod != BASE_MOD) ? findFile(mod, 'data/stages/$stage.json') : null;
+		var own:Bool = (path == null); //(not one of a mod's, with other things in it)
 		if(path == null && (midSong || !isEngineOwnStage(stage))) path = findFile(BASE_MOD, 'data/stages/$stage.json'); //(one of the base game's)
 		if(path == null) return null;
 
@@ -1460,7 +1461,7 @@ class PolymodCompat
 
 		var pixelUI:Bool = (songData != null && songData.noteStyle == 'pixel');
 		var noGirlfriend:Bool = (songData != null && songData.noGirlfriend == true);
-		return cast VSliceConvert.convertStage(parseFile(path), pixelUI, noGirlfriend);
+		return cast VSliceConvert.convertStage(parseFile(path), pixelUI, noGirlfriend, own ? VSliceConvert.stageDetails(stage) : null);
 	}
 
 	/**

@@ -1080,7 +1080,21 @@ class HxcInterp extends FlowInterp
 			HxcRuntime.constructingMod = before;
 			if(made != null) return made;
 		}
-		return Type.createInstance(type, plainArgs(args));
+		return smoothByDefault(() -> Type.createInstance(type, plainArgs(args)));
+	}
+
+	/**
+	 * V-Slice's sprites are smoothed unless they're told not to (its `FlxSprite.defaultAntialiasing`), and its scripts count on it.
+	 * Psych's aren't, so it's only for what's made by a V-Slice script.
+	 */
+	public static function smoothByDefault(make:Void->Dynamic):Dynamic
+	{
+		var before:Bool = flixel.FlxSprite.defaultAntialiasing;
+		flixel.FlxSprite.defaultAntialiasing = backend.ClientPrefs.data.antialiasing;
+		var made:Dynamic = null;
+		try made = make() catch(e:Dynamic) { flixel.FlxSprite.defaultAntialiasing = before; throw e; }
+		flixel.FlxSprite.defaultAntialiasing = before;
+		return made;
 	}
 }
 

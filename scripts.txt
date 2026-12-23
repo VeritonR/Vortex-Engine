@@ -201,7 +201,7 @@ Health icons ('iconP1' / 'iconP2'):
 Player's options (read only): getPropertyFromClass('backend.ClientPrefs', 'data.NAME')
     ghostNotes, breakTimer, iconBop, sustainWiggle, laneUnderlay, holdCovers, scoreCamera ("HUD"/"Game"),
     smoothHealthBar, songCredits, resultsScreen, stickerTransition, freeplayStyle ("Standard"/"V-Slice"),
-    naughtyness, windowMode ("Windowed"/"Fullscreen"), sharpness
+    naughtyness, windowMode ("Windowed"/"Fullscreen"), sharpness, mainMenuStyle ("Vortex"/"Classic"), loadingScreenStyle ("V-Slice"/"Classic"), classicBF
 Gameplay changers of Vortex: getPropertyFromClass('backend.ClientPrefs', 'data.gameplaySettings')... or in HScript
     ClientPrefs.getGameplaySetting('healthdrain') / ('hiddennotes') / ('speedmiss')
 
@@ -283,6 +283,14 @@ Who sings each note can also be picked on the Note tab, "Sung by":
     Everyone on its side  the main one and every extra one of that side
     (a tag)               only that extra character
 They dance on the beat, sing, hold long notes and miss like the main ones (also online and with Play as Opponent).
+
+VOCALS OF THEIR OWN: a file in the song's folder, next to "Voices-Player.ogg" and "Voices-Opponent.ogg":
+    Voices-pico2.ogg       by its tag ("extra1", the tag a new one gets, can also be Voices-Extra1.ogg)
+    Voices-Extra1.ogg      by its number on the chart's list (1 is the first one), whatever its tag is
+It plays along with the song, needs "Allow Vocals" on, and is optional: without one, its voice is in the side's vocals as before.
+The chart editor shows its waveform on the character's columns (View > Waveform), and the Extras tab says which file it uses.
+Scripts: setProperty('pico2Vocals.volume', 0). HScript: game.extraVocals (a list: .sound, .player, .tag).
+Not on V-Slice format songs, which name their own vocals.
 
 In the chart (Psych format): a "vortexCharacters" list, and the 5th value of a note says who sings it:
     "vortexCharacters": [{"tag": "pico2", "character": "pico", "side": "opponent", "x": -250, "y": 0,
@@ -438,6 +446,8 @@ MAIN MENU (states/MainMenuState.hx): its buttons are reached by their names, fro
     }                              // (freeplay goes straight to gallery); online.active = true turns it back on
     A button can be only a picture: images/mainmenu/menu_freeplay.png with no .xml next to it. Selected, it gets a white
     outline, or the picture images/mainmenu/menu_freeplay-selected.png if the mod has one.
+    The disc the buttons go around is "wheel" (images/mainmenu/wheel.png, square). It's null if the player picked the Classic
+    style (Main Menu Style option): if (wheel != null) wheel.color = 0xFFFF8080;
 
 MOVING THINGS WITH NO SCRIPT (states/MainMenuState.json, or any screen's name):
     {"freeplay": {"x": 100, "y": 20}, "credits": {"visible": false}, "vortexVer": {"scale": 1.5, "angle": 5, "alpha": 0.5}}
@@ -453,7 +463,10 @@ LOADING SCREEN (states/LoadingState.hx):
     onLoadingProgress(loaded, total, percent)   something more was loaded (percent from 0 to 1)
     onFinishedLoading()                         everything is loaded: return Function_Stop to keep the screen on,
                                                 then call finishLoading() to go on to the song
-    hideLoadingScreen(hideBar)                  hides the screen's own picture (and the bar, if true)
+    hideLoadingScreen(hideBar)                  hides the screen's own things (the plain bar stays, unless true)
+    "progressBar" is the character running on the corner (null on the Classic style). A script that names "funkay",
+    "defaultBg", "barGroup" or "bar" always gets the classic screen.
+    Characters of your own, with no script: images/ui/loading/characters/NAME/NAME.json + .png + .xml (docs/modding.html).
     The bar is "bar" (and "barGroup"), the loaded and total things are LoadingState.loaded / LoadingState.loadMax.
 Example - a loading screen that shows for at least 2 seconds:
     var txt:FlxText;
@@ -572,6 +585,7 @@ addExtraCharacter(tag, character, side, x, y, singsAll, behind)
                                 // main character. False if the tag is already used or the character doesn't exist.
                                 //     addExtraCharacter('backup', 'pico', 'opponent', -300, 0, true)
                                 //     playAnim('backup', 'singUP', true)
+                                // "Voices-backup.ogg" in the song's folder, if it's there, plays as its vocals.
 removeExtraCharacter(tag)       // takes it out of the song
 getExtraCharacters()            // a table with the tags of every extra character of the song
 extraCharacterExists(tag)       // Bool

@@ -133,6 +133,7 @@ class Assets
 				if(compressed != null && FileSystem.exists(compressed)) found = compressed;
 			}
 		}
+		found = backend.ClassicBF.file(found);
 		if(found == null || !FileSystem.exists(found)) return null;
 		if(useCache && cache.enabled)
 		{

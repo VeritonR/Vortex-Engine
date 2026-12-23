@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="vex.png">
+	<SubTexture name="run0000" x="591" y="698" width="583" height="603" frameX="0" frameY="-30" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0001" x="591" y="698" width="583" height="603" frameX="0" frameY="-30" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0002" x="879" y="4" width="550" height="662" frameX="-30" frameY="-36" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0003" x="879" y="4" width="550" height="662" frameX="-30" frameY="-36" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0004" x="4" y="4" width="317" height="690" frameX="-134" frameY="-28" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0005" x="4" y="4" width="317" height="690" frameX="-134" frameY="-28" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0006" x="325" y="4" width="550" height="664" frameX="-27" frameY="-31" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0007" x="325" y="4" width="550" height="664" frameX="-27" frameY="-31" frameWidth="583" frameHeight="718"/>
+	<SubTexture name="run0008" x="4" y="698" width="583" height="605" frameX="0" frameY="-24" frameWidth="583" frameHeight="718"/>
+</TextureAtlas>

@@ -97,6 +97,9 @@ import states.TitleState;
 	public var smoothHealthBar:Bool = false;
 	public var hitsoundVolume:Float = 0;
 	public var pauseMusic:String = 'Tea Time';
+	public var mainMenuStyle:String = 'Vortex'; //the main menu's buttons around a disc, or 'Classic': Psych's list in the middle
+	public var loadingScreenStyle:String = 'V-Slice'; //black with a character running on the corner (V-Slice 0.9's), or 'Classic'
+	public var classicBF:Bool = false; //Boyfriend with the white shirt and the red cap (see backend.ClassicBF)
 	public var menuMusic:String = 'Mods'; //(backend.MenuMusic: "Mods", "Off", "Default" or a mod's folder)
 	public var checkForUpdates:Bool = false; //(Psych's, off and unused: mods may still read it)
 	public var checkVortexUpdates:Bool = true; //the main menu says when a new version of Vortex Engine is out (see backend.UpdateChecker)
@@ -318,6 +321,66 @@ class ClientPrefs {
 			FlxG.drawFramerate = fps;
 			FlxG.updateFramerate = fps;
 		}
+		keepPace();
+	}
+
+	static var pacing:Bool = false;
+
+	// With VSync the screen sets the pace: the game's own timer, which counts whole milliseconds, would come late for some of the
+	// screen's frames at the same speed. It's only used for a Framerate lower than the screen's
+	static function keepPace():Void
+	{
+		paceFrames = -1;
+		if(data.vsyncMode == 0 || FlxG.stage == null) return;
+		var screen:Int = refreshRate();
+		if(FlxG.drawFramerate >= screen)
+		{
+			FlxG.stage.frameRate = Math.max(FlxG.drawFramerate, screen * 2);
+			paceFrames = 0;
+			paceFrom = haxe.Timer.stamp();
+		}
+		if(pacing) return;
+		pacing = true;
+		FlxG.signals.postUpdate.add(watchPace);
+		// (flixel puts its own speed back when the window is used again)
+		FlxG.signals.focusGained.add(function() FlxG.signals.preUpdate.addOnce(keepPace));
+	}
+
+	static var paceFrames:Int = -1; //(-1: the game's own timer has the pace)
+	static var paceFrom:Float = 0;
+
+	// The screen doesn't hold the game back when its window is covered or minimized, or if the graphics card's settings say no: the
+	// Framerate does it then, instead of twice the screen's pictures being made
+	static function watchPace():Void
+	{
+		if(paceFrames < 0) return;
+		paceFrames++;
+		var time:Float = haxe.Timer.stamp() - paceFrom;
+		if(time < 1) return;
+		if(paceFrames / time > refreshRate() * 1.2)
+		{
+			paceFrames = -1;
+			FlxG.stage.frameRate = FlxG.drawFramerate;
+			return;
+		}
+		paceFrames = 0;
+		paceFrom += time;
+	}
+
+	/** How many times a second the screen the window is on shows a picture. */
+	public static function refreshRate():Int
+	{
+		var window = FlxG.stage.window;
+		var rate:Int = (window.display != null && window.display.currentMode != null) ? window.display.currentMode.refreshRate : window.displayMode.refreshRate;
+		return (rate > 0) ? rate : 60;
+	}
+
+	/** The Framerate the game starts with. */
+	public static function defaultFramerate():Int
+	{
+		// (60 on phones: their screens go to 120 Hz and more, twice the drawing for a graphics card that has less to give, and the heat
+		// and battery that come with it. It can be raised in the options)
+		return #if mobile 60 #else Std.int(FlxMath.bound(refreshRate(), 60, 320)) #end;
 	}
 
 	public static function loadPrefs() {
@@ -336,16 +399,11 @@ class ClientPrefs {
 		#if (!html5 && !switch)
 		FlxG.autoPause = ClientPrefs.data.autoPause;
 
-		if(FlxG.save.data.framerate == null) {
-			final refreshRate:Int = FlxG.stage.application.window.displayMode.refreshRate;
-			// (60 on phones: their screens go to 120 Hz and more, twice the drawing for a graphics card that has less to give, and the heat
-			// and battery that come with it. It can be raised in the options)
-			data.framerate = #if mobile 60 #else Std.int(FlxMath.bound(refreshRate, 60, 320)) #end;
-		}
+		if(FlxG.save.data.framerate == null) data.framerate = defaultFramerate();
 		#end
 
-		applyFramerate();
 		if(data.vsyncMode != 0) data.vsyncMode = funkin.Preferences.applyVSync(data.vsyncMode);
+		applyFramerate();
 
 		if(FlxG.save.data.gameplaySettings != null)
 		{

@@ -333,6 +333,15 @@ class StageData {
 						addedObjects.set('boyfriend', boyfriend);
 					}
 
+				// (one of the details of a base game's stage, with Low Quality: see VSliceConvert.asDetail())
+				case 'square', 'sprite', 'animatedSprite', 'atlas' if(data.keepsPlace == true && !ignoreFilters && !validateVisibility(data.filters)):
+					var nothing:ModchartSprite = new ModchartSprite(data.x, data.y);
+					nothing.ID = num;
+					nothing.makeGraphic(1, 1, FlxColor.TRANSPARENT);
+					nothing.visible = false;
+					if (group != null) group.add(nothing);
+					addedObjects.set(data.name, nothing);
+
 				case 'square', 'sprite', 'animatedSprite':
 					if(!ignoreFilters && data.filters != null && !validateVisibility(data.filters)) continue;
 

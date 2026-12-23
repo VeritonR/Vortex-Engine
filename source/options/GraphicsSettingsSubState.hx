@@ -20,13 +20,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		title = Language.getPhrase('graphics_menu', 'Graphics Settings');
 		rpcTitle = 'Graphics Settings Menu'; //for Discord Rich Presence
 
-		boyfriend = new Character(840, 170, 'bf', true);
-		boyfriend.setGraphicSize(Std.int(boyfriend.width * 0.75));
-		boyfriend.updateHitbox();
-		boyfriend.dance();
-		boyfriend.animation.finishCallback = function (name:String) boyfriend.dance();
-		boyfriend.visible = false;
-
 		// =======================================================================
 		// MODO JANELA E EFEITO DE NITIDEZ
 		// =======================================================================
@@ -123,21 +116,52 @@ of each track. Turn it off if the audio of a song stutters.",
 
 		#if !html5
 		var option:Option = new Option('Framerate',
-			"Pretty self explanatory, isn't it?",
+			"The most pictures a second the game makes. A higher one feels more responsive, a lower one
+is easier on weak computers, on the battery and on the heat of a phone.",
 			'framerate',
 			INT);
 		addOption(option);
 
-		final refreshRate:Int = FlxG.stage.application.window.displayMode.refreshRate;
-		option.minValue = 60;
+		option.minValue = 30;
 		option.maxValue = 320;
-		option.defaultValue = Std.int(flixel.math.FlxMath.bound(refreshRate, option.minValue, option.maxValue));
+		option.defaultValue = ClientPrefs.defaultFramerate();
 		option.displayFormat = '%v FPS';
 		option.onChange = onChangeFramerate;
 		#end
 
+		#if (windows && cpp)
+		var option:Option = new Option('VSync',
+			"Shows each picture when the screen is ready for it: no lines cutting the image and even movement,
+with a bit more delay on the keys. The Framerate doesn't go past the screen's.
+Adaptive turns it off while the game can't keep up.",
+			'vsyncMode',
+			STRING,
+			['Off', 'On', 'Adaptive']);
+		option.getValue = function():Dynamic return switch(ClientPrefs.data.vsyncMode)
+		{
+			case 1: 'On';
+			case -1: 'Adaptive';
+			default: 'Off';
+		};
+		option.setValue = function(value:Dynamic):Dynamic
+		{
+			ClientPrefs.data.vsyncMode = (value == 'On') ? 1 : ((value == 'Adaptive') ? -1 : 0);
+			return value;
+		};
+		option.curOption = option.options.indexOf(option.getValue());
+		option.onChange = function()
+		{
+			var wanted:Int = ClientPrefs.data.vsyncMode;
+			ClientPrefs.data.vsyncMode = funkin.Preferences.applyVSync(wanted);
+			option.curOption = option.options.indexOf(option.getValue());
+			if(ClientPrefs.data.vsyncMode != wanted)
+				Option.warn(Language.getPhrase('vsync_refused', "The graphics card's own settings (the NVIDIA or AMD panel) don't let the game change its VSync."));
+			ClientPrefs.applyFramerate();
+		};
+		addOption(option);
+		#end
+
 		super();
-		insert(1, boyfriend);
 	}
 
 	// =======================================================================
@@ -219,7 +243,7 @@ of each track. Turn it off if the audio of a song stutters.",
 		{
 			var sprite:FlxSprite = cast sprite;
 			if(sprite != null && (sprite is FlxSprite) && !(sprite is FlxText)) {
-				sprite.antialiasing = ClientPrefs.data.antialiasing;
+				sprite.antialiasing = ClientPrefs.data.antialiasing; //(what's drawn follows it by itself when it's turned off)
 			}
 		}
 	}
@@ -233,7 +257,17 @@ of each track. Turn it off if the audio of a song stutters.",
 	override function changeSelection(change:Int = 0)
 	{
 		super.changeSelection(change);
-		boyfriend.visible = (antialiasingOption == curSelected);
+		// (only made to be shown: the options menu reads the settings from here without opening it, and he was loaded each time)
+		if(boyfriend == null && antialiasingOption == curSelected)
+		{
+			boyfriend = new Character(840, 170, 'bf', true);
+			boyfriend.setGraphicSize(Std.int(boyfriend.width * 0.75));
+			boyfriend.updateHitbox();
+			boyfriend.dance();
+			boyfriend.animation.finishCallback = function (name:String) boyfriend.dance();
+			insert(1, boyfriend);
+		}
+		if(boyfriend != null) boyfriend.visible = (antialiasingOption == curSelected);
 	}
 }
 

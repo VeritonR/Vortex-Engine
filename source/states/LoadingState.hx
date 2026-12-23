@@ -87,6 +87,15 @@ class LoadingState extends MusicBeatState
 	var curPercent:Float = 0;
 	var stateChangeDelay:Float = 0;
 
+	/**
+	 * V-Slice 0.9's screen (see `darkScreen()`): black, with a character running on the corner over a microphone's stand that fills up.
+	 * Null on the classic one.
+	 */
+	public var progressBar:funkin.ui.transition.progress.FunkinProgressBar = null;
+	/** The one of the songs that ask for "throbber". */
+	public var throbber:FlxSprite = null;
+	var screenCamera:FlxCamera = null;
+
 	#if PSYCH_WATERMARKS
 	var logo:FlxSprite;
 	var pessy:FlxSprite;
@@ -162,6 +171,10 @@ class LoadingState extends MusicBeatState
 		}
 		#end
 
+		var dark:String = darkScreen();
+		if(dark != null) makeDarkScreen(dark);
+		else
+		{
 		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
 		var bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		defaultBg = bg;
@@ -199,6 +212,7 @@ class LoadingState extends MusicBeatState
 		funkay.updateHitbox();
 		addBehindBar(funkay);
 		#end
+		}
 		super.create();
 
 		if (stateChangeDelay <= 0 && checkLoaded())
@@ -211,6 +225,77 @@ class LoadingState extends MusicBeatState
 	function addBehindBar(obj:flixel.FlxBasic)
 	{
 		insert(members.indexOf(barGroup), obj);
+	}
+
+	/**
+	 * V-Slice 0.9's screen for what's being loaded: "runner", or "black" and "throbber" for the songs that ask for them (the
+	 * "loadingScreen" of their metadata). Null for the classic one: with that option, for a mod with its own picture for it
+	 * ("images/funkay.png") and for scripts and layouts that change its things.
+	 */
+	function darkScreen():String
+	{
+		#if MODS_ALLOWED
+		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'states/'))
+			for (name in ['LoadingState.hx', 'LoadingState.json'])
+				if(FileSystem.exists(folder + name) && ~/\b(funkay|defaultBg|barGroup|bar)\b/.match(sys.io.File.getContent(folder + name))) return null;
+		#end
+
+		var song:Dynamic = (Std.isOfType(target, PlayState) && PlayState.SONG != null) ? PlayState.SONG.vslice : null;
+		if(song != null && song.loadingScreen != null)
+		{
+			switch(Std.string(song.loadingScreen).trim().toLowerCase())
+			{
+				case 'black' | 'blackscreen': return 'black';
+				case 'throbber' | 'blackwiththrobber': return 'throbber';
+			}
+		}
+
+		if(ClientPrefs.data.loadingScreenStyle == 'Classic') return null;
+		#if MODS_ALLOWED
+		var picture:String = Paths.modFolders('images/funkay.png'); //(the game's own, for a V-Slice mod without one)
+		if(picture != null && picture.startsWith(Paths.mods()) && FileSystem.exists(picture)) return null;
+		#end
+		return 'runner';
+	}
+
+	function makeDarkScreen(kind:String):Void
+	{
+		// (on a camera under the screen's own, which scripts draw on: it covers the whole window with the Widescreen option)
+		if(!_psychCameraInitialized) initPsychCamera();
+		screenCamera = new FlxCamera();
+		screenCamera.bgColor = FlxColor.BLACK;
+		FlxG.cameras.insert(screenCamera, 0, false);
+		backend.GameScaleMode.widenMenu(screenCamera);
+		FlxG.camera.bgColor = FlxColor.TRANSPARENT;
+		barGroup.visible = false;
+
+		if(kind == 'runner')
+		{
+			progressBar = new funkin.ui.transition.progress.FunkinProgressBar();
+			progressBar.cameras = [screenCamera];
+			progressBar.build();
+			addBehindBar(progressBar);
+		}
+		else if(kind == 'throbber')
+		{
+			throbber = new FlxSprite().loadGraphic(Paths.image('ui/loading/throbber'));
+			throbber.antialiasing = ClientPrefs.data.antialiasing;
+			throbber.setGraphicSize(64, 64);
+			throbber.updateHitbox();
+			throbber.cameras = [screenCamera];
+			throbber.alpha = 0;
+			FlxTween.tween(throbber, {alpha: 1}, 0.2);
+			addBehindBar(throbber);
+			turnThrobber(0);
+		}
+	}
+
+	var throbberTime:Float = 0;
+	function turnThrobber(elapsed:Float):Void
+	{
+		throbberTime += elapsed;
+		throbber.angle = 30 * (Math.floor(throbberTime * 8) % 12);
+		throbber.setPosition(screenCamera.width - 24 - throbber.width, screenCamera.height - 24 - throbber.height);
 	}
 
 	var transitioning:Bool = false;
@@ -274,6 +359,8 @@ class LoadingState extends MusicBeatState
 			bar.scale.x = barWidth * curPercent;
 			bar.updateHitbox();
 		}
+		if(progressBar != null && (loadMax > 0 || transitioning)) progressBar.setProgress(intendedPercent);
+		if(throbber != null) turnThrobber(elapsed);
 		
 		#if HSCRIPT_ALLOWED
 		if(hscript != null)
@@ -282,6 +369,8 @@ class LoadingState extends MusicBeatState
 			return;
 		}
 		#end
+
+		if(screenCamera != null) return;
 
 		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
 		timePassed += elapsed;
@@ -391,6 +480,7 @@ class LoadingState extends MusicBeatState
 			FlxG.sound.music.stop();
 
 		FlxG.camera.visible = false;
+		if(screenCamera != null) screenCamera.visible = false;
 		MusicBeatState.switchState(target);
 		backend.StepLog.add('Loading screen: asked for ' + Type.getClassName(Type.getClass(target)));
 		transitioning = true;
@@ -421,7 +511,9 @@ class LoadingState extends MusicBeatState
 		for (thing in things)
 			if(thing != null) thing.visible = false;
 		if(defaultBg != null) defaultBg.visible = false;
-		if(hideBar) barGroup.visible = false;
+		if(progressBar != null) progressBar.visible = false;
+		if(throbber != null) throbber.visible = false;
+		barGroup.visible = !hideBar;
 	}
 	var defaultBg:FlxSprite;
 
@@ -1067,6 +1159,8 @@ class LoadingState extends MusicBeatState
 					prepareSong(id, prefixVocals);
 			}
 
+			for (own in objects.ExtraCharacter.voicesOf(song)) prepareSong(id, own.key);
+
 			// how many there are is known before the first one starts, or a quick one could finish thinking it was the last
 			var loadOpponent:Bool = (player2 != player1);
 			var loadGirlfriend:Bool = ((stageData == null || !stageData.hide_girlfriend) && gfVersion != player2 && gfVersion != player1);
@@ -1439,7 +1533,7 @@ class LoadingState extends MusicBeatState
 		#if TRANSLATIONS_ALLOWED requestKey = Language.getFileTranslation(requestKey); #end
 		if(requestKey.lastIndexOf('.') < 0) requestKey += '.png';
 		if(Paths.currentTrackedAssets.exists(requestKey)) return null;
-		var file = Paths.getPath(requestKey, IMAGE);
+		var file = backend.ClassicBF.file(Paths.getPath(requestKey, IMAGE));
 		var item:ReadFile = {file: file, key: requestKey, bytes: null, isSound: false};
 		#if sys
 		if(FileSystem.exists(file))

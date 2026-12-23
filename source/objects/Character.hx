@@ -1893,7 +1893,7 @@ class Character extends FlxSprite
 	/**
 	 * Draws a pose the character had, where it's asked to and going on with its animation for as long as it's been (`age`, in seconds).
 	 */
-	public function drawAtlasPose(pose:AtlasPose, poseX:Float, poseY:Float, poseAlpha:Float, age:Float, ?poseCameras:Array<flixel.FlxCamera>):Void
+	public function drawAtlasPose(pose:AtlasPose, poseX:Float, poseY:Float, poseAlpha:Float, age:Float, ?poseCameras:Array<flixel.FlxCamera>, ?paint:GhostPaint):Void
 	{
 		if(pose == null || pose.loadedAs != atlasLoads || atlas == null) return;
 
@@ -1909,8 +1909,8 @@ class Character extends FlxSprite
 		atlas.alpha = poseAlpha;
 		if(poseCameras != null) atlas.cameras = poseCameras; //(the ghost's: the ones the character is on, see PlayState.showGhost())
 		atlas.visible = true;
-		atlas.useRenderTexture = false; //(it has a single texture, which is the character's own on this frame)
-		atlas.drawPose(pose.instance, pose.frame + Std.int(age * pose.framerate));
+		atlas.useRenderTexture = (paint != null); //(as one image, or its pieces are seen through one another. On textures that aren't the character's)
+		atlas.drawPose(pose.instance, pose.frame + Std.int(age * pose.framerate), paint);
 
 		atlas = shownAtlas;
 		_lastPlayedAnimation = shownAnimation;
@@ -2025,12 +2025,14 @@ class AtlasGhost extends FlxSprite
 	var character:Character;
 	var pose:AtlasPose;
 	var age:Float = 0;
+	var paint:GhostPaint;
 
 	public function new(character:Character)
 	{
 		super(character.x, character.y);
 		this.character = character;
 		pose = character.atlasPose();
+		paint = GhostPaint.take();
 	}
 
 	override function update(elapsed:Float):Void
@@ -2041,13 +2043,15 @@ class AtlasGhost extends FlxSprite
 
 	override function draw():Void
 	{
-		@:privateAccess if(character != null && character.exists) character.drawAtlasPose(pose, x, y, alpha, age, _cameras);
+		@:privateAccess if(character != null && character.exists) character.drawAtlasPose(pose, x, y, alpha, age, _cameras, paint);
 	}
 
 	override function destroy():Void
 	{
 		character = null;
 		pose = null;
+		if(paint != null) paint.putBack();
+		paint = null;
 		super.destroy();
 	}
 }

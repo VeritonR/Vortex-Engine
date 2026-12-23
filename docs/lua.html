@@ -640,7 +640,7 @@ end</code></pre>
 			<p><code>extraSection</code> holds the section's tag or <code>nil</code> when unset. <code>onMoveCamera</code> receives the tag when a section focuses on that extra. The <code>Hey!</code> and <code>Alt Idle Animation</code> events also accept a tag in value 1.</p>
 			<article class="fn" id="addExtraCharacter">
 				<h3><span class="name">addExtraCharacter</span><span class="args">(tag:String, character:String, ?side:String = 'opponent', ?x:Float = 0, ?y:Float = 0, ?singsAll:Bool = false, ?behind:Bool = false)</span><span class="ret">:Bool</span><a class="anchor" href="#addExtraCharacter">#</a></h3>
-				<p>Adds an extra character during the song, the same as one of the chart's: it dances, sings the notes of its side that are marked for it (or all of them with <code>singsAll</code>), holds long notes and misses.</p>
+				<p>Adds an extra character during the song, the same as one of the chart's: it dances, sings the notes of its side that are marked for it (or all of them with <code>singsAll</code>), holds long notes and misses. If the song's folder has a <code>Voices-&lt;tag&gt;.ogg</code>, it plays as its vocals.</p>
 				<ul class="params">
 					<li><code>tag</code> <span class="type">String</span> its name for notes and scripts</li>
 					<li><code>character</code> <span class="type">String</span> the character file</li>

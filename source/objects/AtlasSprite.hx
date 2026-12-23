@@ -167,15 +167,25 @@ class AtlasSprite extends FlxAnimate
 	 */
 	public function loadTextureAtlas(key:String, ?library:String, ?settings:Dynamic):AtlasSprite
 	{
+		var colon:Int = key.indexOf(':');
+		if(colon > -1) key = key.substr(colon + 1);
+		return loadWith(key, () -> Paths.loadAnimateAtlas(this, key), settings);
+	}
+
+	/**
+	 * Loads an atlas from the path of its folder ("mods/My Mod/images/thing"), whichever mod is the current one.
+	 */
+	public function loadAtlasFolder(folder:String, ?settings:Dynamic):AtlasSprite
+		return loadWith(folder, () -> loadAtlas(folder), settings);
+
+	function loadWith(key:String, load:Void->Void, settings:Dynamic):AtlasSprite
+	{
 		loaded = false;
 		applyStageMatrix = (settings != null && Reflect.field(settings, 'applyStageMatrix') == true);
 
-		var colon:Int = key.indexOf(':');
-		if(colon > -1) key = key.substr(colon + 1);
-
 		try
 		{
-			Paths.loadAnimateAtlas(this, key);
+			load();
 			loaded = (anim.stageInstance != null && anim.symbolDictionary != null && anim.symbolDictionary.exists(anim.stageInstance.symbol.name));
 		}
 		catch(e:Dynamic)

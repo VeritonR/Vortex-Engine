@@ -249,7 +249,7 @@ class HxcInstance
 				return;
 			}
 			var scripted:Class<Dynamic> = HxcRuntime.scriptedBases.get(Type.getClassName(native));
-			base = Type.createInstance((scripted != null) ? scripted : native, args);
+			base = HxcInterp.smoothByDefault(() -> Type.createInstance((scripted != null) ? scripted : native, args));
 		}
 
 		if(base != null) HxcRuntime.attach(base, this);

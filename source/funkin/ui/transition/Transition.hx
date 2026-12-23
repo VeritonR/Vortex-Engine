@@ -48,7 +48,8 @@ class Transition
 	/**
 	 * The transition of a song's loading screen by its name (`Song.getLoadingScreenType()`), like 0.9's: "funkay", "black",
 	 * "throbber", "none", "sticker" (with the song's sticker pack), any other a scripted loading screen of that name. The engine
-	 * opens songs with its own loading screen: only "none" changes something (see `states.FreeplayStateVslice.startSong()`).
+	 * opens songs with its own loading screen, which follows "black", "throbber" (see `states.LoadingState.darkScreen()`) and "none"
+	 * (see `states.FreeplayStateVslice.startSong()`).
 	 */
 	public static function resolveSongTransition(requestedScreen:String, ?song:Dynamic, ?difficulty:String, ?variation:String, ?fadeIn:FadeType, ?fadeOut:FadeType):TransitionType
 	{

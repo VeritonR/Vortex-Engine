@@ -437,7 +437,7 @@ class VSliceConvert
 	 * The character positions keep the V-Slice meaning (bottom center of the character instead of its top left corner),
 	 * the `vslice` field tells PlayState to place them that way.
 	 */
-	public static function convertStage(stage:Dynamic, pixelUI:Bool = false, hideGirlfriend:Bool = false):Dynamic
+	public static function convertStage(stage:Dynamic, pixelUI:Bool = false, hideGirlfriend:Bool = false, ?details:Array<String>):Dynamic
 	{
 		if(stage == null) return null;
 
@@ -492,7 +492,7 @@ class VSliceConvert
 			camera_girlfriend: gfCamera,
 			camera_speed: 1,
 
-			objects: [for (entry in entries) entry.data],
+			objects: [for (entry in entries) asDetail(entry.data, details)],
 			vslice: {
 				name: str(stage.name, ''),
 				gfScroll: pair(gf.scroll, 1, 1),
@@ -509,6 +509,40 @@ class VSliceConvert
 				}
 			}
 		};
+	}
+
+	// What the Low Quality option takes out of the base game's stages, as Psych does on its own ones (V-Slice has no option like it):
+	// the things far behind, the crowds, the lights and the smoke
+	static final STAGE_DETAILS:Map<String, Array<String>> = [
+		'mainStage' => ['stageCurtains'],
+		'mainStageErect' => ['crowd', 'brightLightSmall', 'lightgreen', 'lightred', 'orangeLight', 'lights', 'lightAbove'],
+		'phillyTrain' => ['behindTrain'],
+		'phillyTrainErect' => ['behindTrain'],
+		'limoRide' => ['bgLimo', 'limoDancer1', 'limoDancer2', 'limoDancer3', 'limoDancer4', 'limoDancer5'],
+		'limoRideErect' => ['shootingStar', 'bgLimo', 'limoDancer1', 'limoDancer2', 'limoDancer3', 'limoDancer4', 'limoDancer5'],
+		'mallXmas' => ['upperBoppers', 'bgEscalator'],
+		'mallXmasErect' => ['upperBoppers', 'bgEscalator', 'fog'],
+		'school' => ['treesFG', 'petals', 'freaks'],
+		'schoolErect' => ['treesFG', 'petals', 'freaks'],
+		'tankmanBattlefield' => ['mountains', 'clouds2', 'buildings', 'ruins', 'smokeLeft', 'smokeRight', 'watchtower', 'tankmanAudience1', 'tankmanAudience3', 'tankmanAudience4'],
+		'tankmanBattlefieldErect' => ['guy'],
+		'phillyStreets' => ['phillyHighwayLights_lightmap', 'phillySmog', 'phillyCars', 'phillyCars2', 'phillyTraffic_lightmap'],
+		'phillyStreetsErect' => ['phillyHighwayLights_lightmap', 'phillyCars', 'phillyCars2', 'phillyTraffic_lightmap', 'grey1', 'grey2'],
+		'phillyBlazin' => ['skyAdditive', 'lightning', 'foregroundMultiply', 'additionalLighten']
+	];
+
+	/** What the Low Quality option takes out of one of the base game's stages (null for nothing). */
+	public static function stageDetails(stage:String):Array<String> return STAGE_DETAILS.get(stage);
+
+	// (its place is kept, with nothing drawn there and its image not loaded: the stage's script looks for it by its name)
+	static function asDetail(data:Dynamic, details:Array<String>):Dynamic
+	{
+		if(details != null && details.contains(data.name))
+		{
+			data.filters = 2; //high quality
+			data.keepsPlace = true;
+		}
+		return data;
 	}
 
 	static function convertProp(prop:Dynamic, index:Int, usedNames:Array<String>):Dynamic

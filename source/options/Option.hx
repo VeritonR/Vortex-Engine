@@ -70,7 +70,7 @@ class Option
 				scrollSpeed = 0.5;
 				decimals = 2;
 			case STRING:
-				if(options.length > 0)
+				if(options.length > 0 && !options.contains(defaultValue)) //(the one the game starts with, not always the first)
 					defaultValue = options[0];
 				if(defaultValue == null)
 					defaultValue = '';
