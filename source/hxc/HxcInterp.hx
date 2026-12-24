@@ -902,6 +902,9 @@ class HxcInterp extends FlowInterp
 		// (and its `ScoringRank` is a name with these)
 		if(Std.isOfType(o, String) && funkin.play.scoring.Scoring.ScoringRank.METHODS.contains(f))
 			return funkin.play.scoring.Scoring.ScoringRank.method(o, f);
+		// (what Polymod puts in the place of V-Slice's libraries keeps the files mods add to each in `b.modLibraries`. Here the mods' files
+		// aren't put in the game's libraries: there are none for a script to go through or take out)
+		if(f == 'b' && Std.isOfType(o, lime.utils.AssetLibrary)) return {modLibraries: new Map<String, Dynamic>()};
 		var value:Dynamic = HxcRuntime.readMember(o, f);
 		if(value == null) value = HxcRuntime.getExtra(o, f);
 		if(value == null)

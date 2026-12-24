@@ -381,9 +381,64 @@ class Stage extends funkin.modding.ScriptedBase
 			var owner:Dynamic = HxcRuntime.getExtra(prop, NAMED_ON);
 			if(owner != null && owner != this) return null;
 		}
+		if(prop == null) prop = enginePiece(name);
 		#end
 		return prop;
 	}
+
+	#if HSCRIPT_ALLOWED
+	// The names of V-Slice's stage -> the sprites of the engine's own version of it (see `PolymodCompat.ENGINE_OWN_STAGES`), which have
+	// none: the song of a mod that plays on one asked for its tree by name, got nothing, and its script stopped there
+	var enginePieces:Map<String, FlxSprite> = null;
+	var engineImages:Array<{name:String, image:String}> = null;
+	var engineLooked:Int = -1;
+
+	function enginePiece(name:String):FlxSprite
+	{
+		if(name == null || game == null || game.isVSliceStage || !isSongStage()) return null;
+		if(engineImages == null)
+		{
+			engineImages = backend.PolymodCompat.baseStageProps(backend.VSliceConvert.vsliceStageName(states.PlayState.curStage));
+			enginePieces = [];
+		}
+		// (again when the song has more things: some of the stage's are added after the characters)
+		if(engineImages.length > 0 && !enginePieces.exists(name) && engineLooked != game.members.length)
+		{
+			engineLooked = game.members.length;
+			var used:Array<FlxSprite> = [for (sprite in enginePieces) sprite];
+			for (piece in engineImages)
+			{
+				if(enginePieces.exists(piece.name)) continue;
+				var sprite:FlxSprite = spriteWithImage(piece.image, game.members, used);
+				if(sprite == null) continue;
+				used.push(sprite);
+				enginePieces.set(piece.name, sprite);
+			}
+		}
+		var found:FlxSprite = enginePieces.get(name);
+		return (found != null && found.exists && found.scale != null) ? found : null;
+	}
+
+	static function spriteWithImage(image:String, members:Array<FlxBasic>, used:Array<FlxSprite>):FlxSprite
+	{
+		for (member in members)
+		{
+			if(member == null) continue;
+			if(Std.isOfType(member, flixel.group.FlxGroup))
+			{
+				var inside:FlxSprite = spriteWithImage(image, cast (cast member : flixel.group.FlxGroup).members, used);
+				if(inside != null) return inside;
+				continue;
+			}
+			if(!Std.isOfType(member, FlxSprite) || Std.isOfType(member, Character)) continue;
+			var sprite:FlxSprite = cast member;
+			if(sprite.graphic == null || used.contains(sprite)) continue;
+			var key:String = Std.string(sprite.graphic.assetsKey != null ? sprite.graphic.assetsKey : sprite.graphic.key);
+			if(('/' + haxe.io.Path.withoutExtension(key)).endsWith('/images/' + image)) return sprite;
+		}
+		return null;
+	}
+	#end
 
 	// The stage a script gave something its name on (`namedProps.set()`, `addProp()`). The names are kept with the song's
 	// (`variables`), which every stage of the song shares: on V-Slice they're the stage's own. Vs Impostor's stage changer

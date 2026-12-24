@@ -142,6 +142,7 @@ class PolymodCompat
 		modIds = ids;
 		modNeeds = needs;
 		PolymodMerge.clearCache();
+		#if sys MobileStorage.forgetFolders(); #end
 		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
 	}
 
@@ -337,7 +338,7 @@ class PolymodCompat
 		if(level != null && libraries.contains(level))
 		{
 			var path:String = Paths.mods('$mod/$level/$key');
-			if(FileSystem.exists(path)) return path;
+			if(MobileStorage.exists(path)) return path;
 			looked = level;
 		}
 
@@ -346,7 +347,7 @@ class PolymodCompat
 			if(library == looked) continue; //(only the one that was already looked at: a stage of "shared" used to leave "shared" out here)
 
 			var path:String = Paths.mods('$mod/$library/$key');
-			if(FileSystem.exists(path)) return path;
+			if(MobileStorage.exists(path)) return path;
 		}
 		return null;
 	}
@@ -358,7 +359,7 @@ class PolymodCompat
 	public static function findFile(mod:String, key:String):String
 	{
 		var path:String = Paths.mods('$mod/$key');
-		var found:String = FileSystem.exists(path) ? path : findInLibraries(mod, key);
+		var found:String = MobileStorage.exists(path) ? path : findInLibraries(mod, key);
 		if(found == null) found = Paths.inNewLayout(mod, key);
 		if(Paths.recordedFiles != null && found != null) Paths.recordedFiles.push(found);
 		return found;
@@ -799,8 +800,9 @@ class PolymodCompat
 
 		// The songs come in the order of the levels they're on, like on V-Slice (the songs of a week used to be spread over the whole
 		// list, in the order of their folders). The ones no level has, which V-Slice doesn't show, go after those
+		// (but a mix of a song from another mod isn't there without that mod: the song itself is the other one's)
 		for (key in songOrder)
-			if(!levelSongOrder.contains(key))
+			if(!levelSongOrder.contains(key) && hasMainSong(data.songs.get(key), key))
 				levelSongOrder.push(key);
 		for (key in levelSongOrder)
 		{
@@ -822,6 +824,23 @@ class PolymodCompat
 			week.vsliceSongLevel = songLevels.exists(key) ? songLevels.get(key) : baseSongLevels.get(key.replace('-', ''));
 			data.weeks.push({name: '$mod/songs/${song.id}', file: week});
 		}
+	}
+
+	// If a song's main file ("song-metadata.json") is on its mod, on the base game or on another mod that's on. A mod can have only a
+	// mix of a song of someone else's ("song-metadata-mix.json"): V-Slice has no song to put it on until the other mod is there too
+	static function hasMainSong(song:VSliceSong, key:String):Bool
+	{
+		for (variation in song.variations)
+			if(variation.id == 'default') return true;
+
+		baseSongOrder();
+		if(baseSongLevels.exists(key.replace('-', ''))) return true;
+
+		var file:String = 'data/songs/${song.id}/${song.id}-metadata.json';
+		if(findFile(BASE_MOD, file) != null) return true;
+		for (mod in Mods.parseList().enabled)
+			if(isPolymod(mod) && findFile(mod, file) != null) return true;
+		return false;
 	}
 
 	// Songs (by their key) in the order of the base game's weeks, the ones that aren't on any after them as they were
@@ -1501,6 +1520,24 @@ class PolymodCompat
 		'school', 'schoolEvil', 'tankmanBattlefield', 'phillyStreets', 'phillyBlazin'];
 
 	public static inline function isEngineOwnStage(stage:String):Bool return ENGINE_OWN_STAGES.contains(stage);
+
+	/** The named things with an image of a base game's stage, from V-Slice's file of it (see `Stage.getNamedProp()`). */
+	public static function baseStageProps(stage:String):Array<{name:String, image:String}>
+	{
+		var path:String = isEngineOwnStage(stage) ? findFile(BASE_MOD, 'data/stages/$stage.json') : null;
+		var data:Dynamic = (path != null) ? parseFile(path) : null;
+		var props:Array<Dynamic> = (data != null) ? data.props : null;
+		if(props == null) return [];
+		var found:Array<{name:String, image:String}> = [];
+		for (prop in props)
+		{
+			if(prop.name == null || prop.assetPath == null) continue;
+			var image:String = Std.string(prop.assetPath);
+			if(image.startsWith('#')) continue; //(a color)
+			found.push({name: Std.string(prop.name), image: image.substr(image.indexOf(':') + 1)});
+		}
+		return found;
+	}
 
 	/**
 	 * Loads a V-Slice stage of the current mod as a Psych one, returns null if there's none with that name.

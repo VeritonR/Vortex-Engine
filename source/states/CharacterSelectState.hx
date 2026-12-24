@@ -267,8 +267,8 @@ class CharacterSelectState extends MusicBeatState
 		dipshitBlur.y += 220;
 		FlxTween.tween(dipshitBlur, {y: dipshitBlur.y - 220}, 1.2, {ease: FlxEase.expoOut});
 		nametagY += 200;
-		FlxTween.num(nametagY, nametagY - 200, 1, {ease: FlxEase.expoOut}, function(value:Float) nametagY = value);
-		FlxTween.num(300, 0, 1, {ease: FlxEase.expoOut}, function(value:Float) gridSlide = value);
+		FlxTween.num(nametagY, nametagY - 200, 1, {ease: FlxEase.expoOut}, slideNametag);
+		FlxTween.num(300, 0, 1, {ease: FlxEase.expoOut}, slideGrid);
 
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.screenCenter();
@@ -442,6 +442,19 @@ class CharacterSelectState extends MusicBeatState
 			icons.push(icon);
 			add(icon);
 		}
+	}
+
+	// (moved by the tweens themselves: the screen isn't updated while it fades in, and they stayed at the bottom until the fade was over)
+	function slideGrid(value:Float):Void
+	{
+		gridSlide = value;
+		updateGrid(0);
+	}
+
+	function slideNametag(value:Float):Void
+	{
+		nametagY = value;
+		nametag.setPosition(cutoutSize + 1008 - nametag.width / 2, nametagY - nametag.height / 2);
 	}
 
 	// Where the grid scrolls to for the page that's selected
@@ -918,7 +931,7 @@ class CharacterSelectState extends MusicBeatState
 		updateIcons();
 		updateCursor(elapsed);
 
-		nametag.setPosition(cutoutSize + 1008 - nametag.width / 2, nametagY - nametag.height / 2);
+		slideNametag(nametagY);
 
 		if(autoFollow && !leaving)
 		{
@@ -1081,11 +1094,11 @@ class CharacterSelectState extends MusicBeatState
 			FlxTween.tween(sprite, {alpha: 0}, 0.8, {ease: FlxEase.expoOut});
 
 		FlxTween.tween(barthing, {y: barthing.y + 80}, 0.8, {ease: FlxEase.backIn});
-		FlxTween.num(nametagY, nametagY + 80, 0.8, {ease: FlxEase.backIn}, function(value:Float) nametagY = value);
+		FlxTween.num(nametagY, nametagY + 80, 0.8, {ease: FlxEase.backIn}, slideNametag);
 		FlxTween.tween(dipshitBacking, {y: dipshitBacking.y + 210}, 0.8, {ease: FlxEase.backIn});
 		FlxTween.tween(chooseDipshit, {y: chooseDipshit.y + 200}, 0.8, {ease: FlxEase.backIn});
 		FlxTween.tween(dipshitBlur, {y: dipshitBlur.y + 220}, 0.8, {ease: FlxEase.backIn});
-		FlxTween.num(gridSlide, gridSlide + 300, 0.8, {ease: FlxEase.backIn}, function(value:Float) gridSlide = value);
+		FlxTween.num(gridSlide, gridSlide + 300, 0.8, {ease: FlxEase.backIn}, slideGrid);
 
 		FlxG.camera.followLerp = 1;
 		FlxTween.cancelTweensOf(camFollow);

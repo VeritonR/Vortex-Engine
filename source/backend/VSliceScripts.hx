@@ -4463,13 +4463,17 @@ class VSliceScripts
 	}
 
 	/**
-	 * A new one of a song's script class (V-Slice's `Song.buildRaw()` makes one of its own), null if the song has none.
+	 * A new one of a song's script class (V-Slice's `Song.buildRaw()` makes one of its own), null if the song has none for that
+	 * variation: the default one's isn't it, it would say it's the default variation.
 	 */
 	public static function newSongScript(id:String, variation:String):VSliceSongScript
 	{
 		if(id == null) return null;
-		var script = findSongScript(id, (variation == null || variation.length < 1) ? 'default' : variation);
-		if(script == null || script.cls == null) return null;
+		if(variation == null || variation.length < 1) variation = 'default';
+		var script = findSongScript(id, variation);
+		if(script == null || script.cls == null || script.base == null) return null;
+		var registered:funkin.play.song.Song = cast script.base;
+		if(registered.variation != variation) return null;
 		var made = HxcRuntime.instantiate(script.cls, ['unknown']);
 		return (made != null && made.base != null) ? cast made.base : null;
 	}

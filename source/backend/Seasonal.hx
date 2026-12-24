@@ -62,12 +62,29 @@ class Seasonal
 	public static function modHasImage(key:String):Bool
 	{
 		#if MODS_ALLOWED
+		// (kept until the next screen: a picture no mod has is looked for in every folder of every mod, and menus ask for the same ones)
+		if (!clearing)
+		{
+			clearing = true;
+			FlxG.signals.preStateSwitch.add(() -> answers.clear());
+			FlxG.signals.preStateCreate.add(_ -> answers.clear());
+		}
+		var asked:String = Mods.currentModDirectory + '|' + Paths.scriptModDirectory + '|' + key;
+		var known:Null<Bool> = answers.get(asked);
+		if (known != null) return known;
+
 		var modded:String = Paths.modFolders(key);
-		if (modded == null || !FileSystem.exists(modded)) return false;
 		var folder:String = haxe.io.Path.addTrailingSlash(haxe.io.Path.normalize(Paths.mods())).toLowerCase();
-		return haxe.io.Path.normalize(modded).toLowerCase().startsWith(folder);
+		var has:Bool = modded != null && FileSystem.exists(modded) && haxe.io.Path.normalize(modded).toLowerCase().startsWith(folder);
+		answers.set(asked, has);
+		return has;
 		#else
 		return false;
 		#end
 	}
+
+	#if MODS_ALLOWED
+	static var answers:Map<String, Bool> = [];
+	static var clearing:Bool = false;
+	#end
 }

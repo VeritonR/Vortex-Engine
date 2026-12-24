@@ -202,6 +202,11 @@ class HxcParser extends Parser
 				case EBinop('=>', key, value):
 					var put:Expr = mk(ECall(mk(EIdent(MAP_PUT), pmin(e), pmax(e)), [mk(EIdent(tmp), pmin(e), pmax(e)), key, value]), pmin(e), pmax(e));
 					return mk(EBinop('=', mk(EIdent(tmp), pmin(e), pmax(e)), put), pmin(e), pmax(e));
+				// (a block gives its last value, the library only looks inside of the ones with a single thing)
+				case EBlock(list) if(list.length > 1):
+					var inside:Array<Expr> = list.copy();
+					inside.push(mapCompr(tmp, inside.pop()));
+					return mk(EBlock(inside), pmin(e), pmax(e));
 				default:
 			}
 		}
@@ -383,14 +388,12 @@ class HxcParser extends Parser
 		ensure(TPClose);
 		var body:Expr = parseExpr();
 
-		var iterName:String = '__hxc_kv' + (keyValueLoops++);
-		var entryName:String = iterName + '_e';
-		var iterator:Expr = mk(EVar(iterName, null, mk(ECall(mk(EField(iterable, 'keyValueIterator', false)), []))));
-		var entry:Expr = mk(EVar(entryName, null, mk(ECall(mk(EField(mk(EIdent(iterName)), 'next', false)), []))));
+		var entryName:String = '__hxc_kv' + (keyValueLoops++);
+		var iterator:Expr = mk(ECall(mk(EField(iterable, 'keyValueIterator', false)), []));
 		var key:Expr = mk(EVar(keyName, null, mk(EField(mk(EIdent(entryName)), 'key', false))));
 		var value:Expr = mk(EVar(valueName, null, mk(EField(mk(EIdent(entryName)), 'value', false))));
-		var hasNext:Expr = mk(ECall(mk(EField(mk(EIdent(iterName)), 'hasNext', false)), []));
-		return mk(EBlock([iterator, mk(EWhile(hasNext, mk(EBlock([entry, key, value, body]))))]));
+		// (a `for`: what makes a list of a loop, `[for (key => value in map) key]`, only knows the loops)
+		return mk(EFor(entryName, iterator, mk(EBlock([key, value, body]))));
 	}
 
 	// The library's, but the last thing of a block can go without its ";" (`() -> {thing.dispatch()}`), like on V-Slice's scripts

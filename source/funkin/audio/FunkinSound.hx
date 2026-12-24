@@ -224,13 +224,21 @@ class FunkinSound extends FlxSound
 	 */
 	public static function playMusic(key:String, ?params:Dynamic):Bool
 	{
-		var sound:Sound = backend.MenuMusic.get(key); //(the "Menu Music" option)
-		if(sound == null) sound = resolve(key, true);
+		// (`pathsFunction: INST`, a song's instrumental with a `suffix`: Freeplay's previews on V-Slice)
+		var ofSong:Bool = params != null && Std.string(params.pathsFunction) == 'INST';
+		var sound:Sound = ofSong ? funkin.Paths.inst(key, params.suffix) : backend.MenuMusic.get(key); //(the "Menu Music" option)
+		if(sound == null && !ofSong) sound = resolve(key, true);
 		if(sound == null) return false;
 
 		var volume:Float = (params != null && params.startingVolume != null) ? params.startingVolume : 1;
 		var looped:Bool = (params == null || params.loop != false);
 		FlxG.sound.playMusic(sound, volume, looped);
+
+		// (from a part of it, from 0 to 1)
+		var part:Dynamic = (params != null) ? params.partialParams : null;
+		if(part != null && part.loadPartial == true && part.start != null && part.start > 0)
+			FlxG.sound.music.time = Math.min(1, part.start) * FlxG.sound.music.length;
+		if(params != null && params.onLoad != null) params.onLoad();
 		return true;
 	}
 

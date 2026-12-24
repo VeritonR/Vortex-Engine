@@ -99,9 +99,20 @@ class MobileStorage
 	 */
 	public static function realPath(path:String):String
 	{
-		#if mobile
+		#if sys
+		if(!phonePaths || path == null || path.length == 0) return path;
+		if(remembers(path))
+		{
+			var slash:Int = path.lastIndexOf('/');
+			var place:KnownFolder = folderOf(path.substr(0, slash));
+			if(place.path == null) return path;
+			var name:String = path.substr(slash + 1);
+			if(name.length == 0 || isIn(place, name)) return place.path + '/' + name;
+			var real:String = nameIn(place.path + '/', name);
+			return (real != null) ? place.path + '/' + real : path;
+		}
 		FrameProfile.count('file checks');
-		if(path == null || path.length == 0 || FileSystem.exists(path)) return path;
+		if(ask(path)) return path;
 		FrameProfile.countFrom('missing files');
 
 		var parts:Array<String> = path.split('/');
@@ -110,7 +121,7 @@ class MobileStorage
 		{
 			if(part.length == 0) continue;
 			var next:String = found + part;
-			if(!FileSystem.exists(next))
+			if(!ask(next))
 			{
 				var named:String = nameIn(found, part);
 				if(named == null) return path;
@@ -124,7 +135,111 @@ class MobileStorage
 		#end
 	}
 
-	#if mobile
+	#if sys
+	/** If capital letters are told apart: on phones, and on a computer with DirectPlay's `--phonefiles`, for tests. */
+	public static var phonePaths:Bool = #if mobile true #else false #end;
+
+	/** How many times the storage was asked if something is there (DirectPlay's `--filechecks` shows them by screen). */
+	public static var checks:Int = 0;
+
+	static inline function ask(path:String):Bool
+	{
+		checks++;
+		return FileSystem.exists(path);
+	}
+
+	/**
+	 * If a file is there, for what looks for one through every mod: each place it can be in is asked about, and most are in folders the
+	 * mod doesn't have. While a screen is being made those folders are remembered, and nothing is asked about what would be in them
+	 * (on a phone each question takes far longer than on a computer: a picture no mod has was over a tenth of a second).
+	 */
+	public static function exists(path:String):Bool
+	{
+		if(path == null || path.length == 0) return false;
+		if(!remembers(path)) return ask(path);
+		var slash:Int = path.lastIndexOf('/');
+		var place:KnownFolder = folderOf(path.substr(0, slash));
+		if(place.path == null) return false;
+		return (slash == path.length - 1) || isIn(place, path.substr(slash + 1));
+	}
+
+	// If a folder has a file or a folder: asked about the first times, then its list is read once and answers the rest (the charts of
+	// every song, the pictures of a menu)
+	static function isIn(place:KnownFolder, name:String):Bool
+	{
+		if(place.names == null && (++place.asked > 4 #if !mobile || phonePaths #end)) //(--phonefiles: the computer itself doesn't tell capital letters apart)
+		{
+			var names:Map<String, Bool> = [];
+			checks++;
+			try
+			{
+				for (entry in FileSystem.readDirectory(place.path)) names.set(phonePaths ? entry : entry.toLowerCase(), true);
+				place.names = names;
+			}
+			catch(e:Dynamic) place.asked = -10000;
+		}
+		if(place.names == null || !plainName.match(name)) return ask(place.path + '/' + name);
+		return place.names.exists(phonePaths ? name : name.toLowerCase());
+	}
+	// (other letters can be written in more than one way, and Windows leaves out a dot or a space at the end)
+	static final plainName:EReg = ~/^[ -~]*[!-\-\/-~]$/;
+
+	// Only while a screen is being made, which is when nothing else happens: a folder made later is found
+	static var opening:Bool = false;
+	public static var remembering:Bool = true; //(DirectPlay's --nofolders)
+	static var mainThread:sys.thread.Thread = null;
+	static var folders:Map<String, KnownFolder> = [];
+
+	/** Starts remembering the folders of each screen being made (once, when the game starts). */
+	public static function watchScreens():Void
+	{
+		if(mainThread != null) return;
+		mainThread = sys.thread.Thread.current();
+		FlxG.signals.preStateSwitch.add(function() { forgetFolders(); opening = true; });
+		FlxG.signals.postStateSwitch.add(function() { forgetFolders(); opening = false; });
+	}
+
+	/** For who adds or takes out folders while a screen is being made. */
+	public static function forgetFolders():Void
+	{
+		if(mainThread != null && sys.thread.Thread.current() == mainThread) folders = [];
+	}
+
+	static function remembers(path:String):Bool
+	{
+		return opening && remembering && (path.startsWith('mods/') || path.startsWith('assets/')) && path.indexOf('\\') < 0 && path.indexOf('//') < 0
+			&& path.indexOf('/.') < 0 && sys.thread.Thread.current() == mainThread;
+	}
+
+	static function folderOf(path:String):KnownFolder
+	{
+		var known:KnownFolder = folders.get(path);
+		if(known != null) return known;
+
+		known = {path: null, asked: 0, names: null};
+		var slash:Int = path.lastIndexOf('/');
+		if(slash < 0)
+		{
+			if(ask(path)) known.path = path;
+		}
+		else
+		{
+			var parent:KnownFolder = folderOf(path.substr(0, slash));
+			var name:String = path.substr(slash + 1);
+			if(parent.path != null)
+			{
+				if(isIn(parent, name)) known.path = parent.path + '/' + name;
+				else if(phonePaths)
+				{
+					var real:String = nameIn(parent.path + '/', name);
+					if(real != null) known.path = parent.path + '/' + real;
+				}
+			}
+		}
+		folders.set(path, known);
+		return known;
+	}
+
 	// The names in the folders already looked into, by their name in small letters
 	static var folderNames:Map<String, Map<String, String>> = [];
 
@@ -334,3 +449,8 @@ class CopyState extends flixel.FlxState
 		super.update(elapsed);
 	}
 }
+
+#if sys
+// (`path` as it's written on the storage, null when it isn't there; `names` once its list was read)
+private typedef KnownFolder = {path:String, asked:Int, names:Map<String, Bool>}
+#end

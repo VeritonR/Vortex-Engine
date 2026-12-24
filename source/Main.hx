@@ -164,6 +164,7 @@ class Main extends Sprite
 			else
 				psychlua.StateScripts.print('ERROR: $msgInfo', FlxColor.RED);
 		}
+		#if sys backend.MobileStorage.watchScreens(); #end
 		psychlua.StateScripts.init();
 		Iris.fatal = function(x, ?pos:haxe.PosInfos) {
 			Iris.logLevel(FATAL, x, pos);

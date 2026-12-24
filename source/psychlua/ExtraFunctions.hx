@@ -181,6 +181,7 @@ class ExtraFunctions
 		});
 		Lua_helper.add_callback(lua, "saveFile", function(path:String, content:String, ?absolute:Bool = false)
 		{
+			#if sys backend.MobileStorage.forgetFolders(); #end //(a file made while the screen opens is found)
 			try {
 				#if MODS_ALLOWED
 				if(!absolute)

@@ -232,10 +232,11 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		add(closeItem);
 		if (wheel != null) placeCorners();
 
-		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion  + "+ PE: 1.0.4", screenHeight - 74);
+		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion  + " + PE: 1.0.4", screenHeight - 74);
 		vsliceVer = makeVersionText("V-Slice v" + vSliceVersion, screenHeight - 94);
 		//psychVer = makeVersionText("Psych Engine v" + psychEngineVersion, screenHeight - 54);
-		leftWatermarkText = makeVersionText("Friday Night Funkin", screenHeight - 34);
+		// Empty until a V-Slice mod writes on it (see cleanWatermark())
+		leftWatermarkText = makeVersionText("", screenHeight - 34);
 
 		// Empty until a V-Slice mod writes on it (its name and version, usually)
 		rightWatermarkText = new FlxText(0, screenHeight - 34, screenWidth - 12, "", 14);
@@ -581,31 +582,8 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		if (ClientPrefs.data.flashing && option != 'close')
 			FlxFlicker.flicker(menuFlash, 1.1, 0.15, false);
 
-		// V-Slice's Freeplay comes in over the menu, which stays as it is behind it (see FreeplayStateVslice.menuPicture)
-		var overMenu:Bool = (option == 'freeplay' && ClientPrefs.data.freeplayStyle == 'V-Slice');
-		#if HSCRIPT_ALLOWED
-		// (not a mod's own Freeplay, which doesn't have the menu behind it: it opens like the other screens)
-		if (overMenu && psychlua.StateScripts.isReplaced(states.FreeplayStateVslice)) overMenu = false;
-		#end
-
-		FlxFlicker.flicker(item, (option == 'close') ? 0.5 : 1, 0.06, overMenu, false, function(flick:FlxFlicker)
+		FlxFlicker.flicker(item, (option == 'close') ? 0.5 : 1, 0.06, false, false, function(flick:FlxFlicker)
 		{
-			if (overMenu)
-			{
-				FlxFlicker.stopFlickering(menuFlash);
-				menuFlash.visible = false;
-				states.FreeplayStateVslice.takeMenuPictureNextFrame(function()
-				{
-					if (states.FreeplayStateVslice.menuPicture != null)
-					{
-						FlxTransitionableState.skipNextTransIn = true;
-						FlxTransitionableState.skipNextTransOut = true;
-					}
-					MusicBeatState.switchState(new states.FreeplayStateVslice());
-				});
-				return;
-			}
-
 			switch (option)
 			{
 				case 'story_mode':
@@ -641,7 +619,6 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			}
 		});
 
-		if (overMenu) return;
 		for (memb in allItems())
 		{
 			if (memb == item) continue;
@@ -896,10 +873,69 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		if (leftWatermarkText == null || vortexVer == null || vsliceVer == null) return;
 
 		var bottom:Float = screenHeight - 14;
+		cleanWatermark();
 		if (leftWatermarkText.y + leftWatermarkText.height > bottom) leftWatermarkText.y = bottom - leftWatermarkText.height;
+		var top:Float = (leftWatermarkText.text.length > 0) ? leftWatermarkText.y : bottom;
 		//psychVer.y = leftWatermarkText.y - 20;
-		vortexVer.y = leftWatermarkText.y - 20;
+		vortexVer.y = stackCornerTexts(top) - 20;
 		vsliceVer.y = vortexVer.y - 20;
+	}
+
+	// On V-Slice that text is the game's version, so the mods that write on it put the version again on a line of its own ("Friday Night
+	// Funkin': 0.8.0"). Here the version has its own text (vsliceVer): that line is left out
+	var cleanedText:String = '';
+
+	function cleanWatermark():Void
+	{
+		var text:String = leftWatermarkText.text;
+		if (text == cleanedText) return;
+
+		var version:EReg = new EReg("^\\s*(friday night funkin'?|fnf|v-?slice)?\\s*[:-]?\\s*v?" + EReg.escape(funkin.util.Constants.VERSION) + "\\s*$", 'i');
+		var lines:Array<String> = text.split('\n');
+		var kept:Array<String> = lines.filter(function(line) return !version.match(line));
+		// (a mod that adds its line to the version finds nothing before it)
+		while (kept.length > 0 && kept[0].trim().length == 0) kept.shift();
+		if (kept.length < lines.length)
+		{
+			var before:Float = leftWatermarkText.height;
+			leftWatermarkText.text = kept.join('\n');
+			leftWatermarkText.y += before - leftWatermarkText.height;
+		}
+		cleanedText = leftWatermarkText.text;
+	}
+
+	// The texts mods add of their own on that corner (their name and version), each on a spot that doesn't look at the others': with
+	// more than one mod they were all over each other. They go one over another, from the lowest one, between the text V-Slice's mods
+	// write on and the engine's versions
+	var cornerTexts:Array<{text:FlxText, own:Float, placed:Float}> = [];
+	var seenTexts:Array<FlxText> = [];
+
+	function stackCornerTexts(top:Float):Float
+	{
+		for (member in members)
+		{
+			if (member == null || !Std.isOfType(member, FlxText)) continue;
+			var text:FlxText = cast member;
+			if (seenTexts.contains(text)) continue;
+			seenTexts.push(text);
+			if (text == leftWatermarkText || text == rightWatermarkText || text == vortexVer || text == vsliceVer) continue;
+
+			var fromLeft:Bool = text.autoSize || text.alignment == LEFT;
+			if (fromLeft && text.x < 60 && text.scrollFactor.y == 0 && text.height < 60 && text.y < screenHeight && text.y + text.height > screenHeight - 94)
+				cornerTexts.push({text: text, own: text.y, placed: text.y});
+		}
+		if (cornerTexts.length == 0) return top;
+
+		// (one its script moves later is the script's)
+		cornerTexts = cornerTexts.filter(function(corner) return members.contains(corner.text) && Math.abs(corner.text.y - corner.placed) < 0.01);
+		haxe.ds.ArraySort.sort(cornerTexts, function(a, b) return (a.own == b.own) ? 0 : ((a.own > b.own) ? -1 : 1));
+		for (corner in cornerTexts)
+		{
+			if (!corner.text.exists || !corner.text.visible) continue;
+			top -= corner.text.height;
+			corner.text.y = corner.placed = top;
+		}
+		return top;
 	}
 
 	/**

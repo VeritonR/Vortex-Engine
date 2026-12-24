@@ -344,7 +344,7 @@ class Paths
 			if (parentfolder != null) customFile = '$parentfolder/$file';
 
 			var modded:String = modFolders(customFile);
-			if(FileSystem.exists(modded)) return modded;
+			if(MobileStorage.exists(modded)) return modded;
 		}
 		#end
 
@@ -1128,7 +1128,7 @@ class Paths
 		for (compressed in compressedVersions(key))
 		{
 			var path:String = MobileStorage.realPath(mods(mod + '/' + compressed));
-			if(FileSystem.exists(path)) return path;
+			if(MobileStorage.exists(path)) return path;
 			path = PolymodCompat.findInLibraries(mod, compressed);
 			if(path != null) return path;
 		}
@@ -1154,7 +1154,7 @@ class Paths
 	static public function modFolders(key:String)
 	{
 		var found:String = findInMods(key);
-		if(recordedFiles != null && found != null && FileSystem.exists(found)) recordedFiles.push(found);
+		if(recordedFiles != null && found != null && MobileStorage.exists(found)) recordedFiles.push(found);
 		return found;
 	}
 
@@ -1169,7 +1169,7 @@ class Paths
 		for (newKey in VSliceLayout.newKeys(key))
 		{
 			var path:String = MobileStorage.realPath(mods(mod + '/' + newKey));
-			if(FileSystem.exists(path)) return path;
+			if(MobileStorage.exists(path)) return path;
 			path = astcInMod(mod, newKey);
 			if(path != null) return path;
 		}
@@ -1181,7 +1181,7 @@ class Paths
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{
 			var fileToCheck:String = MobileStorage.realPath(mods(Mods.currentModDirectory + '/' + key)); //(on phones, whatever its capital letters)
-			if(FileSystem.exists(fileToCheck))
+			if(MobileStorage.exists(fileToCheck))
 				return fileToCheck;
 
 			// Polymod (V-Slice) mods keep most of their assets inside library folders: shared/, week1/...
@@ -1201,7 +1201,7 @@ class Paths
 		if(scriptModDirectory != null && scriptModDirectory != Mods.currentModDirectory)
 		{
 			var fileToCheck:String = MobileStorage.realPath(mods(scriptModDirectory + '/' + key));
-			if(FileSystem.exists(fileToCheck))
+			if(MobileStorage.exists(fileToCheck))
 				return fileToCheck;
 
 			fileToCheck = PolymodCompat.findInLibraries(scriptModDirectory, key);
@@ -1220,7 +1220,7 @@ class Paths
 		for(mod in Mods.getGlobalMods())
 		{
 			var fileToCheck:String = MobileStorage.realPath(mods(mod + '/' + key));
-			if(FileSystem.exists(fileToCheck))
+			if(MobileStorage.exists(fileToCheck))
 				return fileToCheck;
 
 			fileToCheck = astcInMod(mod, key);
@@ -1239,11 +1239,11 @@ class Paths
 
 			// (asked for by its 0.9 place, "gameplay/notestyles/funkin/popup/sick.png", which is where 0.8 had it here)
 			fileToCheck = VSliceLayout.baseFile(key);
-			if(fileToCheck != null && FileSystem.exists(MobileStorage.realPath(fileToCheck))) return MobileStorage.realPath(fileToCheck);
+			if(fileToCheck != null && MobileStorage.exists(MobileStorage.realPath(fileToCheck))) return MobileStorage.realPath(fileToCheck);
 
 			// or the mod's the song took a character from (its images and sounds), when the engine doesn't have it either. Only those:
 			// every other mod's took the place of the engine's own (another mod's ratings), see PolymodCompat.findInBorrowedMods()
-			if(!FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
+			if(!MobileStorage.exists(getSharedPath(key)) && !MobileStorage.exists('assets/$key'))
 			{
 				fileToCheck = PolymodCompat.findInBorrowedMods(key);
 				for (compressed in compressedVersions(key))
@@ -1255,7 +1255,7 @@ class Paths
 		// Last, an image or a sound of a V-Slice mod that changes data of the game or of other mods ("_merge"), which can be on the
 		// mod's own files: on V-Slice every mod's files are there at once. Only when nothing has it, so it never takes another's place
 		if((key.startsWith('images/') || key.startsWith('sounds/') || key.startsWith('music/'))
-			&& !FileSystem.exists(getSharedPath(key)) && !FileSystem.exists('assets/$key'))
+			&& !MobileStorage.exists(getSharedPath(key)) && !MobileStorage.exists('assets/$key'))
 		{
 			var fileToCheck:String = PolymodCompat.findInChangingMods(key);
 			// (or its ".astc", on the version of the mod made for phones: a character's death animation added by one of them)

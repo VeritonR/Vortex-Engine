@@ -16,12 +16,15 @@ class MenuSnow extends FlxTypedGroup<SnowFlake>
 		areaWidth = width;
 		areaHeight = height;
 
+		// (asked for once: each time looks for the mods' own picture in all of their folders. Once per flake was the menu's opening
+		// standing still for over a second with many mods, 15 on a phone)
+		var picture:flixel.graphics.FlxGraphic = Paths.image('snow');
 		var count:Int = ClientPrefs.data.lowQuality ? 45 : 90;
 		var depths:Array<Float> = [for (i in 0...count) FlxG.random.float(0, 1)];
 		depths.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0)); //(the near ones drawn last, over the far ones)
 		for (depth in depths)
 		{
-			var flake:SnowFlake = new SnowFlake(depth);
+			var flake:SnowFlake = new SnowFlake(depth, picture);
 			flake.antialiasing = ClientPrefs.data.antialiasing;
 			add(flake);
 			// (spread over the screen at first, so it doesn't start empty)
@@ -68,10 +71,10 @@ class SnowFlake extends FlxSprite
 	public var phase:Float = 0;
 	public var baseX:Float = 0;
 
-	public function new(depth:Float)
+	public function new(depth:Float, picture:flixel.graphics.FlxGraphic)
 	{
 		super();
-		loadGraphic(Paths.image('snow'));
+		loadGraphic(picture);
 		scale.set(0.45 + 0.6 * depth, 0.45 + 0.6 * depth);
 		updateHitbox();
 		alpha = 0.7 + 0.3 * depth;

@@ -64,6 +64,9 @@ import backend.Native.AppExit;
  *                      --hitches, whose own measuring makes garbage of its own (what the game makes by itself is what this is for).
  * --firstmenu=NAME     With --menufirst: another menu to open the song from ("main", "story", "credits", "options", "psychfreeplay",
  *                      "vslicefreeplay"), to find what a menu leaves behind for the song.
+ * --filechecks         How many times the storage was asked if a file is there while each screen opened ("FILECHECKS states.MainMenuState 700").
+ * --phonefiles         Files are looked for the way phones do it, which tell capital letters apart (see backend.MobileStorage).
+ * --nofolders          Without remembering the folders that aren't there while a screen opens, to compare.
  * --skipdialogue       Goes through a V-Slice dialogue by itself: skips it a second and a half after it shows up.
  * --menu=boot          Opens the game the usual way (the warnings, the title screen...), with the pictures and --quit counted from then.
  * --keys=3:13,6.5:40   Keys pressed by themselves: seconds, a colon and the key's code (13 is ENTER, 27 ESCAPE, 37 to 40 the arrows);
@@ -156,6 +159,14 @@ class DirectPlay
 		}
 
 		// (the themes of a time of the year are by the date: see backend.Seasonal)
+		if(options.exists('phonefiles')) MobileStorage.phonePaths = true;
+		if(options.exists('nofolders')) MobileStorage.remembering = false;
+		if(options.exists('filechecks'))
+			FlxG.signals.postStateSwitch.add(function()
+			{
+				trace('FILECHECKS ' + Type.getClassName(Type.getClass(FlxG.state)) + ' ' + MobileStorage.checks);
+				MobileStorage.checks = 0;
+			});
 		if(options.exists('date'))
 		{
 			try backend.Seasonal.fakeDate = Date.fromString(options.get('date')) catch(e:Dynamic) trace('--date: not a date (YYYY-MM-DD): ' + options.get('date'));

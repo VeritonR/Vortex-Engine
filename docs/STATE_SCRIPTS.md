@@ -186,7 +186,7 @@ The script runs *inside* the screen, so the screen's things are reached by their
 // MainMenuState.hx
 function onCreatePost()
 {
-	leftWatermarkText.visible = false;   // hides the text in the corner
+	vsliceVer.visible = false;           // hides the V-Slice version in the corner
 	vortexVer.text = 'My Mod v2.0';      // changes the version text
 	for (item in menuItems) item.color = 0xFFFFCCEE;
 }

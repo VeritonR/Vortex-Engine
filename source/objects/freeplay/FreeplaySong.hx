@@ -103,8 +103,37 @@ class FreeplaySong
 			var difficulty:String = (diffId != null && diffId.length > 0) ? diffId : ((difficultyIds.length > 0) ? difficultyIds[0] : 'normal');
 			return {difficulty: difficulty, variation: (variation != null) ? variation : 'default', songName: song.displayName,
 				difficultyRating: song.rating}; //(the stars of the difficulty Freeplay has on, which is the one scripts ask about)
-		}};
+		},
+			getAlbumId: function(?diffId:String, ?variation:String):String
+			{
+				var play:Dynamic = song.playDataOf(variation);
+				return (play != null && play.album != null) ? Std.string(play.album) : '';
+			},
+			getBaseInstrumentalId: function(?diffId:String, ?variation:String):String
+			{
+				var play:Dynamic = song.playDataOf(variation);
+				return (play != null && play.characters != null && play.characters.instrumental != null) ? Std.string(play.characters.instrumental) : '';
+			},
+			_metadata: song.metadataById()};
 		return scriptData;
+	}
+
+	// What the files of the song's variations say, by the variation's id (from this song's own mod: other mods can have one with its id)
+	function metadataById():Map<String, Dynamic>
+	{
+		var found:Map<String, Dynamic> = [];
+		#if MODS_ALLOWED
+		if(vslice != null)
+			for (mix in vslice.variations)
+				if(mix.metadata != null) found.set((mix.id != null) ? mix.id : 'default', mix.metadata);
+		#end
+		return found;
+	}
+
+	function playDataOf(variation:String):Dynamic
+	{
+		var metadata:Dynamic = metadataById().get((variation != null && variation.length > 0) ? variation : 'default');
+		return (metadata != null) ? metadata.playData : null;
 	}
 
 	/**

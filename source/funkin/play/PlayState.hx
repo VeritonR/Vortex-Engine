@@ -885,8 +885,11 @@ class PlayState
 			FlxG.camera.zoom = stageZoom;
 		}
 
+		// (V-Slice's goes to the follow point where it is: stage scripts put it somewhere and call this. Taken to who sings first
+		// instead, Blazin's camera left the characters out of the screen the whole song)
 		game.isCameraOnForcedPos = false;
-		game.moveCameraSection();
+		FlxG.camera.follow(game.camFollow, LOCKON, FlxG.camera.followLerp);
+		FlxG.camera.targetOffset.set();
 		if(snap) FlxG.camera.snapToTarget();
 	}
 

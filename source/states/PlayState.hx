@@ -2069,7 +2069,8 @@ public var cameraSpeed:Float = 1;
 			// that puts it on its own spot when the countdown starts had it taken to the opponent right after)
 			// (Psych songs: a script that holds it somewhere on `onStartCountdown` ("Camera Follow Pos") keeps it there, like on Psych 0.6.
 			// It was taken to whoever sings first, and stayed there the whole song)
-			if(!isCameraOnForcedPos && (SONG.vslice == null || vsliceFocusAtStart())) moveCameraSection();
+			// (nor is it moved when a script put it somewhere since the song was made: the song's opening scene ended with the camera there)
+			if(!isCameraOnForcedPos && (SONG.vslice == null || (vsliceFocusAtStart() && !followMovedByScript()))) moveCameraSection();
 
 			startTimer = new FlxTimer().start(Conductor.crochet / 1000 / playbackRate, function(tmr:FlxTimer)
 			{
@@ -5684,7 +5685,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	function sectionMovesCamera(sec:Int):Bool
 	{
-		if(SONG == null || SONG.vslice == null || sec <= 0) return true;
+		if(SONG == null || SONG.vslice == null) return true;
+		if(sec <= 0) return vsliceFocusAtStart();
 		var current:SwagSection = SONG.notes[sec];
 		var last:SwagSection = SONG.notes[sec - 1];
 		if(current == null || last == null) return true;
@@ -5722,12 +5724,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	
 	// Both explicit FocusCamera events and section-only charts use the
 	// character's live point. A V-Slice stage already applied its offsets.
+	var focusedX:Float = 0;
+	var focusedY:Float = 0;
+
+	// If the camera's point isn't where the last character it was put on had it
+	inline function followMovedByScript():Bool
+		return Math.abs(camFollow.x - focusedX) > 0.01 || Math.abs(camFollow.y - focusedY) > 0.01;
+
 	function focusCharacter(char:Character, offsetX:Float, offsetY:Float):Void
 	{
 		if(SONG != null && SONG.vslice != null)
 		{
 			var focus = char.cameraFocusPoint;
 			camFollow.setPosition(focus.x, focus.y);
+			focusedX = camFollow.x;
+			focusedY = camFollow.y;
 			return;
 		}
 		var center = char.getCameraCenter();

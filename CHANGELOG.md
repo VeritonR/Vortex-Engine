@@ -8,6 +8,8 @@
 - Options, Achievements and Close are together on the top right: RIGHT goes to them, LEFT comes back.
 - Prefer the old one? Options > More > Themes > **Main Menu Style** > Classic.
 - Mods' own buttons, scripts and layouts work on both. The disc is `images/mainmenu/wheel.png`, and scripts reach it as `wheel`.
+- The names and versions that mods write on the bottom left corner go one over another, so you can read what is installed. With more than one mod they were all in the same place. The "Friday Night Funkin" line is gone: the V-Slice version is already there.
+- The V-Slice Freeplay opens from the main menu with the same fade as the other menus, instead of over a picture of it.
 
 ### Themes
 
@@ -48,6 +50,14 @@
 - Scripts can move songs to another place of the V-Slice Freeplay, change songs that are still out of sight, and give the difficulty dots other colors. Songs know the week they're from, and the name a week gives itself for Freeplay is shown under them.
 - Songs without a girlfriend or an opponent no longer stop scripts that keep track of the characters. Script functions brought by `using` that find nothing give `null` instead of an error.
 - The bars on the pixel Nene's speaker show up.
+- Scripts that open a menu of their own over the V-Slice Freeplay work: they can hold its keys (`uiStateMachine`), and read its style and the album and instrumental of each version of a song. Songs they put together from their files keep the version asked for, and `FunkinSound.playMusic` plays previews of songs.
+- Mods that look for songs repeated in other mods no longer stop with an error.
+- Lists made in a script from the keys and values of a map (`[for (key => value in map) key]`) come out right.
+- Stage scripts that put the camera on a spot of their own (`resetCamera()`, as in Blazin') keep it there. It went to the opponent, and the characters could be out of the screen for the whole song.
+- Scripts made for V-Slice 0.8 that write a library after the name of a spritesheet (`loadSparrow('sheet', 'shared')`) no longer stop with an error.
+- Songs on a base game stage can reach its things by the names V-Slice gives them (`getNamedProp('evilTree')`).
+- The camera stays where a song's opening scene left it during the countdown. It went to who sings first when the chart starts with a camera event.
+- A mod's mix of a song from another mod only shows up on Freeplay when that other mod is installed, like on V-Slice.
 
 ### Online multiplayer
 
@@ -109,7 +119,7 @@
 - The title screen background now fills wide windows. The opening credits cover both edges even when the window is resized.
 - Resizing the window with Sharpness enabled no longer cuts off the right side of Freeplay when the mouse moves.
 - Fixed a thin line where the menu background met the sides of a wide window or the bottom of a taller one.
-- Both Freeplay layouts, Character Select and Options now draw across the full width from the first frame. Returning from Freeplay reveals the entire main menu throughout the animation.
+- Both Freeplay layouts, Character Select and Options now draw across the full width from the first frame.
 
 ### Character Select
 
@@ -234,6 +244,7 @@
 
 ### Performance
 
+- The **main menu and Freeplay open much faster with many mods**, above all on phones, where they could stand still for many seconds. Each picture was looked for in every folder of every mod, again and again. Now the folders are remembered while a screen opens, which helps every menu and the start of songs too.
 - GPU Caching now also covers texture atlases, which are often a mod's largest images. On a base game song with five of them, that's 49 MB less RAM.
 - V-Slice songs read the built-in script files and font names during loading. Retries reuse the script text, and changing screens reuses the built-in asset index. External mod scripts still load from disk.
 - Scripts that make a shader again on every frame take much less time. What shaders with the same code share is worked out once, and no internal errors are thrown for each one: about 20 microseconds per shader instead of 175 on a computer. Each shader keeps its own colors and images. It helps V-Slice, Lua and HScript mods without changing them.

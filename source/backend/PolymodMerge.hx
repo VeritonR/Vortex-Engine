@@ -22,6 +22,10 @@ class PolymodMerge
 	// What V-Slice keeps apart as "libraries", inside of those folders too
 	static final libraryFolders:Array<String> = ['shared', 'preload', 'week1', 'week2', 'week3', 'week4', 'week5', 'week6', 'week7', 'weekend1', 'tutorial', 'sserafim'];
 
+	/** If it's the name of one of V-Slice's libraries ("shared", the weeks'...). */
+	public static function isLibrary(name:String):Bool
+		return name != null && (name == 'default' || libraryFolders.contains(name.toLowerCase()));
+
 	// Folders of the mods folder itself that aren't mods
 	static final contentFolders:Array<String> = ['data', 'images', 'sounds', 'music', 'songs', 'shaders', 'scripts', 'videos', 'fonts', 'characters', 'stages', 'weeks',
 		'custom_events', 'custom_notetypes', 'achievements'];

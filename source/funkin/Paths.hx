@@ -80,9 +80,15 @@ class Paths
 		return fromItsMod(file, () -> backend.Paths.getPath(file, IMAGE, libraryOf(key, library, file, IMAGE)));
 	}
 
+	// `loadSparrow(key, 'shared')`: scripts made for 0.8 write a library where 0.9 has the id of a mod (0.8's function has nothing
+	// there and left it out). Taken as an id it's of no mod, and the script stopped
+	static function libraryAsMod(modId:String):Bool
+		return backend.PolymodMerge.isLibrary(modId) && backend.PolymodCompat.folderForModId(modId) == null;
+
 	public static function getSparrowAtlas(key:String, ?library:String, modId:String = ''):FlxAtlasFrames
 	{
 		var name:String = stripLibrary(key);
+		#if MODS_ALLOWED if(libraryAsMod(modId)) modId = ''; #end
 		#if MODS_ALLOWED
 		if(modId != null && modId.length > 0)
 		{
@@ -114,6 +120,7 @@ class Paths
 	public static function getPackerAtlas(key:String, ?library:String, modId:String = ''):FlxAtlasFrames
 	{
 		var name:String = stripLibrary(key);
+		#if MODS_ALLOWED if(libraryAsMod(modId)) modId = ''; #end
 		// (0.9: from the mod of that id, like `getSparrowAtlas()`)
 		if(modId != null && modId.length > 0)
 		{
@@ -184,7 +191,12 @@ class Paths
 	// (`withExtension`: V-Slice gives the path, with or without ".ogg". Here it's the sound itself, so there's no extension to leave out)
 	public static function inst(song:String, ?suffix:String, withExtension:Bool = true):Sound
 	{
-		if(suffix == null || suffix.length < 1) return backend.Paths.inst(song);
+		if(suffix == null || suffix.length < 1)
+		{
+			// (on a menu there's no song being played: the file of any mod that has it, like V-Slice's)
+			var file:Sound = (states.PlayState.instance == null) ? songFile(song, 'Inst') : null;
+			return (file != null) ? file : backend.Paths.inst(song);
+		}
 		return songFile(song, 'Inst' + suffix);
 	}
 
@@ -201,7 +213,10 @@ class Paths
 	static function songFile(song:String, name:String):Sound
 	{
 		if(song == null) return null;
-		return backend.Paths.returnSound(backend.Paths.formatToSongPath(song) + '/' + name, 'songs', true, false);
+		var key:String = backend.Paths.formatToSongPath(song) + '/' + name;
+		var found:Sound = backend.Paths.returnSound(key, 'songs', true, false);
+		if(found == null) found = backend.Paths.soundOfFile(anyModPath('songs/$key.${backend.Paths.SOUND_EXT}'));
+		return found;
 	}
 
 	/**

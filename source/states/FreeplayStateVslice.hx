@@ -91,93 +91,6 @@ class FreeplayStateVslice extends MusicBeatState
 	public static final DEFAULT_DOTS_GROUP_POS:Array<Int> = [260, 170];
 	public static var instance(default, null):FreeplayStateVslice = null;
 
-	// ------------------------------------------------------------------------------------------
-	// The main menu behind it
-	// ------------------------------------------------------------------------------------------
-
-	/**
-	 * The main menu as it was when Freeplay was picked on it, shown behind Freeplay: on V-Slice
-	 * Freeplay opens over the main menu, which stays drawn under it while it comes in and goes out. Here they're two screens, and
-	 * Freeplay came in and went out over black. Null until the main menu opens it (and when the picture couldn't be taken).
-	 */
-	public static var menuPicture(default, null):openfl.display.BitmapData = null;
-
-	/**
-	 * Takes the picture of the main menu, from what the window showed last (`takeMenuPictureNextFrame()` hides the FPS counter first).
-	 */
-	public static function takeMenuPicture():Void
-	{
-		try
-		{
-			var window = FlxG.stage.window;
-			var image:lime.graphics.Image = window.readPixels();
-			if(image == null || image.width < 1 || image.height < 1) return;
-
-			// Keep the whole wide menu for both transitions. A cropped snapshot
-			// would expose empty sides as the card and the DJ slide away.
-			if(ClientPrefs.data.wideScreen && FlxG.game.x >= 2)
-			{
-				var full = openfl.display.BitmapData.fromImage(image);
-				if(menuPicture != null) menuPicture.dispose();
-				menuPicture = full;
-				return;
-			}
-
-			// the game's part of the window (not the black bars around it), in the picture's pixels
-			var ratio:Float = image.width / Math.max(1, FlxG.stage.stageWidth);
-			var left:Int = Std.int(Math.max(0, FlxG.game.x * ratio));
-			var top:Int = Std.int(Math.max(0, FlxG.game.y * ratio));
-			var width:Int = Std.int(Math.min(image.width - left, FlxG.width * FlxG.scaleMode.scale.x * ratio));
-			var height:Int = Std.int(Math.min(image.height - top, FlxG.height * FlxG.scaleMode.scale.y * ratio));
-			if(width < 1 || height < 1) return;
-
-			var cut:lime.graphics.Image = new lime.graphics.Image(null, 0, 0, width, height, 0xFF000000);
-			cut.copyPixels(image, new lime.math.Rectangle(left, top, width, height), new lime.math.Vector2(0, 0));
-			if(menuPicture != null) menuPicture.dispose();
-			menuPicture = openfl.display.BitmapData.fromImage(cut);
-		}
-		catch(e:Dynamic)
-		{
-			trace('The main menu\'s picture for Freeplay couldn\'t be taken: $e');
-		}
-	}
-
-	/**
-	 * Takes the picture of the frame being drawn now, right after the game drew it on the window and before it's shown (the window
-	 * keeps more than one: what it had before could be one where the menu's item was flickering off), with the FPS counter hidden on
-	 * it (it's drawn over the game). Then calls `then`, on the next frame.
-	 */
-	public static function takeMenuPictureNextFrame(then:Void->Void):Void
-	{
-		var fps = Main.fpsVar;
-		var fpsWasVisible:Bool = (fps != null && fps.visible);
-		if(fps != null) fps.visible = false;
-		var window = FlxG.stage.window;
-		window.onRender.add(function(_)
-		{
-			takeMenuPicture();
-			if(fps != null && fpsWasVisible) fps.visible = true;
-			FlxG.signals.preUpdate.addOnce(function() if(then != null) then());
-		}, true, -1000); //(after OpenFL drew the stage)
-	}
-
-	var menuBehind:FlxSprite = null;
-
-	// The picture of the main menu, under everything
-	function addMenuBehind():Void
-	{
-		if(menuPicture == null) return;
-		var graphic:flixel.graphics.FlxGraphic = flixel.graphics.FlxGraphic.fromBitmapData(menuPicture, false, null, false);
-		graphic.destroyOnNoUse = false; //(the picture is kept for the next time: Freeplay comes back from the songs over it too)
-		menuBehind = new backend.MenuSurface().loadGraphic(graphic);
-		menuBehind.setGraphicSize(FlxG.width, FlxG.height);
-		menuBehind.updateHitbox();
-		menuBehind.setPosition(0, 0);
-		menuBehind.scrollFactor.set();
-		menuBehind.antialiasing = ClientPrefs.data.antialiasing;
-		add(menuBehind);
-	}
-
 	// What the menu was on the last time it was open
 	static var rememberedSong:String = null; //null for "Random"
 	@:allow(objects.freeplay.FreeplaySong) static var rememberedDifficulty:String = null;
@@ -253,7 +166,45 @@ class FreeplayStateVslice extends MusicBeatState
 	static inline final PREVIEW_DELAY:Float = 0.4;
 	static inline final PREVIEW_VOLUME:Float = 0.7;
 
-	var uiState:FreeplayUIState = Entering;
+	var uiState(get, set):FreeplayUIState;
+
+	/**
+	 * V-Slice's: what the menu is doing. Scripts that open something of their own over the menu set it to `Interacting`, so the menu
+	 * doesn't take the keys, and back to `Idle`.
+	 */
+	public var uiStateMachine(default, null):funkin.ui.UIStateMachine = makeStateMachine();
+
+	static function makeStateMachine():funkin.ui.UIStateMachine
+	{
+		// (the menu goes from any of them to any other)
+		var all = Type.allEnums(funkin.ui.UIStateMachine.UIState);
+		var machine = new funkin.ui.UIStateMachine([for (state in all) state => all]);
+		machine.transition(funkin.ui.UIStateMachine.UIState.EnteringFreeplay);
+		return machine;
+	}
+
+	function get_uiState():FreeplayUIState
+	{
+		return switch(uiStateMachine.currentState)
+		{
+			case EnteringFreeplay, EnteringMainMenu: FreeplayUIState.Entering;
+			case Interacting, Disabled: FreeplayUIState.Interacting;
+			case Exiting: FreeplayUIState.Exiting;
+			case Idle: FreeplayUIState.Idle;
+		}
+	}
+
+	function set_uiState(value:FreeplayUIState):FreeplayUIState
+	{
+		uiStateMachine.transition(switch(value)
+		{
+			case Entering: funkin.ui.UIStateMachine.UIState.EnteringFreeplay;
+			case Interacting: funkin.ui.UIStateMachine.UIState.Interacting;
+			case Exiting: funkin.ui.UIStateMachine.UIState.Exiting;
+			case Idle: funkin.ui.UIStateMachine.UIState.Idle;
+		});
+		return value;
+	}
 
 	var curPlayer:PlayableCharacter;
 	public var currentCharacterId(default, null):String;
@@ -267,6 +218,17 @@ class FreeplayStateVslice extends MusicBeatState
 		return scriptPlayer;
 	}
 	var style:FreeplayStyle;
+
+	/**
+	 * V-Slice's look of the menu for the character (its colors, `getStartDelay()`...): scripts give it to texts and capsules of their own.
+	 */
+	public var styleData(get, never):funkin.ui.freeplay.FreeplayStyle;
+	function get_styleData():funkin.ui.freeplay.FreeplayStyle
+	{
+		var player = currentCharacter;
+		var found = (player != null) ? funkin.data.freeplay.style.FreeplayStyleRegistry.instance.fetchEntry(player.getFreeplayStyleID()) : null;
+		return (found != null) ? found : funkin.data.freeplay.style.FreeplayStyleRegistry.instance.fetchEntry('bf');
+	}
 
 	var songs:Array<FreeplaySong> = []; //Every song of the player
 	var filteredSongs:Array<FreeplaySong> = []; //The ones being listed, the first is always null: "Random"
@@ -500,7 +462,6 @@ class FreeplayStateVslice extends MusicBeatState
 		backend.GameScaleMode.centerMenu(FlxG.camera);
 		backend.GameScaleMode.centerMenu(rankCamera);
 
-		addMenuBehind();
 		createCard();
 		profileLoadStep("Create card");
 		createDifficulties();
@@ -1884,10 +1845,17 @@ class FreeplayStateVslice extends MusicBeatState
 	}
 
 	/**
+	 * The timers of the previews scripts play by themselves (V-Slice's): they stop with `clearPreviews()`.
+	 */
+	public var previewTimers:Array<FlxTimer> = [];
+
+	/**
 	 * Stops the preview that's about to play, V-Slice's `clearPreviews()`: scripts call it before playing their own music.
 	 */
 	public function clearPreviews():Void
 	{
+		for (timer in previewTimers) if(timer != null) timer.cancel();
+		previewTimers = [];
 		previewTimer.cancel();
 		playWhenLoaded = false;
 	}
@@ -3020,8 +2988,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 			dispatchEvent(new funkin.modding.events.ScriptEvent.FreeplayScriptEvent(funkin.modding.events.ScriptEventType.FREEPLAY_CLOSE));
 
-			FlxTransitionableState.skipNextTransIn = true;
-			FlxTransitionableState.skipNextTransOut = true;
+			FlxTransitionableState.skipNextTransIn = true; //(everything is out of the screen by now: the menu fades in)
 			MusicBeatState.switchState(new MainMenuState());
 		});
 	}
