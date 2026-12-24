@@ -19,7 +19,9 @@ When a compiled call to `funkin.Paths.image` needs a string, the interpreter and
 
 ## hxvlc-2.3.5
 
-`hxvlc/openfl/Video.hx`, the video player. One change: **the audio goes to OpenAL in pieces of a single size.** LibVLC hands the
+`hxvlc/openfl/Video.hx`, the video player, and `hxvlc/impl/output/VideoOutput.hx`, where LibVLC leaves its pictures. Two changes.
+
+The first: **the audio goes to OpenAL in pieces of a single size.** LibVLC hands the
 audio over in pieces of whatever size the format uses, and the library gives each one to OpenAL as it comes, on buffers that are
 used over and over. AAC (`.mp4`) always has the same size, so a buffer never changes size. Vorbis (the `.mkv` cutscenes of V-Slice:
 Ugh, Guns and Stress) has a different one each time, so the buffers were made again at another size while OpenAL's mixer played the
@@ -30,6 +32,14 @@ What it costs: the audio is up to 1/20 of a second later.
 With hxvlc 2.0.1 it closed the game in the middle of the Stress cutscene on 11 of 15 plays. 2.3.5 fixed the other two problems
 2.0.1 had there (the stack the garbage collector was told about, and buffers that nothing held while they played), and closed the
 game when a video started right after another one on the same player (2 of 14 tries of Stress, Guns and Ugh in a row; with this change, none of 24).
+
+The second: **the graphics card turns the pictures into RGB.** LibVLC did it with the processor, on every picture, and the result
+(3.7 MB for 1280x720, 8.3 MB for 1920x1080) was sent to the graphics card. Now it hands the usual videos over the way they're stored
+(I420: 1.4 and 3.1 MB), and `backend/VideoPlanes.hx` draws them on the same texture as always, with the numbers LibVLC uses, so the
+colors are the same. Videos stored in other ways (4:4:4, full range...) and graphics cards that can't do it go the old way. The game
+also doesn't stand still anymore while LibVLC writes a picture: it takes it on the next frame. `Video.alive` and `shown` are for
+`backend/VideoCover.hx`, which doesn't draw what a video covers. On Android, the "Hardware Videos" option has the phone's video chip
+read the videos.
 
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.

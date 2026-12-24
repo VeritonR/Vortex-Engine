@@ -344,7 +344,10 @@ class VSliceScripts
 	{
 		#if MODS_ALLOWED
 		var files = modFiles(mod);
-		return HxcRuntime.loadFiles(files.source, mod == PolymodCompat.BASE_MOD ? baseSources : null);
+		var count:Int = HxcRuntime.loadFiles(files.source, mod == PolymodCompat.BASE_MOD ? baseSources : null);
+		if(count > 0 && mod != PolymodCompat.BASE_MOD)
+			hxc.HxcPatches.register(mod, PolymodCompat.idOf(mod), [for (cls in HxcRuntime.classes) if(cls.compiled == null && cls.decl.meta != null && cls.decl.meta.length > 0 && getScriptMod(cls) == mod) cls]);
+		return count;
 		#else
 		return 0;
 		#end
@@ -383,7 +386,7 @@ class VSliceScripts
 			var source = HxcRuntime.findFiles(Paths.mods('$mod/scripts'), null, null, compiled);
 			// (the rest of the mod's folders too: V-Slice reads scripts wherever they are. Not the base game's own V-Slice content, made by
 			// art/tools/BuildVSliceBase.hx with all of its scripts in "scripts": its 228 other folders took 32 ms to go through for none)
-			if(mod != PolymodCompat.BASE_MOD) HxcRuntime.findFiles(Paths.mods(mod), ['scripts'], source, compiled);
+			if(mod != PolymodCompat.BASE_MOD) HxcRuntime.findFiles(Paths.mods(mod), ['scripts', '_merge', '_append'], source, compiled); //(those change other scripts, see hxc.HxcMerge)
 			compiled.sort(Reflect.compare);
 			// (one file per name, the one made for this platform: see `CppiaTarget`)
 			files = {source: source, compiled: CppiaTarget.select(compiled)};
@@ -502,6 +505,8 @@ class VSliceScripts
 		modulePhoneInterface = phone;
 		setupRuntime();
 		HxcRuntime.clear();
+		hxc.HxcPatches.clear();
+		#if MODS_ALLOWED hxc.HxcMerge.files = []; #end
 	}
 
 	static function setupRuntime():Void
@@ -561,7 +566,9 @@ class VSliceScripts
 			'funkin.touch.input.ControlsHandler' => funkin.mobile.input.ControlsHandler,
 			'funkin.touch.ui.FunkinBackButton' => funkin.mobile.ui.FunkinBackButton,
 			'funkin.touch.ui.FunkinHitbox' => funkin.mobile.ui.FunkinHitbox,
-			'funkin.graphics.framebuffer.FixedBitmapData' => openfl.display.BitmapData
+			'funkin.graphics.framebuffer.FixedBitmapData' => openfl.display.BitmapData,
+			'animate.internal.filters.AdjustColorFilter' => animate.internal.filters.AdjustColorFilter,
+			'polymod.patch.PatchState' => polymod.patch.PatchState
 		]:Map<String, Dynamic>)) HxcRuntime.customImports.set(name, cls);
 		// Enum abstracts are erased by Haxe. Scripts need the values when comparing a button or selecting a layout.
 		HxcRuntime.customImports.set('funkin.util.mobile.DeviceTierUtil.DeviceTier', {LOW: 0, MID: 1, HIGH: 2});
@@ -1557,6 +1564,16 @@ class VSliceScripts
 		// loaded for the mod's songs too (the V-Slice content that comes with the engine), and the mod's own take the place of the ones
 		// that have the same name. A mod with no scripts at all still has V-Slice's own song events to be run by this.
 		songMod = modulesOnly ? null : mod;
+
+		// The mods whose "_merge" scripts change the ones of this song: the ones made for it (what they add there uses their own classes,
+		// so all of their scripts are loaded with the song's, like V-Slice has every mod's)
+		if(vsliceSong)
+		{
+			var made = PolymodCompat.relatedSongMods(mod, states.PlayState.SONG);
+			for (change in PolymodMerge.scriptFiles(owners.isolated))
+				if(made.exists(change.mod) && owners.isolated.remove(change.mod)) owners.shared.push(change.mod);
+			hxc.HxcMerge.files = PolymodMerge.scriptFiles([mod].concat(owners.shared));
+		}
 		if(!modulesOnly && pendingBase != null)
 		{
 			baseSources = pendingBase.pop(false);
@@ -1569,7 +1586,8 @@ class VSliceScripts
 		for (owner in owners.isolated)
 		{
 			var cached = globalModulesByMod.get(owner);
-			if(cached == null)
+			if(cached != null) hxc.HxcPatches.use(owner);
+			else
 			{
 				Mods.currentModDirectory = owner;
 				loadModScripts(owner);
@@ -1845,12 +1863,14 @@ class VSliceScripts
 		facade.currentSong = song;
 
 		var chart:backend.Song.SwagSong = states.PlayState.SONG;
-		var characters:Dynamic = (data != null && data.characters != null) ? data.characters : {};
+		var characters:Dynamic = (data != null && data.characters != null) ? funkin.play.song.Song.SongDifficulty.readCharacters(data.characters) : {};
 
-		// The instrumental being played. V-Slice's Freeplay gives the difficulty's own one when no other was picked (there's no picking
-		// another here), and Story Mode gives none. Song scripts read it to know which version of the song is played (Spooky Mix
+		// The instrumental being played: the one picked (see PolymodCompat.setInstrumental()). V-Slice's Freeplay gives the difficulty's
+		// own one when no other was, and Story Mode gives none. Song scripts read it to know which version of the song is played (Spooky Mix
 		// switches to another chart when it isn't its own instrumental)
-		facade.currentInstrumental = states.PlayState.isStoryMode ? '' : ((characters.instrumental != null) ? Std.string(characters.instrumental) : '');
+		if(data != null && data.instrumental != null) facade.currentInstrumental = data.instrumental;
+		else facade.currentInstrumental = states.PlayState.isStoryMode ? '' : ((characters.instrumental != null) ? Std.string(characters.instrumental) : '');
+		facade.loadedInstrumental = facade.currentInstrumental;
 		// The chart being played as V-Slice's SongDifficulty, with what it has (`buildVocals()`, `getEvents()`, `offsets`...), read from
 		// the song's files. What was played can differ from them (a chart edited and saved as Psych's), so what the game has goes on top
 		var difficultyId:String = (data != null && data.difficulty != null) ? data.difficulty : facade.currentDifficulty;
@@ -2370,17 +2390,18 @@ class VSliceScripts
 
 		if(script.hasOwn('onAnimationFrame'))
 		{
-			char.animation.callback = function(name:String, frameNumber:Int, frameIndex:Int)
+			// (the signals: `callback` and `finishCallback` have room for one function, and a stage's script can want them)
+			char.animation.onFrameChange.add(function(name:String, frameNumber:Int, frameIndex:Int)
 			{
-				if(active) script.call('onAnimationFrame', [name, frameNumber, frameIndex]);
-			};
+				if(active && HxcRuntime.getInstance(char) == script) script.call('onAnimationFrame', [name, frameNumber, frameIndex]);
+			});
 		}
 		if(script.hasOwn('onAnimationFinished'))
 		{
-			char.animation.finishCallback = function(name:String)
+			char.animation.onFinish.add(function(name:String)
 			{
-				if(active) script.call('onAnimationFinished', [name]);
-			};
+				if(active && HxcRuntime.getInstance(char) == script) script.call('onAnimationFinished', [name]);
+			});
 		}
 	}
 
@@ -2521,6 +2542,8 @@ class VSliceScripts
 		missedStateChange = [];
 		globalModulesByMod.clear();
 		scriptFiles.clear();
+		hxc.HxcPatches.forget();
+		hxc.HxcMerge.clear();
 		#if MODS_ALLOWED
 		pendingBase = null;
 		baseSources = null;
@@ -3262,6 +3285,78 @@ class VSliceScripts
 	 * The note a script can't take away right now (`Strumline.killNote()`): one the one playing is hitting, see `onNoteHitPre()`.
 	 */
 	public static var protectedNote(default, null):Note = null;
+
+	// ------------------------------------------------------------------------------------------
+	// Patches on V-Slice's strumline (see hxc.HxcPatches)
+	// ------------------------------------------------------------------------------------------
+
+	static inline final STRUMLINE:String = 'funkin.play.notes.Strumline';
+
+	/** A note was hit: `light` lights its receptor up, which is what `Strumline.hitNote()` does that a patch on it can leave out. */
+	public static function patchedHit(note:Note, light:Void->Void):Void
+	{
+		var slot = (active && !note.isSustainNote) ? hxc.HxcPatches.find(STRUMLINE, 'hitNote') : null;
+		var side = (slot != null) ? funkin.play.notes.Strumline.ofNote(note) : null;
+		if(side == null)
+		{
+			light();
+			return;
+		}
+		// (the engine takes the note away itself, after this)
+		var before:Note = protectedNote;
+		protectedNote = note;
+		hxc.HxcPatches.run(slot, side, [NoteSprite.get(note), true], function(_)
+		{
+			light();
+			return null;
+		});
+		protectedNote = before;
+	}
+
+	/** A long note is being held: its cover shows up, unless a patch on `Strumline.playNoteHoldCover()` leaves it out. */
+	public static function patchedCover(note:Note, show:Void->Void):Void
+	{
+		var slot = active ? hxc.HxcPatches.find(STRUMLINE, 'playNoteHoldCover') : null;
+		var head:Note = note.isSustainNote ? note.parent : note;
+		var side = (slot != null && head != null && head.tail.length > 0) ? funkin.play.notes.Strumline.ofNote(head) : null;
+		if(side == null)
+		{
+			show();
+			return;
+		}
+		// (once for the whole long note, like V-Slice: here each of its pieces asks for it)
+		var shown:Null<Bool> = head.extraData.get('vsliceCoverShown');
+		if(shown == null)
+		{
+			shown = false;
+			hxc.HxcPatches.run(slot, side, [funkin.play.notes.SustainTrail.get(head)], function(_)
+			{
+				shown = true;
+				return null;
+			});
+			head.extraData.set('vsliceCoverShown', shown);
+		}
+		if(shown) show();
+	}
+
+	// If a patch has the notes of each side staying where they are this frame: the opponent's, the player's
+	public static var notesHeld(default, null):Array<Bool> = [false, false];
+
+	/** The notes are about to be moved, `Strumline.updateNotes()` of both sides. Null when nothing is on it. */
+	public static function beforeNotes():Array<polymod.patch.PatchState>
+	{
+		notesHeld[0] = notesHeld[1] = false;
+		var slot = (active && facade != null) ? hxc.HxcPatches.find(STRUMLINE, 'updateNotes') : null;
+		if(slot == null) return null;
+		var states:Array<polymod.patch.PatchState> = [for (side in [facade.chartOpponentStrumline, facade.chartPlayerStrumline]) if(side != null) hxc.HxcPatches.begin(slot, side, [])];
+		if(states.length == 2) for (index => state in states) notesHeld[index] = state.skip;
+		return states;
+	}
+
+	public static function afterNotes(states:Array<polymod.patch.PatchState>):Void
+	{
+		for (state in states) hxc.HxcPatches.end(state);
+	}
 
 	static function onNoteHitPre(callback:String, note:Note):Bool
 	{
@@ -4201,6 +4296,7 @@ class VSliceScripts
 		logHeader = 'Mods: ' + mods.join(', ') + '\n' + 'Menu: $stateName\n' + 'Date: ' + Date.now().toString() + '\n';
 
 		StepLog.add('Loading the scripts of ' + mods.join(', ') + ' for a menu: $stateName');
+		hxc.HxcMerge.files = PolymodMerge.scriptFiles(mods);
 		loadCompiled(mods);
 		if(DirectPlay.has('perf')) trace('MODTIME $stateName startup ${Std.int((haxe.Timer.stamp() - start) * 1000)}ms');
 		var scriptStart = haxe.Timer.stamp();
@@ -4254,6 +4350,7 @@ class VSliceScripts
 		modules.sort(moduleOrder);
 		var createStart = haxe.Timer.stamp();
 		createNewModules();
+		MenuMusic.followPatches();
 		var playerStart = haxe.Timer.stamp();
 
 		if(everyMod) applyScriptedPlayers();
@@ -4529,13 +4626,23 @@ class VSliceScripts
 				{
 					atlas.anim.onFrame.add(function(frame:Int)
 					{
-						if(char.atlas == atlas) frameChange.dispatch(char.getAnimationName(), frame, frame);
+						if(char.atlas != atlas) return;
+						var animation:String = char.getAnimationName();
+						// (flixel's older way first, like it does: see AtlasCharacterAnimation)
+						if(controller.callback != null) controller.callback(animation, frame, frame);
+						if(char.atlas == atlas) frameChange.dispatch(animation, frame, frame);
 					});
 					atlas.anim.onComplete.add(function()
 					{
 						if(char.atlas != atlas || atlas.anim == null) return;
-						if(atlas.anim.finished) finish.dispatch(char.getAnimationName());
-						else loop.dispatch(char.getAnimationName());
+						var animation:String = char.getAnimationName();
+						if(!atlas.anim.finished)
+						{
+							loop.dispatch(animation);
+							return;
+						}
+						if(controller.finishCallback != null) controller.finishCallback(animation);
+						finish.dispatch(animation);
 					});
 				}
 				signals.set('onFrameChange', frameChange);

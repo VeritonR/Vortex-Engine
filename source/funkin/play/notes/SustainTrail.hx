@@ -75,8 +75,19 @@ class SustainTrail
 	// (scripts that hold notes themselves shorten it as the song goes, which it already is here: its pieces go as they're passed)
 	function set_sustainLength(value:Float):Float return value;
 
-	public var hitNote(get, never):Bool;
+	/** V-Slice's: how much longer it's drawn, for the "ScrollVelocity" events. Its pieces here are placed one by one. */
+	public var lengthScale:Float = 1;
+
+	public var hitNote(get, set):Bool;
 	function get_hitNote():Bool return parentNote.mustPress ? parentNote.wasGoodHit : parentNote.hitByOpponent;
+
+	// (a script that does the hit itself says it was: the engine doesn't hit it again)
+	function set_hitNote(value:Bool):Bool
+	{
+		if(parentNote.mustPress) parentNote.wasGoodHit = value;
+		else parentNote.hitByOpponent = value;
+		return value;
+	}
 
 	public var missedNote(get, set):Bool;
 	function get_missedNote():Bool return missedByScript || parentNote.missed || parentNote.tooLate;

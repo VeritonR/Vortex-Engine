@@ -80,12 +80,15 @@
 		<!-- ======================================================== V-Slice mods -->
 		<section class="docs-section" id="vslice-mods">
 			<h2>V-Slice mods</h2>
-			<p>Mods made for the official game (Polymod, V-Slice 0.8.x) go in the same <code>mods</code> folder and show up like any other mod, with no porting.</p>
+			<p>Mods made for the official game (Polymod, V-Slice 0.8.x and 0.9 Preview 5) go in the same <code>mods</code> folder and show up like any other mod, with no porting.</p>
 			<ul class="feature-list">
 				<li><strong>Scripts:</strong> <code>.hxc</code> song, stage, character, module, dialogue, Freeplay and results scripts.</li>
 				<li><strong>Content:</strong> charts (<code>-chart.json</code> / <code>-metadata.json</code>, every difficulty and variation), stages, characters (Sparrow, Packer, multi-sparrow and Adobe Animate atlases), song events, note kinds and dialogue conversations.</li>
 				<li><strong>Utility mods:</strong> a mod with scripts and no songs of its own (a pause menu, a HUD, a camera module) runs on the V-Slice songs of every mod.</li>
 				<li><strong>Playable characters</strong> appear in Character Select and bring their own Freeplay DJ and results animations.</li>
+				<li><strong>Changing other scripts (V-Slice 0.9):</strong> a <code>_merge/gameplay/characters/bf/bf.hxc</code> adds to the script of that file, of the game or of another mod. The class has <code>@:merge_combine</code>, and each of its functions says what it does: <code>@:merge_insert(0)</code> (runs inside of the one that's there, before that line), <code>@:merge_add</code> or <code>@:merge_override</code>.</li>
+				<li><strong>Freeplay and pause menu (V-Slice):</strong> a script can move songs by changing the order of <code>grpCapsules</code>, and add options of its own to <code>currentMenuEntries</code> on the pause menu. <code>PlayState.instance.currentInstrumental</code> followed by <code>needsReset = true</code> starts the song over with another instrumental.</li>
+				<li><strong>Patches (V-Slice 0.9):</strong> <code>@patch("funkin.play.notes.Strumline", "hitNote")</code> on a class with a static <code>prefix(state)</code> or <code>postfix(state)</code> runs it before or after that function. On Vortex they run when a script calls the function, and when the game itself hits a note, shows the cover of a long one, moves the notes (<code>updateNotes</code>) or plays the menus' music (<code>FunkinSound.playMusicTrack</code>).</li>
 				<li><strong>Base game content:</strong> the V-Slice weeks, stages and characters come with the engine, so mods that depend on them work without the official game.</li>
 			</ul>
 			<p>V-Slice content stays in V-Slice format: what Vortex's editors save for a V-Slice mod works in the official game too.</p>
@@ -272,7 +275,7 @@ function onCreatePost() {
 				<li><code>switchState('CreditsState')</code>, <code>debugPrint()</code>, <code>parseJson()</code> and <code>sharedData</code> (kept from one screen to the next).</li>
 			</ul>
 			<h3>Move menu buttons with the mouse</h3>
-			<p>On the main menu press <strong>7</strong> and pick <strong>Menu Layout</strong>. Drag the buttons, pictures and texts, change their size with the wheel, hide them with H and press CTRL+S. The lists of songs, weeks and credits move as one piece and keep scrolling. No script is needed: it saves <code>states/MainMenuState.json</code> in the first mod of the list. PAGE UP and PAGE DOWN go to the other menus.</p>
+			<p>On the main menu press <strong>7</strong> and pick <strong>Menu Layout</strong>. Drag the buttons, pictures and texts, change their size with the wheel, hide them with H and press CTRL+S. The lists of songs, weeks and credits move as one piece and keep scrolling. The main menu's disc takes its buttons with it, and a button you drag keeps turning with the others. No script is needed: it saves <code>states/MainMenuState.json</code> in the first mod of the list. PAGE UP and PAGE DOWN go to the other menus.</p>
 <pre><code class="language-json">{
 	"freeplay": {"x": 100, "y": 20},
 	"credits": {"visible": false}
@@ -317,8 +320,18 @@ mods/My Mod/ui/loading/characters/              ← V-Slice 0.9 mods
 		<section class="docs-section" id="icons">
 			<h2>Health icons</h2>
 			<ul class="feature-list">
-				<li><strong>Animated icons:</strong> an <code>.xml</code> next to the icon's <code>.png</code> (<code>images/icons/NAME.png</code> + <code>NAME.xml</code>) with the animations <code>normal</code>, <code>losing</code> and <code>winning</code> (by prefix, 24 fps, looped).</li>
-				<li><strong>Winning icons:</strong> an icon image with 3 frames side by side (normal, losing, winning) instead of 2.</li>
+				<li><strong>Animated icons:</strong> an <code>.xml</code> next to the icon's <code>.png</code> (<code>images/icons/NAME.png</code> + <code>NAME.xml</code>) with the animations <code>normal</code>, <code>losing</code> and <code>winning</code> (by prefix, 24 fps, looped). Only <code>normal</code> is needed: without one of the others, the icon stays on <code>normal</code>.</li>
+				<li><strong>Making the <code>.png</code> and the <code>.xml</code>:</strong>
+					<ol class="feature-list">
+						<li>Draw every frame at the same size. Square ones fit best: the game makes the longer side 150 pixels.</li>
+						<li>Save each frame as its own transparent <code>.png</code>, named by its animation and its number: <code>normal_1.png</code>, <code>normal_2.png</code>, <code>losing_1.png</code>, <code>winning_1.png</code>...</li>
+						<li>Put them all through any program that exports a spritesheet as <strong>Sparrow XML</strong> (the format of the game's characters). It gives one image and one <code>.xml</code>.</li>
+						<li>Open the <code>.xml</code> in a text editor: the names of the frames have to start with <code>normal</code>, <code>losing</code> and <code>winning</code>, like <code>name="normal0000"</code> or <code>name="normal_1"</code>.</li>
+						<li>Give both files the icon's name and put them in your mod's <code>images/icons</code>. In the character's file, <code>healthicon</code> is that name.</li>
+					</ol>
+				</li>
+				<li><strong>In Freeplay:</strong> an animated icon plays its <code>normal</code> animation there too, with the icon the week's file gives the song. On the V-Slice style, the pixel icon of the song's opponent (<code>images/freeplay/icons/NAMEpixel.png</code>) comes first when there is one.</li>
+				<li><strong>Winning icons:</strong> an icon image with 3 frames side by side (normal, losing, winning) instead of 2. It shows the third one when that side has more than 80% of the health bar, and the second one under 20%.</li>
 			</ul>
 		</section>
 
@@ -406,7 +419,7 @@ mods/My Mod/ui/loading/characters/              ← V-Slice 0.9 mods
 			<p>And <code>data/vortex/players/my-player.json</code> beside it, only if it needs it:</p>
 <pre><code>{"character": "my-character", "playerScale": 0.8}</code></pre>
 			<ul class="feature-list">
-				<li><code>position</code> is its place on the 3x3 grid, from 0 (top left) to 8 (bottom right); 4 is the middle, Boyfriend's.</li>
+				<li><code>position</code> is its place on the 3x3 grid, from 0 (top left) to 8 (bottom right); 4 is the middle, Boyfriend's. From 9 on it's on the next pages, nine places each (9 is the top left of the second page), like V-Slice 0.9. If the place is taken, the player gets the next free one. V-Slice 0.8 only has the first page.</li>
 				<li><code>"unlocked": false</code> keeps it locked on the grid.</li>
 				<li>Without a <code>freeplayDJ</code>, Vortex's Freeplay shows no DJ; without <code>results</code>, the results screen shows Boyfriend's. V-Slice needs both, the Check tab says so.</li>
 				<li>A girlfriend made as a texture atlas also needs <code>In.txt</code> and <code>Out.txt</code> (the frames she comes in and goes out with), in the folder written in <code>animInfoPath</code>.</li>

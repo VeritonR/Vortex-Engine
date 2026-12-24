@@ -172,7 +172,7 @@ class FreeplayDJ extends FreeplayAtlas
 	public function new(player:Dynamic, ?y:Float, ?characterId:String)
 	{
 		var player:PlayableCharacter = findPlayer(player, characterId);
-		super(0, 0, getAssetPath((player != null) ? player.freeplayDJ : null), isSparrow((player != null) ? player.freeplayDJ : null));
+		super(0, 0, getAssetPath((player != null) ? player.freeplayDJ : null, (player != null) ? player.id : null, (player != null) ? player.mod : null), isSparrow((player != null) ? player.freeplayDJ : null));
 
 		this.characterId = (player != null) ? player.id : characterId;
 		playableCharData = new PlayerFreeplayDJData((player != null) ? player.freeplayDJ : null);
@@ -287,7 +287,7 @@ class FreeplayDJ extends FreeplayAtlas
 		else playDJAnim('intro');
 	}
 
-	static function getAssetPath(data:Dynamic):String
+	static function getAssetPath(data:Dynamic, id:String, mod:String):String
 	{
 		var renderType:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas').trim().toLowerCase() : '';
 		if(data == null || (renderType != 'animateatlas' && renderType != 'sparrow'))
@@ -295,7 +295,9 @@ class FreeplayDJ extends FreeplayAtlas
 			if(data != null) trace('Freeplay DJs of the type "$renderType" are not supported, only texture atlases and spritesheets ("sparrow") are');
 			return '';
 		}
-		return VSliceConvert.stripLibrary(VSliceConvert.str(data.assetPath, ''));
+		// (since 0.9 it can be told from the player's own folder)
+		return backend.FreeplayData.withMod(mod, () -> backend.VSliceLayout.relative(VSliceConvert.str(data.assetPath, ''),
+			'gameplay/playable-characters/$id', renderType == 'animateatlas'));
 	}
 
 	// If the DJ is a spritesheet with its .xml (V-Slice 0.9's "sparrow" ones) instead of a texture atlas

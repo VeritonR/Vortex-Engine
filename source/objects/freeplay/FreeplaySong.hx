@@ -73,6 +73,8 @@ class FreeplaySong
 	{
 		var file:String = backend.WeekData.weeksList[week];
 		if(file == null) return '';
+		var data:WeekData = backend.WeekData.weeksLoaded.get(file);
+		if(data != null && data.vsliceSongLevel != null) return data.vsliceSongLevel;
 		return file.substr(file.lastIndexOf('/') + 1);
 	}
 
@@ -293,6 +295,25 @@ class FreeplaySong
 		var id:String = #if MODS_ALLOWED (vslice != null) ? vslice.id : #end Paths.formatToSongPath(name);
 		var variationId:String = #if MODS_ALLOWED (variation != null) ? variation.id : #end 'default';
 		return '$id:$variationId';
+	}
+
+	/**
+	 * The variation the song has the menu's difficulty on (V-Slice's: "default", "erect"...).
+	 */
+	public var curVariation(get, never):String;
+	function get_curVariation():String
+	{
+		#if MODS_ALLOWED
+		if(vslice != null)
+		{
+			var wanted:String = Paths.formatToSongPath(currentDifficulty());
+			for (cur in PolymodCompat.getPlayableVariations(vslice))
+				for (diff in cur.difficulties)
+					if(Paths.formatToSongPath(diff) == wanted) return cur.id;
+			if(variation != null) return variation.id;
+		}
+		#end
+		return 'default';
 	}
 
 	/**

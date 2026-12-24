@@ -32,6 +32,28 @@ class AtlasCharacterAnimation
 	function get_onLoop():Dynamic
 		return backend.VSliceScripts.getAnimationSignal(character.animation, 'onLoop');
 
+	// "animation.finishCallback = function(name) {...}", "animation.callback = ...": flixel's older way, one function at a time, still
+	// there on V-Slice's. They were lost here: a mod's Boyfriend turns the keys off until his animation ends, and it never did
+	public var finishCallback(get, set):Dynamic;
+	function get_finishCallback():Dynamic
+		return character.animation.finishCallback;
+	function set_finishCallback(value:Dynamic):Dynamic
+	{
+		character.animation.finishCallback = value;
+		if(value != null) onFinish; //(the atlas tells about its animations from now on)
+		return value;
+	}
+
+	public var callback(get, set):Dynamic;
+	function get_callback():Dynamic
+		return character.animation.callback;
+	function set_callback(value:Dynamic):Dynamic
+	{
+		character.animation.callback = value;
+		if(value != null) onFrameChange;
+		return value;
+	}
+
 	public function getNameList():Array<String>
 		return character.listAnimations();
 

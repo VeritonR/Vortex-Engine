@@ -597,3 +597,40 @@ class RuntimeCustomBlendShader extends RuntimePostEffectShader
 		super('customBlend', VSliceShaderSource.get('customBlend'));
 	}
 }
+
+/**
+ * Fades what's above and below a part of the screen, by where each pixel is on it: the grid of Character Select when it has more
+ * than a page (V-Slice 0.9's `VerticalFadeShader`, without drawing the grid on a texture first).
+ */
+class GridFade extends flixel.system.FlxAssets.FlxShader
+{
+	var limits:Array<Float>;
+
+	/**
+	 * It starts to be seen at `top`, whole from `topEnd` to `bottom`, and it's gone at `bottomEnd`.
+	 */
+	@:glVertexHeader('varying float gridY;')
+	@:glVertexBody('gridY = openfl_Position.y;')
+	@:glFragmentSource('
+		#pragma header
+
+		varying float gridY;
+		uniform vec4 edges;
+
+		void main()
+		{
+			float fade = smoothstep(edges.x, edges.y, gridY) * (1.0 - smoothstep(edges.z, edges.w, gridY));
+			gl_FragColor = flixel_texture2D(bitmap, openfl_TextureCoordv) * fade;
+		}')
+	public function new(top:Float, topEnd:Float, bottom:Float, bottomEnd:Float)
+	{
+		super();
+		limits = [top, topEnd, bottom, bottomEnd];
+		moveTo(0);
+	}
+
+	public function moveTo(y:Float):Void
+	{
+		edges.value = [for (limit in limits) limit + y];
+	}
+}

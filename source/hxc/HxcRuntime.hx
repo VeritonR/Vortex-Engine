@@ -218,7 +218,7 @@ class HxcRuntime
 	static var waitingModules:Array<HxcModule> = [];
 
 	// What each script file was read into, by its path. Kept for as long as the file's text doesn't change
-	static var parseCache:Map<String, {code:String, decls:Array<ModuleDecl>, usings:Array<String>, moduleExprs:Array<Expr>, defines:String}> = [];
+	static var parseCache:Map<String, hxc.HxcMerge.ParsedScript> = [];
 	static var attached:haxe.ds.ObjectMap<Dynamic, HxcInstance> = new haxe.ds.ObjectMap();
 	static var attachedCount:Int = 0;
 	static var reportedErrors:Map<String, Bool> = [];
@@ -549,7 +549,8 @@ class HxcRuntime
 	}
 	static var usedParses:Map<String, Bool> = null;
 
-	public static function loadSource(code:String, origin:String):Int
+	// A script file read, null when it can't be
+	static function parse(code:String, origin:String):hxc.HxcMerge.ParsedScript
 	{
 		if(code.fastCodeAt(0) == 0xFEFF) code = code.substr(1); //UTF-8 BOM
 		if(usedParses != null) usedParses.set(origin, true);
@@ -568,10 +569,37 @@ class HxcRuntime
 			{
 				parseCache.remove(origin);
 				onError('Could not parse "$origin": ' + describeError(e));
-				return 0;
+				return null;
 			}
 			parseCache.set(origin, parsed);
 		}
+		return parsed;
+	}
+
+	#if sys
+	static function parseFile(path:String):hxc.HxcMerge.ParsedScript
+	{
+		try
+		{
+			return parse(File.getContent(path), path);
+		}
+		catch(e:Dynamic)
+		{
+			onError('Could not read "$path": $e');
+		}
+		return null;
+	}
+	#end
+
+	public static function loadSource(code:String, origin:String):Int
+	{
+		var parsed = parse(code, origin);
+		if(parsed == null) return 0;
+		#if sys
+		// (with what the "_merge" files of the mods change on it)
+		parsed = HxcMerge.apply(origin, parsed, parseFile);
+		code = parsed.code;
+		#end
 		var decls:Array<ModuleDecl> = parsed.decls;
 
 		var module:HxcModule = new HxcModule(origin);

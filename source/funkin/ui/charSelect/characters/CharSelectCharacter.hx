@@ -30,7 +30,8 @@ class CharSelectCharacter extends CharSelectAtlas
 		this.characterType = characterType;
 		this.data = data;
 		this.visualizer = visualizer;
-		var path:String = (data != null) ? backend.VSliceConvert.stripLibrary(backend.VSliceConvert.str(data.assetPath, '')) : '';
+		var path:String = (data != null) ? backend.VSliceLayout.relative(backend.VSliceConvert.str(data.assetPath, ''),
+			'gameplay/playable-characters/$playerId', true) : '';
 		currentPath = path;
 		super(x, y, path, null, (data != null) ? backend.VSliceConvert.list(data.animations) : null, characterType == CharacterSelectType.GF,
 			(data != null && data.offsets != null) ? backend.VSliceConvert.pair(data.offsets, 0, 0) : null);

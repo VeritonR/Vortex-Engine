@@ -91,6 +91,9 @@ class BuildVSlice09Paths
 				if (found == null) found = runtimeFile(old);
 				if (found == null && !old.startsWith('shared/')) found = runtimeFile('shared/$old');
 			}
+			// (the engine keeps some under a place of its own: "music/freakyMenu.ogg", with no folder. The one with the same bytes)
+			if (found == null && newAssets != null && Tools.isFile('$newAssets/$now') && Tools.fileSize('$newAssets/$now') >= MIN_UNLISTED_SIZE)
+				found = sameBytes('$newAssets/$now', engineFilesOfSize(Tools.fileSize('$newAssets/$now')));
 			if (found == null)
 			{
 				missing++;
@@ -200,7 +203,12 @@ class BuildVSlice09Paths
 			if (real == null || Tools.fileSize(real) != size) continue;
 			if (hash == null) hash = Tools.md5(file);
 			if (!hashes.exists(real)) hashes.set(real, Tools.md5(real));
-			if (hashes.get(real) == hash) return runtime;
+			if (hashes.get(real) == hash)
+			{
+				// (the pictures of the Classic BF Skin option are the base game's own: the file is the one they take the place of)
+				var classic:Int = runtime.indexOf('classicBF/');
+				return (classic > -1) ? runtime.substr(classic + 'classicBF/'.length) : runtime;
+			}
 		}
 		return null;
 	}

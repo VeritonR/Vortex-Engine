@@ -352,8 +352,8 @@ class Stage extends funkin.modding.ScriptedBase
 			if(prop == null || prop.assetPath == null) continue;
 			var path:String = Std.string(prop.assetPath);
 			if(path.startsWith('#')) continue; //(a color, not an image)
-			var colon:Int = path.indexOf(':');
-			result.push(funkin.Paths.file('images/' + ((colon > -1) ? path.substr(colon + 1) : path) + '.png'));
+			var atlas:Bool = (prop.animType != null && Std.string(prop.animType).toLowerCase() == 'animateatlas');
+			result.push(funkin.Paths.file('images/' + backend.VSliceLayout.relative(path, 'gameplay/stages/$id', atlas) + '.png'));
 		}
 		return result;
 	}

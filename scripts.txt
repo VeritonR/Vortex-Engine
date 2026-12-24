@@ -19,6 +19,8 @@ V-Slice (.hxc) module and registry APIs:
   funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(playerId) checks the saved seen flag.
   Character Select modules receive onCharacterSelect(event), onCharacterConfirm(event) and onCharacterDeselect(event).
   Read event.characterId for the selected player ID, or "locked" on an empty slot.
+  On that screen, currentSelection is the selected slot (0 to 8 on the first page, 9 to 17 on the second...; set it to go to another),
+  totalSlots how many there are and curPage the page that's shown. CharacterSelectState.SLOTS_PER_PAGE is 9.
 
 In HScript, "game" is the PlayState (the same as PlayState.instance). Every "setProperty('name', value)" below is
 "game.name = value;" in HScript.
@@ -227,7 +229,7 @@ game.conversation                              // the V-Slice dialogue on the sc
   7. OTHER THINGS MODS CAN USE (no script needed)
 //------------------------------------------------------------------------------------------------------------------//
 Animated health icons: put an .xml next to the icon's .png (images/icons/NAME.png + NAME.xml) with the animations
-    "normal", "losing" and "winning" (by prefix, 24 fps, looped).
+    "normal", "losing" and "winning" (by prefix, 24 fps, looped). Only "normal" is needed. It's animated in Freeplay too.
 Winning icons: an icon image with 3 frames side by side (normal, losing, winning) instead of 2.
 Mouse cursor: an image at images/cursor.png (the game's or a mod's: the mod being played comes first) is the cursor on every
     screen. images/cursor.txt next to it, optional: "scale, x, y" - its size and the pixel that clicks ("2, 0, 0", "1, 16, 16").
@@ -452,6 +454,8 @@ MAIN MENU (states/MainMenuState.hx): its buttons are reached by their names, fro
 MOVING THINGS WITH NO SCRIPT (states/MainMenuState.json, or any screen's name):
     {"freeplay": {"x": 100, "y": 20}, "credits": {"visible": false}, "vortexVer": {"scale": 1.5, "angle": 5, "alpha": 0.5}}
     Lists that scroll are one piece, moved from where the screen puts them: {"songList": {"moveX": 40, "moveY": -10}}
+    So is the main menu's disc, with its buttons: {"wheel": {"moveX": 60}}. "freeplay": {"moveX": 40} moves one button from its
+    place there, and it goes on turning. With "x" and "y" it stays still, out of the disc.
     The Menu Layout editor (7 on the main menu) makes it with the mouse. See docs/STATE_SCRIPTS.md, section 13.
 
 WHAT OPENS OVER A SCREEN OR A SONG (states/PauseSubState.hx, OptionsMenu.hx, GameOverSubstate.hx...):

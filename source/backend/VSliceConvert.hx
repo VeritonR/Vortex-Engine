@@ -435,9 +435,9 @@ class VSliceConvert
 	 * Builds a Psych `StageFile` out of a V-Slice stage, props become entries of the stage's object list.
 	 *
 	 * The character positions keep the V-Slice meaning (bottom center of the character instead of its top left corner),
-	 * the `vslice` field tells PlayState to place them that way.
+	 * the `vslice` field tells PlayState to place them that way. `id` is the stage's, to find the images told from its own folder.
 	 */
-	public static function convertStage(stage:Dynamic, pixelUI:Bool = false, hideGirlfriend:Bool = false, ?details:Array<String>):Dynamic
+	public static function convertStage(stage:Dynamic, pixelUI:Bool = false, hideGirlfriend:Bool = false, ?details:Array<String>, ?id:String):Dynamic
 	{
 		if(stage == null) return null;
 
@@ -455,7 +455,7 @@ class VSliceConvert
 		var props:Array<Dynamic> = list(stage.props);
 		for (num => prop in props)
 		{
-			var data:Dynamic = convertProp(prop, num, usedNames);
+			var data:Dynamic = convertProp(prop, num, usedNames, id);
 			if(data == null) continue;
 
 			entries.push({zIndex: VSliceConvert.num(prop.zIndex, 0), order: num, data: data});
@@ -545,7 +545,7 @@ class VSliceConvert
 		return data;
 	}
 
-	static function convertProp(prop:Dynamic, index:Int, usedNames:Array<String>):Dynamic
+	static function convertProp(prop:Dynamic, index:Int, usedNames:Array<String>, ?stage:String):Dynamic
 	{
 		if(prop == null) return null;
 
@@ -584,7 +584,7 @@ class VSliceConvert
 		var animType:String = str(prop.animType, 'sparrow').toLowerCase();
 		var animations:Array<Dynamic> = list(prop.animations);
 
-		data.image = stripLibrary(assetPath);
+		data.image = (stage != null) ? VSliceLayout.relative(assetPath, 'gameplay/stages/$stage', animType == 'animateatlas') : stripLibrary(assetPath);
 		data.color = str(prop.color, '#FFFFFF').replace('#', '');
 		data.antialiasing = (prop.isPixel != true);
 		data.flipX = (prop.flipX == true);
@@ -686,7 +686,8 @@ class VSliceConvert
 		var isAtlas:Bool = str(char.renderType, 'sparrow').toLowerCase().contains('animateatlas');
 
 		var images:Array<String> = [];
-		var mainImage:String = stripLibrary(str(char.assetPath, ''));
+		var folder:String = 'gameplay/characters/$id'; //(where 0.9's can tell their images from, see `VSliceLayout.relative()`)
+		var mainImage:String = VSliceLayout.relative(str(char.assetPath, ''), folder, isAtlas);
 
 		// V-Slice 0.8's mix and match: a spritesheet character whose animations say they're on texture atlases ("renderType":
 		// "animateatlas" on the animation) is drawn with those (Whitty's Julian Boyfriend: the base game's atlas Boyfriend, the
@@ -701,7 +702,7 @@ class VSliceConvert
 				if(str(anim.renderType, '').toLowerCase() == 'animateatlas')
 				{
 					atlasCount++;
-					if(firstAtlas == null && str(anim.assetPath, '').length > 0) firstAtlas = stripLibrary(str(anim.assetPath, ''));
+					if(firstAtlas == null && str(anim.assetPath, '').length > 0) firstAtlas = VSliceLayout.relative(str(anim.assetPath, ''), folder, true);
 				}
 			if(firstAtlas != null && atlasCount * 2 >= all.length)
 			{
@@ -723,7 +724,7 @@ class VSliceConvert
 			// "multi" characters split their animations between several spritesheets, or several texture atlases.
 			// The spritesheets are all loaded as one. An atlas can't be joined to another: the animation says which one it's on,
 			// and the character gets an atlas for each (see `Character.getExtraAtlas()`)
-			var extraImage:String = stripLibrary(str(anim.assetPath, ''));
+			var extraImage:String = VSliceLayout.relative(str(anim.assetPath, ''), folder, isAtlas && str(anim.renderType, '').toLowerCase() != 'sparrow');
 			var otherAtlas:String = null;
 			var sheet:String = null;
 			// (on an atlas character, a spritesheet animation of the mix and match isn't on the atlas: left out too)

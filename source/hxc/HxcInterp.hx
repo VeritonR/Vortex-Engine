@@ -860,6 +860,12 @@ class HxcInterp extends FlowInterp
 				return cast(o, states.FreeplayStateVslice).grpCapsules;
 			case 'freeplayData' if(Std.isOfType(o, objects.freeplay.FreeplayCapsule)):
 				return cast(o, objects.freeplay.FreeplayCapsule).freeplayData;
+			// (the capsules out of sight aren't made until they're needed, and a script wants to change this one: V-Slice has them all)
+			// (not for "pixelIcon", which they have from the start: scripts look at the one of every song to find theirs)
+			case 'newText' | 'ranking' | 'blurredRanking' | 'favIcon' | 'favIconBlurred' | 'songText' | 'weekText' | 'bpmText'
+				| 'difficultyText' | 'sparkle' if(Std.isOfType(o, objects.freeplay.FreeplayCapsule)):
+				var capsule:objects.freeplay.FreeplayCapsule = cast o;
+				if(capsule.loadDisplay != null) capsule.loadDisplay();
 			case 'data' if(Std.isOfType(o, objects.freeplay.FreeplaySong)):
 				return cast(o, objects.freeplay.FreeplaySong).data;
 			default:
@@ -910,6 +916,21 @@ class HxcInterp extends FlowInterp
 	// and a "using" made out of a whole class would take over any function with the name of one of the class'
 	override function fcall(o:Dynamic, f:String, args:Array<Dynamic>):Dynamic
 	{
+		if(HxcPatches.any)
+		{
+			// (a function of the game another script has something to run around, see `HxcPatches`)
+			var slot:HxcPatches.PatchSlot = HxcPatches.ofCall(o, f);
+			if(slot != null)
+			{
+				var instance:Dynamic = Std.isOfType(o, Class) ? null : (Std.isOfType(o, HxcSuper) ? cast(o, HxcSuper).instance.base : o);
+				return HxcPatches.run(slot, instance, args, given -> callFunction(o, f, given));
+			}
+		}
+		return callFunction(o, f, args);
+	}
+
+	function callFunction(o:Dynamic, f:String, args:Array<Dynamic>):Dynamic
+	{
 		if(f == 'toLowerCase' && args.length == 0 && Std.isOfType(o, String)) return (o:String).toLowerCase();
 		var replacement:Dynamic = HxcRuntime.getReplacement(o, f);
 		if(replacement != null) return Reflect.callMethod(null, replacement, [o].concat(args));
@@ -941,6 +962,12 @@ class HxcInterp extends FlowInterp
 			{
 				var value:Dynamic = entry.call(o, f, args);
 				if(value != null) return value;
+			}
+			// (it was there and gave nothing back: `list.find(...)` with nothing to find, `list.iter(...)`)
+			for (entry in usings)
+			{
+				var from:Dynamic = Type.resolveClass(entry.name);
+				if(from != null && Reflect.isFunction(Reflect.field(from, f))) return null;
 			}
 		}
 		// (which function, and of what: "a function that does not exist" alone doesn't say what a mod is missing)

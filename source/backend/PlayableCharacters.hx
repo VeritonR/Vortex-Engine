@@ -9,7 +9,7 @@ typedef PlayableCharacter =
 	var ownedChars:Array<String>; //Characters of the charts that belong to this player: "pico-playable", "pico-christmas"...
 	var showUnownedChars:Bool; //If songs whose player character belongs to nobody also show up for this player
 	var unlocked:Bool;
-	var position:Int; //Slot wanted on the Character Select grid, 0 to 8
+	var position:Int; //Slot wanted on the Character Select grid, 0 to 8 (from 9 on: the next pages)
 	var gfAsset:String; //Image folder of who's sitting with the player on Character Select, null for nobody
 	@:optional var playerSheet:Dynamic; //Vortex: a spritesheet for the player on Character Select instead of its texture atlas ("charSelect.vortexSheet")
 	@:optional var gfSheet:Dynamic; //Vortex: the same for the girlfriend ("charSelect.gf.vortexSheet")
@@ -331,8 +331,8 @@ class PlayableCharacters
 			if(gfAsset != null) gfAsset = VSliceConvert.stripLibrary(gfAsset);
 
 			// V-Slice 0.9 (player 1.1.0): the art of each one in "characterData", a texture atlas or a spritesheet
-			var playerArt:CharSelectArt = (charSelect != null) ? charSelectArt(charSelect) : null;
-			var gfArt:CharSelectArt = (charSelect != null && charSelect.gf != null) ? charSelectArt(charSelect.gf) : null;
+			var playerArt:CharSelectArt = (charSelect != null) ? charSelectArt(charSelect, id, mod) : null;
+			var gfArt:CharSelectArt = (charSelect != null && charSelect.gf != null) ? charSelectArt(charSelect.gf, id, mod) : null;
 			if(extra != null && playerArt != null && playerArt.sheet != null && extra.playerScale != null) playerArt.sheet.scale = VSliceConvert.num(extra.playerScale, 1);
 			if(extra != null && gfArt != null && gfArt.sheet != null && extra.gfScale != null) gfArt.sheet.scale = VSliceConvert.num(extra.gfScale, 1);
 			if(gfArt != null && gfArt.atlas != null) gfAsset = gfArt.atlas;
@@ -372,7 +372,7 @@ class PlayableCharacters
 	 * "assetPath" of its "characterData" (or of itself), drawn as its "renderType" says (a texture atlas when it doesn't). A spritesheet
 	 * is given as `playerSheet` takes it, with 0.9's animations. Null when it has none (the files of before 0.9: the usual places).
 	 */
-	public static function charSelectArt(owner:Dynamic):CharSelectArt
+	public static function charSelectArt(owner:Dynamic, id:String, mod:String):CharSelectArt
 	{
 		if(owner == null || !Reflect.isObject(owner)) return null;
 		var data:Dynamic = Reflect.isObject(owner.characterData) ? owner.characterData : null;
@@ -380,11 +380,11 @@ class PlayableCharacters
 		if(path.length < 1) path = VSliceConvert.str(owner.assetPath, '');
 		if(data == null && (path.length < 1 || owner.animInfoPath != null)) return null; //(0.8's "gf.assetPath": as before)
 		if(path.length < 1) return null;
-		path = VSliceConvert.stripLibrary(path);
+		var type:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas') : 'animateatlas';
+		path = FreeplayData.withMod(mod, () -> VSliceLayout.relative(path, 'gameplay/playable-characters/$id', type == 'animateatlas'));
 
 		var anims:Array<Dynamic> = (data != null) ? VSliceConvert.list(data.animations) : [];
 		var offsets:Array<Float> = (data != null) ? VSliceConvert.pair(data.offsets, 0, 0) : [0, 0];
-		var type:String = (data != null) ? VSliceConvert.str(data.renderType, 'animateatlas') : 'animateatlas';
 		var script:String = (data != null) ? VSliceConvert.str(data.scriptClass, '').trim() : '';
 		if(type != 'animateatlas')
 			return {atlas: null, anims: anims, offsets: offsets, sheet: {assetPath: path, offsets: offsets, fps: 24, animationList: anims}};

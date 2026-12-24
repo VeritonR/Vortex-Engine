@@ -176,6 +176,14 @@ class PolymodCompat
 		return null;
 	}
 
+	/** The id of a V-Slice mod, what other mods call it by: its folder's name when it says none. */
+	public static function idOf(folder:String):String
+	{
+		if(mods == null) refresh();
+		var id:String = modIds.get(folder);
+		return (id != null) ? id : folder;
+	}
+
 	public static function folderForModId(id:String):String
 	{
 		if(mods == null) refresh();
@@ -709,6 +717,7 @@ class PolymodCompat
 		// Levels, each one is a Story Mode week
 		var songColors:Map<String, Array<Int>> = [];
 		var songLevels:Map<String, String> = [];
+		var songLabels:Map<String, String> = []; //(what Freeplay writes as the song's week)
 		var levelSongOrder:Array<String> = []; //(the songs in the order of the levels, which is the one of V-Slice's Freeplay)
 
 		// (on 0.9 they're in "ui/story-mode/levels", on 0.8 in "data/levels")
@@ -756,7 +765,9 @@ class PolymodCompat
 					songs.push(song);
 					if(!levelSongOrder.contains(key)) levelSongOrder.push(key);
 					if(!songColors.exists(key)) songColors.set(key, color);
-					if(!songLevels.exists(key)) songLevels.set(key, levelId);
+					if(songLevels.exists(key)) continue;
+					songLevels.set(key, levelId);
+					songLabels.set(key, VSliceConvert.str((level.capsule != null) ? level.capsule.name : null, levelId));
 				}
 				if(songs.length < 1) continue;
 
@@ -805,7 +816,10 @@ class PolymodCompat
 			// the week's name is what the V-Slice Freeplay shows under the song: the level it's from
 			var color:Array<Int> = songColors.exists(key) ? songColors.get(key) : defaultColor;
 			var week:WeekFile = makeWeek([([song.name, song.icon, color] : Array<Dynamic>)], song.name, difficulties, false);
-			if(songLevels.exists(key)) week.weekName = songLevels.get(key);
+			if(songLabels.exists(key)) week.weekName = songLabels.get(key);
+			// (a mix of one of the base game's songs is on the base game's level, like the song)
+			baseSongOrder();
+			week.vsliceSongLevel = songLevels.exists(key) ? songLevels.get(key) : baseSongLevels.get(key.replace('-', ''));
 			data.weeks.push({name: '$mod/songs/${song.id}', file: week});
 		}
 	}
@@ -828,6 +842,7 @@ class PolymodCompat
 
 	// The songs of the base game's weeks in their order ("Dad Battle" is the folder "dadbattle"): read once until the cache is cleared,
 	// they were read again for each mod
+	static var baseSongLevels:Map<String, String> = []; //(the base game's level each is from, by its key without dashes)
 	static function baseSongOrder():Array<String>
 	{
 		if(baseWeekSongs != null) return baseWeekSongs;
@@ -839,7 +854,12 @@ class PolymodCompat
 			var file:Dynamic = parseFile(path);
 			var songs:Array<Dynamic> = (file != null) ? file.songs : null;
 			if(songs == null) continue;
-			for (song in songs) baseWeekSongs.push(Paths.formatToSongPath(Std.string(song[0])));
+			for (song in songs)
+			{
+				var key:String = Paths.formatToSongPath(Std.string(song[0]));
+				baseWeekSongs.push(key);
+				baseSongLevels.set(key.replace('-', ''), week);
+			}
 		}
 		return baseWeekSongs;
 	}
@@ -1426,6 +1446,47 @@ class PolymodCompat
 		return data;
 	}
 
+	/**
+	 * The instrumentals the player can pick for a variation, by their ids, its own one first ('' is "Inst.ogg"): V-Slice's
+	 * `altInstrumentals`. Only the ones whose file is there, empty when there's nothing to pick.
+	 */
+	public static function getInstrumentals(mod:String, song:VSliceSong, variation:VSliceVariation):Array<String>
+	{
+		if(song == null || variation == null || variation.metadata == null || variation.metadata.playData == null) return [];
+		var characters:Dynamic = variation.metadata.playData.characters;
+		var others:Array<Dynamic> = VSliceConvert.list((characters != null) ? characters.altInstrumentals : null);
+		if(others.length < 1) return [];
+
+		var ids:Array<String> = [VSliceConvert.str(characters.instrumental, '')];
+		for (other in others)
+		{
+			var id:String = VSliceConvert.str(other, '');
+			if(!ids.contains(id) && findInstrumental(mod, song.id, id) != null) ids.push(id);
+		}
+		return (ids.length > 1) ? ids : [];
+	}
+
+	static function findInstrumental(mod:String, songId:String, id:String):String
+	{
+		var name:String = '$songId/' + ((id != null && id.length > 0) ? 'Inst-$id' : 'Inst');
+		return (findFile(mod, 'songs/$name.${Paths.SOUND_EXT}') != null) ? name : null;
+	}
+
+	/**
+	 * Has a loaded song played with another of its instrumentals (`Inst-(id).ogg`, "Inst.ogg" with ''). Returns false if it isn't there.
+	 */
+	public static function setInstrumental(song:SwagSong, id:String):Bool
+	{
+		var info:Dynamic = (song != null) ? song.vslice : null;
+		if(info == null || info.mod == null || info.inst == null) return false;
+		var inst:String = info.inst;
+		var found:String = findInstrumental(info.mod, inst.substr(0, inst.lastIndexOf('/')), id);
+		if(found == null) return false;
+		info.inst = found;
+		info.instrumental = (id != null) ? id : '';
+		return true;
+	}
+
 	// ------------------------------------------------------------------------------------------
 	// Stages and Characters
 	// ------------------------------------------------------------------------------------------
@@ -1461,7 +1522,7 @@ class PolymodCompat
 
 		var pixelUI:Bool = (songData != null && songData.noteStyle == 'pixel');
 		var noGirlfriend:Bool = (songData != null && songData.noGirlfriend == true);
-		return cast VSliceConvert.convertStage(parseFile(path), pixelUI, noGirlfriend, own ? VSliceConvert.stageDetails(stage) : null);
+		return cast VSliceConvert.convertStage(parseFile(path), pixelUI, noGirlfriend, own ? VSliceConvert.stageDetails(stage) : null, stage);
 	}
 
 	/**

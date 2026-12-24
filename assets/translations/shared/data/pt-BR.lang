@@ -795,6 +795,8 @@ setting_shader_resolution: "Resolução dos Shaders"
 description_shader_resolution: "O tamanho em que os shaders que cobrem a tela inteira são desenhados (os de um mod, no cenário ou no jogo).\nMetade é bem mais rápido e um pouco mais suave: eles são desenhados em cada pixel, e são o que mais pesa em celulares e placas de vídeo fracas."
 setting_shader_resolution-full: "Inteira"
 setting_shader_resolution-half: "Metade"
+setting_hardware_videos: "Vídeos pelo Hardware"
+description_hardware_videos: "O chip de vídeo do celular lê os vídeos (cutscenes), em vez do processador: menos calor e bateria.\nDesligue se um vídeo ficar preto, com cores erradas ou fechar o jogo."
 
 // Mod compatibility check (mods menu)
 compat_button: "VERIFICAR"

@@ -115,6 +115,15 @@ class HealthIcon extends FlxSprite
 			setPosition(sprTracker.x + sprTracker.width + 12, sprTracker.y - 30);
 	}
 
+	/**
+	 * Its size on a menu, times its usual one: what sets `scale` by itself showed an animated icon by the size of its spritesheet and a
+	 * V-Slice pixel one tiny (see `baseScale`).
+	 */
+	public function setMenuScale(value:Float):Void
+	{
+		scale.set(value * baseScale, value * baseScale);
+	}
+
 	private var iconOffsets:Array<Float> = [0, 0];
 
 	/**
@@ -141,16 +150,20 @@ class HealthIcon extends FlxSprite
 				if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
 				if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
 				isAnimated = Paths.fileExists('images/' + name + '.xml', TEXT);
-				if(key != null) foundIcons.set(key, {name: name, animated: isAnimated});
 			}
 			
 			var graphic = Paths.image(name, null, allowGPU);
+			if(found == null)
+			{
+				if(isAnimated && !isXmlOf(name, graphic)) isAnimated = false;
+				if(key != null) foundIcons.set(key, {name: name, animated: isAnimated});
+			}
 			
 			vsliceAnimated = false;
 			if (isAnimated)
 			{
 				frames = Paths.getSparrowAtlas(name, null, allowGPU);
-				animation.addByPrefix('normal', 'normal', 24, true, isPlayer);
+				addLook('normal');
 
 				// V-Slice's own (`HealthIcon.loadAnimationNew()`): "idle", "winning", "losing" and the ones that go between them, for a
 				// V-Slice character's icon or on a V-Slice mod. The whole spritesheet was shown, cut like an icon of 2 frames
@@ -176,13 +189,13 @@ class HealthIcon extends FlxSprite
 			{
 				if (!vsliceAnimated)
 				{
-					animation.addByPrefix('losing', 'losing', 24, true, isPlayer);
-					animation.addByPrefix('winning', 'winning', 24, true, isPlayer);
+					addLook('losing');
+					addLook('winning');
 				}
 
 				animation.play(vsliceAnimated ? 'idle' : 'normal');
 				this.char = char;
-				hasWinningIcon = !vsliceAnimated || animation.exists('winning');
+				hasWinningIcon = animation.exists('winning');
 
 				iconOffsets[0] = 0;
 				iconOffsets[1] = 0;
@@ -241,6 +254,50 @@ class HealthIcon extends FlxSprite
 					antialiasing = ClientPrefs.data.antialiasing;
 			}
 		}
+	}
+
+	/**
+	 * Adds one of the animations of an animated icon, its frames in the order of their number wherever it is in the name: programs that
+	 * keep the names of the pictures ("normal_1", "normal_2.png"...) had them in the order of the .xml (1, 10, 11, 2...), as flixel only
+	 * reads a number right after the prefix.
+	 */
+	function addLook(name:String):Void
+	{
+		var number:EReg = ~/[0-9]+/;
+		var found:Array<{index:Int, order:Int}> = [];
+		for (i => frame in frames.frames)
+			if(frame.name != null && frame.name.startsWith(name))
+				found.push({index: i, order: number.match(frame.name.substr(name.length)) ? Std.parseInt(number.matched(0)) : 0});
+		if(found.length == 0) return;
+
+		haxe.ds.ArraySort.sort(found, function(a, b) return a.order - b.order);
+		animation.add(name, [for (frame in found) frame.index], 24, true, isPlayer);
+	}
+
+	/**
+	 * If the .xml found for an icon is of that picture. Each file is looked for on its own, so a mod's plain icon got the .xml another
+	 * mod has for an animated icon of the same name, and was cut by it. One from another folder is only used when its frames are inside
+	 * of the picture (a mod that gives another mod's animated icon a new look has only the picture).
+	 */
+	static function isXmlOf(name:String, graphic:flixel.graphics.FlxGraphic):Bool
+	{
+		if(graphic == null) return true;
+		#if MODS_ALLOWED
+		var folder:String = haxe.io.Path.directory(Paths.modsXml(name));
+		if(folder == haxe.io.Path.directory(Paths.modsImages(name))) return true;
+		#end
+		try
+		{
+			var xml:String = Paths.getTextFromFile('images/$name.xml');
+			if(xml == null) return true;
+			for (frame in Xml.parse(xml).firstElement().elementsNamed('SubTexture'))
+			{
+				if(Std.parseFloat(frame.get('x')) + Std.parseFloat(frame.get('width')) > graphic.width
+					|| Std.parseFloat(frame.get('y')) + Std.parseFloat(frame.get('height')) > graphic.height) return false;
+			}
+		}
+		catch(e:Dynamic) {}
+		return true;
 	}
 
 	/**

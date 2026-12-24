@@ -96,6 +96,8 @@ gameplay/characters/nene-pixel/abot-pixel/abot-pixel-head.png	assets/vslice/shar
 gameplay/characters/nene-pixel/abot-pixel/abot-pixel-head.xml	assets/vslice/shared/images/characters/abotPixel/abotHead.xml
 gameplay/characters/nene-pixel/abot-pixel/abot-pixel-speaker.png	assets/vslice/shared/images/characters/abotPixel/aBotPixelSpeaker.png
 gameplay/characters/nene-pixel/abot-pixel/abot-pixel-speaker.xml	assets/vslice/shared/images/characters/abotPixel/aBotPixelSpeaker.xml
+gameplay/characters/nene-pixel/abot-pixel/abot-pixel-viz.png	assets/vslice/shared/images/characters/abotPixel/aBotVizPixel.png
+gameplay/characters/nene-pixel/abot-pixel/abot-pixel-viz.xml	assets/vslice/shared/images/characters/abotPixel/aBotVizPixel.xml
 gameplay/characters/nene-pixel/nene-pixel-knifetoss.png	assets/vslice/shared/images/characters/nenePixel/nenePixelKnifeToss.png
 gameplay/characters/nene-pixel/nene-pixel-knifetoss.xml	assets/vslice/shared/images/characters/nenePixel/nenePixelKnifeToss.xml
 gameplay/characters/nene-pixel/nene-pixel.png	assets/vslice/shared/images/characters/nenePixel/nenePixel.png
@@ -108,6 +110,7 @@ gameplay/characters/nene/abot-eyes/spritemap1.png	assets/vslice/shared/images/ch
 gameplay/characters/nene/abot-system/Animation.json	assets/vslice/shared/images/characters/abot/abotSystem/Animation.json
 gameplay/characters/nene/abot-system/spritemap1.json	assets/vslice/shared/images/characters/abot/abotSystem/spritemap1.json
 gameplay/characters/nene/abot-system/spritemap1.png	assets/vslice/shared/images/characters/abot/abotSystem/spritemap1.png
+gameplay/characters/nene/abot-viz.png	assets/weekend1/images/abot/aBotViz.png
 gameplay/characters/nene/nene-knifetoss.png	assets/vslice/shared/images/characters/NeneKnifeToss.png
 gameplay/characters/nene/nene-knifetoss.xml	assets/vslice/shared/images/characters/NeneKnifeToss.xml
 gameplay/characters/nene/nene/Animation.json	assets/vslice/shared/images/characters/nene/Animation.json
@@ -315,7 +318,11 @@ gameplay/notestyles/pixel/popup/digit-9.png	assets/vslice/images/ui/popup/pixel/
 gameplay/notestyles/pixel/popup/good.png	assets/vslice/images/ui/popup/pixel/good.png
 gameplay/notestyles/pixel/popup/shit.png	assets/vslice/images/ui/popup/pixel/shit.png
 gameplay/notestyles/pixel/popup/sick.png	assets/vslice/images/ui/popup/pixel/sick.png
+gameplay/playable-characters/bf/game-over/game-over-pixel/game-over-pixel-end.ogg	assets/week6/music/gameOverEnd-pixel.ogg
+gameplay/playable-characters/bf/game-over/game-over-pixel/game-over-pixel.ogg	assets/week6/music/gameOver-pixel.ogg
 gameplay/playable-characters/bf/game-over/loss-sfx-fakeout.ogg	assets/vslice/shared/sounds/gameplay/gameover/fakeout_death.ogg
+gameplay/playable-characters/bf/game-over/loss-sfx-pixel.ogg	assets/week6/sounds/fnf_loss_sfx-pixel.ogg
+gameplay/playable-characters/bf/game-over/loss-sfx.ogg	assets/shared/sounds/fnf_loss_sfx.ogg
 gameplay/playable-characters/bf/results/graphics/results-excellent/Animation.json	assets/shared/images/resultScreen/results-bf/resultsEXCELLENT/Animation.json
 gameplay/playable-characters/bf/results/graphics/results-excellent/spritemap1.json	assets/shared/images/resultScreen/results-bf/resultsEXCELLENT/spritemap1.json
 gameplay/playable-characters/bf/results/graphics/results-excellent/spritemap1.png	assets/shared/images/resultScreen/results-bf/resultsEXCELLENT/spritemap1.png
@@ -350,9 +357,12 @@ gameplay/playable-characters/bf/results/music/results-shit/results-shit-intro.og
 gameplay/playable-characters/bf/results/music/results-shit/results-shit.ogg	assets/shared/music/resultsSHIT/resultsSHIT.ogg
 gameplay/playable-characters/bf/results/sounds/results-perfect/tickle-fight.ogg	assets/shared/sounds/tickleFight.ogg
 gameplay/playable-characters/pico/game-over/game-over-pico-explode/game-over-pico-explode-start.ogg	assets/weekend1/music/gameOverStart-pico-explode.ogg
+gameplay/playable-characters/pico/game-over/game-over-pico/game-over-pico-end.ogg	assets/weekend1/music/gameOverEnd-pico.ogg
+gameplay/playable-characters/pico/game-over/game-over-pico/game-over-pico.ogg	assets/weekend1/music/gameOver-pico.ogg
 gameplay/playable-characters/pico/game-over/loss-sfx-pico-and-nene.ogg	assets/vslice/week7/sounds/gameplay/gameover/fnf_loss_sfx-pico-and-nene.ogg
 gameplay/playable-characters/pico/game-over/loss-sfx-pico-explode.ogg	assets/vslice/weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-explode.ogg
 gameplay/playable-characters/pico/game-over/loss-sfx-pico-gutpunch.ogg	assets/vslice/weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-gutpunch.ogg
+gameplay/playable-characters/pico/game-over/loss-sfx-pico.ogg	assets/weekend1/sounds/fnf_loss_sfx-pico.ogg
 gameplay/playable-characters/pico/results/graphics/results-good/Animation.json	assets/shared/images/resultScreen/results-pico/resultsGOOD/Animation.json
 gameplay/playable-characters/pico/results/graphics/results-good/spritemap1.json	assets/shared/images/resultScreen/results-pico/resultsGOOD/spritemap1.json
 gameplay/playable-characters/pico/results/graphics/results-good/spritemap1.png	assets/shared/images/resultScreen/results-pico/resultsGOOD/spritemap1.png
@@ -929,6 +939,8 @@ ui/character-select/sounds/lights.ogg	assets/shared/sounds/CS_Lights.ogg
 ui/character-select/sounds/locked.ogg	assets/shared/sounds/CS_locked.ogg
 ui/character-select/sounds/select.ogg	assets/shared/sounds/CS_select.ogg
 ui/character-select/sounds/static.ogg	assets/shared/sounds/static loop.ogg
+ui/character-select/stay-funky/stay-funky-intro.ogg	assets/shared/music/stayFunky-intro.ogg
+ui/character-select/stay-funky/stay-funky.ogg	assets/shared/music/stayFunky.ogg
 ui/editors/chart-editor/artistic-expression/artistic-expression.ogg	assets/shared/music/chartEditorLoop/chartEditorLoop.ogg
 ui/fonts/5by7-bold.ttf	assets/fonts/5by7_b.ttf
 ui/fonts/5by7.ttf	assets/fonts/5by7.ttf
@@ -1050,6 +1062,7 @@ ui/freeplay/dj/bf/tv-on.ogg	assets/shared/sounds/tv_on.ogg
 ui/freeplay/dj/pico/freeplay-pico/Animation.json	assets/shared/images/freeplay/freeplay-pico/Animation.json
 ui/freeplay/dj/pico/freeplay-pico/spritemap1.json	assets/shared/images/freeplay/freeplay-pico/spritemap1.json
 ui/freeplay/dj/pico/freeplay-pico/spritemap1.png	assets/shared/images/freeplay/freeplay-pico/spritemap1.png
+ui/freeplay/freeplay-random/freeplay-random.ogg	assets/shared/music/freeplayRandom.ogg
 ui/freeplay/interface/back.png	assets/shared/images/freeplay/pinkBack.png
 ui/freeplay/interface/beat-dark.png	assets/shared/images/freeplay/beatdark.png
 ui/freeplay/interface/beat-glow.png	assets/shared/images/freeplay/beatglow.png
@@ -1112,6 +1125,7 @@ ui/freeplay/styles/bf/backing-card/Animation.json	assets/shared/images/freeplay/
 ui/freeplay/styles/bf/backing-card/spritemap1.json	assets/shared/images/freeplay/backing-text-yeah/spritemap1.json
 ui/freeplay/styles/bf/backing-card/spritemap1.png	assets/shared/images/freeplay/backing-text-yeah/spritemap1.png
 ui/freeplay/styles/bf/digital-numbers.png	assets/shared/images/digital_numbers.png
+ui/freeplay/styles/bf/digital-numbers.xml	assets/shared/images/digital_numbers.xml
 ui/freeplay/styles/pico/backing-card/blue-bar.png	assets/shared/images/freeplay/backingCards/pico/blueBar.png
 ui/freeplay/styles/pico/backing-card/glow.png	assets/shared/images/freeplay/backingCards/pico/glow.png
 ui/freeplay/styles/pico/backing-card/lower-loop.png	assets/shared/images/freeplay/backingCards/pico/lowerLoop.png
@@ -1124,6 +1138,7 @@ ui/freeplay/styles/pico/backing-card/top-loop.xml	assets/shared/images/freeplay/
 ui/freeplay/styles/pico/difficulty-selector.png	assets/shared/images/freeplay/freeplaySelector/freeplaySelector_pico.png
 ui/freeplay/styles/pico/difficulty-selector.xml	assets/shared/images/freeplay/freeplaySelector/freeplaySelector_pico.xml
 ui/freeplay/styles/pico/digital-numbers.png	assets/shared/images/digital_numbers_pico.png
+ui/freeplay/styles/pico/digital-numbers.xml	assets/shared/images/digital_numbers_pico.xml
 ui/freeplay/styles/unlock/backing-card/dark-back.png	assets/shared/images/freeplay/backingCards/newCharacter/darkback.png
 ui/freeplay/styles/unlock/backing-card/multiply-bar.png	assets/shared/images/freeplay/backingCards/newCharacter/multiplyBar.png
 ui/freeplay/styles/unlock/backing-card/orange-gradient.png	assets/shared/images/freeplay/backingCards/newCharacter/orange gradient.png
@@ -1131,7 +1146,10 @@ ui/freeplay/styles/unlock/backing-card/red-gradient.png	assets/shared/images/fre
 ui/freeplay/styles/unlock/backing-card/red.png	assets/shared/images/freeplay/backingCards/newCharacter/red.png
 ui/freeplay/styles/unlock/backing-card/yellow-bg.png	assets/shared/images/freeplay/backingCards/newCharacter/yellow bg piece.png
 ui/input-offsets/sound-test.ogg	assets/shared/sounds/soundTest.ogg
+ui/loading/characters/bf/bf.png	assets/shared/images/ui/loading/characters/bf/bf.png
+ui/loading/characters/gf/gf.png	assets/shared/images/ui/loading/characters/gf/gf.png
 ui/loading/funkay.png	assets/shared/images/funkay.png
+ui/loading/mic-stand.png	assets/shared/images/ui/loading/mic-stand.png
 ui/loading/stickers/graphics/stickers-set-1/sticker-bf-1.png	assets/shared/images/transitionSwag/stickers-set-1/bfSticker1.png
 ui/loading/stickers/graphics/stickers-set-1/sticker-bf-2.png	assets/shared/images/transitionSwag/stickers-set-1/bfSticker2.png
 ui/loading/stickers/graphics/stickers-set-1/sticker-bf-3.png	assets/shared/images/transitionSwag/stickers-set-1/bfSticker3.png
@@ -1184,8 +1202,10 @@ ui/loading/stickers/sounds/key-click-5.ogg	assets/shared/sounds/stickersounds/ke
 ui/loading/stickers/sounds/key-click-7.ogg	assets/shared/sounds/stickersounds/keys/keyClick7.ogg
 ui/loading/stickers/sounds/key-click-8.ogg	assets/shared/sounds/stickersounds/keys/keyClick8.ogg
 ui/loading/stickers/sounds/key-click-9.ogg	assets/shared/sounds/stickersounds/keys/keyClick9.ogg
+ui/loading/throbber.png	assets/shared/images/ui/loading/throbber.png
 ui/main-menu/cancel-menu.ogg	assets/shared/sounds/cancelMenu.ogg
 ui/main-menu/confirm-menu.ogg	assets/shared/sounds/confirmMenu.ogg
+ui/main-menu/freaky-menu/freaky-menu.ogg	assets/shared/music/freakyMenu.ogg
 ui/main-menu/menu-bg-magenta.png	assets/shared/images/menuBGMagenta.png
 ui/main-menu/menu-bg.png	assets/shared/images/menuBG.png
 ui/main-menu/menu-desat.png	assets/shared/images/menuDesat.png
@@ -1198,6 +1218,7 @@ ui/options/checkbox.xml	assets/vslice/images/checkboxThingie.xml
 ui/pause-button.png	assets/vslice/images/pauseButton.png
 ui/pause-button.xml	assets/vslice/images/pauseButton.xml
 ui/pause-circle.png	assets/vslice/images/pauseCircle.png
+ui/pause/music/breakfast-pico/breakfast-pico.ogg	assets/shared/music/breakfast-(pico).ogg
 ui/pause/music/breakfast-pixel/breakfast-pixel.ogg	assets/vslice/week6/music/breakfast-pixel/breakfast-pixel.ogg
 ui/pause/music/breakfast/breakfast.ogg	assets/shared/music/breakfast.ogg
 ui/results/clear-percent/number-left.png	assets/shared/images/resultScreen/clearPercent/clearPercentNumberLeft.png
@@ -1294,3 +1315,9 @@ ui/title/logo-bumpin.xml	assets/shared/images/logoBumpin.xml
 ui/title/newgrounds-logo-animated.png	assets/vslice/images/newgrounds_logo_animated.png
 ui/title/newgrounds-logo-classic.png	assets/vslice/images/newgrounds_logo_classic.png
 ui/title/newgrounds-logo.png	assets/shared/images/newgrounds_logo.png
+ui/title/title-screen-text-mobile/Animation.json	assets/vslice/images/title-screen-text-mobile/Animation.json
+ui/title/title-screen-text-mobile/spritemap1.json	assets/vslice/images/title-screen-text-mobile/spritemap1.json
+ui/title/title-screen-text-mobile/spritemap1.png	assets/vslice/images/title-screen-text-mobile/spritemap1.png
+ui/title/title-screen-text/Animation.json	assets/vslice/images/title-screen-text/Animation.json
+ui/title/title-screen-text/spritemap1.json	assets/vslice/images/title-screen-text/spritemap1.json
+ui/title/title-screen-text/spritemap1.png	assets/vslice/images/title-screen-text/spritemap1.png

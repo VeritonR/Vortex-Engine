@@ -22,7 +22,8 @@ import shaders.VSliceShaders.MosaicEffect;
  * Character Select, based on the V-Slice one.
  *
  * The characters come from `PlayableCharacters`: the "data/players" files of the base game and of the mods.
- * Each one is placed on a slot of the 3x3 grid.
+ * Each one is placed on a slot of the 3x3 grid. With more than nine (or a "position" past 8) the grid has more pages below,
+ * like V-Slice 0.9's: moving down from the last row goes to the next one.
  *
  * Art used by a player with the id "pico", all optional:
  * - `images/charSelect/picoChill/`: texture atlas with the frame labels "idle", "slidein", "slideout", "select" and "deselect"
@@ -32,14 +33,55 @@ import shaders.VSliceShaders.MosaicEffect;
  */
 class CharacterSelectState extends MusicBeatState
 {
-	static inline final GRID_SIZE:Int = 9;
+	/** How many slots a page of the grid has, and each of its rows (V-Slice 0.9's names). */
+	public static final SLOTS_PER_PAGE:Int = 9;
+	public static final SLOTS_PER_ROW:Int = 3;
+
+	/** The last slot a player can ask for (a mod with a huge "position" would make hundreds of empty pages). */
+	public static final MAX_SLOTS:Int = SLOTS_PER_PAGE * 30;
+
+	// Where the grid is (its first icon, inside of the 1280x720 screen) and how far its icons are from each other
+	public static final GRID_X:Float = 450;
+	public static final GRID_Y:Float = 135;
+	public static final ICON_SPREAD_X:Float = 107;
+	public static final ICON_SPREAD_Y:Float = 105;
+
 	static inline final DEFAULT_SLOT:Int = 4;
 	static inline final LOCKED:String = 'locked';
 
-	var slots:Array<PlayableCharacter> = [for (i in 0...GRID_SIZE) null];
-	var cursorX:Int = 0;
+	// The slots of every page, one after the other
+	var slots:Array<PlayableCharacter> = [for (i in 0...SLOTS_PER_PAGE) null];
+	var cursorX:Int = 0; //(on its page: -1 to 1)
 	var cursorY:Int = 0;
 	var curSlot:Int = -1;
+
+	/** How many slots there are, always whole pages. */
+	public var totalSlots(get, never):Int;
+	function get_totalSlots():Int return slots.length;
+
+	/** The slot that's selected. Scripts can set it to go to another one. */
+	public var currentSelection(get, set):Int;
+	function get_currentSelection():Int return curSlot;
+	function set_currentSelection(value:Int):Int
+	{
+		if(value < 0 || value >= slots.length) return curSlot;
+		goToSlot(value);
+		return value;
+	}
+
+	/** V-Slice 0.9's name of `curChar`. */
+	public var currentCharacterId(get, never):String;
+	function get_currentCharacterId():String return curChar;
+
+	/** The page that's shown, the first one is 0. */
+	public var curPage(get, never):Int;
+	function get_curPage():Int return (curSlot < 0) ? 0 : Std.int(curSlot / SLOTS_PER_PAGE);
+
+	// How far the grid is from where it was made: its pages scrolling, and it sliding in and out
+	var pageScroll:Float = 0;
+	var gridSlide:Float = 300;
+	var gridMoved:Float = 0;
+	var gridFade:shaders.VSliceShaders.GridFade;
 
 	var allowInput:Bool = false;
 	var pressedSelect:Bool = false;
@@ -226,11 +268,7 @@ class CharacterSelectState extends MusicBeatState
 		FlxTween.tween(dipshitBlur, {y: dipshitBlur.y - 220}, 1.2, {ease: FlxEase.expoOut});
 		nametagY += 200;
 		FlxTween.num(nametagY, nametagY - 200, 1, {ease: FlxEase.expoOut}, function(value:Float) nametagY = value);
-		for (icon in icons)
-		{
-			icon.y += 300;
-			FlxTween.tween(icon, {y: icon.y - 300}, 1, {ease: FlxEase.expoOut});
-		}
+		FlxTween.num(300, 0, 1, {ease: FlxEase.expoOut}, function(value:Float) gridSlide = value);
 
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.screenCenter();
@@ -252,9 +290,9 @@ class CharacterSelectState extends MusicBeatState
 		// Starts on the character that's currently picked
 		var startSlot:Int = slots.indexOf(PlayableCharacters.getCurrent());
 		if(startSlot < 0) startSlot = (slots[DEFAULT_SLOT] != null) ? DEFAULT_SLOT : 0;
-		cursorX = (startSlot % 3) - 1;
-		cursorY = Math.floor(startSlot / 3) - 1;
-		changeSelection(false);
+		goToSlot(startSlot, false);
+		pageScroll = pageY();
+		updateGrid(0);
 		updateCursor(0, true);
 
 		super.create();
@@ -262,7 +300,7 @@ class CharacterSelectState extends MusicBeatState
 		new FlxTimer().start(0.5, function(_) allowInput = true);
 	}
 
-	// Each player asks for a slot, if it's taken it goes to the next free one
+	// Each player asks for a slot, if it's taken it goes to the next free one (V-Slice 0.9's: past the last one there's another page)
 	function loadPlayers()
 	{
 		PlayableCharacters.clearCache();
@@ -270,13 +308,11 @@ class CharacterSelectState extends MusicBeatState
 		{
 			if(!player.unlocked) continue;
 
-			var slot:Int = Std.int(FlxMath.bound(player.position, 0, GRID_SIZE - 1));
-			var tries:Int = 0;
-			while(slots[slot] != null && tries++ < GRID_SIZE)
-				slot = (slot + 1) % GRID_SIZE;
-
-			if(slots[slot] == null) slots[slot] = player;
-			else trace('No slot left on Character Select for "${player.id}"');
+			var slot:Int = Std.int(FlxMath.bound(player.position, 0, MAX_SLOTS - 1));
+			while(slot < slots.length && slots[slot] != null) slot++;
+			while(slots.length <= slot)
+				for (i in 0...SLOTS_PER_PAGE) slots.push(null);
+			slots[slot] = player;
 		}
 	}
 
@@ -353,7 +389,7 @@ class CharacterSelectState extends MusicBeatState
 	function updateCursor(elapsed:Float, snap:Bool = false)
 	{
 		var targetX:Float = (110 * cursorX) + (FlxG.width / 2) - cursor.width / 2 - 16;
-		var targetY:Float = (110 * cursorY) + (FlxG.height / 2) - cursor.height / 2 - 48;
+		var targetY:Float = (110 * cursorY) + (FlxG.height / 2) - cursor.height / 2 - 51;
 
 		if(snap)
 		{
@@ -384,7 +420,8 @@ class CharacterSelectState extends MusicBeatState
 
 	function createIcons()
 	{
-		for (i in 0...GRID_SIZE)
+		if(slots.length > SLOTS_PER_PAGE && ClientPrefs.data.shaders) gridFade = new shaders.VSliceShaders.GridFade(90, 133, 477, 520);
+		for (i in 0...slots.length)
 		{
 			var player:PlayableCharacter = slots[i];
 			var icon:FlxSprite = null;
@@ -397,12 +434,46 @@ class CharacterSelectState extends MusicBeatState
 				icon.offset.y -= player.pixelIconOffsets[1];
 			}
 
-			icon.x += cutoutSize + 450 + (i % 3) * 107;
-			icon.y += 120 + Math.floor(i / 3) * 127;
+			icon.x += cutoutSize + GRID_X + (i % SLOTS_PER_ROW) * ICON_SPREAD_X;
+			icon.y += GRID_Y + Math.floor(i / SLOTS_PER_ROW) * ICON_SPREAD_Y;
 			icon.scrollFactor.set();
+			if(gridFade != null) icon.shader = gridFade;
 			icon.ID = (player != null) ? 0 : 1; //same as V-Slice: 0 is a character, 1 a lock
 			icons.push(icon);
 			add(icon);
+		}
+	}
+
+	// Where the grid scrolls to for the page that's selected
+	inline function pageY():Float
+		return -curPage * ICON_SPREAD_Y * (SLOTS_PER_PAGE / SLOTS_PER_ROW);
+
+	/**
+	 * Scrolls the grid to its page (V-Slice 0.9's `IconGroup`). The rows next to it are seen fading behind the texts of the menu,
+	 * so that it's known there are more. The icons are moved by what the grid moved: what scripts did to them stays.
+	 */
+	function updateGrid(elapsed:Float):Void
+	{
+		pageScroll = funkin.util.MathUtil.smoothLerpPrecision(pageScroll, pageY(), elapsed, 0.1);
+		if(Math.abs(pageScroll - pageY()) < 0.1) pageScroll = pageY();
+
+		var moved:Float = pageScroll + gridSlide - gridMoved;
+		gridMoved += moved;
+		if(moved != 0) for (icon in icons) icon.y += moved;
+		if(slots.length <= SLOTS_PER_PAGE) return;
+
+		if(gridFade != null) gridFade.moveTo(gridSlide);
+		for (index => icon in icons)
+		{
+			var row:Int = Std.int(index / SLOTS_PER_ROW);
+			var onPage:Bool = Std.int(index / SLOTS_PER_PAGE) == curPage;
+			// (the middle of its row, on the scrolled grid: the page goes from 199 to 409)
+			var middle:Float = GRID_Y + 64 + row * ICON_SPREAD_Y + pageScroll;
+			icon.visible = icon.active = middle > 26 && middle < 584;
+			if(!icon.visible) continue;
+			if(onPage) icon.alpha = 1;
+			else if(gridFade != null) icon.alpha = 0.5;
+			else icon.alpha = 0.35 * FlxMath.bound(1 - Math.max(199 - middle, middle - 409) / 150, 0, 1); //(no shader to cut it)
 		}
 	}
 
@@ -467,7 +538,7 @@ class CharacterSelectState extends MusicBeatState
 		// Health icon of its character as a replacement
 		var character:String = PlayableCharacters.getMainCharacter(player);
 		var healthIcon:HealthIcon = new HealthIcon(getHealthIconName(player, (character != null) ? character : player.id), true);
-		healthIcon.scale.set(0.65, 0.65);
+		healthIcon.setMenuScale(0.65);
 		healthIcon.updateHitbox();
 		healthIcon.x = (128 - healthIcon.width) / 2;
 		healthIcon.y = (128 - healthIcon.height) / 2;
@@ -499,8 +570,11 @@ class CharacterSelectState extends MusicBeatState
 		return (icon != null) ? icon : 'face';
 	}
 
-	public static function makeLock(index:Int):FlxSprite
+	public static function makeLock(slot:Int):FlxSprite
 	{
+		// (V-Slice 0.9's colors past the first page: back from the last one, and so on)
+		var index:Int = slot % (SLOTS_PER_PAGE * 2);
+		if(index >= SLOTS_PER_PAGE) index = SLOTS_PER_PAGE * 2 - 1 - index;
 		var lockIndex:Int = (index >= 4) ? index - 2 : Std.int(Math.min(index + 1, 3));
 
 		var lock:FlxSprite = new FlxSprite(3, -2);
@@ -517,6 +591,7 @@ class CharacterSelectState extends MusicBeatState
 	{
 		for (index => icon in icons)
 		{
+			if(!icon.visible) continue; //(on a page that isn't shown)
 			var selected:Bool = (index == curSlot);
 			if(icon.ID == 1) //lock
 			{
@@ -673,10 +748,11 @@ class CharacterSelectState extends MusicBeatState
 		if(name == 'deselect') atlas.playAnim('idle');
 	}
 
-	function changeSelection(playSlide:Bool = true)
+	function goToSlot(slot:Int, playSlide:Bool = true)
 	{
-		var slot:Int = (cursorX + 1) + (cursorY + 1) * 3;
 		if(slot == curSlot) return;
+		cursorX = (slot % SLOTS_PER_ROW) - 1;
+		cursorY = Std.int((slot % SLOTS_PER_PAGE) / SLOTS_PER_ROW) - 1;
 
 		var previousId:String = curChar;
 		curSlot = slot;
@@ -838,6 +914,7 @@ class CharacterSelectState extends MusicBeatState
 			else if(controls.BACK) deselect();
 		}
 
+		updateGrid(elapsed);
 		updateIcons();
 		updateCursor(elapsed);
 
@@ -866,18 +943,21 @@ class CharacterSelectState extends MusicBeatState
 
 	function moveCursor(direction:Int)
 	{
+		// (sideways it stays on its row, up and down it goes through the rows of every page)
+		var column:Int = curSlot % SLOTS_PER_ROW;
+		var row:Int = Std.int(curSlot / SLOTS_PER_ROW);
 		switch(direction)
 		{
-			case 0: cursorX--;
-			case 1: cursorY++;
-			case 2: cursorY--;
-			case 3: cursorX++;
+			case 0: column--;
+			case 1: row++;
+			case 2: row--;
+			case 3: column++;
 		}
-		cursorX = FlxMath.wrap(cursorX, -1, 1);
-		cursorY = FlxMath.wrap(cursorY, -1, 1);
+		column = FlxMath.wrap(column, 0, SLOTS_PER_ROW - 1);
+		row = FlxMath.wrap(row, 0, Std.int(slots.length / SLOTS_PER_ROW) - 1);
 
 		cursorDenied.visible = false;
-		changeSelection();
+		goToSlot(row * SLOTS_PER_ROW + column);
 	}
 
 	// Holding a direction keeps moving the cursor to the music
@@ -1005,8 +1085,7 @@ class CharacterSelectState extends MusicBeatState
 		FlxTween.tween(dipshitBacking, {y: dipshitBacking.y + 210}, 0.8, {ease: FlxEase.backIn});
 		FlxTween.tween(chooseDipshit, {y: chooseDipshit.y + 200}, 0.8, {ease: FlxEase.backIn});
 		FlxTween.tween(dipshitBlur, {y: dipshitBlur.y + 220}, 0.8, {ease: FlxEase.backIn});
-		for (icon in icons)
-			FlxTween.tween(icon, {y: icon.y + 300}, 0.8, {ease: FlxEase.backIn});
+		FlxTween.num(gridSlide, gridSlide + 300, 0.8, {ease: FlxEase.backIn}, function(value:Float) gridSlide = value);
 
 		FlxG.camera.followLerp = 1;
 		FlxTween.cancelTweensOf(camFollow);

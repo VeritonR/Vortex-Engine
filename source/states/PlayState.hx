@@ -2067,7 +2067,9 @@ public var cameraSpeed:Float = 1;
 			// (V-Slice's countdown doesn't move the camera: one a script already put somewhere stays there, Fruit Ninja's Versus has it on BF.
 			// A chart that starts with a camera event has it moved when the song starts, the others leave it where it is: a stage script
 			// that puts it on its own spot when the countdown starts had it taken to the opponent right after)
-			if(SONG.vslice == null || (!isCameraOnForcedPos && vsliceFocusAtStart())) moveCameraSection();
+			// (Psych songs: a script that holds it somewhere on `onStartCountdown` ("Camera Follow Pos") keeps it there, like on Psych 0.6.
+			// It was taken to whoever sings first, and stayed there the whole song)
+			if(!isCameraOnForcedPos && (SONG.vslice == null || vsliceFocusAtStart())) moveCameraSection();
 
 			startTimer = new FlxTimer().start(Conductor.crochet / 1000 / playbackRate, function(tmr:FlxTimer)
 			{
@@ -3775,6 +3777,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					playerDance();
 				extrasBackToIdle();
 
+				#if HSCRIPT_ALLOWED
+				var patchedNotes = hxc.HxcPatches.any ? backend.VSliceScripts.beforeNotes() : null;
+				#end
 				if(notes.length > 0)
 				{
 					if(startedCountdown)
@@ -3797,6 +3802,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 								invalidateNote(daNote);
 								continue;
 							}
+							#if HSCRIPT_ALLOWED
+							if(patchedNotes != null && backend.VSliceScripts.notesHeld[daNote.mustPress ? 1 : 0])
+							{
+								i++;
+								continue;
+							}
+							#end
 
 							var strum:StrumNote = strumOf(daNote);
 							if(strum == null)
@@ -3862,6 +3874,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 						});
 					}
 				}
+				#if HSCRIPT_ALLOWED
+				if(patchedNotes != null) backend.VSliceScripts.afterNotes(patchedNotes);
+				#end
 			}
 			checkEventNote();
 		}
@@ -4059,6 +4074,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 	}
 
+	var videoCover:backend.VideoCover = new backend.VideoCover();
+
 	override function draw()
 	{
 		if(simulation != null) return; //(it covers the screen)
@@ -4086,6 +4103,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// (the ratings and combo numbers on the game's camera go over everything on it, whatever the song puts there after them)
 		var ratingsOnTop:Bool = scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
 		if (ratingsOnTop) comboGroup.visible = false;
+		// (a video over the whole screen: what's behind it isn't drawn)
+		videoCover.begin(this, inCutscene && videoCutscene != null);
 		// (with the test tool's --perf: each object timed, see backend.FrameProfile)
 		if (!backend.FrameProfile.drawMembers(this)) super.draw();
 		if (ratingsOnTop)
@@ -4093,6 +4112,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			comboGroup.visible = true;
 			comboGroup.draw();
 		}
+		videoCover.end();
 		if (hud != null) hud.drawInto = null;
 	}
 
@@ -7363,9 +7383,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
         }
 
         if(playAsOpponent || opponentVocals.length <= 0) vocals.volume = 1;
-        if(!note.hiddenNote) confirmStrumOf(note, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+        lightReceptor(note, false);
         note.hitByOpponent = true;
-        if(grpHoldCovers != null) grpHoldCovers.noteHit(note, strumOf(note), false);
+        showHoldCover(note, false);
         
         healthBefore = health;
         if(note.mustPress) stagesFunc(function(stage:BaseStage) stage.goodNoteHit(note));
@@ -7480,14 +7500,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				}
 			}
 
-			if(!cpuControlled && simulation == null)
-			{
-				var spr = strumOf(note);
-				if(spr != null) spr.playAnim('confirm', true);
-			}
-			else if(!note.hiddenNote) confirmStrumOf(note, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+			lightReceptor(note, !cpuControlled && simulation == null);
 			playableVoice().volume = 1;
-			if(grpHoldCovers != null) grpHoldCovers.noteHit(note, strumOf(note), true);
+			showHoldCover(note, true);
 
 			if (!note.isSustainNote)
 			{
@@ -7615,6 +7630,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// (the song went on alone: the player's own settings for the next one)
 		if(backend.NetworkManager.inMatch() && !backend.NetworkManager.connected) backend.NetworkManager.restoreSettings();
 		if(simulation != null) simulation.destroy();
+		videoCover.stop();
 		FlxG.signals.gameResized.remove(onWideHudResized);
 		backend.ExtraKeys.setFitScale(1); //(the menus' arrows are the usual size)
 		velocityLanes = null;
@@ -8886,6 +8902,43 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	// The receptor a note was sung on lights up (its extra character's own one, or its side's)
+	// The receptor of a note that was hit lights up: until the key is let go (`held`), or for a moment.
+	// (these two are where a V-Slice script can have something run around them, see `VSliceScripts.patchedHit()`)
+	function lightReceptor(note:Note, held:Bool):Void
+	{
+		#if HSCRIPT_ALLOWED
+		if(hxc.HxcPatches.any)
+		{
+			backend.VSliceScripts.patchedHit(note, () -> lightReceptorNow(note, held));
+			return;
+		}
+		#end
+		lightReceptorNow(note, held);
+	}
+
+	function lightReceptorNow(note:Note, held:Bool):Void
+	{
+		if(held)
+		{
+			var spr = strumOf(note);
+			if(spr != null) spr.playAnim('confirm', true);
+		}
+		else if(!note.hiddenNote) confirmStrumOf(note, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+	}
+
+	function showHoldCover(note:Note, burst:Bool):Void
+	{
+		if(grpHoldCovers == null) return;
+		#if HSCRIPT_ALLOWED
+		if(hxc.HxcPatches.any)
+		{
+			backend.VSliceScripts.patchedCover(note, () -> grpHoldCovers.noteHit(note, strumOf(note), burst));
+			return;
+		}
+		#end
+		grpHoldCovers.noteHit(note, strumOf(note), burst);
+	}
+
 	function confirmStrumOf(note:Note, time:Float):Void
 	{
 		var spr:StrumNote = strumOf(note);

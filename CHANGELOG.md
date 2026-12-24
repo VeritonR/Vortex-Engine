@@ -24,9 +24,30 @@
 
 ### Gameplay fixes
 
+- Animated health icons:
+  - Their frames play in the right order when the spritesheet program keeps the names of the pictures (`normal_1`, `normal_2`... `normal_10`).
+  - A mod's plain icon is no longer cut up when another mod has an animated one of the same name.
+  - They have the right size on the V-Slice Freeplay, Character Select, the online room and the online results, whatever the size of their spritesheet.
+  - The Reset Score screen shows their losing look on "Yes".
+  - `hasWinningIcon` is only true when they have a `winning` animation.
+- Psych songs: a script that holds the camera somewhere as the countdown starts (`Camera Follow Pos` on `onStartCountdown`) keeps it there. It went to whoever sings first and stayed there the whole song, showing past the edge of the background.
 - **Combo Stacking** off takes the last rating and numbers away on each hit again. It did nothing on V-Slice songs when any mod turned on had a script about the ratings.
+- V-Slice mods: the **keys no longer stop working** in the middle of a song when a mod turns them off until a character's animation ends. Scripts are now told when animations of texture atlas characters end.
 - Cameras that a song turns on the beat, pushes a bit to a side or shakes **cover the whole screen**: no black corners or strips. The black bars and cards that a mod keeps right outside of the screen don't show up on the corners, and with Widescreen a turned HUD keeps its sides.
 - **Ghost Notes**: the ghost of a character lit by its stage is see-through and fades, instead of being a second, reddish character that vanished at once. Ghosts of animated atlas characters no longer show their pieces through one another.
+
+### V-Slice 0.9 mods
+
+- Support for **V-Slice 0.9 Preview 5** mods has started. Mods made only for the older previews may need an update; 0.8 mods work as before.
+- Images and sounds written from the folder of the character, stage, album or sticker pack they belong to are found (`"assetPath": "stalker"`).
+- Mods can change the scripts of the game and of other mods instead of replacing them: `_merge` folders with `.hxc` files (`@:merge_combine`, `@:merge_insert`, `@:merge_add`, `@:merge_override`). The `.json` ones work with 0.9's folders too.
+- Scripts can run something before and after a function of the game with **`@patch`**: what the functions of the strumline do when a note is hit, held or moved, the music of the menus, and any function a script calls.
+- A character whose texture atlas isn't in the mod no longer closes the game: it isn't drawn, and the song goes on.
+- Dialogues that use a box or a music of the base game show and play them in any mod.
+- Songs with **more than one instrumental** ask which one to play when picked on the V-Slice Freeplay (on PC, as on V-Slice). Scripts can start the song over with another one, and add options of their own to the pause menu.
+- Scripts can move songs to another place of the V-Slice Freeplay, change songs that are still out of sight, and give the difficulty dots other colors. Songs know the week they're from, and the name a week gives itself for Freeplay is shown under them.
+- Songs without a girlfriend or an opponent no longer stop scripts that keep track of the characters. Script functions brought by `using` that find nothing give `null` instead of an error.
+- The bars on the pixel Nene's speaker show up.
 
 ### Online multiplayer
 
@@ -45,7 +66,7 @@
 
 ### Custom menus
 
-- **Menu Layout** editor (7 on the main menu): move, resize, turn or hide the things of a menu with the mouse. It saves a small file in your mod, and no script is needed. PAGE UP and PAGE DOWN go through the menus. The lists of songs, weeks, credits and achievements move as one piece and keep scrolling.
+- **Menu Layout** editor (7 on the main menu): move, resize, turn or hide the things of a menu with the mouse. It saves a small file in your mod, and no script is needed. PAGE UP and PAGE DOWN go through the menus. The lists of songs, weeks, credits and achievements move as one piece and keep scrolling. So does the main menu's disc: drag it and its buttons go with it, or drag one button to change its place around it.
 - Mods can replace more menus with their own: Achievements, Gallery, Character Select, Online and the results screen.
 - Scripts can change what opens over a screen or a song, like the pause menu (`states/PauseSubState.hx`) and the options (`states/OptionsMenu.hx`).
 - **F4**, or holding the back button on a phone, opens the main menu without mods. Before, a mod with a main menu of its own and no Mods button couldn't be turned off from the game.
@@ -62,6 +83,8 @@
 ### Graphics options
 
 - New **VSync** option on Windows (Off, On, Adaptive): no lines cutting the image, and even movement. Off by default.
+- **Video cutscenes are lighter**, mostly on phones. The graphics card does the colors of the video instead of the processor, the stage hidden behind it isn't drawn, and the game doesn't go past 60 FPS while there's only a video to see.
+- New **Hardware Videos** option on Android (Mobile Options), off by default: the phone's video chip reads the videos, for less heat and battery. Turn it off if a video stays black or has wrong colors.
 - **Low Quality** now works on the base game's V-Slice stages, where it did nothing. Crowds, lights, smoke and other details aren't loaded or drawn: 49 MB less of images on the limo.
 - **Anti-Aliasing** turned off is now off for everything, including what mods' scripts smooth by themselves.
 - **Framerate** goes down to 30, for weak phones and computers.
@@ -90,6 +113,8 @@
 
 ### Character Select
 
+- **More than nine characters**, like V-Slice 0.9: when they don't fit on the grid it gets more pages. Going down from the last row (or swiping on a phone) scrolls to the next one, and its first icons are seen fading at the edge. Before, characters past the ninth didn't show up.
+- The Character Select editor places characters on any page (place 9 is the first of page 2), and a new one gets the next free place.
 - Switching characters briefly pixelates the name card. The selected pixel icon now uses V-Slice's white outline and offset black shadow, including during animated frames.
 
 ### Dialogue, Dialogue Portrait and Note Splash editors

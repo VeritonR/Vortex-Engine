@@ -10,7 +10,9 @@ import sys.io.File;
  * instead of replacing it. They're placed like the file they change: "_merge/data/players/bf.json" is for "data/players/bf.json".
  *
  * - "_append": text files get the new lines at their end, JSON files get the new values (see `JsonPatch.append()`).
- * - "_merge": for JSON files, a list of changes to make (see `JsonPatch.patch()`).
+ * - "_merge": for JSON files, a list of changes to make (see `JsonPatch.patch()`). For scripts, see `hxc.HxcMerge`.
+ *
+ * A file can be placed like V-Slice 0.8 or 0.9 have the one it changes, whichever the changed one is on (see `VSliceLayout.newKeys()`).
  *
  * It's how mods add their characters to an existing player ("ownedChars"), which is what makes their songs show up for that player.
  * The files of every V-Slice mod that's turned on are used, in the order of the mods.
@@ -25,7 +27,7 @@ class PolymodMerge
 		'custom_events', 'custom_notetypes', 'achievements'];
 
 	// File they change (in lowercase) -> the files, "_append" ones first for each mod
-	static var index:Map<String, Array<{path:String, append:Bool}>> = null;
+	static var index:Map<String, Array<MergeFile>> = null;
 
 	// The enabled mods that have files of those folders
 	static var changingMods:Array<String> = [];
@@ -41,19 +43,19 @@ class PolymodMerge
 	static function build():Void
 	{
 		// (only put in place once it's whole: the loading threads read files too)
-		var found:Map<String, Array<{path:String, append:Bool}>> = [];
+		var found:Map<String, Array<MergeFile>> = [];
 		var changing:Array<String> = [];
 		for (mod in Mods.parseList().enabled)
 		{
 			// (a Psych mod can give players characters the same way, see the Character Select editor's "Merge" tab: only those files)
 			if(!PolymodCompat.isPolymod(mod))
 			{
-				scan(found, Paths.mods('$mod/_merge/data/players'), 'data/players/', false);
+				scan(found, Paths.mods('$mod/_merge/data/players'), 'data/players/', false, mod);
 				continue;
 			}
 
-			scan(found, Paths.mods('$mod/_append'), '', true);
-			scan(found, Paths.mods('$mod/_merge'), '', false);
+			scan(found, Paths.mods('$mod/_append'), '', true, mod);
+			scan(found, Paths.mods('$mod/_merge'), '', false, mod);
 			if(hasFiles(Paths.mods('$mod/_merge')) || hasFiles(Paths.mods('$mod/_append'))) changing.push(mod);
 		}
 		changingMods = changing;
@@ -76,7 +78,7 @@ class PolymodMerge
 		return changingMods;
 	}
 
-	static function scan(index:Map<String, Array<{path:String, append:Bool}>>, folder:String, key:String, append:Bool):Void
+	static function scan(index:Map<String, Array<MergeFile>>, folder:String, key:String, append:Bool, mod:String):Void
 	{
 		if(!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) return;
 
@@ -86,19 +88,72 @@ class PolymodMerge
 			if(FileSystem.isDirectory(path))
 			{
 				// libraries are just folders here, their files are found without them
-				scan(index, path, (key.length < 1 && libraryFolders.contains(file.toLowerCase())) ? '' : key + file + '/', append);
+				scan(index, path, (key.length < 1 && libraryFolders.contains(file.toLowerCase())) ? '' : key + file + '/', append, mod);
 				continue;
 			}
 
 			var target:String = (key + file).toLowerCase();
-			if(!index.exists(target)) index.set(target, []);
-			index.get(target).push({path: path, append: append});
+			var entry:MergeFile = {path: path, append: append, mod: mod, keys: keysOf(target), order: scanned++};
+			for (place in entry.keys)
+			{
+				if(!index.exists(place)) index.set(place, []);
+				index.get(place).push(entry);
+			}
 		}
 	}
 
-	static function getIndex():Map<String, Array<{path:String, append:Bool}>>
+	static var scanned:Int = 0;
+
+	// A place and the ones V-Slice 0.9 has it on
+	static function keysOf(key:String):Array<String>
 	{
-		var current:Map<String, Array<{path:String, append:Bool}>> = index;
+		key = key.toLowerCase();
+		var keys:Array<String> = [key];
+		for (newKey in VSliceLayout.newKeys(key))
+		{
+			newKey = newKey.toLowerCase();
+			if(!keys.contains(newKey)) keys.push(newKey);
+		}
+		return keys;
+	}
+
+	// The files that change one, in the order of the mods. Null when there are none, which is almost always
+	static function filesFor(key:String):Array<MergeFile>
+	{
+		var all:Map<String, Array<MergeFile>> = getIndex();
+		if(key == null || !all.keys().hasNext()) return null;
+
+		var found:Array<MergeFile> = null;
+		for (place in keysOf(key))
+		{
+			var files:Array<MergeFile> = all.get(place);
+			if(files == null) continue;
+			if(found == null) found = files.copy();
+			else for (file in files) if(!found.contains(file)) found.push(file);
+		}
+		if(found != null && found.length > 1) found.sort((a, b) -> a.order - b.order);
+		return found;
+	}
+
+	/**
+	 * The script files of the "_merge" folders of these mods, in the order of the mods (see `hxc.HxcMerge`).
+	 */
+	public static function scriptFiles(mods:Array<String>):Array<{path:String, keys:Array<String>, mod:String}>
+	{
+		var found:Array<MergeFile> = [];
+		for (place => files in getIndex())
+		{
+			if(!place.endsWith('.hxc') && !place.endsWith('.hx')) continue;
+			for (file in files)
+				if(!file.append && mods.contains(file.mod) && !found.contains(file)) found.push(file);
+		}
+		found.sort((a, b) -> a.order - b.order);
+		return [for (file in found) {path: file.path, keys: file.keys, mod: file.mod}];
+	}
+
+	static function getIndex():Map<String, Array<MergeFile>>
+	{
+		var current:Map<String, Array<MergeFile>> = index;
 		if(current != null) return current;
 
 		build();
@@ -133,7 +188,7 @@ class PolymodMerge
 	// Only patches to this exact chart or metadata count. A shared player list is not a song dependency.
 	public static function patchOwners(path:String):Array<String>
 	{
-		var files = getIndex().get(getKey(path).toLowerCase());
+		var files = filesFor(getKey(path));
 		if(files == null) return [];
 		var root = Paths.mods();
 		var owners:Array<String> = [];
@@ -150,7 +205,7 @@ class PolymodMerge
 	 */
 	public static function has(key:String):Bool
 	{
-		return key != null && getIndex().exists(key.toLowerCase());
+		return filesFor(key) != null;
 	}
 
 	/**
@@ -162,7 +217,7 @@ class PolymodMerge
 	{
 		if(text == null || key == null) return text;
 
-		var files:Array<{path:String, append:Bool}> = getIndex().get(key.toLowerCase());
+		var files:Array<MergeFile> = filesFor(key);
 		if(files == null) return text;
 
 		return key.toLowerCase().endsWith('.json') ? applyJson(key, text, files) : applyText(text, files);
@@ -187,7 +242,7 @@ class PolymodMerge
 		var lines:Array<String> = [];
 		if(key == null) return lines;
 
-		var files:Array<{path:String, append:Bool}> = getIndex().get(key.toLowerCase());
+		var files:Array<MergeFile> = filesFor(key);
 		if(files == null) return lines;
 
 		for (file in files)
@@ -211,7 +266,7 @@ class PolymodMerge
 		return lines;
 	}
 
-	static function applyText(text:String, files:Array<{path:String, append:Bool}>):String
+	static function applyText(text:String, files:Array<MergeFile>):String
 	{
 		for (file in files)
 		{
@@ -231,7 +286,7 @@ class PolymodMerge
 		return text;
 	}
 
-	static function applyJson(key:String, text:String, files:Array<{path:String, append:Bool}>):String
+	static function applyJson(key:String, text:String, files:Array<MergeFile>):String
 	{
 		var data:Dynamic = null;
 		try
@@ -278,4 +333,7 @@ class PolymodMerge
 		}
 	}
 }
+
+// A file of those folders: every place the file it changes can be on, and which came first
+private typedef MergeFile = {path:String, append:Bool, mod:String, keys:Array<String>, order:Int};
 #end

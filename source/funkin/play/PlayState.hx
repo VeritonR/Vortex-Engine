@@ -699,6 +699,7 @@ class PlayState
 	function set_startTimestamp(value:Float):Float return states.PlayState.startOnTime = value;
 
 	public var currentInstrumental:String = '';
+	@:allow(backend.VSliceScripts) var loadedInstrumental:String = ''; //(the one the song was started with)
 	public var isSubState(get, never):Bool;
 	function get_isSubState():Bool return false;
 
@@ -713,6 +714,10 @@ class PlayState
 		if(value && !restarting && instance == this && states.PlayState.instance == game)
 		{
 			restarting = true;
+			// (a script can have put another instrumental first, a mod's "Change Instrumental" on the pause menu)
+			#if MODS_ALLOWED
+			if(currentInstrumental != loadedInstrumental) backend.PolymodCompat.setInstrumental(states.PlayState.SONG, currentInstrumental);
+			#end
 			substates.PauseSubState.restartSong(true);
 		}
 		return value;

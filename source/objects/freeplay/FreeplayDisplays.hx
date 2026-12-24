@@ -328,14 +328,30 @@ enum DotState
  */
 class DifficultyDot extends FlxSprite
 {
-	static final normalColors:Array<FlxColor> = [0xFF484848, 0xFFFAFAFA];
-	static final nightColors:Array<FlxColor> = [0xFF34296A, 0xFFC28AFF];
+	// Not selected and selected (V-Slice's two others are the ones of its pulse). Scripts give the dots of their difficulties others
+	public var normalColors(default, set):Array<Dynamic> = [0xFF484848, 0xFFFAFAFA, 0xFF919191, 0xFFC9C9C9];
+	public var nightColors(default, set):Array<Dynamic> = [0xFF34296A, 0xFFC28AFF, 0xFF8A58D0, 0xFFFFB1DC];
+	function set_normalColors(value:Array<Dynamic>):Array<Dynamic>
+	{
+		if(value == null || value.length < 2) return value;
+		normalColors = value;
+		if(state != null) updateState(type, state);
+		return value;
+	}
+	function set_nightColors(value:Array<Dynamic>):Array<Dynamic>
+	{
+		if(value == null || value.length < 2) return value;
+		nightColors = value;
+		if(state != null) updateState(type, state);
+		return value;
+	}
 
 	public var difficultyId:String;
 
 	var colorTween:FlxTween = null;
 	var fadeTween:FlxTween = null;
 	var type:DotType = NORMAL;
+	var state:DotState = null;
 	var fadedIn:Bool = false;
 
 	public function new(difficultyId:String)
@@ -351,18 +367,21 @@ class DifficultyDot extends FlxSprite
 	public function updateState(type:DotType, state:DotState):Void
 	{
 		this.type = type;
+		this.state = state;
 
 		if(colorTween != null) colorTween.cancel();
 
-		var colors:Array<FlxColor> = (type == ERECT) ? nightColors : normalColors;
+		var colors:Array<Dynamic> = (type == ERECT) ? nightColors : normalColors;
+		var idle:FlxColor = Std.int(colors[0]);
+		var selected:FlxColor = Std.int(colors[1]);
 		if(type == INACTIVE) color = 0xFF121212;
 		else
 		{
 			switch(state)
 			{
-				case SELECTED: color = colors[1];
-				case DESELECTING: colorTween = FlxTween.color(this, 0.5, colors[1], colors[0], {ease: FlxEase.quartOut});
-				case DESELECTED: color = colors[0];
+				case SELECTED: color = selected;
+				case DESELECTING: colorTween = FlxTween.color(this, 0.5, selected, idle, {ease: FlxEase.quartOut});
+				case DESELECTED: color = idle;
 			}
 		}
 

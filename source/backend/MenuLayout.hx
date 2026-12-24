@@ -38,6 +38,8 @@ private typedef Before =
 	var active:Bool;
 	/** What the layout changed on it: only that is put back. */
 	var changed:Array<String>;
+	/** How many times bigger it was made, if it's a button of the disc: the disc changes its size too. */
+	var times:Float;
 }
 
 // A thing out of the place its screen gave it, while the frame is drawn
@@ -61,6 +63,8 @@ private typedef Moved =
  *
  * A list that scrolls is a single piece (`songList`, see `PARTS`), moved from where the screen puts it: `{"songList": {"moveX": 40}}`.
  * Its items can't be placed one by one: the screen moves them all the time, and gives the same one to another song.
+ * The main menu's disc is a piece too (`wheel`), with the buttons that go around it, and each of those can also be moved from its
+ * place there: it goes on turning with the others. With `x` and `y` it stays still.
  * The Menu Layout editor (states.editors.MenuLayoutEditor) makes these files with the mouse.
  */
 class MenuLayout
@@ -70,6 +74,7 @@ class MenuLayout
 	 * size or by what's selected. Each name is one piece for the layouts, made of these variables.
 	 */
 	static final PARTS:Map<String, Map<String, Array<String>>> = [
+		'MainMenuState' => ['wheel' => ['wheel', 'menuItems']], //(only with the disc, see `partsOf()`)
 		'FreeplayStateVslice' => ['songList' => ['renderedCapsules'], 'difficulty' => ['grpDifficulties', 'difficultyDots', 'diffSelLeft', 'diffSelRight']],
 		'FreeplayState' => ['songList' => ['grpSongs', 'iconArray'], 'score' => ['scoreBG', 'scoreText', 'diffText', 'charLabel', 'charText']],
 		'StoryMenuState' => ['weekList' => ['grpWeekText', 'grpLocks'], 'difficulty' => ['leftArrow', 'rightArrow', 'sprDifficulty'],
@@ -108,11 +113,14 @@ class MenuLayout
 	var raised:Bool = false;
 	final parts:Map<String, Array<String>>;
 	final moving:Bool;
+	// (null on the other screens)
+	final mainMenu:states.MainMenuState;
 
 	public function new(screen:FlxState, name:String)
 	{
 		this.screen = screen;
 		this.name = name;
+		mainMenu = Std.isOfType(screen, states.MainMenuState) ? cast screen : null;
 		parts = partsOf(screen);
 		moving = MOVING_SCREENS.contains(className(screen));
 	}
@@ -126,6 +134,7 @@ class MenuLayout
 	static function partsOf(screen:FlxState):Map<String, Array<String>>
 	{
 		var found:Map<String, Array<String>> = PARTS.get(className(screen));
+		if(Std.isOfType(screen, states.MainMenuState) && (cast screen:states.MainMenuState).wheel == null) return [];
 		return (found != null) ? found : [];
 	}
 
@@ -230,7 +239,11 @@ class MenuLayout
 
 	/** If a name is moved from where the screen puts it (`moveX`, `moveY`) instead of kept in a place (`x`, `y`). */
 	public function isMoved(name:String):Bool
-		return parts.exists(name) || (moving && !STILL.contains(name)) || listNamed(screen, name) != null;
+		return parts.exists(name) || (moving && !STILL.contains(name)) || isOnWheel(name) || listNamed(screen, name) != null;
+
+	// A button that goes around the main menu's disc
+	inline function isOnWheel(name:String):Bool
+		return mainMenu != null && mainMenu.isOnWheel(name);
 
 	// The things a name stands for: a piece's, a list's, or only one
 	function raiseItem(name:String, item:LayoutItem):Void
@@ -240,33 +253,37 @@ class MenuLayout
 		if(part != null)
 		{
 			if(item.moveX != null || item.moveY != null || item.visible == false)
-				for (field in part) raiseAll(Reflect.field(screen, field), item);
+				for (field in part)
+				{
+					// (without its disc the main menu still needs its buttons)
+					raiseAll(Reflect.field(screen, field), item, item.visible == false && (mainMenu == null || field == name));
+				}
 			return;
 		}
 		var list:Dynamic = listNamed(screen, name);
 		if(list != null)
 		{
-			raiseAll(list, item);
+			raiseAll(list, item, item.visible == false);
 			return;
 		}
 		place(name, item); //(its size and the rest, and `x` and `y` if someone wrote them)
 		var found:Before = before.get(name);
-		if(found != null) raiseThing(found.thing, item);
+		if(found != null) raiseThing(found.thing, item, item.visible == false);
 	}
 
-	function raiseAll(value:Dynamic, item:LayoutItem):Void
+	function raiseAll(value:Dynamic, item:LayoutItem, hide:Bool):Void
 	{
 		if(value == null) return;
 		if(Std.isOfType(value, FlxObject))
 		{
-			raiseThing(value, item);
+			raiseThing(value, item, hide);
 			return;
 		}
 		var list:Array<Dynamic> = Std.isOfType(value, Array) ? value : Std.isOfType(value, FlxTypedGroup) ? value.members : null;
-		if(list != null) for (member in list) if(member != null) raiseAll(member, item);
+		if(list != null) for (member in list) if(member != null) raiseAll(member, item, hide);
 	}
 
-	function raiseThing(thing:FlxObject, item:LayoutItem):Void
+	function raiseThing(thing:FlxObject, item:LayoutItem, hide:Bool):Void
 	{
 		if(!thing.exists || !thing.visible || thing == free) return;
 		var entry:Moved = moved[movedCount];
@@ -275,7 +292,7 @@ class MenuLayout
 		entry.thing = thing;
 		entry.x = thing.x;
 		entry.y = thing.y;
-		entry.hidden = (item.visible == false);
+		entry.hidden = hide;
 		if(item.moveX != null) thing.x += item.moveX;
 		if(item.moveY != null) thing.y += item.moveY;
 		if(entry.hidden) thing.visible = false;
@@ -399,7 +416,12 @@ class MenuLayout
 			var sprite:FlxSprite = cast thing;
 			if(item.scale != null && canScale(thing))
 			{
-				sprite.scale.set(old.scaleX * item.scale, old.scaleY * item.scale);
+				if(isOnWheel(name))
+				{
+					sprite.scale.scale(item.scale);
+					old.times = item.scale;
+				}
+				else sprite.scale.set(old.scaleX * item.scale, old.scaleY * item.scale);
 				sprite.updateHitbox();
 				old.changed.push('scale');
 			}
@@ -424,8 +446,9 @@ class MenuLayout
 			thing.y = item.y;
 			if(all) old.changed.push('y');
 		}
-		// (what moves is only not drawn, see raiseThing(): turned off, the DJ would never end the intro the Freeplay waits for)
-		if(item.visible == false && !isMoved(name))
+		// (what moves is only not drawn, see raiseThing(): turned off, the DJ would never end the intro the Freeplay waits for. A button
+		// of the main menu is: the disc closes up without it)
+		if(item.visible == false && (!isMoved(name) || isOnWheel(name)))
 		{
 			thing.visible = thing.active = false;
 			if(all) old.changed.push('visible');
@@ -436,7 +459,7 @@ class MenuLayout
 	{
 		if(thing == null) return null;
 		var old:Before = {thing: thing, x: thing.x, y: thing.y, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, angle: thing.angle, alpha: 1,
-			visible: thing.visible, active: thing.active, changed: []};
+			visible: thing.visible, active: thing.active, changed: [], times: 1};
 		if(Std.isOfType(thing, FlxSprite))
 		{
 			var sprite:FlxSprite = cast thing;
@@ -452,7 +475,7 @@ class MenuLayout
 		return old;
 	}
 
-	static function restore(old:Before):Void
+	function restore(old:Before):Void
 	{
 		var thing:FlxObject = old.thing;
 		var changed:Array<String> = old.changed;
@@ -463,15 +486,26 @@ class MenuLayout
 			var sprite:FlxSprite = cast thing;
 			if(changed.contains('scale'))
 			{
-				sprite.scale.set(old.scaleX, old.scaleY);
-				sprite.updateHitbox();
-				sprite.offset.set(old.offsetX, old.offsetY);
+				if(old.times != 1)
+				{
+					sprite.scale.scale(1 / old.times);
+					old.times = 1;
+					sprite.updateHitbox();
+				}
+				else
+				{
+					sprite.scale.set(old.scaleX, old.scaleY);
+					sprite.updateHitbox();
+					sprite.offset.set(old.offsetX, old.offsetY);
+				}
 			}
 			if(changed.contains('angle')) sprite.angle = old.angle;
 			if(changed.contains('alpha')) sprite.alpha = old.alpha;
 		}
 		if(changed.contains('x')) thing.x = old.x;
 		if(changed.contains('y')) thing.y = old.y;
+		// (or it would think a script had moved it, and leave it there)
+		if(mainMenu != null && (changed.contains('x') || changed.contains('y'))) mainMenu.letGo(cast thing);
 		if(changed.contains('visible'))
 		{
 			thing.visible = old.visible;
@@ -552,17 +586,17 @@ class MenuLayout
 			addPart(name, part);
 		}
 
-		function add(name:String, value:Dynamic):Void
+		function add(name:String, value:Dynamic, alone:Bool = false):Void
 		{
 			if(value == null || !Std.isOfType(value, FlxObject) || Std.isOfType(value, FlxCamera)) return;
 			var thing:FlxObject = value;
 			if(!thing.exists) return;
-			if(together.contains(thing)) return;
+			if(!alone && together.contains(thing)) return;
 			for (other in found) if(other.thing == thing) return;
 			found.push({name: name, thing: thing});
 		}
 		if(Std.isOfType(screen, psychlua.StateScripts.NamedObjects))
-			for (name => thing in (cast screen:psychlua.StateScripts.NamedObjects).scriptObjects()) add(name, thing);
+			for (name => thing in (cast screen:psychlua.StateScripts.NamedObjects).scriptObjects()) add(name, thing, true); //(also one by one)
 
 		function look(name:String, value:Dynamic):Void
 		{

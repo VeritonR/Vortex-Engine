@@ -1475,9 +1475,17 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		}
 	}
 
+	// (under a video, see backend.VideoCover: its pieces, tens of them, were all worked out before each one saw that its camera is off)
+	function onVisibleCamera():Bool
+	{
+		for (camera in cameras) if(camera != null && camera.exists && camera.visible) return true;
+		return false;
+	}
+
 	override function draw()
 	{
 		if(anim.curInstance == null || anim.curSymbol == null) return;
+		if(backend.VideoCover.drawing && !onVisibleCamera()) return;
 
 		// A masked layer keeps a single bitmap for all of its keyframes, and the library only makes it again for the keyframes
 		// it flagged while updating. Flagging every keyframe but the one the bitmap was made for makes sure it's never shown on another one

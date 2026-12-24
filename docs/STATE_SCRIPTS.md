@@ -523,6 +523,7 @@ A list that scrolls is **one piece**: it's moved or hidden as a whole, with its 
 
 | Screen | Pieces |
 |---|---|
+| `MainMenuState` | `wheel` (the disc and the buttons around it) |
 | `FreeplayStateVslice` | `songList`, `difficulty` |
 | `FreeplayState` | `songList`, `score` |
 | `StoryMenuState` | `weekList`, `difficulty`, `levelProps` (the characters of a V-Slice level) |
@@ -536,6 +537,16 @@ A list that scrolls is **one piece**: it's moved or hidden as a whole, with its 
 ```
 
 On the two Freeplays, Story Mode, the credits and the achievements, use `moveX` and `moveY` for everything else too: those screens slide their things in and out, and `x` and `y` would hold them still. The editor picks the right one by itself. In a menu of your own, a group of `Alphabet` menu items is also one piece, by its variable's name.
+
+**The main menu's disc:** `wheel` moves it with its buttons. Each button can also be moved from its place there, and it goes on turning with the others:
+
+```json
+{"wheel": {"moveX": 60}, "freeplay": {"moveX": 40}, "credits": {"visible": false}}
+```
+
+* `"wheel": {"visible": false}` hides only the disc: the buttons stay.
+* A button with `x` and `y` stays still, out of the disc, and the others can go over it.
+* `wheel`, and the `moveX` and `moveY` of its buttons, do nothing on the **Classic** style, which has no disc. `x` and `y` work on both.
 
 ---
 

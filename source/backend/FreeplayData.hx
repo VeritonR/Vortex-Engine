@@ -131,10 +131,15 @@ class FreeplayData
 		var data:Dynamic = withMod((player != null) ? player.mod : null, () -> parse('data/ui/freeplay/styles/$id.json'));
 		if(data == null) return style;
 
-		style.bgAsset = asset(data.bgAsset, style.bgAsset);
-		style.selectorAsset = asset(data.selectorAsset, style.selectorAsset);
-		style.numbersAsset = asset(data.numbersAsset, style.numbersAsset);
-		style.capsuleAsset = asset(data.capsuleAsset, style.capsuleAsset);
+		withMod((player != null) ? player.mod : null, function()
+		{
+			var folder:String = 'ui/freeplay/styles/$id';
+			style.bgAsset = asset(data.bgAsset, style.bgAsset, folder);
+			style.selectorAsset = asset(data.selectorAsset, style.selectorAsset, folder);
+			style.numbersAsset = asset(data.numbersAsset, style.numbersAsset, folder);
+			style.capsuleAsset = asset(data.capsuleAsset, style.capsuleAsset, folder);
+			return true;
+		});
 		style.startDelay = VSliceConvert.num(data.startDelay, style.startDelay);
 
 		var colors:Array<Dynamic> = VSliceConvert.list(data.capsuleTextColors);
@@ -168,8 +173,8 @@ class FreeplayData
 		var offsets:Array<Dynamic> = VSliceConvert.list(data.albumTitleOffsets);
 		return {
 			id: id,
-			artAsset: asset(data.albumArtAsset, 'freeplay/albumRoll/volume1'),
-			titleAsset: asset(data.albumTitleAsset, 'freeplay/albumRoll/volume1-text'),
+			artAsset: asset(data.albumArtAsset, 'freeplay/albumRoll/volume1', 'ui/freeplay/albums'),
+			titleAsset: asset(data.albumTitleAsset, 'freeplay/albumRoll/volume1-text', 'ui/freeplay/albums'),
 			titleOffsets: [VSliceConvert.num(offsets[0], 0), VSliceConvert.num(offsets[1], 0)],
 			ostName: VSliceConvert.str(data.albumOSTName, null)
 		};
@@ -442,9 +447,10 @@ class FreeplayData
 	// ------------------------------------------------------------------------------------------
 
 	// Asset names can come with the library V-Slice loads them from ("shared:..."), which doesn't exist here
-	inline static function asset(value:Dynamic, defaultValue:String):String
+	// (`folder`: the 0.9 one of the data, which its images can be told from)
+	inline static function asset(value:Dynamic, defaultValue:String, folder:String):String
 	{
-		return VSliceConvert.stripLibrary(VSliceConvert.str(value, defaultValue));
+		return VSliceLayout.relative(VSliceConvert.str(value, defaultValue), folder);
 	}
 
 	/**

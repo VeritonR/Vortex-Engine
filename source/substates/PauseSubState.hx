@@ -106,19 +106,59 @@ class PauseSubState extends MusicBeatSubstate
 	 */
 	public var currentMenuEntries(get, set):Array<Dynamic>;
 	var _entriesOf:Array<String> = null;
+	var _entriesCount:Int = 0; //(how many there were then: a script can add its own to the list it's given)
 	var _entries:Array<Dynamic> = [];
 	function get_currentMenuEntries():Array<Dynamic>
 	{
 		if(scriptEntries != null && menuItems == scriptItems) return scriptEntries;
-		if(_entriesOf != menuItems || _entries.length != menuItems.length)
+		if(_entriesOf != menuItems || _entriesCount != menuItems.length)
 		{
 			_entriesOf = menuItems;
-			_entries = [for (num => item in menuItems) {
+			_entriesCount = menuItems.length;
+			_entries = [for (item in menuItems) {
 				text: Language.getPhrase('pause_$item', item),
-				callback: function(?_) pickEntry(num)
+				item: item, //(the engine's name for it)
+				callback: function(?_) pickEntry(menuItems.indexOf(item))
 			}];
 		}
 		return _entries;
+	}
+
+	// What scripts did to the list itself (`currentMenuEntries.insert(2, {text: 'Change Instrumental', callback: open})`): on V-Slice it's
+	// the menu's own, shown again with `clearAndAddMenuEntries()`
+	function takeEntries():Void
+	{
+		if(scriptEntries != null || _entriesOf != menuItems || menuItems != menuItemsOG) return;
+		var names:Array<String> = [];
+		var changed:Bool = false;
+		for (entry in _entries)
+		{
+			if(entry == null || entry.text == null) continue;
+			var name:String = entry.item;
+			if(name == null)
+			{
+				name = Std.string(entry.text);
+				entry.item = name;
+				extraEntries.set(name, entry);
+			}
+			if(menuItems[names.length] != name) changed = true;
+			names.push(name);
+		}
+		if((!changed && names.length == menuItems.length) || names.length < 1) return;
+		menuItems.resize(0);
+		for (name in names) menuItems.push(name);
+		_entriesCount = names.length;
+	}
+
+	/**
+	 * What the menu is showing (V-Slice's).
+	 */
+	public var currentMode(get, never):funkin.play.PauseSubState.PauseMode;
+	function get_currentMode():funkin.play.PauseSubState.PauseMode
+	{
+		if(cutsceneMode) return Cutscene;
+		if(menuItems == difficultyChoices) return Difficulty;
+		return PlayState.chartingMode ? Charting : Standard;
 	}
 
 	/**
@@ -144,6 +184,7 @@ class PauseSubState extends MusicBeatSubstate
 	{
 		for (text in extraEntries.keys()) menuItemsOG.remove(text);
 		extraEntries.clear();
+		_entriesOf = null;
 		#if HSCRIPT_ALLOWED
 		if(!backend.VSliceScripts.active) return;
 		for (extra in funkin.play.PauseSubState.extraEntries())
@@ -172,6 +213,7 @@ class PauseSubState extends MusicBeatSubstate
 	 */
 	public function clearAndAddMenuEntries():Void
 	{
+		takeEntries();
 		regenMenu();
 	}
 

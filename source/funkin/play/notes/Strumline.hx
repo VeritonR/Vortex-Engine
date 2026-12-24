@@ -1443,6 +1443,22 @@ class Strumline
 		return (lane != null) ? lane.distance(strumTime) : strumTime - backend.Conductor.songPosition;
 	}
 
+	/**
+	 * V-Slice's: how long before its time a note shows up, in ms. The engine's notes come by themselves, this is for scripts that
+	 * work out when one is gone.
+	 */
+	public var renderDistanceMs(get, never):Float;
+	function get_renderDistanceMs():Float
+	{
+		if(useCustomRenderDistance) return customRenderDistanceMs;
+		return FlxG.height / funkin.util.Constants.PIXELS_PER_MS / ((scrollSpeed < 1 && scrollSpeed > 0) ? scrollSpeed : 1);
+	}
+	/** V-Slice's: a long note being held is put on its receptor. Its pieces here go there by themselves. */
+	public function updateClippedHoldNote(holdNote:Dynamic):Void {}
+
+	/** V-Slice's: the notes are moved. The engine moves them all on its own, scripts have `@patch` for around it. */
+	public function updateNotes():Void {}
+
 	// (V-Slice's: its group sorted by `zIndex`. The receptors are the engine's)
 	public function refresh():Void {}
 

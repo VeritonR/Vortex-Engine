@@ -637,6 +637,8 @@ class AtlasPlayer
 	 * Called with the animation's name when it ends, like flixel's `animation.finishCallback` (`onFinish` is V-Slice's way).
 	 */
 	public var finishCallback:String->Void = null;
+	/** On each of its frames, like flixel's `animation.callback` (`onFrameChange` is V-Slice's way). */
+	public var callback:String->Int->Int->Void = null;
 
 	public var hasAnimateAtlas(get, never):Bool;
 	function get_hasAnimateAtlas():Bool return sprite.loaded;
@@ -1024,6 +1026,8 @@ class AtlasPlayer
 				onLoop.dispatchArgs([name]);
 				if(plays != playing) return;
 			}
+			if(callback != null) callback(name, frame, startFrame + frame);
+			if(plays != playing) return;
 			onFrameChange.dispatchArgs([name, frame, startFrame + frame]); //its number on the animation, and on everything the atlas has
 			if(plays != playing) return; //something else was played by who was listening
 

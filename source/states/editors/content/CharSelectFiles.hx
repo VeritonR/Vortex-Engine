@@ -36,7 +36,7 @@ class CharSelectFiles
 	static inline function orderArt(object:Dynamic):Dynamic
 		return OrderedJson.ordered(object, ART_ORDER);
 
-	/** The places on the grid, from the middle out: a new player gets the first one nobody has. */
+	/** The places on the grid, from the middle out: a new player gets the first one nobody has (on the next page once this one is full). */
 	static final FREE_ORDER:Array<Int> = [4, 3, 5, 1, 7, 0, 2, 6, 8];
 
 	// ------------------------------------------------------------------------------------------
@@ -162,7 +162,9 @@ class CharSelectFiles
 	public static function freePlace():Int
 	{
 		var taken:Array<Int> = [for (player in PlayableCharacters.list()) player.position];
-		for (place in FREE_ORDER) if(!taken.contains(place)) return place;
+		for (page in 0...Std.int(states.CharacterSelectState.MAX_SLOTS / FREE_ORDER.length))
+			for (place in FREE_ORDER)
+				if(!taken.contains(place + page * FREE_ORDER.length)) return place + page * FREE_ORDER.length;
 		return 4;
 	}
 

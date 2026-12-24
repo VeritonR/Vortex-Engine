@@ -455,12 +455,20 @@ class Paths
 		// (the menus' music is the one the player picked, see the "Menu Music" option)
 		var picked:Sound = MenuMusic.get(key);
 		if(picked != null) return picked;
+		#if HSCRIPT_ALLOWED
+		// (or what a V-Slice script puts in its place)
+		if(modsAllowed && hxc.HxcPatches.any)
+		{
+			var patched:Sound = MenuMusic.fromPatches(key);
+			if(patched != null) return patched;
+		}
+		#end
 		// (the menus' own music with the Stream Audio option: played from its file, it isn't kept whole the whole game, 19 MB. A new
 		// stream each time, like streamMusic())
 		#if (sys && lime_vorbis)
-		if(key == 'freakyMenu' && modsAllowed && ClientPrefs.data.streamAudio) return streamMusic(key);
+		if(key == 'freakyMenu' && modsAllowed && ClientPrefs.data.streamAudio) return MenuMusic.asked(key, streamMusic(key));
 		#end
-		return returnSound('music/$key', modsAllowed);
+		return MenuMusic.asked(key, returnSound('music/$key', modsAllowed));
 	}
 
 	public static function pauseMusic(key:String):Sound
@@ -824,6 +832,8 @@ class Paths
 			{
 				var base:String = VSliceLayout.baseFile(modKey);
 				if (base != null && FileSystem.exists(MobileStorage.realPath(base))) return true;
+				// (the V-Slice base content, like modFolders(): what only it has was said not to be there, and then a dialogue had no box)
+				if (parentFolder == null && PolymodCompat.findFile(PolymodCompat.BASE_MOD, modKey) != null) return true;
 			}
 		}
 		#end

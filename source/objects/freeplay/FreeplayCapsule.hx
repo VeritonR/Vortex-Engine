@@ -41,6 +41,14 @@ class FreeplayCapsule extends FlxSpriteGroup
 	 */
 	public var songIndex:Int = -1;
 
+	/**
+	 * V-Slice's name for its position. The menu gives the capsules theirs by where they are on `grpCapsules` (scripts set it after
+	 * they put the capsules in another order: there's nothing left to do then).
+	 */
+	public var index(get, set):Int;
+	function get_index():Int return songIndex + 1;
+	function set_index(value:Int):Int return value;
+
 	public var selected(default, set):Bool = false;
 
 	public var favIconBlurred:FlxSprite;
@@ -182,7 +190,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 		// for the songs whose opponent doesn't have a pixel icon
 		healthIcon = new HealthIcon('face');
 		healthIcon.scrollFactor.set(1, 1);
-		healthIcon.scale.set(0.6, 0.6);
+		healthIcon.setMenuScale(0.6);
 		healthIcon.setPosition(35, -13);
 		healthIcon.visible = false;
 		add(healthIcon);
@@ -356,7 +364,7 @@ class FreeplayCapsule extends FlxSpriteGroup
 			// no pixel icon, the opponent's health icon is used instead
 			pixelIcon.ID = 0;
 			healthIcon.changeIcon(fallback);
-			healthIcon.scale.set(0.6, 0.6);
+			healthIcon.setMenuScale(0.6);
 			return;
 		}
 
@@ -582,10 +590,12 @@ class FreeplayCapsule extends FlxSpriteGroup
 	/**
 	 * Makes the capsule jump into its place from the right, stretching on the way.
 	 *
+	 * @param maxTimer 	V-Slice's, for its scripts: not used there either.
 	 * @param force 	Show the song's name right away instead of a bit later.
 	 */
-	public function initJumpIn(force:Bool = false):Void
+	public function initJumpIn(maxTimer:Float = 0, force:Bool = false):Void
 	{
+		if(loadDisplay != null) return; //(out of sight, it goes to its place when it's made)
 		cancelJumpTimers();
 		frameInTypeBeat = 0;
 		frameInTicker = 0;
@@ -611,10 +621,20 @@ class FreeplayCapsule extends FlxSpriteGroup
 	}
 
 	/**
+	 * Where the capsule comes from when it jumps in (V-Slice's).
+	 */
+	@:keep public function initPosition(x:Float, y:Float):Void
+	{
+		this.x = x;
+		this.y = y;
+	}
+
+	/**
 	 * Puts the capsule on its place without any animation.
 	 */
 	public function forcePosition():Void
 	{
+		if(loadDisplay != null) return;
 		cancelJumpTimers();
 		visible = true;
 		capsule.alpha = 1;

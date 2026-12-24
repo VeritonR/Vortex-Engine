@@ -435,7 +435,7 @@ class FunkinSound extends FlxSound
 	}
 
 	// The metadata of a music (its BPM, if it loops), null when it has none
-	static function musicMetadata(track:funkin.assets.Paths.MusicAssetPathBuilder):Dynamic
+	public static function musicMetadata(track:funkin.assets.Paths.MusicAssetPathBuilder):Dynamic
 	{
 		var path:funkin.assets.Paths.AssetPath = track.metadata();
 		if(!path.exists()) return null;

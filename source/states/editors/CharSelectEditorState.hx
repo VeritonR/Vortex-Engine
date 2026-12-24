@@ -40,7 +40,6 @@ import states.editors.content.SpritesheetScale;
  */
 class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
-	static inline final GRID_SIZE:Int = 9;
 	static inline final VIEW_CHAR_SELECT:Int = 0;
 	static inline final VIEW_DJ:Int = 1;
 	static inline final VIEW_RESULTS:Int = 2;
@@ -345,7 +344,10 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		icons.clear();
 
 		var slot:Int = slotOf();
-		for (i in 0...GRID_SIZE)
+		var page:Int = Std.int(slot / CharacterSelectState.SLOTS_PER_PAGE);
+		if(pageText != null) pageText.text = 'Page ${page + 1}';
+		var first:Int = page * CharacterSelectState.SLOTS_PER_PAGE;
+		for (i in first...first + CharacterSelectState.SLOTS_PER_PAGE)
 		{
 			var icon:FlxSprite = null;
 			if(i == slot)
@@ -356,14 +358,14 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			}
 			if(icon == null) icon = CharacterSelectState.makeLock(i);
 
-			icon.x += 450 + (i % 3) * 107;
-			icon.y += 120 + Math.floor(i / 3) * 127;
+			icon.x += CharacterSelectState.GRID_X + (i % CharacterSelectState.SLOTS_PER_ROW) * CharacterSelectState.ICON_SPREAD_X;
+			icon.y += CharacterSelectState.GRID_Y + Math.floor((i - first) / CharacterSelectState.SLOTS_PER_ROW) * CharacterSelectState.ICON_SPREAD_Y;
 			icons.add(icon);
 		}
 	}
 
 	inline function slotOf():Int
-		return Std.int(FlxMath.bound(VSliceConvert.num(data.charSelect.position, 0), 0, GRID_SIZE - 1));
+		return Std.int(FlxMath.bound(VSliceConvert.num(data.charSelect.position, 0), 0, CharacterSelectState.MAX_SLOTS - 1));
 
 	function makeDJScene():Void
 	{
@@ -437,6 +439,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	var nameInput:PsychUIInputText;
 	var ownedInput:PsychUIInputText;
 	var positionStepper:PsychUINumericStepper;
+	var pageText:FlxText;
 	var unownedCheck:PsychUICheckBox;
 	var unlockedCheck:PsychUICheckBox;
 	var characterInput:PsychUIInputText;
@@ -473,7 +476,8 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		playerDropDown.selectedLabel = playerId;
 
 		nameInput = new PsychUIInputText(10, 70, 200, VSliceConvert.str(data.name, playerId), 8);
-		positionStepper = new PsychUINumericStepper(10, 110, 1, slotOf(), 0, GRID_SIZE - 1, 0);
+		positionStepper = new PsychUINumericStepper(10, 110, 1, slotOf(), 0, CharacterSelectState.MAX_SLOTS - 1, 0);
+		pageText = new FlxText(100, 111, 100, 'Page ${Std.int(slotOf() / CharacterSelectState.SLOTS_PER_PAGE) + 1}');
 		unownedCheck = new PsychUICheckBox(10, 140, 'Show songs nobody owns', 200);
 		unownedCheck.checked = (data.showUnownedChars == true);
 		unlockedCheck = new PsychUICheckBox(10, 165, 'Unlocked', 200);
@@ -499,7 +503,8 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 		tab.add(new FlxText(10, 7, 0, 'Player (id):'));
 		tab.add(new FlxText(10, 52, 0, 'Name:'));
-		tab.add(new FlxText(10, 92, 0, 'Place on the grid (0 to 8):'));
+		tab.add(new FlxText(10, 92, 0, 'Place on the grid (0 to 8, from 9 on it is on the next pages):'));
+		tab.add(pageText);
 		tab.add(new FlxText(10, 192, 0, 'Characters it owns (their songs are its songs, separated by commas):'));
 		tab.add(new FlxText(10, 234, 0, 'Plays the other songs as (a character, empty: found by itself):'));
 		tab.add(new FlxText(10, 279, 0, 'Save into the mod:'));
@@ -885,7 +890,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		mergeNameInput = new PsychUIInputText(10, 142, 200, '', 8);
 		tab.add(new FlxText(10, 125, 0, 'New name (optional):'));
 		mergePositionCheck = new PsychUICheckBox(10, 167, 'Move it to the place:', 120);
-		mergePositionStepper = new PsychUINumericStepper(150, 167, 1, 4, 0, GRID_SIZE - 1, 0);
+		mergePositionStepper = new PsychUINumericStepper(150, 167, 1, 4, 0, CharacterSelectState.MAX_SLOTS - 1, 0);
 		tab.add(new PsychUIButton(10, 197, 'Save merge', function() saveMerge(true), 90));
 		tab.add(new PsychUIButton(110, 197, 'Delete merge', function() deleteMerge(true), 90));
 		tab.add(new PsychUIButton(210, 197, 'Add this player', function()

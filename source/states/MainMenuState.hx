@@ -25,7 +25,7 @@ enum MainMenuColumn {
 class MainMenuState extends MusicBeatState implements psychlua.StateScripts.NamedObjects
 {
 	public static var psychEngineVersion:String = '1.0.4';
-	public static var vSliceVersion:String = '0.9 Preview #4';
+	public static var vSliceVersion:String = '0.9 Preview #5';
 	public static var vortexEngineVersion:String = '1.8.1'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
 
@@ -82,7 +82,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	// (above the text V-Slice's mods write on, which they make taller)
 	var vortexVer:FlxText;
 	var vsliceVer:FlxText;
-	var psychVer:FlxText;
+	//var psychVer:FlxText;
 
 	// The disc the buttons go around, null with the Classic style
 	public var wheel:objects.MenuWheel;
@@ -232,9 +232,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		add(closeItem);
 		if (wheel != null) placeCorners();
 
-		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion, screenHeight - 74);
+		vortexVer = makeVersionText("Vortex Engine v" + vortexEngineVersion  + "+ PE: 1.0.4", screenHeight - 74);
 		vsliceVer = makeVersionText("V-Slice v" + vSliceVersion, screenHeight - 94);
-		psychVer = makeVersionText("Psych Engine v" + psychEngineVersion, screenHeight - 54);
+		//psychVer = makeVersionText("Psych Engine v" + psychEngineVersion, screenHeight - 54);
 		leftWatermarkText = makeVersionText("Friday Night Funkin", screenHeight - 34);
 
 		// Empty until a V-Slice mod writes on it (its name and version, usually)
@@ -415,9 +415,9 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 				var selectedItem:FlxSprite = columnItem(curColumn);
 
 				var corner:Null<MainMenuColumn> = null;
-				if (isOn(closeItem) && FlxG.mouse.overlaps(closeItem)) corner = CLOSE;
-				else if (isOn(leftItem) && FlxG.mouse.overlaps(leftItem)) corner = LEFT;
-				else if (isOn(rightItem) && FlxG.mouse.overlaps(rightItem)) corner = RIGHT;
+				if (isOver(closeItem)) corner = CLOSE;
+				else if (isOver(leftItem)) corner = LEFT;
+				else if (isOver(rightItem)) corner = RIGHT;
 
 				if (corner != null)
 				{
@@ -431,9 +431,11 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 					for (i in 0...optionShit.length)
 					{
 						var memb:FlxSprite = menuItems.members[i];
-						if (isOn(memb) && FlxG.mouse.overlaps(memb))
+						if (isOver(memb))
 						{
-							var distance:Float = Math.sqrt(Math.pow(memb.getGraphicMidpoint().x - FlxG.mouse.screenX, 2) + Math.pow(memb.getGraphicMidpoint().y - FlxG.mouse.screenY, 2));
+							var middle:FlxPoint = memb.getGraphicMidpoint();
+							var distance:Float = Math.sqrt(Math.pow(middle.x + shownBy.x - FlxG.mouse.screenX, 2) + Math.pow(middle.y + shownBy.y - FlxG.mouse.screenY, 2));
+							middle.put();
 							if (dist < 0 || distance < dist)
 							{
 								dist = distance;
@@ -781,6 +783,57 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		}
 	}
 
+	/** If a button is one of those that go around the disc, by the name it has for the scripts and the layouts. */
+	public function isOnWheel(name:String):Bool
+	{
+		if (wheel == null) return false;
+		for (option in optionShit)
+			if (option != null && (option == name || (option.startsWith(SCRIPT_OPTION) && option.substr(SCRIPT_OPTION.length) == name))) return true;
+		return false;
+	}
+
+	/** A button a layout had put somewhere isn't placed by it anymore: it goes back to its place on the list. */
+	public function letGo(item:FlxSprite):Void
+	{
+		movedX.remove(item);
+		movedY.remove(item);
+		var last:Array<Float> = placedAt.get(item);
+		if (last != null)
+		{
+			last[0] = item.x;
+			last[1] = item.y;
+		}
+		var look:WheelLook = wheelLooks.get(item);
+		if (look != null)
+		{
+			look.x = item.x;
+			look.y = item.y;
+		}
+	}
+
+	var shownBy:FlxPoint = FlxPoint.get();
+
+	// How far from its place a layout draws a button, in `shownBy`. False: it isn't drawn
+	function findShown(item:FlxSprite):Bool
+	{
+		if (backend.MenuLayout.pointFor(item, 0, 0, shownBy) == null) return false;
+		shownBy.negate();
+		return true;
+	}
+
+	// If the mouse is on a button, where it's seen
+	function isOver(item:FlxSprite):Bool
+	{
+		if (!isOn(item) || !findShown(item)) return false;
+		if (shownBy.x == 0 && shownBy.y == 0) return FlxG.mouse.overlaps(item);
+		var x:Float = item.x;
+		var y:Float = item.y;
+		item.setPosition(x + shownBy.x, y + shownBy.y);
+		var over:Bool = FlxG.mouse.overlaps(item);
+		item.setPosition(x, y);
+		return over;
+	}
+
 	// The disc turns to the selected button
 	function turnWheel(now:Bool = false):Void
 	{
@@ -840,12 +893,12 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 	// versions above it
 	function placeVersionTexts():Void
 	{
-		if (leftWatermarkText == null || vortexVer == null || psychVer == null || vsliceVer == null) return;
+		if (leftWatermarkText == null || vortexVer == null || vsliceVer == null) return;
 
 		var bottom:Float = screenHeight - 14;
 		if (leftWatermarkText.y + leftWatermarkText.height > bottom) leftWatermarkText.y = bottom - leftWatermarkText.height;
-		psychVer.y = leftWatermarkText.y - 20;
-		vortexVer.y = psychVer.y - 20;
+		//psychVer.y = leftWatermarkText.y - 20;
+		vortexVer.y = leftWatermarkText.y - 20;
 		vsliceVer.y = vortexVer.y - 20;
 	}
 
@@ -951,7 +1004,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			wheel.setArea(screenHeight);
 		}
 		else for (item in [leftItem, rightItem]) if (item != null) item.y += moveY;
-		for (text in [vsliceVer, vortexVer, psychVer, leftWatermarkText, rightWatermarkText]) if (text != null) text.y += moveY;
+		for (text in [vsliceVer, vortexVer, leftWatermarkText, rightWatermarkText]) if (text != null) text.y += moveY;
 		if (rightWatermarkText != null) rightWatermarkText.fieldWidth = screenWidth - 12;
 
 		for (layer in [menuBG, menuFlash, snowBG])

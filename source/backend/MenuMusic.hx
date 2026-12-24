@@ -80,6 +80,99 @@ class MenuMusic
 		return sound;
 	}
 
+	#if HSCRIPT_ALLOWED
+	// The menus' musics as V-Slice 0.9 has them
+	static final PLACES:Map<String, String> = [
+		'freakyMenu' => 'ui/main-menu/freaky-menu',
+		'freeplayRandom' => 'ui/freeplay/freeplay-random',
+		'stayFunky' => 'ui/character-select/stay-funky'
+	];
+	static var patchedBPM:Float = 0; //(of the menus' theme a script put, 0 for none)
+	static var patchedTheme:Sound = null; //(that theme, kept for as long as it's the one: it's asked for on every menu)
+	static var patchedFile:String = null;
+
+	/**
+	 * What V-Slice scripts put in the place of a music of the menus with a `@patch` on `FunkinSound.playMusicTrack()`, which is what
+	 * plays them on V-Slice (see hxc.HxcPatches). Null when they leave it alone.
+	 */
+	public static function fromPatches(key:String):Sound
+	{
+		var place:String = PLACES.get(key);
+		if(place == null) return null;
+		var slot = hxc.HxcPatches.find('funkin.audio.FunkinSound', 'playMusicTrack');
+		if(slot == null) return null;
+
+		var asked:Dynamic = null;
+		var ran:Bool = false;
+		var given:Array<Dynamic> = [funkin.assets.Paths.music(place), {looped: true}];
+		var state = hxc.HxcPatches.begin(slot, null, given);
+		if(!state.skip)
+		{
+			ran = true;
+			asked = state.args[0];
+			state.result = true;
+		}
+		hxc.HxcPatches.end(state);
+		if(!ran) return silent(); //(a script plays its own)
+
+		var track:funkin.assets.Paths.MusicAssetPathBuilder = Std.downcast(asked, funkin.assets.Paths.MusicAssetPathBuilder);
+		if(track == null || track.toString() == place) return null;
+		var file:String = track.audio().path;
+		if(key == THEME && patchedTheme != null && patchedFile == file) return patchedTheme;
+		var sound:Sound = track.audio().toSound();
+		if(sound != null && key == THEME)
+		{
+			patchedTheme = sound;
+			patchedFile = file;
+			patchedBPM = 0;
+			var data:Dynamic = funkin.audio.FunkinSound.musicMetadata(track);
+			var changes:Array<Dynamic> = (data != null) ? data.timeChanges : null;
+			if(changes != null && changes.length > 0 && changes[0].bpm > 0) patchedBPM = changes[0].bpm;
+		}
+		return sound;
+	}
+
+	/**
+	 * The scripts of the mods were loaded for a menu: its theme may have started before them (the game was just opened), and it's
+	 * changed to the one they put. V-Slice loads its scripts before anything plays.
+	 */
+	public static function followPatches():Void
+	{
+		var music:FlxSound = FlxG.sound.music;
+		if(active() || music == null || !music.playing || theme == null || !hxc.HxcPatches.any) return;
+		var playing:Sound = @:privateAccess music._sound;
+		if(playing != theme) return;
+
+		var sound:Sound = fromPatches(THEME);
+		if(sound == null) return;
+		var volume:Float = music.volume;
+		FlxG.sound.playMusic(sound, volume, true);
+		if(volume < 0.7) FlxG.sound.music.fadeIn(1, volume, 0.7); //(the fade of the other one went with it)
+		states.TitleState.menuMusicBPM = bpm(states.TitleState.titleBPM);
+		Conductor.bpmChangeMap = [];
+		Conductor.bpm = states.TitleState.menuMusicBPM;
+	}
+	#end
+
+	static var theme:Sound = null; //(the menus' theme when nothing took its place)
+
+	/** The menus' theme is about to play as it is: `Paths.music()` tells. */
+	public static function asked(key:String, sound:Sound):Sound
+	{
+		if(key != THEME) return sound;
+		theme = sound;
+		#if HSCRIPT_ALLOWED
+		patchedTheme = null;
+		patchedFile = null;
+		if(patchedBPM > 0)
+		{
+			patchedBPM = 0;
+			states.TitleState.menuMusicBPM = bpm(states.TitleState.titleBPM);
+		}
+		#end
+		return sound;
+	}
+
 	/**
 	 * The file of a music of the menus, `normal` when the option leaves it alone and null when there's none to play.
 	 */
@@ -173,7 +266,7 @@ class MenuMusic
 	 */
 	public static function bpm(normal:Float):Float
 	{
-		if(!active()) return normal;
+		if(!active()) return #if HSCRIPT_ALLOWED (patchedBPM > 0) ? patchedBPM : #end normal;
 		if(ClientPrefs.data.menuMusic == OFF || ClientPrefs.data.menuMusic == DEFAULT) return NORMAL_BPM;
 		#if MODS_ALLOWED
 		refresh();

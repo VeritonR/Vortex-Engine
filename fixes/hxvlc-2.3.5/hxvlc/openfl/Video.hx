@@ -1,5 +1,5 @@
-// VORTEX ENGINE: copy of hxvlc 2.3.5's "hxvlc/openfl/Video.hx" with one fix, see "fixes/README.md": the audio is handed to OpenAL
-// in pieces of a single size (`AL_CHUNK_FRAMES`).
+// VORTEX ENGINE: copy of hxvlc 2.3.5's "hxvlc/openfl/Video.hx" with some changes, see "fixes/README.md": the audio is handed to
+// OpenAL in pieces of a single size (`AL_CHUNK_FRAMES`), and the graphics card turns a video's pictures into RGB (`VideoPlanes`).
 package hxvlc.openfl;
 
 #if openfl
@@ -7,6 +7,8 @@ import haxe.Int64;
 import haxe.io.Bytes;
 import haxe.io.BytesData;
 import haxe.io.Path;
+
+import backend.VideoPlanes; // VORTEX ENGINE
 
 import hxvlc.impl.Instance;
 import hxvlc.impl.Media;
@@ -54,6 +56,7 @@ import lime.media.miniaudio.MAAudioRingBufferConfig;
 @:access(lime.media.AudioBuffer)
 #end
 @:access(openfl.display3D.textures.TextureBase)
+@:access(hxvlc.impl.output.VideoOutput)
 @:access(openfl.display.BitmapData)
 class Video extends Bitmap
 {
@@ -193,6 +196,18 @@ class Video extends Bitmap
 	@:noCompletion
 	private var audioOutput:Null<AudioOutput>;
 
+	// VORTEX ENGINE: draws the pictures that come as they're stored
+	@:noCompletion
+	private var videoPlanes:Null<VideoPlanes>;
+
+	// VORTEX ENGINE: how many videos there are, and if this one already has a picture on the screen (it's see-through until then)
+	public static var alive(default, null):Int = 0;
+
+	public var shown(default, null):Bool = false;
+
+	@:noCompletion
+	private var disposed:Bool = false;
+
 	#if lime_openal
 	#if lime_funkin
 	@:noCompletion
@@ -248,6 +263,8 @@ class Video extends Bitmap
 	public function new(?instance:Instance, smoothing:Bool = true):Void
 	{
 		super(new BitmapData(1, 1, true, 0x000000), NEVER, smoothing);
+
+		alive++; // VORTEX ENGINE
 
 		if (instance == null)
 		{
@@ -542,9 +559,21 @@ class Video extends Bitmap
 	/** Frees the memory that is used to store the Video object. */
 	public function dispose():Void
 	{
+		if (!disposed) // VORTEX ENGINE
+		{
+			disposed = true;
+			alive--;
+		}
+
 		mediaPlayer.destroy();
 
 		bitmapData.dispose();
+
+		if (videoPlanes != null) // VORTEX ENGINE
+		{
+			videoPlanes.dispose();
+			videoPlanes = null;
+		}
 
 		#if lime_openal
 		if (alSource != null)
@@ -771,13 +800,26 @@ class Video extends Bitmap
 	{
 		if (videoOutput != null && videoOutput.framePending.exchange(false))
 		{
-			videoOutput.mutex.acquire();
+			// VORTEX ENGINE: with LibVLC writing the next picture right now, it's shown on the next frame. The game stood still until it was done
+			if (!videoOutput.mutex.tryAcquire())
+			{
+				videoOutput.framePending.store(true);
+				return;
+			}
 
 			if (bitmapData != null && bitmapData.__texture != null && videoOutput.pixels != null)
 			{
 				final videoTexture:Texture = cast(bitmapData.__texture, Texture);
 
-				videoTexture.uploadFromTypedArray(UInt8Array.fromBytes(Bytes.ofData(videoOutput.pixels)));
+				if (videoOutput.planar)
+				{
+					videoPlanes ??= new VideoPlanes();
+					videoPlanes.draw(videoTexture, videoOutput.pixels, videoOutput.width ?? 0, videoOutput.height ?? 0, videoOutput.pitch, videoOutput.lines);
+				}
+				else
+					videoTexture.uploadFromTypedArray(UInt8Array.fromBytes(Bytes.ofData(videoOutput.pixels)));
+
+				shown = true; // VORTEX ENGINE
 
 				__setRenderDirty();
 			}
@@ -821,6 +863,9 @@ class Video extends Bitmap
 					media.addOption(option);
 			}
 
+			for (option in VideoPlanes.mediaOptions()) // VORTEX ENGINE
+				media.addOption(option);
+
 			// I know this looks silly but, for some reason trying to null the instance inside one of the callbacks (for example onEndReached)
 			// crashes the whole thing, so by dispatching the events inside the main thread we bypass this issue, obviously this isnt the best solution
 			// but it is what it is
@@ -849,6 +894,7 @@ class Video extends Bitmap
 		// it isnt the end of the world tho since, even with async rendering, the performance woudnt change,
 		// we aint losing nothing ¯\(ツ)/¯
 		videoOutput = new VideoOutput(mediaPlayer, "RV32", 4);
+		videoOutput.allowPlanar = VideoPlanes.supported(); // VORTEX ENGINE
 		videoOutput.onFormatSetup = (width:Int, height:Int) -> MainLoop.runInMainThread(() -> videoOutput_onSetup(width, height));
 	}
 
@@ -865,6 +911,8 @@ class Video extends Bitmap
 			bitmapData.dispose();
 
 		bitmapData = new BitmapData(0, 0, true, 0);
+
+		shown = false; // VORTEX ENGINE
 
 		bitmapData.rect.setTo(0, 0, width, height);
 

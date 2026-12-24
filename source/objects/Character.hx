@@ -253,6 +253,16 @@ class Character extends FlxSprite
 				FlxG.log.warn('Could not load atlas ${json.image}: $e');
 				trace(e.stack);
 			}
+			if(atlas.anim == null || atlas.anim.symbolDictionary == null || atlas.anim.stageInstance == null)
+			{
+				// (its atlas isn't there: nothing is drawn, like a spritesheet that isn't. Playing an animation of an empty atlas closed the game)
+				trace('The atlas "${json.image}" of the character "$curCharacter" was not found');
+				atlas = FlxDestroyUtil.destroy(atlas);
+				isAnimateAtlas = false;
+			}
+		}
+		if(isAnimateAtlas)
+		{
 			mainAtlas = atlas;
 			loadSheetFrames(json.animations);
 

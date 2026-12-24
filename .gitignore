@@ -4,6 +4,7 @@ APIStuff.hx
 
 ### VS Code
 export/*
+art/vex3d
 source_backup/*
 backup before this  work/*
 .vscode/*

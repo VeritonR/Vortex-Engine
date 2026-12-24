@@ -512,6 +512,19 @@ class HxcParser extends Parser
 				ensure(TSemicolon);
 				return DImport(path, everything, alias);
 
+			case TMeta(_):
+				// (a metadata before something else than a class, `@:merge_add enum Mood`: the library only reads them before classes)
+				push(tk);
+				var meta:Metadata = parseMetadata();
+				if(nextIs('enum') || nextIs('interface') || nextIs('typedef')) return parseModuleDecl();
+				var decl:ModuleDecl = parseModuleDecl();
+				switch(decl)
+				{
+					case DClass(cls): cls.meta = meta;
+					default:
+				}
+				return decl;
+
 			default:
 				push(tk);
 				return super.parseModuleDecl();

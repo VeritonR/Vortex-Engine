@@ -387,7 +387,9 @@ class VSliceConversation extends FlxSpriteGroup
 		var info:Dynamic = data.music;
 		if(info == null || info.asset == null || info.asset == '') return;
 
-		var sound:openfl.media.Sound = findSound('music', info.asset);
+		// (0.9's are the folder of the music, "gameplay/dialogue/conversations/thorns/lunchbox-scary", 0.8's a file of "music/")
+		var track:funkin.assets.Paths.AssetPath = funkin.assets.Paths.music(info.asset).audio();
+		var sound:openfl.media.Sound = track.exists() ? track.toSound() : findSound('music', info.asset);
 		if(sound == null) return;
 
 		var fadeTime:Float = (info.fadeTime != null) ? info.fadeTime : 0;

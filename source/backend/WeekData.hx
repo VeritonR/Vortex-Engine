@@ -22,6 +22,7 @@ typedef WeekFile =
 	// (weeks made out of a V-Slice level: its file and id, for Story Mode to show it like V-Slice does)
 	@:optional var vsliceLevel:Dynamic;
 	@:optional var vsliceLevelId:String;
+	@:optional var vsliceSongLevel:String; //(on the week Freeplay gives each V-Slice song: the id of the level the song is from)
 }
 
 class WeekData {
@@ -47,6 +48,7 @@ class WeekData {
 	 */
 	public var vsliceLevel:Dynamic = null;
 	public var vsliceLevelId:String = null;
+	public var vsliceSongLevel:String = null;
 
 	public var fileName:String;
 

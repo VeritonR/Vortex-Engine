@@ -91,6 +91,15 @@ Half is much faster, a bit softer: they're drawn on every pixel, and they slow p
 			STRING,
 			backend.FilterResolution.CHOICES);
 		addOption(option);
+
+		#if (android && VIDEOS_ALLOWED)
+		var option:Option = new Option('Hardware Videos',
+			"The phone's video chip reads the videos (cutscenes) instead of its processor: less heat and battery.
+Turn it off if a video stays black, has wrong colors or closes the game.",
+			'hardwareVideos',
+			BOOL);
+		addOption(option);
+		#end
 		#end
 
 		super();

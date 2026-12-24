@@ -610,7 +610,7 @@ class OnlineRoomState extends MusicBeatState
 			row.text.setScale(Math.min(0.6, (COLUMN_WIDTH - 110) / Math.max(1, natural)));
 			var iconName:String = songIcons[index];
 			OnlineSkin.inFolder(songFolders[index], function() row.icon.changeIcon(iconName));
-			row.icon.scale.set(0.5, 0.5);
+			row.icon.setMenuScale(0.5);
 			row.icon.updateHitbox();
 			row.icon.centerOffsets(); //(HealthIcon's own offsets are for its place on the health bar)
 			var picked:Bool = (index == mySong);

@@ -69,6 +69,7 @@ import states.TitleState;
 	public var touchUpscroll:Bool = false; //the touch controls' arrows at the top, the notes going up (they're at the bottom otherwise)
 	public var vibrations:String = 'All'; //what the phone vibrates for when V-Slice mods ask: 'Off', 'Notes Only' or 'All' (see funkin.util.HapticUtil)
 	public var computerInterface:Bool = false; //a phone shows songs as a computer does: no touch layout, and V-Slice mods' scripts see a computer (see backend.TouchControls.touchLayout())
+	public var hardwareVideos:Bool = false; //Android: videos are read by the phone's video chip (see backend.VideoPlanes)
 	public var renderResolution:String = '720p'; //phones: the lines of pixels the game is drawn at (see backend.MobileGraphics)
 	public var shaderResolution:String = #if mobile 'Half' #else 'Full' #end; //the size the shaders over a whole camera are drawn at, half by default on phones (see backend.FilterResolution)
 	public var camZooms:Bool = true;
@@ -312,6 +313,7 @@ class ClientPrefs {
 	public static function applyFramerate():Void
 	{
 		var fps = data.unlockedFramerate ? 320 : data.framerate;
+		if(framerateLimit > 0 && fps > framerateLimit) fps = framerateLimit;
 		if(fps > FlxG.drawFramerate)
 		{
 			FlxG.updateFramerate = fps;
@@ -324,6 +326,18 @@ class ClientPrefs {
 		}
 		keepPace();
 	}
+
+	/**
+	 * Holds the game at a lower framerate than the option's for a while (a video that covers the screen has 24 to 60 pictures a second:
+	 * more of them only drain a phone's battery). 0 gives the option's back.
+	 */
+	public static function limitFramerate(limit:Int):Void
+	{
+		if(framerateLimit == limit) return;
+		framerateLimit = limit;
+		if(limit < 1 || FlxG.drawFramerate > limit) applyFramerate();
+	}
+	static var framerateLimit:Int = 0;
 
 	static var pacing:Bool = false;
 

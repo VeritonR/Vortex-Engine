@@ -225,6 +225,44 @@ class VSliceLayout
 	}
 
 	// ------------------------------------------------------------------------------------------
+	// Images named in a data file
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * The image a data file names, which since 0.9 can be told from the folder of the data itself: the "stalker" of
+	 * "gameplay/characters/stalker/stalker.json" is "gameplay/characters/stalker/stalker", and "../shared/x" goes up one folder
+	 * (V-Slice's `Paths.formatRelative()`). As it's written when that's a file, like V-Slice, and when neither is.
+	 *
+	 * @param file 		What the data says, "library:" and all.
+	 * @param folder 	The 0.9 folder of the data ("gameplay/characters/stalker").
+	 * @param atlas 	If it's a texture atlas (a folder with an "Animation.json") instead of a picture.
+	 */
+	public static function relative(file:String, folder:String, atlas:Bool = false):String
+	{
+		var name:String = VSliceConvert.stripLibrary(file);
+		if(name.length < 1 || name.startsWith('#') || imageThere(name, atlas)) return name;
+
+		var rest:String = name;
+		while(rest.startsWith('../'))
+		{
+			rest = rest.substr(3);
+			var up:Int = folder.lastIndexOf('/');
+			folder = (up > -1) ? folder.substr(0, up) : '';
+		}
+		var near:String = (folder.length > 0) ? '$folder/$rest' : rest;
+		return imageThere(near, atlas) ? near : name;
+	}
+
+	static function imageThere(image:String, atlas:Bool):Bool
+	{
+		var path:String = atlas ? Paths.getPath('images/$image/Animation.json', TEXT) : Paths.getPath('images/$image.png', IMAGE);
+		#if sys
+		if(FileSystem.exists(path)) return true;
+		#end
+		return openfl.utils.Assets.exists(path);
+	}
+
+	// ------------------------------------------------------------------------------------------
 	// The base game's files asked for by their 0.9 place
 	// ------------------------------------------------------------------------------------------
 

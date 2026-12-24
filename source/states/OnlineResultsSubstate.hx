@@ -255,7 +255,7 @@ class OnlineResultsSubstate extends MusicBeatSubstate
 		// the character's icon in the corner, the nick beside it
 		var icon:HealthIcon = new HealthIcon((char != null) ? char.healthIcon : 'face', isPlayerSide);
 		icon.autoUpdate = false;
-		icon.scale.set(0.8, 0.8);
+		icon.setMenuScale(0.8);
 		icon.updateHitbox();
 		icon.setPosition(x + 14, y + 8);
 		icon.playAnimation((result > 0) ? 'winning' : ((result < 0) ? 'losing' : 'idle'));

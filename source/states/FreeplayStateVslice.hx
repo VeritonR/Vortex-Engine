@@ -216,7 +216,8 @@ class FreeplayStateVslice extends MusicBeatState
 	/**
 	 * V-Slice's menu to pick the instrumental of a song (`funkin.ui.freeplay.CapsuleOptionsMenu`), when a script opens one here.
 	 */
-	public var instSelectMenu:Null<flixel.FlxBasic> = null;
+	public var instSelectMenu:Null<funkin.ui.freeplay.CapsuleOptionsMenu> = null;
+	var instMenuOpened:Bool = false; //(on this frame, whose ENTER was for the song)
 
 	/**
 	 * Takes away the menu of instrumentals (V-Slice's, the menu calls it once it closed).
@@ -226,6 +227,18 @@ class FreeplayStateVslice extends MusicBeatState
 		if(instSelectMenu == null) return;
 		remove(instSelectMenu);
 		instSelectMenu = null;
+		if(uiState == Interacting) uiState = Idle;
+	}
+
+	// The instrumentals to pick from for a song, V-Slice's: none for most songs
+	function openInstrumentalList(cap:FreeplayCapsule, ids:Array<String>):Void
+	{
+		uiState = Interacting;
+		instSelectMenu = new funkin.ui.freeplay.CapsuleOptionsMenu(this, cap.targetPos.x + 175, cap.targetPos.y + 115, ids);
+		instSelectMenu.onConfirm = (id:String) -> playCapsule(cap, id);
+		instSelectMenu.setBusy(true);
+		instMenuOpened = true;
+		add(instSelectMenu);
 	}
 
 	// The song that was started from here, to know if its rank got better when coming back
@@ -676,7 +689,7 @@ class FreeplayStateVslice extends MusicBeatState
 				for (capsule in capsules)
 				{
 					capsule.setPosition(FlxG.width, 0);
-					capsule.initJumpIn(force);
+					capsule.initJumpIn(0, force);
 				}
 			}
 			return;
@@ -727,7 +740,7 @@ class FreeplayStateVslice extends MusicBeatState
 			else
 			{
 				capsule.setPosition(FlxG.width, position.y + 10);
-				capsule.initJumpIn(force);
+				capsule.initJumpIn(0, force);
 			}
 		}
 
@@ -899,6 +912,39 @@ class FreeplayStateVslice extends MusicBeatState
 		return scriptCapsules;
 	}
 
+	// On V-Slice the capsules' group is the list: a script puts the songs in another order by moving their capsules on it
+	function followScriptOrder():Bool
+	{
+		if(scriptCapsules == null) return false;
+		var list:Array<FreeplayCapsule> = scriptCapsules.members;
+		var same:Bool = (list.length == filteredSongs.length);
+		if(same) for (index => cap in list)
+			if(cap == null || cap.songIndex != index)
+			{
+				same = false;
+				break;
+			}
+		if(same) return false;
+
+		list = [for (cap in list) if(cap != null) cap];
+		if(list.length < 1) return false;
+		scriptCapsules.members.resize(0);
+		for (cap in list) scriptCapsules.members.push(cap);
+
+		var shown:Array<FreeplayCapsule> = [for (cap in capsules) cap];
+		capsules.clear();
+		pendingCapsules = [];
+		filteredSongs = [];
+		for (index => cap in list)
+		{
+			cap.songIndex = index;
+			filteredSongs.push(cap.song);
+			if(shown.remove(cap)) capsules.set(index, cap);
+		}
+		for (cap in shown) renderedCapsules.remove(cap, true); //(taken off the list)
+		return true;
+	}
+
 	function detachScriptCapsules():FlxTypedGroup<FreeplayCapsule>
 	{
 		var previous = scriptCapsules;
@@ -986,6 +1032,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function changeSelection(change:Int = 0):Void
 	{
+		followScriptOrder();
 		var prevSelected:Int = curSelected;
 		var total:Int = filteredSongs.length;
 
@@ -2026,6 +2073,9 @@ class FreeplayStateVslice extends MusicBeatState
 			charSelectHint.alpha = FlxMath.lerp(0.3, 0.9, (Math.sin(hintTimer) + 1) / 2);
 		}
 
+		if(followScriptOrder()) changeSelection();
+		if(instMenuOpened && instSelectMenu != null) instSelectMenu.setBusy(false);
+		instMenuOpened = false;
 		if(player.playingMusic) handlePlayerInputs();
 		else if(uiState == Idle) handleInputs(elapsed);
 
@@ -2248,6 +2298,24 @@ class FreeplayStateVslice extends MusicBeatState
 	function openCapsule(cap:FreeplayCapsule):Void
 	{
 		if(cap != currentCapsule || uiState == Exiting) return;
+		#if (MODS_ALLOWED && !mobile) //(not on phones, like on V-Slice)
+		var listed:FreeplaySong = cap.freeplayData;
+		if(cap.songIndex != 0 && listed != null && listed.vslice != null)
+		{
+			listed.refresh(currentDifficulty);
+			var ids:Array<String> = backend.PolymodCompat.getInstrumentals(listed.folder, listed.vslice, listed.variation);
+			if(ids.length > 1)
+			{
+				openInstrumentalList(cap, ids);
+				return;
+			}
+		}
+		#end
+		playCapsule(cap);
+	}
+
+	function playCapsule(cap:FreeplayCapsule, ?instrumental:String):Void
+	{
 		if(cap.songIndex == 0)
 		{
 			// Mods can temporarily clear freeplayData to exclude locked songs.
@@ -2280,6 +2348,7 @@ class FreeplayStateVslice extends MusicBeatState
 			Song.loadFromJson(Highscore.formatSong(songLowercase, difficulty), songLowercase);
 			if(PlayState.SONG == null) throw 'Missing file: $songLowercase/' + Highscore.formatSong(songLowercase, difficulty) + '.json';
 
+			#if MODS_ALLOWED if(instrumental != null) backend.PolymodCompat.setInstrumental(PlayState.SONG, instrumental); #end
 			PlayState.isStoryMode = false;
 			PlayState.storyDifficulty = difficulty;
 			trace('CURRENT WEEK: ' + WeekData.getWeekFileName());
@@ -2293,6 +2362,7 @@ class FreeplayStateVslice extends MusicBeatState
 			else errorStr += '\n\n' + e.stack;
 
 			showError('ERROR WHILE LOADING CHART:\n$errorStr');
+			cleanupInstSelectMenu();
 			return;
 		}
 

@@ -286,6 +286,9 @@ class BuildVSliceBase
 				addSize('fonts', Tools.fileSize(src));
 			}
 
+		// The bars of the pixel speaker's screen: V-Slice's own code loads them (`ABotVis`), no script or data names them
+		for (ext in ['png', 'xml']) add('shared', 'images/characters/abotPixel/aBotVizPixel.$ext', 'characters');
+
 		// V-Slice's own menu pieces, loose at the top of its images (its options' checkbox, the back and pause buttons): mods' menus
 		// load them by name, like VS Fliqpy's options, whose checkboxes were always ticked without the art of an unticked one.
 		// Not the note sheets: notes come from the note styles

@@ -389,9 +389,8 @@ class StickerTransition
 	{
 		if(entry == null) return null;
 
-		var key:String = Std.string(entry);
-		var colon:Int = key.indexOf(':');
-		if(colon > -1) key = key.substr(colon + 1);
+		// (since 0.9 it can be told from the folder of the packs)
+		var key:String = VSliceLayout.relative(Std.string(entry), 'ui/loading/stickers/stickerpacks');
 
 		var path:String = Paths.getPath('images/$key.png', IMAGE);
 		#if sys

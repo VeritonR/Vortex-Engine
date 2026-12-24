@@ -231,9 +231,19 @@ class Song extends funkin.modding.ScriptedBase
 		var data = songData();
 		if(data != null)
 			for (variation in data.variations)
-				if(variation.metadata != null) found.set((variation.id != null) ? variation.id : 'default', variation.metadata);
+				if(variation.metadata != null) found.set((variation.id != null) ? variation.id : 'default', withVariations(variation.metadata));
 		#end
 		return found;
+	}
+
+	// (a file with no list of variations has an empty one for the scripts. On a copy: the file's own is what the editors save)
+	static function withVariations(metadata:Dynamic):Dynamic
+	{
+		if(metadata.playData == null || metadata.playData.songVariations != null) return metadata;
+		metadata = Reflect.copy(metadata);
+		metadata.playData = Reflect.copy(metadata.playData);
+		metadata.playData.songVariations = [];
+		return metadata;
 	}
 
 	public var _data(get, never):Dynamic;
@@ -485,7 +495,7 @@ class Song extends funkin.modding.ScriptedBase
 				var play:Dynamic = metadata.playData;
 				if(play.stage != null) difficulty.stage = play.stage;
 				if(play.noteStyle != null) difficulty.noteStyle = play.noteStyle;
-				difficulty.characters = play.characters;
+				difficulty.characters = SongDifficulty.readCharacters(play.characters);
 				difficulty.album = play.album;
 				difficulty.stickerPack = play.stickerPack;
 				difficulty.loadingScreen = play.loadingScreen;
@@ -725,6 +735,20 @@ class SongDifficulty
 
 	public function buildOpponentVoiceList():Array<openfl.media.Sound>
 		return sideVoices(false);
+
+	/**
+	 * The characters of a song's metadata with V-Slice's values for what it doesn't have (`SongCharacterData`): a song without a
+	 * girlfriend has "" there, not null, which scripts use as it is (as the key of a map, `[girlfriend => ...]`).
+	 */
+	public static function readCharacters(data:Dynamic):Dynamic
+	{
+		if(data == null) return null;
+		var full:Dynamic = Reflect.copy(data);
+		for (name in ['player', 'girlfriend', 'opponent', 'instrumental'])
+			if(Reflect.field(full, name) == null) Reflect.setField(full, name, '');
+		if(full.altInstrumentals == null) full.altInstrumentals = [];
+		return full;
+	}
 
 	// V-Slice's: the metadata's list of voices if all of them are there, otherwise the character's ("Voices-bf-car-erect", then
 	// "Voices-bf-erect" taking the last part of its name off, and the same without the variation)
