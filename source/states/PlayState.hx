@@ -3082,8 +3082,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			#if VIDEOS_ALLOWED
 			for (video in eventVideosPlaying) video.pause();
 			#end
-			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = false);
-			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = false);
+			// (the ones left on a V-Slice song's game over are what its scripts started when the player died, see `doDeathCheck()`)
+			if(!Std.isOfType(SubState, GameOverSubstate) || SONG == null || SONG.vslice == null)
+			{
+				FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = false);
+				FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = false);
+			}
 		}
 
 		super.openSubState(SubState);
@@ -4406,6 +4410,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (simulation != null) return false;
 		if (((skipHealthCheck && instakillOnMiss) || health <= 0) && !practiceMode && !isDead && gameOverTimer == null)
 		{
+			// (V-Slice stops nothing when the player dies: what its scripts start right then, a timer that takes a shader off who died, goes on)
+			var vsliceSong:Bool = (SONG != null && SONG.vslice != null);
+			var oldTimers:Array<FlxTimer> = vsliceSong ? @:privateAccess FlxTimer.globalManager._timers.copy() : null;
+			var oldTweens:Array<FlxTween> = vsliceSong ? @:privateAccess FlxTween.globalManager._tweens.copy() : null;
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
 			if(ret != LuaUtils.Function_Stop)
 			{
@@ -4443,13 +4451,23 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 				persistentUpdate = false;
 				persistentDraw = false;
-				FlxTimer.globalManager.clear();
-				FlxTween.globalManager.clear();
+				if(vsliceSong)
+				{
+					for (timer in oldTimers) @:privateAccess FlxTimer.globalManager.remove(timer);
+					for (tween in oldTweens)
+						@:privateAccess if(FlxTween.globalManager._tweens.contains(tween)) FlxTween.globalManager.remove(tween);
+				}
+				else
+				{
+					FlxTimer.globalManager.clear();
+					FlxTween.globalManager.clear();
+				}
 				FlxG.camera.filters = [];
 
-				if(GameOverSubstate.deathDelay > 0)
+				var deathDelay:Float = (GameOverSubstate.deathDelay > 0) ? GameOverSubstate.deathDelay : GameOverSubstate.vsliceDelay(boyfriend);
+				if(deathDelay > 0)
 				{
-					gameOverTimer = new FlxTimer().start(GameOverSubstate.deathDelay, function(_)
+					gameOverTimer = new FlxTimer().start(deathDelay, function(_)
 					{
 						vocals.stop();
 						opponentVocals.stop();

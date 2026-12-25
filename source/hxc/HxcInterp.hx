@@ -1,6 +1,7 @@
 package hxc;
 
 #if HSCRIPT_ALLOWED
+import funkin.play.notes.Strumline;
 import crowplexus.hscript.Expr;
 import crowplexus.hscript.Interp;
 import crowplexus.hscript.Tools;
@@ -471,14 +472,21 @@ class HxcInterp extends FlowInterp
 				#if hscriptPos curExpr = e; #end
 				return resolve(id);
 
+			// `{x: strumline.x + 50}`, where a tween takes it (see `strumlineSum()`)
+			case EObject(fields) if(ClientPrefs.data.middleScroll):
+				var object:Dynamic = {};
+				for (field in fields)
+					set(object, field.name, (field.name == 'x') ? strumlineSum(field.e) : expr(field.e));
+				return object;
+
 			// Keep short-circuiting and the same dynamic comparisons as Iris,
 			// without looking up and calling an operator closure for each item.
 			case EBinop(op, left, right):
 				#if hscriptPos curExpr = e; #end
 				switch(op)
 				{
-					case '==': return expr(left) == expr(right);
-					case '!=': return expr(left) != expr(right);
+					case '==': return ClientPrefs.data.middleScroll ? sameWithMiddlescroll(left, right) : expr(left) == expr(right);
+					case '!=': return ClientPrefs.data.middleScroll ? !sameWithMiddlescroll(left, right) : expr(left) != expr(right);
 					case '&&': return expr(left) == true && expr(right) == true;
 					case '||': return expr(left) == true || expr(right) == true;
 					default:
@@ -778,9 +786,54 @@ class HxcInterp extends FlowInterp
 				var value:Dynamic = expr(e2);
 				scope.set(id, value);
 				return value;
+			case EField(inner, 'x', _) if(ClientPrefs.data.middleScroll):
+				var object:Dynamic = expr(inner);
+				if(object != null) return set(object, 'x', Std.isOfType(object, Strumline) ? strumlineSum(e2) : expr(e2));
 			default:
 		}
 		return super.assign(e1, e2);
+	}
+
+	// With Middlescroll the sums a script does to move a strumline are V-Slice's, with the places it has there (see Strumline.vsliceX)
+	function strumlineSum(e:Expr):Dynamic
+	{
+		var before:Bool = Strumline.scriptSum;
+		Strumline.scriptSum = true;
+		try
+		{
+			var value:Dynamic = expr(e);
+			Strumline.scriptSum = before;
+			return value;
+		}
+		catch(error:Dynamic)
+		{
+			Strumline.scriptSum = before;
+			throw error;
+		}
+	}
+
+	// (`if(strumline.x == whereIPutIt)`: where it is on the screen or where the script put it)
+	function sameWithMiddlescroll(left:Expr, right:Expr):Bool
+	{
+		var first:Dynamic = expr(left);
+		var second:Dynamic = expr(right);
+		if(first == second) return true;
+		var asked:Null<Float> = askedPlace(left);
+		if(asked != null) return asked == second;
+		asked = askedPlace(right);
+		return asked != null && asked == first;
+	}
+
+	function askedPlace(e:Expr):Null<Float>
+	{
+		switch(Tools.expr(e))
+		{
+			case EField(inner, 'x', _):
+				var line:Strumline = Std.downcast(expr(inner), Strumline);
+				return (line != null && line.usesMiddlescroll) ? line.vsliceX : null;
+			default:
+		}
+		return null;
 	}
 
 	override function evalAssignOp(op:String, fop:Dynamic->Dynamic->Dynamic, e1:Expr, e2:Expr):Dynamic
@@ -791,6 +844,19 @@ class HxcInterp extends FlowInterp
 				var value:Dynamic = fop(expr(e1), expr(e2));
 				scope.set(id, value);
 				return value;
+			case EField(inner, 'x', _) if(ClientPrefs.data.middleScroll):
+				var object:Dynamic = expr(inner);
+				var line:Strumline = Std.downcast(object, Strumline);
+				if(line != null && line.usesMiddlescroll)
+				{
+					Strumline.readInSum = false;
+					var change:Dynamic = strumlineSum(e2);
+					var place:Float = fop(line.vsliceX, change);
+					// (a sum without the strumline's own place in it can come from where its receptors are on the screen)
+					if(!Strumline.readInSum) place = line.vsliceMoved(place - line.vsliceX);
+					return set(line, 'x', place);
+				}
+				if(object != null) return set(object, 'x', fop(get(object, 'x'), expr(e2)));
 			default:
 		}
 		return super.evalAssignOp(op, fop, e1, e2);

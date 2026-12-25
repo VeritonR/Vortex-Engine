@@ -51,6 +51,8 @@ class Strumline
 	{
 		releaseDisplay();
 		placeX = placeY = null;
+		askedX = middleHome = null;
+		middleShift = 0;
 		@:bypassAccessor isPlayer = player;
 		detached = false;
 		_noteData = null;
@@ -603,6 +605,11 @@ class Strumline
 	var placeX:Null<Float> = null;
 	function get_x():Float
 	{
+		if(scriptSum && usesMiddlescroll)
+		{
+			readInSum = true;
+			return vsliceX;
+		}
 		touchPlace();
 		if(placeX == null) placeX = averagePlace(true);
 		return (placeX != null) ? placeX : 0;
@@ -640,53 +647,134 @@ class Strumline
 		}
 	}
 
-	// Middlescroll is the engine's, V-Slice has none: its mods' scripts put the strumlines where they go on V-Slice, which for the
-	// strumline's own starting place means where middlescroll has it (the player's in the middle, the other one at the sides).
-	// The side that isn't played has its receptors split in two there, which only stays that way close to its place: one taken
-	// somewhere else (the sides swapped) has them next to each other, like on V-Slice, instead of half of them under the other side's.
+	/*
+	 * Middlescroll is the engine's, V-Slice has none: its mods' scripts expect the player's receptors on the right (688) and the other
+	 * side's on the left (48), and work out from there where they take them. What the option already moved isn't moved again:
+	 * - A script's sums with the place (`line.x = line.x * 2 - 1240`, `line.x -= 320`, `{x: line.x + 50}`) are done with V-Slice's numbers
+	 *   (`vsliceX`), see HxcInterp. Reading it for anything else (a sprite next to the receptors) gives where they really are.
+	 * - Taken to any of the usual places (the right, the middle, the left), or between them, the played side stays in the middle and the
+	 *   other one at the sides. The small movements (a shake) are kept, and what leaves the screen on V-Slice leaves it here.
+	 */
+	public static var scriptSum:Bool = false; //a script is working out where a strumline goes
+	public static var readInSum:Bool = false; //and read the place of one for that
+	static inline final FINE:Float = 40; //how far from an usual place a movement is a small one
+
+	public var usesMiddlescroll(get, never):Bool;
+	function get_usesMiddlescroll():Bool return ClientPrefs.data.middleScroll && display == null && strums.length > 0 && game != null;
+
+	/**
+	 * Where the strumline is for V-Slice's scripts: where it'd be without Middlescroll.
+	 */
+	public var vsliceX(get, never):Float;
+	function get_vsliceX():Float return !usesMiddlescroll ? x : ((askedX != null) ? askedX : vsliceStart());
+
+	var askedX:Null<Float> = null; //the last place a script asked for, in V-Slice's numbers
 	var middleHome:Null<Float> = null;
-	var middleOffsets:Array<Float> = null;
-	var middleGathered:Bool = false;
+	var middleShift:Float = 0; //how far from its place of Middlescroll it is
+	var middleTween:flixel.tweens.misc.VarTween = null;
+	var middleTweenFrom:Float = 0;
+
+	inline function playedSide():Bool return isPlayer != game.playAsOpponent;
+	function vsliceStart():Float return (playedSide() ? FlxG.width / 2 : 0) + funkin.util.Constants.STRUMLINE_X_OFFSET;
+
+	/**
+	 * A script's `line.x += change` with Middlescroll: the place it asks for, in V-Slice's numbers. One that measured where a receptor is on
+	 * the screen to take it to the usual place asks for no movement: it's in its place already (keeping the script's fine adjustment).
+	 */
+	public function vsliceMoved(change:Float):Float
+	{
+		if(Math.abs(change) > NOTE_SPACING)
+		{
+			var side:Float = playedSide() ? FlxG.width / 2 : 0;
+			var classicStart:Float = side + states.PlayState.STRUM_X + objects.StrumNote.COLUMN_OFFSET + backend.ExtraKeys.sideShift();
+			var fromClassic:Float = x + change - classicStart;
+			var fromVSlice:Float = x + change - vsliceStart();
+			var offset:Float = Math.abs(fromClassic) < Math.abs(fromVSlice) ? fromClassic : fromVSlice;
+			if(Math.abs(offset) < NOTE_SPACING / 2) return vsliceStart() + offset;
+		}
+		return vsliceX + change;
+	}
+
+	// How far from its place of Middlescroll a strumline goes when a script takes it to that place of V-Slice
+	function middleShiftFor(place:Float):Float
+	{
+		if(Math.abs(place - middleHome) < 0.5) return 0; //(where it is, read before by a script to put it back later)
+
+		var left:Float = funkin.util.Constants.STRUMLINE_X_OFFSET;
+		var right:Float = FlxG.width / 2 + left;
+		var size:Float = KEY_COUNT * NOTE_SPACING;
+		if(place > right + FINE)
+		{
+			if(place >= FlxG.width) return place - middleHome;
+			return FINE + (place - right - FINE) * (FlxG.width - middleHome - FINE) / (FlxG.width - right - FINE);
+		}
+		if(place < left - FINE)
+		{
+			if(place <= -size) return place - middleHome;
+			return -FINE + (place - left + FINE) * (middleHome + size - FINE) / (left + size - FINE);
+		}
+
+		var nearest:Float = place - left;
+		for (usual in [(FlxG.width - size) / 2, right])
+			if(Math.abs(place - usual) < Math.abs(nearest)) nearest = place - usual;
+		if(Math.abs(nearest) <= FINE) return nearest;
+		var rest:Float = Math.max(0, FINE * 2 - Math.abs(nearest)); //(no jump when it goes on)
+		return (nearest < 0) ? -rest : rest;
+	}
+
+	// The tween that is moving the strumline there, if it's one: it goes straight from where it is to where it ends
+	function tweenTo(place:Float):flixel.tweens.misc.VarTween
+	{
+		@:privateAccess for (tween in FlxTween.globalManager._tweens)
+		{
+			var moving:flixel.tweens.misc.VarTween = Std.downcast(tween, flixel.tweens.misc.VarTween);
+			if(moving == null || !moving.active || moving._object != this || moving._propertyInfos == null) continue;
+			for (info in moving._propertyInfos)
+				if(info.object == this && info.field == 'x' && Math.abs(info.startValue + info.range * moving.scale - place) < 0.01) return moving;
+		}
+		return null;
+	}
 
 	function placeMiddlescroll(value:Float):Bool
 	{
-		if(!ClientPrefs.data.middleScroll || strums.length < 1 || game == null) return false;
+		if(!usesMiddlescroll) return false;
+		if(middleHome == null) middleHome = x;
 
-		if(middleHome == null)
+		var shift:Float;
+		var tween:flixel.tweens.misc.VarTween = tweenTo(value);
+		if(tween != null)
 		{
-			middleHome = x;
-			middleOffsets = [for (strum in strums) (strum != null) ? strum.x - middleHome : 0];
+			if(tween != middleTween) middleTweenFrom = middleShift;
+			var end:Float = value;
+			@:privateAccess for (info in tween._propertyInfos)
+				if(info.field == 'x') end = info.startValue + info.range;
+			shift = middleTweenFrom + (middleShiftFor(end) - middleTweenFrom) * tween.scale;
 		}
+		else shift = middleShiftFor(value);
+		middleTween = tween;
 
-		var played:Bool = (isPlayer != game.playAsOpponent);
-		var side:Float = played ? FlxG.width / 2 : 0;
-		var vsliceStart:Float = side + funkin.util.Constants.STRUMLINE_X_OFFSET;
-		// A script can align its first visible frame to the classic Psych layout by moving
-		// the line by (target - frameLeft). The resulting origin differs from V-Slice's
-		// by the frame padding. Translate the reset, keeping the script's fine adjustment.
-		var classicStart:Float = side + states.PlayState.STRUM_X + objects.StrumNote.COLUMN_OFFSET + backend.ExtraKeys.sideShift();
-		var fromClassic:Float = value - classicStart;
-		var fromVSlice:Float = value - vsliceStart;
-		var offset:Float = Math.abs(fromClassic) < Math.abs(fromVSlice) ? fromClassic : fromVSlice;
-		if(Math.abs(offset) < 0.5 || (Math.abs(value - x) > NOTE_SPACING && Math.abs(offset) < NOTE_SPACING / 2))
-			value = middleHome + offset;
-
-		var split:Bool = !played && Math.abs(value - middleHome) < NOTE_SPACING;
-		var gathered:Bool = !played && !split;
+		// (moved by the difference: the gaps a script made between the receptors stay)
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;
-			var before:Float = strum.x;
-			// Translating the group also translates any gaps the script made between receptors.
-			if(gathered == middleGathered) strum.x += value - x;
-			else if(split) strum.x = value + ((index < middleOffsets.length) ? middleOffsets[index] : index * NOTE_SPACING);
-			else strum.x = value + MIDDLE_X + index * NOTE_SPACING - strum.width / 2;
-			strum.moveHome(strum.x - before, 0);
+			var change:Float = laneShift(index, shift) - laneShift(index, middleShift);
+			strum.x += change;
+			strum.moveHome(change, 0);
 		}
-		middleGathered = gathered;
-		movePartsX(value - x);
-		placeX = value;
+		movePartsX(shift - middleShift);
+		middleShift = shift;
+		askedX = value;
+		placeX = middleHome + shift;
 		return true;
+	}
+
+	// The side that isn't played is split in two, at both sides of the played one: when it goes away each half leaves by its own side
+	function laneShift(index:Int, shift:Float):Float
+	{
+		if(playedSide() || Math.abs(shift) <= FINE) return shift;
+		var secondHalf:Bool = index >= strums.length / 2;
+		if(secondHalf == (shift > 0)) return shift;
+		return (shift > 0 ? FINE * 2 : -FINE * 2) - shift;
 	}
 
 	// Some scripts swap the two sides by copying each receptor's saved position.
@@ -1515,7 +1603,7 @@ class Strumline
 
 		var group:objects.StrumGroup = Std.downcast(strumlineNotes, objects.StrumGroup);
 		if(group == null) return;
-		var splitLanes:Bool = display == null && game != null && ClientPrefs.data.middleScroll && isPlayer == game.playAsOpponent && !middleGathered;
+		var splitLanes:Bool = display == null && game != null && ClientPrefs.data.middleScroll && isPlayer == game.playAsOpponent;
 		for (index => strum in strums)
 		{
 			if(strum == null) continue;

@@ -250,6 +250,11 @@ class GameOverSubState
 	{
 		var bf:Character = real.boyfriend;
 		if(bf == null || real.camFollow == null) return;
+		if(real.vsliceDeath)
+		{
+			real.lookAtVSliceDeath();
+			return;
+		}
 		var middle = bf.getGraphicMidpoint();
 		real.camFollow.setPosition(middle.x + bf.cameraPosition[0], middle.y + bf.cameraPosition[1]);
 		middle.put();
@@ -257,8 +262,8 @@ class GameOverSubState
 	}
 
 	/**
-	 * The zoom the camera goes to, little by little (V-Slice's: its stage's zoom times the character's death zoom). Null until a script
-	 * sets it: the engine's game over keeps the song's zoom.
+	 * The zoom the camera goes to, little by little (V-Slice's: its stage's zoom times the character's death zoom). With a character
+	 * that isn't V-Slice's it's null until a script sets it: the engine's game over keeps the song's zoom.
 	 */
 	public var targetCameraZoom(get, set):Float;
 	function get_targetCameraZoom():Float return (real.targetCameraZoom != null) ? real.targetCameraZoom : FlxG.camera.zoom;

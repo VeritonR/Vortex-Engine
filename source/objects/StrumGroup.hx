@@ -145,7 +145,7 @@ class StrumGroup extends FlxTypedGroup<StrumNote>
 		var drawn:FlxTypedGroup<StrumNote> = (game != null) ? game.strumLineNotes : null;
 		if(strum == null || members.contains(strum) || drawn == this || !Std.isOfType(strum, funkin.play.notes.StrumlineNote)) return super.add(strum);
 
-		strum.x += x;
+		strum.x += x + splitLane(game, strum);
 		strum.y += y;
 
 		if(drawn != null && !drawn.members.contains(strum))
@@ -161,9 +161,22 @@ class StrumGroup extends FlxTypedGroup<StrumNote>
 		#if HSCRIPT_ALLOWED
 		var game:states.PlayState = states.PlayState.instance;
 		if(backend.VSliceScripts.active && strum != null && game != null && game.strumLineNotes != null && game.strumLineNotes != this && members.contains(strum))
+		{
+			if(ClientPrefs.data.middleScroll) get_x(); //(worked out from all of them, before one is missing)
 			game.strumLineNotes.remove(strum, splice);
+		}
 		#end
 		return super.remove(strum, splice);
+	}
+
+	// Middlescroll splits the receptors of the side that isn't played in two (see PlayState.generateStaticArrows()): the ones a script puts
+	// in their place, next to each other for V-Slice, were all under the played side's
+	function splitLane(game:states.PlayState, strum:StrumNote):Float
+	{
+		if(!ClientPrefs.data.middleScroll || game == null || this != game.otherStrums || game.totalColumns != 4 || @:privateAccess game.middleSpread
+			|| backend.TouchControls.touchLayout()) return 0;
+		var half:Float = (FlxG.width / 2 + 25) / 2;
+		return (@:privateAccess strum.noteData < 2) ? -half : half;
 	}
 
 	// The place of the strumline this group is the receptors of, the corner of its first receptor for a group that isn't one

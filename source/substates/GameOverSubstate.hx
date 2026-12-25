@@ -180,21 +180,26 @@ class GameOverSubstate extends MusicBeatSubstate
 		fakingOut = !opponentDeath && !fadingDeath && boyfriend.hasAnimation('fakeoutDeath') && FlxG.random.bool(fakeoutChance);
 		funkin.play.GameOverSubState.findSounds();
 		if(!fakingOut) FlxG.sound.play(deathSound());
-		FlxG.camera.scroll.set();
+		vsliceDeath = !opponentDeath && isVSliceDeath(boyfriend);
+		if(!vsliceDeath) FlxG.camera.scroll.set(); //(V-Slice's die where they are, and the camera goes on from where it was)
 		FlxG.camera.target = null;
 
 		// (made before the death animation, like on V-Slice: a character's script moves it when that one starts, QT Rewired's
 		// Boyfriend on his saw death. What it moved it by is kept)
 		camFollow = new FlxObject(0, 0, 1, 1);
+		if(vsliceDeath) lookAtVSliceDeath();
 		if(fadingDeath) startOpponentDeath();
 		else if(fakingOut) boyfriend.playAnim('fakeoutDeath', true);
 		else boyfriend.playAnim(deathAnimation('firstDeath'));
 
-		var movedX:Float = camFollow.x;
-		var movedY:Float = camFollow.y;
-		camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0] + movedX, boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1] + movedY);
-		FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
-		FlxG.camera.follow(camFollow, LOCKON, 0.01);
+		if(!vsliceDeath)
+		{
+			var movedX:Float = camFollow.x;
+			var movedY:Float = camFollow.y;
+			camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0] + movedX, boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1] + movedY);
+			FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
+			FlxG.camera.follow(camFollow, LOCKON, 0.01);
+		}
 		if(fadingDeath)
 		{
 			// (on it at once: it's gone in a moment)
@@ -256,8 +261,75 @@ class GameOverSubstate extends MusicBeatSubstate
 		super.create();
 	}
 
+	// If who died is a V-Slice character with its own death animations: its file says where the camera looks at and how close
+	var vsliceDeath:Bool = false;
+
+	static function isVSliceDeath(character:Character):Bool
+	{
+		var game:PlayState = PlayState.instance;
+		return character != null && game != null && character == game.boyfriend && character.isVSlice && !character.missingCharacter;
+	}
+
+	// What a V-Slice character says about its death ("death" on its file), through its script when it has its own version of the function
+	static function deathValue(character:Character, name:String, getter:String):Dynamic
+	{
+		#if HSCRIPT_ALLOWED
+		var script:hxc.HxcInstance = hxc.HxcRuntime.getInstance(character);
+		if(script != null && script.hasOwn(getter)) return script.call(getter);
+		var data:Dynamic = hxc.HxcRuntime.readMember(character, '_data');
+		return (data != null && data.death != null) ? Reflect.field(data.death, name) : null;
+		#else
+		return null;
+		#end
+	}
+
 	/**
-	 * The zoom the camera goes to little by little, set by V-Slice scripts (see `funkin.play.GameOverSubState.targetCameraZoom`).
+	 * The seconds a V-Slice character asks for between losing and the game over ("preTransitionDelay"), 0 for the others.
+	 */
+	public static function vsliceDelay(character:Character):Float
+	{
+		var delay:Float = 0;
+		if(!isVSliceDeath(character) || !character.hasAnimation('firstDeath')) return delay;
+		var asked:Dynamic = deathValue(character, 'preTransitionDelay', 'getDeathPreTransitionDelay');
+		if(Std.isOfType(asked, Float)) delay = asked;
+		return delay;
+	}
+
+	/**
+	 * V-Slice's `setCameraTarget()`: the camera goes to the middle of the character, without its offsets nor the stage's, moved by the
+	 * ones of its death, and to the stage's zoom times the death's.
+	 */
+	public function lookAtVSliceDeath():Void
+	{
+		var game:PlayState = PlayState.instance;
+		var focus:FlxPoint = boyfriend.cameraFocusPoint;
+		var x:Float = focus.x + (boyfriend.isPlayer ? boyfriend.cameraPosition[0] : -boyfriend.cameraPosition[0]) - (game.boyfriendCameraOffset[0] - 100);
+		var y:Float = focus.y - boyfriend.cameraPosition[1] - (game.boyfriendCameraOffset[1] - 100);
+
+		var offsets:Dynamic = deathValue(boyfriend, 'cameraOffsets', 'getDeathCameraOffsets');
+		if(Std.isOfType(offsets, Array) && offsets.length > 1)
+		{
+			x += offsets[0];
+			y += offsets[1];
+		}
+		camFollow.setPosition(x, y);
+		FlxG.camera.follow(camFollow, LOCKON, funkin.util.Constants.DEFAULT_CAMERA_FOLLOW_RATE / 2);
+
+		// (a Float of its own: next to a whole number the compiler makes it one, and 0.8 was 0)
+		var zoom:Float = 1;
+		var asked:Dynamic = deathValue(boyfriend, 'cameraZoom', 'getDeathCameraZoom');
+		if(Std.isOfType(asked, Float)) zoom = asked;
+		var stageZoom:Float = game.defaultCamZoom;
+		#if HSCRIPT_ALLOWED
+		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(facade != null && backend.VSliceScripts.active) stageZoom = facade.stageZoom;
+		#end
+		targetCameraZoom = stageZoom * zoom;
+	}
+
+	/**
+	 * The zoom the camera goes to little by little: a V-Slice character's, or what a V-Slice script set (see
+	 * `funkin.play.GameOverSubState.targetCameraZoom`).
 	 */
 	public var targetCameraZoom:Null<Float> = null;
 
@@ -265,7 +337,7 @@ class GameOverSubstate extends MusicBeatSubstate
 	{
 		super.update(elapsed);
 		// (V-Slice's: half a second to get most of the way there)
-		if(targetCameraZoom != null) FlxG.camera.zoom = flixel.math.FlxMath.lerp(targetCameraZoom, FlxG.camera.zoom, Math.exp(-elapsed * 6));
+		if(targetCameraZoom != null) FlxG.camera.zoom = funkin.util.MathUtil.smoothLerpPrecision(FlxG.camera.zoom, targetCameraZoom, elapsed, 0.5);
 
 		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
 

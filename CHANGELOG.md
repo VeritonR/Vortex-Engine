@@ -58,6 +58,9 @@
 - Songs on a base game stage can reach its things by the names V-Slice gives them (`getNamedProp('evilTree')`).
 - The camera stays where a song's opening scene left it during the countdown. It went to who sings first when the chart starts with a camera event.
 - A mod's mix of a song from another mod only shows up on Freeplay when that other mod is installed, like on V-Slice.
+- **Touch controls (Arrows):** the arrows' touch areas are V-Slice's: one finger between two arrows presses both, and touching below the arrows, down to the end of the screen, counts too.
+- **Middlescroll:** songs whose scripts move the strumlines no longer take your notes off the screen. What the option already moved isn't moved again: your notes stay in the middle when a script swaps the sides or centers them, small shakes are kept, and what leaves the screen on purpose still does. When a script changes the opponent's note style in the middle of a song, their new receptors stay at the sides instead of under yours.
+- **Game over:** the camera goes where the character's file says, with its zoom (`death`), starting from where it was. Characters with big sprites could be out of the screen, which was all black. Timers a script starts when the player dies are no longer cut.
 
 ### Online multiplayer
 

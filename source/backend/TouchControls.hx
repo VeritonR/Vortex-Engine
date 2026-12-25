@@ -853,6 +853,7 @@ class TouchNotes implements TouchArea
 				}
 
 				if(!lanesActive) continue;
+				secondArrow = -1;
 				var lane:Int = switch(mode)
 				{
 					case 'Hitbox': Std.int(Math.min(lanes.length - 1, Math.max(0, windowX / FlxG.stage.stageWidth * lanes.length)));
@@ -880,6 +881,12 @@ class TouchNotes implements TouchArea
 				if(lane < 0 || lane >= actions.length) continue;
 				lanePressed[lane] = true;
 				held.set(actions[lane], true);
+				// (between two arrows, both of them)
+				if(secondArrow >= 0 && secondArrow < actions.length)
+				{
+					lanePressed[secondArrow] = true;
+					held.set(actions[secondArrow], true);
+				}
 			}
 		}
 		keysHeld = TouchControls.holdKeys(keysNow, keysHeld);
@@ -942,14 +949,25 @@ class TouchNotes implements TouchArea
 		return -1;
 	}
 
+	// V-Slice's touch areas (`FunkinHint.follow()`): each a bit wider than the space between two arrows, so a finger in the middle of two
+	// is on both, and from above the arrow to the end of the screen
+	static inline final TOUCH_WIDTH:Float = 1.18;
+	static inline final TOUCH_MARGIN:Float = 220;
+	var secondArrow:Int = -1; //the other arrow under the last point given to `arrowAt()`
+
 	// The player's arrow under the point, wherever the song has put the arrows (scrolls, modcharts)
 	function arrowAt(point:FlxPoint):Int
 	{
 		var strums = game.playableStrums;
 		if(strums == null || strums.length == 0) return -1;
 
+		var bestOnArea:Bool = false;
 		var best:Int = -1;
 		var bestDistance:Float = Math.POSITIVE_INFINITY;
+		var secondDistance:Float = Math.POSITIVE_INFINITY;
+		var group:objects.StrumGroup = Std.downcast(strums, objects.StrumGroup);
+		var layout = (group != null) ? group.touchLayout : null;
+		var spacing:Float = objects.Note.swagWidth * ((layout != null) ? layout.spacing * layout.scale : 1);
 		for (i in 0...strums.length)
 		{
 			var strum:objects.StrumNote = strums.members[i];
@@ -964,11 +982,24 @@ class TouchNotes implements TouchArea
 			var dy:Float = Math.abs(y - (strum.y + strum.height / 2));
 			// (as wide as the space between two arrows, and much taller than one: a finger isn't precise)
 			var drawnWidth = strum.width - strum.hitboxShift.x * 2;
-			if(dx > Math.max(objects.Note.swagWidth, drawnWidth) * 0.75 || dy > strum.height * 1.75) continue;
+			var near:Bool = dx <= Math.max(objects.Note.swagWidth, drawnWidth) * 0.75 && dy <= strum.height * 1.75;
+			var onArea:Bool = dx <= spacing * TOUCH_WIDTH / 2 && (strum.downScroll ? y >= strum.y - TOUCH_MARGIN : y <= strum.y + strum.height + TOUCH_MARGIN);
+			if(!near && !onArea) continue;
 			if(dx < bestDistance)
 			{
+				if(bestOnArea)
+				{
+					secondArrow = best;
+					secondDistance = bestDistance;
+				}
 				bestDistance = dx;
 				best = i;
+				bestOnArea = onArea;
+			}
+			else if(onArea && dx < secondDistance)
+			{
+				secondArrow = i;
+				secondDistance = dx;
 			}
 		}
 		return best;
