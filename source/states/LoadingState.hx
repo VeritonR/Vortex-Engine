@@ -772,7 +772,7 @@ class LoadingState extends MusicBeatState
 			mutex.release();
 			return;
 		}
-		if (images != null) for (image in images) imagesToPrepare.push(image);
+		if (images != null) for (image in images) if (!imagesToPrepare.contains(image)) imagesToPrepare.push(image);
 		if (sounds != null) for (sound in sounds) soundsToPrepare.push(sound);
 		if (music != null) for (track in music) musicToPrepare.push(track);
 		mutex.release();
@@ -949,6 +949,23 @@ class LoadingState extends MusicBeatState
 		return keys;
 	}
 
+	/**
+	 * What the loading screen read for this song stays until the song ends, even what nothing asked for while its screen was being made: a
+	 * mod's `preload` list and what the scripts ask for later were let go right after it, and read again in the middle of the song.
+	 */
+	public static function keepPrepared(song:SwagSong):Void
+	{
+		if(song == null || preparedFor != song) return;
+		for (image in imagesToPrepare)
+		{
+			var key:String = 'images/$image';
+			#if TRANSLATIONS_ALLOWED key = Language.getFileTranslation(key); #end
+			if(key.lastIndexOf('.') < 0) key += '.png';
+			if(Paths.currentTrackedAssets.exists(key)) Paths.trackLocal(key);
+		}
+	}
+	static var preparedFor:SwagSong = null;
+
 	public static function takeFutureImages(song:SwagSong):Array<String>
 	{
 		var prepared = futureImages;
@@ -961,7 +978,9 @@ class LoadingState extends MusicBeatState
 	public static function prepareToSong()
 	{
 		futureImages = null;
+		preparedFor = PlayState.SONG;
 		var id:Int = ++preparation;
+		var late:Array<String> = backend.LateImages.of(PlayState.SONG); //(what its scripts asked for the other times)
 		if(PlayState.SONG == null)
 		{
 			imagesToPrepare = [];
@@ -1129,6 +1148,7 @@ class LoadingState extends MusicBeatState
 			var keys = findFutureImages(song);
 			prepareFor(id, keys);
 			plan.keys = keys;
+			prepareFor(id, late);
 
 			// V-Slice songs have other file names (Inst-erect, Voices-bf...), already found by the chart loader
 			var vsliceAudio:Dynamic = song.vslice;

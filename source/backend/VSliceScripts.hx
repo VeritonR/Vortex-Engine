@@ -769,14 +769,9 @@ class VSliceScripts
 		// `new PlayState(params)`: V-Slice's song screen, made by scripts that open it themselves (VS Fliqpy's loading screen switches
 		// to it). The engine's facade isn't a screen: it's the engine's PlayState that's made, with the song the params ask for set up
 		#if funkin.vis
-		// A streamed instrumental has no PCM until a visualizer actually needs it.
-		// Fill it before LimeAudioClip keeps a reference to the sample data.
 		HxcRuntime.constructors.set('funkin.vis.dsp.SpectralAnalyzer', function(args:Array<Dynamic>):Dynamic
 		{
-			var music = FlxG.sound.music;
-			if(music != null && args[0] != null && @:privateAccess (music._channel != null && music._channel.__audioSource == args[0]))
-				@:privateAccess SoundLoader.fillStreamData(music._sound);
-			// (one that doesn't read past the end of the song)
+			// (one that doesn't read past the end of the song, nor needs all of it as raw audio)
 			return (args[0] != null) ? Type.createInstance(funkin.audio.visualize.ScriptAnalyzer, args) : null;
 		});
 		#end

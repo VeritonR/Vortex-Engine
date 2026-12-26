@@ -534,18 +534,30 @@ class SoundLoader
 		}
 	}
 
+	// The files of the sounds played straight from them, for as long as those are around
+	static var streamFiles:haxe.ds.WeakMap<lime.media.AudioBuffer, String> = new haxe.ds.WeakMap();
+
 	/**
-	 * Gives a sound played straight from its file (see `Paths.songStreamFile()`) all of its raw audio too, for what reads it: the bars
-	 * that move to the music (Nene's speaker, `funkin.vis`) and the waveforms of V-Slice scripts. It keeps playing from the file, the
-	 * audio is only read. Nothing for a sound loaded whole, or one given it already.
-	 *
-	 * It's what loading it whole did, only for the songs that need it (a fraction of a second, once).
+	 * The file a sound is played straight from, null for one loaded whole.
+	 */
+	public static function streamFileOf(buffer:lime.media.AudioBuffer):String return (buffer != null) ? streamFiles.get(buffer) : null;
+
+	/**
+	 * Gives a sound played straight from its file (see `Paths.songStreamFile()`) all of its raw audio too, for what reads the whole of it:
+	 * the waveforms of V-Slice scripts. It keeps playing from the file, the audio is only read. Nothing for a sound loaded whole, or one
+	 * given it already. It stops the game for a fraction of a second: the bars that move to the music only read what's playing
+	 * (see `funkin.audio.visualize.ScriptAnalyzer`).
 	 */
 	public static function fillStreamData(sound:Sound):Void
 	{
 		#if lime_vorbis
-		if(sound == null) return;
-		@:privateAccess var buffer:lime.media.AudioBuffer = sound.__buffer;
+		if(sound != null) @:privateAccess fillBuffer(sound.__buffer);
+		#end
+	}
+
+	public static function fillBuffer(buffer:lime.media.AudioBuffer):Void
+	{
+		#if lime_vorbis
 		@:privateAccess if(buffer == null || buffer.data != null || buffer.__srcVorbisFile == null) return;
 
 		@:privateAccess var vorbis:lime.media.vorbis.VorbisFile = buffer.__srcVorbisFile;
@@ -592,6 +604,7 @@ class SoundLoader
 				var buffer:lime.media.AudioBuffer = lime.media.AudioBuffer.fromVorbisFile(lime.media.vorbis.VorbisFile.fromFile(MobileStorage.forLime(file)));
 				if(buffer != null)
 				{
+					streamFiles.set(buffer, file);
 					var sound:Sound = Sound.fromAudioBuffer(buffer);
 					if(recentStreams != null)
 					{

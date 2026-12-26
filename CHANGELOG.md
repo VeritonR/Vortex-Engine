@@ -13,6 +13,7 @@
 
 ### Themes
 
+- New **Square** note skin: the notes are bars. Options > Visuals > Note Skins.
 - New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style, Window Color and Classic BF Skin.
 - **Window Color** (Windows): the title bar and the edge of the window can be dark, black, red, orange, yellow, green, cyan, blue, purple or pink. Windows 10 only has the dark one.
 - **Classic BF Skin**: Boyfriend with his white shirt and red cap in songs, Freeplay, Character Select, the cutscenes and the results screen. Mods with a Boyfriend of their own keep it.
@@ -26,6 +27,9 @@
 
 ### Gameplay fixes
 
+- V-Slice mods that change a character in the middle of a song leave the new one in the place of the old one, instead of up and to the left on stages that place their characters. A character that is its own spritesheet no longer mixes in frames of another character's, and events made for V-Slice's chart editor no longer report a missing import.
+- When two mods have a song by the same name, the V-Slice Freeplay shows a new rank on the song that was played. With a V-Slice mod that puts the list in another order, it was shown on the other mod's song. The rank itself was always saved on the right one.
+- Songs with something that moves to the music, such as Nene's speaker or a visualizer from a mod, no longer freeze for a moment on their first notes. It also happened every time the song restarted.
 - Animated health icons:
   - Their frames play in the right order when the spritesheet program keeps the names of the pictures (`normal_1`, `normal_2`... `normal_10`).
   - A mod's plain icon is no longer cut up when another mod has an animated one of the same name.
@@ -247,6 +251,10 @@
 
 ### Performance
 
+- **Songs with animated characters or props that use color effects, glows or masks are much lighter**, above all on phones, where a single one of them could slow the whole song down. Texture atlases do these effects on the graphics card now. Before, each new picture of the animation was brought back to the processor and sent again.
+- **Images that a script only shows in the middle of a song** are read on the loading screen from the second time the song is opened, instead of stopping the song when they come up. The engine remembers them for each song, for V-Slice and Psych mods.
+- What a song's or a stage's `preload` list asks for stays in memory until the song ends. Images nothing used right at the start were let go and read again in the middle of the song.
+- V-Slice scripts run faster: reading and changing what they use most takes 20 to 45% less time.
 - The **main menu and Freeplay open much faster with many mods**, above all on phones, where they could stand still for many seconds. Each picture was looked for in every folder of every mod, again and again. Now the folders are remembered while a screen opens, which helps every menu and the start of songs too.
 - GPU Caching now also covers texture atlases, which are often a mod's largest images. On a base game song with five of them, that's 49 MB less RAM.
 - V-Slice songs read the built-in script files and font names during loading. Retries reuse the script text, and changing screens reuses the built-in asset index. External mod scripts still load from disk.

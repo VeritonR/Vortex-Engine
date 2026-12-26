@@ -81,9 +81,8 @@ class ABotVis extends FlxSpriteGroup
 
 		try
 		{
-			@:privateAccess backend.SoundLoader.fillStreamData(snd._sound); //(it reads the song's audio, see Paths.songStreamFile)
 			@:privateAccess
-			analyzer = new SpectralAnalyzer(snd._channel.__audioSource, BAR_COUNT, 0.1, 40);
+			analyzer = new ScriptAnalyzer(snd._channel.__audioSource, BAR_COUNT, 0.1, 40);
 			analyzer.minDb = -65;
 			analyzer.maxDb = -25;
 			analyzer.maxFreq = 22000;

@@ -631,7 +631,26 @@ class Stage extends funkin.modding.ScriptedBase
 		if(group == null || group.members.contains(cast object)) return;
 
 		game.remove(object, true);
-		group.add(cast object);
+		var sprite:flixel.FlxSprite = cast object;
+		var x:Float = sprite.x;
+		var y:Float = sprite.y;
+		group.add(sprite);
+		if(takenOut.remove(object)) sprite.setPosition(x, y); //(see `takeOut()`)
+	}
+
+	// The song's characters that were taken off the stage and are where they were on it
+	var takenOut:Array<FlxBasic> = [];
+
+	// Takes a character out of its group, leaving it at the place it was. Flixel's groups take their own place off of what leaves
+	// them, and on V-Slice a character that's out of the stage is still where it stood: "Change Character" events give the new one the
+	// place of the one they took out (`newCharacter.x = oldCharacter.x`), which put it away from its place by where the stage has it
+	function takeOut(group:FlxSpriteGroup, character:flixel.FlxSprite):Void
+	{
+		var x:Float = character.x;
+		var y:Float = character.y;
+		group.remove(character, true);
+		character.setPosition(x, y);
+		if(!takenOut.contains(character)) takenOut.push(character);
 	}
 
 	// Makes a character the song's one of a kind: on its place, with the notes, the camera and the icon of that side
@@ -639,7 +658,7 @@ class Stage extends funkin.modding.ScriptedBase
 	{
 		var group:FlxSpriteGroup = groupOf(charType);
 		var old:Character = songCharacter(charType);
-		if(old != null && old != character && group.members.contains(old)) group.remove(old, true);
+		if(old != null && old != character && group.members.contains(old)) takeOut(group, old);
 
 		// (from wherever a script had it waiting)
 		game.remove(character, true);
@@ -674,6 +693,7 @@ class Stage extends funkin.modding.ScriptedBase
 		if(character.hasAnimation(idleName)) character.playAnim(idleName, true);
 		game.startCharacterPos(character, charType == 'dad');
 		if(!group.members.contains(character)) group.add(character);
+		takenOut.remove(character);
 
 		if(layers == null) loadLayers();
 		if(characterLayers.exists(charType)) character.zIndex = Std.int(characterLayers.get(charType));
@@ -1076,7 +1096,7 @@ class Stage extends funkin.modding.ScriptedBase
 		// one of the song's characters: out of its group, which stays where it is for whoever comes next (see `addCharacter()`)
 		if(songTypeOf(object) != null && inItsGroup(object))
 		{
-			groupOf(songTypeOf(object)).remove(cast object, true);
+			takeOut(groupOf(songTypeOf(object)), cast object);
 			return object;
 		}
 

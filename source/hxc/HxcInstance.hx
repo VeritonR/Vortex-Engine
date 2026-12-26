@@ -44,6 +44,7 @@ class HxcInstance
 	var withMixin:Bool;
 	var baseFields:Map<String, Bool> = null;
 	var baseFieldsKnown:Bool = false;
+	static var classFields:Map<String, Map<String, Bool>> = []; //(the `baseFields` of each class, never changed once made)
 	var mixinFields:Map<String, Bool> = null;
 	var inAccessor:Map<String, Bool> = [];
 
@@ -298,9 +299,12 @@ class HxcInstance
 		{
 			mixinFields = [];
 			for (field in Type.getInstanceFields(Type.getClass(mixin)))
+			{
 				mixinFields.set(field, true);
+				if(StringTools.startsWith(field, 'get_')) mixinFields.set(field.substr(4), true);
+			}
 		}
-		return mixinFields.exists(name) || mixinFields.exists('get_$name');
+		return mixinFields.exists(name);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -455,11 +459,21 @@ class HxcInstance
 			baseFields = [];
 			baseFieldsKnown = false;
 			var baseClass:Class<Dynamic> = Type.getClass(base);
-			if(baseClass != null)
+			var className:String = (baseClass != null) ? Type.getClassName(baseClass) : null;
+			var known:Map<String, Bool> = (className != null) ? classFields.get(className) : null;
+			if(known != null)
+			{
+				baseFields = known;
+				baseFieldsKnown = true;
+			}
+			else if(baseClass != null)
 			{
 				for (field in Type.getInstanceFields(baseClass))
 				{
 					baseFields.set(field, true);
+					// (a property without a variable of its own only has its getter: it's here by its name as well. Making the text
+					// "get_name" to look for it on every name a script used was most of what reading one took)
+					if(StringTools.startsWith(field, 'get_')) baseFields.set(field.substr(4), true);
 					baseFieldsKnown = true;
 				}
 
@@ -479,13 +493,15 @@ class HxcInstance
 							baseFields.set(name, true);
 							break;
 						}
+				// (the same for every object of the class: a script that makes sprites during a song went through hundreds of names for
+				// each one. A compiled script's class can be another one with that name the next time)
+				if(baseFieldsKnown && !funkin.modding.CppiaScripts.exists(className)) classFields.set(className, baseFields);
 			}
 		}
 
-		// properties without a variable of their own only have their getter
 		// (a base with no class fields known, an anonymous object, is asked directly. That's known once: asking the map if it was
 		// empty on every lookup made a list of all its names each time, the most time scripts took in a song)
-		return baseFields.exists(name) || baseFields.exists('get_$name') || (!baseFieldsKnown && Reflect.hasField(base, name));
+		return baseFields.exists(name) || (!baseFieldsKnown && Reflect.hasField(base, name));
 	}
 
 	/**
@@ -522,8 +538,20 @@ class HxcInstance
 		return fields.exists(name) || findMethod(name) != null || hasBaseField(name) || hasMixinField(name);
 	}
 
+	/**
+	 * What a variable of the script has when it's a plain one (no getter), most of what scripts read. Null for everything else.
+	 */
+	public function plainField(name:String):Dynamic
+	{
+		var own:Dynamic = fields.get(name);
+		return (own != null && !properties.exists(name)) ? own : null;
+	}
+
 	public function getField(name:String):Dynamic
 	{
+		var own:Dynamic = plainField(name);
+		if(own != null) return own;
+
 		var property:VarDecl = properties.get(name);
 		if(property != null && property.get == 'get' && !inAccessor.exists(name))
 		{
@@ -707,6 +735,15 @@ class HxcSuper
 		this.instance = instance;
 	}
 
+	// ("__super_update" for "update": the same few on every frame)
+	static var superNames:Map<String, String> = [];
+	static function superName(name:String):String
+	{
+		var known:String = superNames.get(name);
+		if(known == null) superNames.set(name, known = '__super_$name');
+		return known;
+	}
+
 	/**
 	 * A member of what the class at a level of the chain extends.
 	 */
@@ -720,7 +757,7 @@ class HxcSuper
 
 		// Classes of the engine that send their own functions to the script have a "__super_(name)" with what the function really does,
 		// calling the function itself from the script would run the script again
-		var func:Dynamic = Reflect.field(base, '__super_$name');
+		var func:Dynamic = Reflect.field(base, superName(name));
 		if(!Reflect.isFunction(func)) func = Reflect.getProperty(base, name);
 		if(Reflect.isFunction(func))
 		{

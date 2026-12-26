@@ -140,6 +140,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		}
 
 		anim._loadAtlas(cast normalizeAtlas(animJson));
+		foldColorFilters();
 		if(!isXml) frames = FlxAnimateFrames.fromSpriteMap(cast normalizeSpriteMap(myData), img);
 		else frames = FlxAnimateFrames.fromSparrow(cast myData, img);
 		// Placing an atlas by its bounds must not overwrite the file's stage pivot.
@@ -150,6 +151,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	{
 		var normalized = normalizeAtlas(animation);
 		anim._loadAtlas(cast normalized);
+		foldColorFilters();
 		frames = FlxAnimateFrames.fromSpriteMap(
 			cast normalizeSpriteMap(spriteMap), img
 		);
@@ -736,6 +738,10 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		return found;
 	}
 
+	var _symbolCameras:Array<FlxCamera> = null;
+	var _symbolDepth:Int = 0;
+
+	@:access(flxanimate.animate.SymbolParameters)
 	override function parseElement(instance:FlxElement, m:FlxMatrix, colorFilter:ColorTransform, ?filterInstance:{?instance:FlxElement} = null,
 		?cameras:Array<FlxCamera> = null, ?scrollFactor:FlxPoint = null)
 	{
@@ -774,6 +780,24 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 				anim.metadata.skipFilters = skipFilters;
 				directBlend = null;
 				return;
+			}
+
+			// (what gathers the pieces of a symbol with filters is used only until its picture is made: the library made a camera for each)
+			var symbol = (instance != null && instance.bitmap == null) ? instance.symbol : null;
+			if(symbol != null && symbol.cacheAsBitmap)
+			{
+				if(symbol._filterFrame != null) symbol._shownAt = FlxG.game.ticks;
+				if(symbol._renderDirty && (filterInstance == null || filterInstance.instance != instance))
+				{
+					if(_symbolCameras == null) _symbolCameras = [];
+					if(_symbolCameras.length <= _symbolDepth) _symbolCameras.push(new FlxCamera(0, 0, 0, 0, 1));
+					symbol._filterCamera = filterCamera = _symbolCameras[_symbolDepth];
+					_symbolDepth++;
+					super.parseElement(instance, m, colorFilter, filterInstance, cameras, scrollFactor);
+					_symbolDepth--;
+					symbol._filterCamera = filterCamera = null;
+					return;
+				}
 			}
 
 			super.parseElement(instance, m, colorFilter, filterInstance, cameras, scrollFactor);
@@ -1145,7 +1169,17 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			var layer:FlxLayer = Std.downcast(filterInstance, FlxLayer);
 			backend.FrameProfile.count('        atlas drawn on a bitmap: ' + ((symbol != null) ? symbol.name : (layer != null) ? 'layer ' + layer.name : '?'));
 		}
+		// (the screen's last clip is still set, the size of the window: what went past it on a texture was lost)
+		var context = @:privateAccess renderer.renderer.__context3D;
+		var clip:Rectangle = null;
+		if(context != null)
+		{
+			clip = @:privateAccess (context.__state.scissorEnabled ? context.__state.scissorRectangle.clone() : null);
+			context.setScissorRectangle(null);
+		}
+		_stepsTaken.resize(0);
 		_renderFilter(filterInstance, filters, renderer, mask);
+		if(clip != null) context.setScissorRectangle(clip);
 		@:privateAccess _forgetRendererState(Std.downcast(FlxG.stage.__renderer, openfl.display.OpenGLRenderer));
 	}
 
@@ -1183,7 +1217,9 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			}
 		}
 
-		if(clipper == null || (filters != null && filters.length > 0))
+		if(masksOnCPU == null) masksOnCPU = backend.DirectPlay.has('cpumasks');
+		if(clipper == null && filtersOnGPU(filterInstance, filters, renderer)) return;
+		if(clipper == null || (masksOnCPU && filters != null && filters.length > 0))
 		{
 			super.renderFilter(filterInstance, filters, renderer, mask);
 			return;
@@ -1229,11 +1265,16 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			var maskBounds:Rectangle = mask.canvas.getBounds(null);
 			if(maskBounds.width < 1 || maskBounds.height < 1) unmasked = true;
 
+			// (its filters go first, and what they add around it is cut by the mask too)
+			var spread:Rectangle = masksOnCPU ? new Rectangle() : filterSpread(filters);
+			if(contentBounds.width >= 1 && contentBounds.height >= 1)
+				contentBounds.setTo(contentBounds.x + spread.x, contentBounds.y + spread.y, contentBounds.width + spread.width, contentBounds.height + spread.height);
+
 			// On the graphics card, like V-Slice (flixel-animate's mask shader): the layer and its mask are drawn on bitmaps there and the
 			// layer is cut by a shader, nothing is read back. It was read back to be cut pixel by pixel, twice each time a masked layer
 			// moved, with a new bitmap for the mask: phones waited for the graphics card on every frame (Le Sserafim's Girlfriend has 9 of
 			// these) and stuttered. The CPU way is kept for a renderer without OpenGL
-			if(!maskOnGPU(filterInstance, renderer, content, mask, clipper, contentBounds, maskBounds, unmasked))
+			if(!maskOnGPU(filterInstance, renderer, content, mask, contentBounds, maskBounds, unmasked, filters, spread))
 			{
 				if(contentBounds.width >= 1 && contentBounds.height >= 1)
 				{
@@ -1290,16 +1331,382 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		}
 	}
 
+	/**
+	 * The library's `renderFilter()` for what has filters or a blend mode, without reading anything back from the graphics card: its own
+	 * read the picture back twice for each one, each time it moved, and sent it there again. The game waits for the card to finish all it
+	 * was asked for each time it reads: a scarecrow far back on a stage, with a filter that's barely seen, had a phone at 15 frames a second.
+	 *
+	 * What's drawn is the same. The picture is drawn right where the filters need it, and goes from one bitmap to another with each step
+	 * of them, ending on the one that's shown.
+	 */
+	@:access(openfl.display.DisplayObject)
+	@:access(openfl.display.OpenGLRenderer)
+	@:access(flixel.FlxCamera)
+	@:access(openfl.display.Graphics)
+	@:access(flxanimate.display.FlxAnimateFilterRenderer)
+	function filtersOnGPU(filterInstance:IFilterable, filters:Array<BitmapFilter>, renderer:FlxAnimateFilterRenderer):Bool
+	{
+		if(masksOnCPU || renderer == null || renderer.renderer == null || renderer.renderer.__context3D == null) return false;
+
+		var content:FlxCamera = filterInstance._filterCamera;
+		content.render();
+		var bounds:Rectangle = content.canvas.getBounds(null);
+		if(bounds.width <= 0 || bounds.height <= 0 || content.canvas.graphics.__bounds == null)
+		{
+			if(filterInstance._filterFrame != null) clearOnGPU(renderer, filterInstance._filterFrame.parent.bitmap);
+		}
+		else
+		{
+			var spread:Rectangle = filterSpread(filters);
+			var target:BitmapData = pictureFor(filterInstance, bounds.width + spread.width, bounds.height + spread.height);
+			drawFiltered(renderer, content.canvas.graphics, filters, spread, target);
+
+			var place:Rectangle = new Rectangle();
+			content.canvas.__getBounds(place, filterInstance._filterMatrix);
+			filterInstance._filterMatrix.translate(Math.round(place.x + spread.x), Math.round(place.y + spread.y));
+		}
+		content.clearDrawStack();
+		content.canvas.graphics.clear();
+		return true;
+	}
+
+	// How far those filters go past what they're on: where it starts (`x`, `y`) and how much bigger it gets
+	@:access(openfl.filters.BitmapFilter)
+	@:access(openfl.geom.Rectangle)
+	static function filterSpread(filters:Array<BitmapFilter>):Rectangle
+	{
+		var spread:Rectangle = new Rectangle();
+		if(filters != null)
+			for (filter in filters)
+				spread.__expand(-filter.__leftExtension, -filter.__topExtension, filter.__leftExtension + filter.__rightExtension,
+					filter.__topExtension + filter.__bottomExtension);
+		return spread;
+	}
+
+	// Draws something with those filters on `target`
+	@:access(openfl.display.OpenGLRenderer)
+	@:access(openfl.filters.BitmapFilter)
+	@:access(openfl.display.BitmapData)
+	@:access(flxanimate.display.FlxAnimateFilterRenderer)
+	static function drawFiltered(renderer:FlxAnimateFilterRenderer, graphics:openfl.display.Graphics, filters:Array<BitmapFilter>, spread:Rectangle, target:BitmapData):Void
+	{
+		var passes:Int = 0;
+		var keepsPicture:Bool = false;
+		if(filters != null)
+		{
+			for (filter in filters)
+			{
+				passes += filter.__numShaderPasses;
+				if(filter.__preserveObject) keepsPicture = true;
+			}
+		}
+
+		// (all the same size: some filters read two of them at the same place)
+		var other:BitmapData = (passes > 0) ? stepPicture(target.width, target.height) : null;
+		var kept:BitmapData = keepsPicture ? stepPicture(target.width, target.height) : null;
+
+		var current:BitmapData = (passes % 2 == 0) ? target : other;
+		drawOnGPU(renderer, graphics, current, Math.abs(spread.x), Math.abs(spread.y));
+		if(passes < 1) return;
+
+		var gl = renderer.renderer;
+		for (filter in filters)
+		{
+			if(filter.__preserveObject)
+			{
+				gl.__setBlendMode(NORMAL);
+				gl.__setRenderTarget(kept);
+				gl.__renderFilterPass(current, gl.__defaultDisplayShader, filter.__smooth);
+			}
+			for (pass in 0...filter.__numShaderPasses)
+			{
+				var next:BitmapData = (current == target) ? other : target;
+				gl.__setBlendMode(filter.__shaderBlendMode);
+				gl.__setRenderTarget(next);
+				gl.__renderFilterPass(current, filter.__initShader(gl, pass, filter.__preserveObject ? kept : null), filter.__smooth);
+				current = next;
+			}
+			filter.__renderDirty = false;
+		}
+		gl.__setBlendMode(NORMAL);
+		if(backend.FrameProfile.enabled) backend.FrameProfile.amount('        filter steps', passes);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// The pictures filters, blends and masks are made on. They're only on the graphics card: each one had a copy in the RAM too, and
+	// each keyframe with a filter had three of its own, kept until the song ended
+	// ------------------------------------------------------------------------------------------
+
+	static inline var STEPS_KEPT:Int = 6;
+	static var _steps:Array<BitmapData> = [];
+	static var _stepsTaken:Array<BitmapData> = [];
+	static var _toFree:Array<FlxGraphic> = [];
+	static var _freeing:Bool = false;
+
+	@:access(openfl.display.BitmapData)
+	static function makePicture(width:Int, height:Int):BitmapData
+	{
+		var bitmap:BitmapData = new BitmapData(width, height, true, 0);
+		bitmap.getTexture(FlxG.stage.context3D);
+		bitmap.image = null;
+		bitmap.readable = false;
+		return bitmap;
+	}
+
+	// One that's needed only until the filters being made are done, any atlas uses it again
+	@:access(openfl.display.BitmapData)
+	static function stepPicture(width:Int, height:Int):BitmapData
+	{
+		var found:BitmapData = null;
+		for (picture in _steps)
+			if(picture.width == width && picture.height == height && !_stepsTaken.contains(picture)) { found = picture; break; }
+
+		if(found != null) _steps.remove(found);
+		else
+		{
+			if(!_freeing) startFreeing();
+			if(_steps.length >= STEPS_KEPT)
+				for (picture in _steps)
+					if(!_stepsTaken.contains(picture)) { _steps.remove(picture); freePicture(picture); break; }
+			found = makePicture(width, height);
+		}
+		_steps.push(found);
+		_stepsTaken.push(found);
+		return found;
+	}
+
+	@:access(openfl.display.BitmapData)
+	static function freePicture(picture:BitmapData):Void
+	{
+		if(picture.__texture != null) picture.__texture.dispose();
+		picture.dispose();
+	}
+
+	static function startFreeing():Void
+	{
+		_freeing = true;
+		// (what's drawn is only sent to the graphics card at the end of the frame: until then it may still be waiting there)
+		FlxG.signals.preDraw.add(function()
+		{
+			if(_toFree.length < 1) return;
+			for (graphic in _toFree)
+			{
+				if(graphic.bitmap != null) freePicture(graphic.bitmap);
+				graphic.destroy();
+			}
+			_toFree.resize(0);
+		});
+		FlxG.signals.preStateSwitch.add(function()
+		{
+			for (picture in _steps) freePicture(picture);
+			_steps.resize(0);
+			_stepsTaken.resize(0);
+		});
+	}
+
+	// The one something with filters is shown with, made bigger when it doesn't fit
+	@:access(flixel.graphics.frames.FlxFrame)
+	@:access(flxanimate.animate.SymbolParameters)
+	function pictureFor(filterInstance:IFilterable, width:Float, height:Float):BitmapData
+	{
+		var frame = filterInstance._filterFrame;
+		var last:BitmapData = (frame != null && frame.parent != null) ? frame.parent.bitmap : null;
+		if(last != null && last.width >= width && last.height >= height) return last;
+
+		if(last != null)
+		{
+			// (it's of something that changes size: with room to spare, not to make another each time it grows)
+			width = Math.max(width * 1.25, last.width);
+			height = Math.max(height * 1.25, last.height);
+			_toFree.push(frame.parent);
+		}
+		if(!_freeing) startFreeing();
+
+		var limit:Int = backend.TextureQuality.maxTextureSize();
+		var wide:Int = Std.int(Math.max(1, Math.min(limit, Math.ceil(width / 32) * 32)));
+		var tall:Int = Std.int(Math.max(1, Math.min(limit, Math.ceil(height / 32) * 32)));
+		var graphic:FlxGraphic = FlxGraphic.fromBitmapData(makePicture(wide, tall), false, null, false);
+		graphic.persist = true;
+		graphic.destroyOnNoUse = false;
+
+		if(frame == null) frame = new flixel.graphics.frames.FlxFrame(null);
+		frame.parent = graphic;
+		frame.frame = new FlxRect(0, 0, wide, tall);
+		frame.sourceSize.set(wide, tall);
+		frame.cacheFrameMatrix();
+		filterInstance._filterFrame = frame;
+
+		var symbol:flxanimate.animate.SymbolParameters = Std.downcast(filterInstance, flxanimate.animate.SymbolParameters);
+		if(symbol != null) keepWithin(symbol);
+		return graphic.bitmap;
+	}
+
+	// Each keyframe of a symbol has a picture of its own. The ones that aren't on the screen are let go when they add up to too much,
+	// and are made again if they come back
+	static inline var PICTURES_LIMIT:Int = #if mobile 32 #else 96 #end * 1024 * 1024;
+	var _pictures:Array<flxanimate.animate.SymbolParameters> = [];
+
+	@:access(flxanimate.animate.SymbolParameters)
+	function keepWithin(symbol:flxanimate.animate.SymbolParameters):Void
+	{
+		symbol._shownAt = FlxG.game.ticks;
+		if(!_pictures.contains(symbol)) _pictures.push(symbol);
+
+		inline function sizeOf(kept:flxanimate.animate.SymbolParameters):Int
+			return (kept._filterFrame != null && kept._filterFrame.parent != null) ? kept._filterFrame.parent.width * kept._filterFrame.parent.height * 4 : 0;
+
+		var total:Int = 0;
+		for (kept in _pictures) total += sizeOf(kept);
+		var i:Int = 0;
+		while(total > PICTURES_LIMIT && i < _pictures.length)
+		{
+			var kept = _pictures[i];
+			if(kept == symbol || kept._shownAt == FlxG.game.ticks) { i++; continue; }
+			total -= sizeOf(kept);
+			if(kept._filterFrame != null)
+			{
+				_toFree.push(kept._filterFrame.parent);
+				kept._filterFrame = null;
+				kept._renderDirty = true;
+			}
+			_pictures.splice(i, 1);
+		}
+	}
+
+	/**
+	 * Filters that only make the colors brighter or change their contrast ("Adjust Color" with no hue or saturation), turned into the
+	 * color of what has them: the same look, with nothing drawn on a bitmap of its own first. Done once, when the atlas is loaded.
+	 */
+	@:access(flxanimate.animate.FlxKeyFrame)
+	@:access(flxanimate.animate.SymbolParameters)
+	@:access(flxanimate.animate.FlxLayer)
+	@:access(flxanimate.animate.FlxElement)
+	@:access(flxanimate.effects.FlxColorEffect)
+	function foldColorFilters():Void
+	{
+		if(masksOnCPU == null) masksOnCPU = backend.DirectPlay.has('cpumasks');
+		if(anim == null || anim.symbolDictionary == null || masksOnCPU) return;
+
+		var plain:Map<String, Bool> = [];
+		for (symbol in anim.symbolDictionary)
+		{
+			if(symbol == null || symbol.timeline == null) continue;
+			for (layer in symbol.timeline.getList())
+			{
+				if(layer._keyframes == null) continue;
+				for (keyFrame in layer._keyframes)
+				{
+					if(keyFrame.filters != null && layer.type == Normal)
+					{
+						var color:ColorTransform = colorOfFilters(keyFrame.filters);
+						if(color != null && isSolid(keyFrame.colorEffect) && isPlainFrame(keyFrame, plain, 0))
+						{
+							keyFrame.colorEffect = addToEffect(keyFrame.colorEffect, color);
+							keyFrame.filters = null;
+							keyFrame._cacheAsBitmap = false;
+						}
+					}
+					for (element in keyFrame._elements)
+					{
+						var inside = element.symbol;
+						if(inside == null || inside.filters == null) continue;
+						var color:ColorTransform = colorOfFilters(inside.filters);
+						if(color == null || !isSolid(inside.colorEffect) || !isPlainSymbol(inside.name, plain, 0)) continue;
+						inside.colorEffect = addToEffect(inside.colorEffect, color);
+						inside.filters = null;
+					}
+				}
+			}
+		}
+	}
+
+	// What those filters do to a color, null if it's more than that
+	static function colorOfFilters(filters:Array<BitmapFilter>):ColorTransform
+	{
+		var all:ColorTransform = new ColorTransform();
+		for (filter in filters)
+		{
+			var colors:openfl.filters.ColorMatrixFilter = Std.downcast(filter, openfl.filters.ColorMatrixFilter);
+			var m:Array<Float> = (colors != null) ? colors.matrix : null;
+			if(m == null || m.length < 20) return null;
+			for (row in 0...4)
+				for (column in 0...4)
+					if(row != column && Math.abs(m[row * 5 + column]) > 0.0001) return null;
+
+			var next:ColorTransform = new ColorTransform(m[0], m[6], m[12], m[18], m[4], m[9], m[14], m[19]);
+			next.concat(all);
+			all = next;
+		}
+		return all;
+	}
+
+	// (what's see-through was made one picture by the filter first, its pieces would show through one another)
+	static function isSolid(effect:flxanimate.effects.FlxColorEffect):Bool
+	{
+		if(effect == null) return true;
+		var color:ColorTransform = @:privateAccess effect.__create();
+		return color == null || (color.alphaMultiplier >= 1 && color.alphaOffset >= 0);
+	}
+
+	static function addToEffect(effect:flxanimate.effects.FlxColorEffect, color:ColorTransform):flxanimate.effects.FlxColorEffect
+	{
+		var all:ColorTransform = new ColorTransform();
+		if(effect != null) all.concat(@:privateAccess effect.__create());
+		all.concat(color);
+		return new flxanimate.effects.FlxAdvanced(all);
+	}
+
+	// If nothing in a symbol blends, masks or has other filters: then coloring its pieces is the same as coloring it whole
+	function isPlainSymbol(name:String, known:Map<String, Bool>, depth:Int):Bool
+	{
+		if(name == null || depth > 24) return false;
+		if(known.exists(name)) return known.get(name);
+
+		var plain:Bool = true;
+		var symbol = anim.symbolDictionary.get(name);
+		if(symbol != null && symbol.timeline != null)
+		{
+			for (layer in symbol.timeline.getList())
+			{
+				if(layer.type != Normal) plain = false;
+				else if(@:privateAccess layer._keyframes != null)
+				{
+					for (keyFrame in @:privateAccess layer._keyframes)
+						if((keyFrame.filters != null && colorOfFilters(keyFrame.filters) == null) || !isPlainFrame(keyFrame, known, depth)) { plain = false; break; }
+				}
+				if(!plain) break;
+			}
+		}
+		known.set(name, plain);
+		return plain;
+	}
+
+	@:access(flxanimate.animate.FlxKeyFrame)
+	@:access(flxanimate.animate.SymbolParameters)
+	@:access(flxanimate.animate.FlxLayer)
+	@:access(flxanimate.animate.FlxElement)
+	@:access(flxanimate.effects.FlxColorEffect)
+	function isPlainFrame(keyFrame:FlxKeyFrame, known:Map<String, Bool>, depth:Int):Bool
+	{
+		for (element in keyFrame._elements)
+		{
+			var inside = element.symbol;
+			if(inside == null) continue;
+			if((inside.blendMode != null && inside.blendMode != NORMAL) || cameraBlendOf(element) > -1 || inside._cacheAsBitmap
+				|| (inside.filters != null && colorOfFilters(inside.filters) == null) || !isPlainSymbol(inside.name, known, depth + 1)) return false;
+		}
+		return true;
+	}
+
 	// The masked layer's look made on the graphics card (see `_renderFilter()`). False when it can't be done there
 	@:access(openfl.display.OpenGLRenderer)
 	@:access(openfl.display3D.Context3D)
 	@:access(openfl.display.BitmapData)
 	@:access(openfl.display.Graphics)
 	@:access(flxanimate.display.FlxAnimateFilterRenderer)
-	function maskOnGPU(filterInstance:IFilterable, renderer:FlxAnimateFilterRenderer, content:FlxCamera, mask:FlxCamera, clipper:FlxLayer,
-		contentBounds:Rectangle, maskBounds:Rectangle, unmasked:Bool):Bool
+	function maskOnGPU(filterInstance:IFilterable, renderer:FlxAnimateFilterRenderer, content:FlxCamera, mask:FlxCamera,
+		contentBounds:Rectangle, maskBounds:Rectangle, unmasked:Bool, filters:Array<BitmapFilter>, spread:Rectangle):Bool
 	{
-		if(masksOnCPU == null) masksOnCPU = backend.DirectPlay.has('cpumasks');
 		if(masksOnCPU || renderer == null || renderer.renderer == null || renderer.renderer.__context3D == null) return false;
 
 		if(contentBounds.width < 1 || contentBounds.height < 1)
@@ -1308,22 +1715,18 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			return true;
 		}
 
-		// (made bigger only when it doesn't fit: the library's own call cleared the three bitmaps on the CPU otherwise, and the whole of
-		// each was sent to the graphics card again on every frame)
-		var target:BitmapData = (filterInstance._filterFrame != null) ? filterInstance._filterFrame.parent.bitmap : null;
-		if(target == null || contentBounds.width > target.width || contentBounds.height > target.height) filterInstance.updateBitmaps(contentBounds);
-		target = filterInstance._filterFrame.parent.bitmap;
+		var target:BitmapData = pictureFor(filterInstance, contentBounds.width, contentBounds.height);
 
 		var visibleArea:Rectangle = contentBounds.intersection(maskBounds);
 		if(unmasked)
 		{
-			drawOnGPU(renderer, content.canvas.graphics, target);
+			drawFiltered(renderer, content.canvas.graphics, filters, spread, target);
 		}
 		else if(visibleArea.width >= 1 && visibleArea.height >= 1)
 		{
-			var layerBitmap:BitmapData = filterInstance._bmp1;
-			var maskBitmap:BitmapData = maskBitmapFor(clipper, maskBounds);
-			drawOnGPU(renderer, content.canvas.graphics, layerBitmap);
+			var layerBitmap:BitmapData = stepPicture(target.width, target.height);
+			var maskBitmap:BitmapData = stepPicture(Math.ceil(maskBounds.width / 64) * 64, Math.ceil(maskBounds.height / 64) * 64);
+			drawFiltered(renderer, content.canvas.graphics, filters, spread, layerBitmap);
 			drawOnGPU(renderer, mask.canvas.graphics, maskBitmap);
 
 			if(maskShader == null) maskShader = new AtlasMaskShader();
@@ -1343,23 +1746,6 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 	static var maskShader:AtlasMaskShader = null;
 	static var masksOnCPU:Null<Bool> = null;
-	var _maskBitmaps:Map<FlxLayer, BitmapData> = [];
-
-	// The bitmap a mask is drawn on, one for each mask, made bigger when it doesn't fit (not a new one each time)
-	function maskBitmapFor(clipper:FlxLayer, bounds:Rectangle):BitmapData
-	{
-		var bitmap:BitmapData = _maskBitmaps.get(clipper);
-		if(bitmap == null || bounds.width > bitmap.width || bounds.height > bitmap.height)
-		{
-			if(bitmap != null) bitmap.dispose();
-			var width:Int = Math.ceil(Math.max(bounds.width, (bitmap != null) ? bitmap.width : 0) * 1.25);
-			var height:Int = Math.ceil(Math.max(bounds.height, (bitmap != null) ? bitmap.height : 0) * 1.25);
-			bitmap = new BitmapData(Std.int(Math.max(1, width)), Std.int(Math.max(1, height)), true, 0);
-			_maskBitmaps.set(clipper, bitmap);
-		}
-		return bitmap;
-	}
-
 	// Draws what a camera has on a bitmap on the graphics card, cleared first, at its top left corner (graphicstoBitmapData() without
 	// reading it back)
 	@:access(openfl.display.OpenGLRenderer)
@@ -1370,7 +1756,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	@:access(openfl.geom.ColorTransform)
 	@:access(openfl.display._internal.Context3DGraphics)
 	@:access(flxanimate.display.FlxAnimateFilterRenderer)
-	static function drawOnGPU(renderer:FlxAnimateFilterRenderer, gfx:openfl.display.Graphics, target:BitmapData):Void
+	static function drawOnGPU(renderer:FlxAnimateFilterRenderer, gfx:openfl.display.Graphics, target:BitmapData, atX:Float = 0, atY:Float = 0):Void
 	{
 		var gl = renderer.renderer;
 		var context = gl.__context3D;
@@ -1389,7 +1775,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if(gfx != null && gfx.__bounds != null)
 		{
 			var bounds:Rectangle = gfx.__owner.getBounds(null);
-			gl.__worldTransform.translate(-bounds.x, -bounds.y);
+			gl.__worldTransform.translate(atX - bounds.x, atY - bounds.y);
 			openfl.display._internal.Context3DGraphics.render(gfx, gl);
 			gl.__worldTransform.identity();
 		}
@@ -1439,20 +1825,29 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		shader = kept;
 	}
 
+	var _walkedInstance:FlxElement = null;
+	var _walkedFrame:Int = -1;
+	var _walkedSymbol:String = null;
+
 	// (with the test tool's --perf: the walk through the timeline timed apart from the rest of the animation's update)
 	override public function updateAnimation(elapsed:Float)
 	{
-		if(!backend.FrameProfile.enabled || anim == null)
-		{
-			super.updateAnimation(elapsed);
-			return;
-		}
+		if(anim == null) return;
 		@:privateAccess
 		{
-			// (FlxAnim.update(), in two timed parts)
+			// (FlxAnim.update(), in two timed parts. While it plays, every symbol and layer is gone through only when the animation is on
+			// another frame: at 60 frames a second it's still on the same one more than half of the time, and nothing there had changed)
 			var began:Float = haxe.Timer.stamp();
-			if(anim.curInstance != null)
+			var instance:FlxElement = anim.curInstance;
+			var frame:Int = anim.curFrame;
+			if(instance != null && (!anim.isPlaying || anim.finished || instance != _walkedInstance || frame != _walkedFrame || instance.symbol == null
+				|| instance.symbol.name != _walkedSymbol))
+			{
+				_walkedInstance = instance;
+				_walkedFrame = frame;
+				_walkedSymbol = (instance.symbol != null) ? instance.symbol.name : null;
 				anim.curInstance.updateRender(elapsed * anim.timeScale #if (flixel >= "5.5.0") * FlxG.animationTimeScale #end, anim.curFrame, anim.symbolDictionary, anim.swfRender);
+			}
 			backend.FrameProfile.since('        atlas timeline walk', began);
 			began = haxe.Timer.stamp();
 			if(anim.frameDelay != 0 && anim.isPlaying && !anim.finished)
@@ -1778,8 +2173,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	override function destroy()
 	{
 		_maskedLayers = [];
-		for (bitmap in _maskBitmaps) if(bitmap != null) bitmap.dispose();
-		_maskBitmaps = [];
+		_pictures = [];
+		_symbolCameras = FlxDestroyUtil.destroyArray(_symbolCameras);
 		wholeFrame = null;
 		_wholeGraphic = FlxDestroyUtil.destroy(_wholeGraphic);
 		_wholeCamera = FlxDestroyUtil.destroy(_wholeCamera);

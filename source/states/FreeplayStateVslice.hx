@@ -100,12 +100,24 @@ class FreeplayStateVslice extends MusicBeatState
 	 */
 	public static var rememberedSongId(get, set):String;
 	static function get_rememberedSongId():String
-		return (rememberedSong != null && rememberedSong.indexOf(':') > -1) ? rememberedSong.substr(rememberedSong.lastIndexOf(':') + 1) : rememberedSong;
+	{
+		lookedForById = rememberedSong;
+		return idOf(rememberedSong);
+	}
 	static function set_rememberedSongId(value:String):String
 	{
-		rememberedSong = value;
+		// (the id of the song it was on already: which mod's song it is stays known)
+		if(value == null || idOf(rememberedSong) != value) rememberedSong = value;
 		return value;
 	}
+
+	static function idOf(key:String):String
+		return (key != null && key.indexOf(':') > -1) ? key.substr(key.lastIndexOf(':') + 1) : key;
+
+	// The song, with its mod, a script asked the id of on this frame. Scripts that put the list in another order look for the song the menu
+	// was on by its id, which only one song has on V-Slice. Here two mods can have a song by the same name, and the first one was taken:
+	// a new rank was shown on the other mod's song (see `changeSelection()`)
+	static var lookedForById:String = null;
 
 	/**
 	 * The variation of the song that's selected ("default", "erect"...), V-Slice's.
@@ -994,6 +1006,17 @@ class FreeplayStateVslice extends MusicBeatState
 	function changeSelection(change:Int = 0):Void
 	{
 		followScriptOrder();
+		var wanted:String = lookedForById;
+		lookedForById = null;
+		if(change == 0 && wanted != null && currentSong != null && currentSong.favoriteKey != wanted && idOf(currentSong.favoriteKey) == idOf(wanted))
+		{
+			for (index => other in filteredSongs)
+				if(other != null && other.favoriteKey == wanted)
+				{
+					curSelected = index;
+					break;
+				}
+		}
 		var prevSelected:Int = curSelected;
 		var total:Int = filteredSongs.length;
 
@@ -2019,6 +2042,7 @@ class FreeplayStateVslice extends MusicBeatState
 			return;
 		}
 		spawnPendingCapsule();
+		lookedForById = null;
 
 		if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
 

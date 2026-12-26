@@ -75,6 +75,10 @@ Fewer small objects for each part of an atlas. The garbage collector's full pass
 - `FlxLayer.hx`: the filter matrix goes through the same property as above.
 - `FlxKeyFrame.hx`: the list of callbacks is made the first time one is added, and two matrices it never used are gone.
 
+Filters and colors of symbols are drawn by `flxanimate.PsychFlxAnimate` on the graphics card. Two small changes for it:
+- `SymbolParameters.hx`: `_shownAt`, when the picture of a symbol's filters was last drawn, for the oldest ones to be let go first.
+- `FlxElement.hx`: a symbol that isn't kept as a picture isn't marked to be drawn again.
+
 ## flixel-6.1.2
 
 `flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). Two changes. After

@@ -576,6 +576,7 @@ class Paths
 		#end
 		if (currentTrackedAssets.exists(key))
 		{
+			if (LateImages.watching) LateImages.ask(key, false, allowGPU);
 			#if MODS_ALLOWED
 			// (read while another mod was the current one: this one may have its own image by that name)
 			var readIn:String = imageMods.get(key);
@@ -715,6 +716,7 @@ class Paths
 				#end
 				return null;
 			}
+			if (LateImages.watching && parentFolder == null) LateImages.ask(key, true, allowGPU);
 		}
 
 		// (Texture Quality: a big image goes to the GPU at half its size, its copy in the RAM let go)

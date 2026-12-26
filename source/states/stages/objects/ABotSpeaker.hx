@@ -128,6 +128,10 @@ class ABotSpeaker extends FlxSpriteGroup
 		var music:FlxSound = FlxG.sound.music;
 		if(analyzer == null || music == null || !(music.length > 0)) return false;
 
+		// (a song played straight from its file: what's playing is read from there)
+		var fromFile:funkin.audio.visualize.ScriptAnalyzer = Std.downcast(analyzer, funkin.audio.visualize.ScriptAnalyzer);
+		if(fromFile != null && fromFile.readsWindow()) return fromFile.canReadWindow();
+
 		@:privateAccess var source:lime.media.AudioSource = analyzer.audioSource;
 		@:privateAccess var clip:funkin.vis.AudioClip = analyzer.audioClip;
 		if(source == null || source.buffer == null || source.buffer.data == null || clip == null || clip.audioBuffer == null || clip.audioBuffer.data == null)
@@ -139,9 +143,8 @@ class ABotSpeaker extends FlxSpriteGroup
 
 	public function initAnalyzer()
 	{
-		@:privateAccess backend.SoundLoader.fillStreamData(snd._sound); //(it reads the song's audio, see Paths.songStreamFile)
 		@:privateAccess
-		analyzer = new SpectralAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
+		analyzer = new funkin.audio.visualize.ScriptAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
 	
 		#if sys
 		// On native (desktop and phones, like V-Slice) it uses FFT stuff that isn't as optimized as the direct browser stuff we use on HTML5

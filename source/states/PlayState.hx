@@ -714,6 +714,7 @@ public var cameraSpeed:Float = 1;
 			lastPart = now;
 		}
 		backend.StepLog.add('Song: being made, mod "' + Mods.currentModDirectory + '"');
+		backend.LateImages.start(SONG);
 		HealthIcon.vsliceIcons.clear(); //(the song's V-Slice characters put theirs again, see HealthIcon.vsliceIcons)
 		#if DISCORD_ALLOWED DiscordClient.scriptPresence = false; #end
 		FlxG.signals.preUpdate.add(restoreGuardedHud);
@@ -1303,6 +1304,7 @@ public var cameraSpeed:Float = 1;
 		// the images of the stages and characters the song changes to later: loaded now (or kept, the loading screen already did), not in the middle of it
 		loadedPart('postCreate');
 		for (image in LoadingState.takeFutureImages(SONG)) Paths.image(image);
+		LoadingState.keepPrepared(SONG);
 		Paths.clearUnusedMemory();
 
 		loadedPart('futureImages+gc');
@@ -5852,6 +5854,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 		}
 
+		backend.LateImages.finished();
 		timeBar.visible = false;
 		timeTxt.visible = false;
 		canPause = false;
@@ -7656,6 +7659,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 
 	override function destroy() {
+		backend.LateImages.stop();
 		// (the song went on alone: the player's own settings for the next one)
 		if(backend.NetworkManager.inMatch() && !backend.NetworkManager.connected) backend.NetworkManager.restoreSettings();
 		if(simulation != null) simulation.destroy();

@@ -47,6 +47,7 @@ class FPSCounter extends TextField
 	}
 
 	var deltaTimeout:Float = 0.0;
+	var detailedAt:Float = 0;
 
 	// How long the game's own work takes on each frame (milliseconds, smoothed): its logic and sending what's drawn to the
 	// graphics card. A frame that takes much longer than both is waiting for the graphics card
@@ -126,8 +127,13 @@ class FPSCounter extends TextField
 
 		currentFPS = times.length < FlxG.updateFramerate ? times.length : FlxG.updateFramerate;		
 		if(detailed && !unfocused && now >= statsFrom && currentFPS > highestFPS) highestFPS = currentFPS;
-		updateText();
 		deltaTimeout = 0.0;
+
+		// (the Detailed look has something different every time, and each one is drawn by the processor and sent to the graphics card
+		// again: about 18 times a second it was part of what made a phone slow while it was on)
+		if(detailed && now - detailedAt < 250) return;
+		detailedAt = now;
+		updateText();
 	}
 
 	public dynamic function updateText():Void { // so people can override it in hscript

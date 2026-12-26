@@ -715,6 +715,9 @@ class VSliceConvert
 		// (V-Slice's MultiAnimateAtlasCharacter joins the atlases and the spritesheets its animations name: those of a spritesheet are
 		// played as frames of it, see `Character.sheetAnimations`)
 		var multiAtlas:Bool = str(char.renderType, '').toLowerCase() == 'multianimateatlas';
+		// (only the "multi" kinds have the sheets their animations name: on V-Slice a "sparrow" character is its own sheet and nothing
+		// else. With the other one joined, its idle also got the frames of the idle there, of another character with the same names)
+		var multiSheet:Bool = str(char.renderType, '').toLowerCase().startsWith('multi');
 		var animations:Array<Dynamic> = [];
 		for (anim in list(char.animations))
 		{
@@ -742,7 +745,7 @@ class VSliceConvert
 					}
 					else otherAtlas = extraImage;
 				}
-				else if(!images.contains(extraImage)) images.push(extraImage);
+				else if(multiSheet && !images.contains(extraImage)) images.push(extraImage);
 			}
 
 			// V-Slice scales the animation offsets along with the character.

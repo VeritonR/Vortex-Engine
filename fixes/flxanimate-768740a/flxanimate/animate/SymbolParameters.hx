@@ -47,6 +47,9 @@ class SymbolParameters implements IFilterable
 	@:allow(flxanimate.FlxAnimate)
 	var _bmp2:BitmapData;
 
+	// VORTEX ENGINE: when its picture was last on the screen (see `PsychFlxAnimate.keepWithin()`)
+	var _shownAt:Int = 0;
+
 	// VORTEX ENGINE: made when it's asked for, only symbols with a filter or cached as a bitmap use it (see `FlxElement._matrix`)
 	@:allow(flxanimate.FlxAnimate)
 	var _filterMatrix(get, set):FlxMatrix;

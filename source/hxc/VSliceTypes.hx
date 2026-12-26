@@ -356,6 +356,34 @@ class VSliceTypes
 		'funkin.util.assets.IStagedCache',
 		'funkin.util.assets.StagedCache.IStagedCache',
 		'funkin.util.file.FNFCData',
-		'funkin.util.file.FNFCUtil.FNFCData'
+		'funkin.util.file.FNFCUtil.FNFCData',
+		// (the pieces of V-Slice's own chart editor. The engine has another one, without them: events import them for their icons on
+		// that editor, and the song never gets to that)
+		'funkin.ui.debug.charting.components.ChartEditorEventSprite',
+		'funkin.ui.debug.charting.components.ChartEditorHoldNoteSprite',
+		'funkin.ui.debug.charting.components.ChartEditorMeasureTicks',
+		'funkin.ui.debug.charting.components.ChartEditorNotePreview',
+		'funkin.ui.debug.charting.components.ChartEditorNoteSprite',
+		'funkin.ui.debug.charting.components.ChartEditorPlaybarHead',
+		'funkin.ui.debug.charting.components.ChartEditorSelectionSquareSprite',
+		'funkin.ui.debug.charting.components.comments.ChartEditorCommentPanel',
+		'funkin.ui.debug.charting.components.comments.ChartEditorCommentPinSprite',
+		'funkin.ui.debug.charting.components.comments.ChartEditorPatternPreview',
+		'funkin.ui.debug.charting.components.grid.ChartEditorDifficultyHeatmap',
+		'funkin.ui.debug.charting.components.grid.ChartEditorGridLines',
+		'funkin.ui.debug.charting.components.grid.ChartEditorMeasureTicks',
+		'funkin.ui.debug.charting.components.grid.ChartEditorSelectionSquareSprite',
+		'funkin.ui.debug.charting.components.grid.ChartEditorWaveformSprite',
+		'funkin.ui.debug.charting.components.notes.ChartEditorEventSprite',
+		'funkin.ui.debug.charting.components.notes.ChartEditorHoldNoteSprite',
+		'funkin.ui.debug.charting.components.notes.ChartEditorNoteSprite',
+		'funkin.ui.debug.charting.components.palette.ChartEditorCommandPalette',
+		'funkin.ui.debug.charting.components.palette.ChartEditorCommandPaletteCommands',
+		'funkin.ui.debug.charting.components.palette.ChartEditorCommandPaletteItemBuilder',
+		'funkin.ui.debug.charting.components.playbar.ChartEditorMixerFader',
+		'funkin.ui.debug.charting.components.playbar.ChartEditorMixerStepButton',
+		'funkin.ui.debug.charting.components.playbar.ChartEditorNotePreview',
+		'funkin.ui.debug.charting.components.playbar.ChartEditorPlaybarHead',
+		'funkin.ui.debug.charting.components.playbar.ChartEditorPlaybarMixer'
 	];
 }

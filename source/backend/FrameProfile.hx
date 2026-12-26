@@ -223,8 +223,9 @@ class FrameProfile
 	public static function report(frames:Int):String
 	{
 		if(frames < 1) frames = 1;
-		var parts:Array<String> = [for (part in times.keys()) if(times.get(part) / frames >= 0.3) part]; //(what costs: the log cuts long lines)
+		var parts:Array<String> = [for (part in times.keys()) if(times.get(part) / frames >= 0.02) part];
 		parts.sort(function(a, b) return Reflect.compare(times.get(b), times.get(a)));
+		parts = parts.slice(0, 24); //(what costs the most: the log cuts long lines)
 		var text:String = [for (part in parts) '$part ' + Std.int(times.get(part) / frames * 100) / 100].join(', ');
 		var counted:Array<String> = [for (what in counts.keys()) '$what ' + Std.int(counts.get(what) / frames * 10) / 10];
 		if(counted.length > 0) text += ' | per frame: ' + counted.join(', ');

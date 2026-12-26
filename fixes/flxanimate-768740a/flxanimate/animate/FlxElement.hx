@@ -153,7 +153,9 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 			@:privateAccess
 			if (symbol._renderDirty && _parent != null && _parent._cacheAsBitmap)
 			{
-				symbol._renderDirty = false;
+				// VORTEX ENGINE: one with filters or a blend mode of its own still has its picture to be made. Taken as done here, it was
+				// never made, and a symbol with a filter inside of a layer with another one wasn't shown
+				if (!symbol.cacheAsBitmap) symbol._renderDirty = false;
 				_parent._renderDirty = true;
 			}
 			dictionary[symbol.name].updateRender(elapsed, curFF, dictionary, swfRender);

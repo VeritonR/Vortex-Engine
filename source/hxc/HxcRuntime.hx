@@ -989,15 +989,32 @@ class HxcRuntime
 		return null;
 	}
 
+	// What `kindOf()` gives. Classes themselves are KIND_STRUCTURE
+	public static inline final KIND_INT:Int = cpp.ObjectType.vtInt;
+	public static inline final KIND_FLOAT:Int = cpp.ObjectType.vtFloat;
+	public static inline final KIND_STRING:Int = cpp.ObjectType.vtString;
+	public static inline final KIND_STRUCTURE:Int = cpp.ObjectType.vtObject;
+	public static inline final KIND_OBJECT:Int = cpp.ObjectType.vtClass; //(of a class)
+
+	/**
+	 * What kind of value something is, the way hxcpp has it: a lot faster than asking `Std.isOfType()` about each kind. It isn't null.
+	 */
+	public static inline function kindOf(value:Dynamic):Int
+	{
+		return untyped value.__GetType();
+	}
+
 	/**
 	 * The script attached to an object, null if it has none.
 	 */
 	public static function getInstance(object:Dynamic):HxcInstance
 	{
 		if(object == null) return null;
+		var kind:Int = kindOf(object);
+		if(kind != KIND_OBJECT) return (attachedCount > 0 && Reflect.isObject(object) && kind != KIND_STRING) ? attached.get(object) : null;
 		if(Std.isOfType(object, HxcInstance)) return object;
 		if(Std.isOfType(object, IHxcScripted)) return cast(object, IHxcScripted).__hxc;
-		return (attachedCount > 0 && Reflect.isObject(object) && !Std.isOfType(object, String)) ? attached.get(object) : null;
+		return (attachedCount > 0) ? attached.get(object) : null;
 	}
 
 	@:allow(hxc.HxcInstance)
@@ -1049,10 +1066,14 @@ class HxcRuntime
 		{
 			fields = [];
 			for (field in Type.getInstanceFields(cls))
+			{
 				fields.set(field, true);
+				// (a property is here by its name too, for no text to be made each time one is asked for)
+				if(StringTools.startsWith(field, 'get_') || StringTools.startsWith(field, 'set_')) fields.set(field.substr(4), true);
+			}
 			classFields.set(className, fields);
 		}
-		return fields.exists(name) || fields.exists('set_$name') || fields.exists('get_$name');
+		return fields.exists(name);
 	}
 
 	/**
@@ -1126,7 +1147,8 @@ class HxcRuntime
 	 */
 	public static function getReplacement(object:Dynamic, name:String):Dynamic
 	{
-		if(object != null && Std.isOfType(object, Class))
+		if(object == null) return null;
+		if(kindOf(object) == KIND_STRUCTURE && Std.isOfType(object, Class))
 		{
 			var statics:Map<String, Dynamic> = staticReplacements.get(name);
 			return (statics != null) ? statics.get(Type.getClassName(object)) : null;

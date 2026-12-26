@@ -446,7 +446,7 @@ class HxcInterp extends FlowInterp
 					// V-Slice's loading ahead of time, away from a song: nothing is done, what it's given isn't even worked out (see funkin.FunkinMemory).
 					// `FunkinMemory.cacheTexture(Paths.image('characters/GF_Dead'))`: V-Slice's `Paths.image()` is only the file's path, the engine's
 					// loads it, so the 8192 x 4096 sheet was loaded anyway every time a menu made the module again
-					case EField(object, field, _) if(AHEAD_OF_TIME.contains(field) && !Std.isOfType(FlxG.state, states.PlayState)):
+					case EField(object, field, _) if(!Std.isOfType(FlxG.state, states.PlayState) && AHEAD_OF_TIME.contains(field)):
 						#if hscriptPos
 						curExpr = e;
 						#end
@@ -462,8 +462,29 @@ class HxcInterp extends FlowInterp
 				var full:Expr = withDefaults(args, body);
 				return protect(withRest(args, super.expr((full == body) ? e : makeExpr(EFunction(args, full, name, ret), e))));
 
+			case EConst(c):
+				#if hscriptPos curExpr = e; #end
+				return switch(c)
+				{
+					case CInt(v): v;
+					case CFloat(v): v;
+					case CString(v): v;
+				}
+
 			// A type by its whole path, without importing it (`flixel.FlxObject`, `funkin.play.PlayState.instance`)
-			case EField(_, _, _):
+			case EField(object, field, _):
+				// (something of a variable the script has, most of what's read: it can't be the path of a type)
+				switch(Tools.expr(object))
+				{
+					case EIdent(id):
+						var known:Dynamic = quick(id);
+						if(known != null)
+						{
+							#if hscriptPos curExpr = e; #end
+							return get(known, field);
+						}
+					default:
+				}
 				var found:Dynamic = byPath(e);
 				if(found != NOT_A_PATH) return found;
 				return readFields(e);
@@ -549,6 +570,13 @@ class HxcInterp extends FlowInterp
 		loopGuards.pop();
 	}
 
+	// A local variable's value or a plain variable's of the object, null for everything else (or when there's nothing on it)
+	inline function quick(id:String):Dynamic
+	{
+		var local = locals.get(id);
+		return (local != null) ? local.r : ((instance != null) ? instance.plainField(id) : null);
+	}
+
 	override function resolve(id:String):Dynamic
 	{
 		var local = locals.get(id);
@@ -559,18 +587,28 @@ class HxcInterp extends FlowInterp
 		if(id == LOOP_GUARD && loopGuards.length > 0) return loopGuards[loopGuards.length - 1];
 		if(id == HxcParser.MAP_PUT) return mapPut;
 
+		// (each place is asked once: the names a script reads are looked for hundreds of times on every frame)
+		if(instance != null)
+		{
+			if(id == 'this') return instance.self;
+			if(id == 'super') return instance.superProxy;
+			var own:Dynamic = instance.plainField(id);
+			if(own != null) return own;
+			if(instance.hasMember(id)) return instance.getField(id);
+		}
+
 		// (what the script imported comes before the engine's own version of a name: `import funkin.util.tools.StringTools;` is V-Slice's
 		// StringTools, with its `stripSuffix()`, not Haxe's)
-		if(HxcRuntime.globals.exists(id) && (instance == null || !instance.hasMember(id)))
+		var current:Map<String, Dynamic> = getImports();
+		if(HxcRuntime.globals.exists(id))
 		{
-			var imported:Map<String, Dynamic> = getImports();
-			if(imported.exists(id)) return imported.get(id);
+			if(current.exists(id)) return current.get(id);
 			if(imports.exists(id)) return imports.get(id);
 		}
 
-		if(scope.exists(id)) return scope.get(id);
+		var known:Dynamic = scope.find(id);
+		if(known != HxcScope.NOT_FOUND) return known;
 
-		var current:Map<String, Dynamic> = getImports();
 		if(current.exists(id)) return current.get(id);
 		if(imports.exists(id)) return imports.get(id);
 		if(HxcRuntime.fallbacks.exists(id)) return HxcRuntime.fallbacks.get(id);
@@ -909,13 +947,21 @@ class HxcInterp extends FlowInterp
 		});
 	}
 
+	// (the names `get()` has something of its own for)
+	static final WATCHED_FIELDS:Map<String, Bool> = [for (name in ['state', 'subState', 'members', 'grpCapsules', 'freeplayData', 'newText',
+		'ranking', 'blurredRanking', 'favIcon', 'favIconBlurred', 'songText', 'weekText', 'bpmText', 'difficultyText', 'sparkle', 'data']) name => true];
+
 	override function get(o:Dynamic, f:String):Dynamic
 	{
 		if(o == null) error(ECustom('Invalid access to field $f (of something that is null)'));
 
+		// (scripts read hundreds of these on every frame: what only a few names or kinds of things need is asked of those alone.
+		// `Std.isOfType(o, Int)` on its own took a tenth of it, it's two casts by name for anything that isn't a number)
+		var kind:Int = HxcRuntime.kindOf(o);
+
 		// These are native Freeplay fields, read in tight loops. Read the live
 		// values each time, including a replaced list or a cleared freeplayData.
-		switch(f)
+		if(WATCHED_FIELDS.exists(f)) switch(f)
 		{
 			case 'state' if(o == (flixel.FlxG:Dynamic)): return FlxG.state;
 			case 'subState' if(Std.isOfType(o, states.FreeplayStateVslice)):
@@ -937,14 +983,14 @@ class HxcInterp extends FlowInterp
 			default:
 		}
 
-		if(Std.isOfType(o, HxcSuper)) return cast(o, HxcSuper).getField(f, level);
+		if(kind == HxcRuntime.KIND_OBJECT && Std.isOfType(o, HxcSuper)) return cast(o, HxcSuper).getField(f, level);
 		// `Type.new`, the constructor as a function (Haxe 4)
 		if(f == 'new' && (Std.isOfType(o, HxcClass) || Std.isOfType(o, Class)))
 		{
 			var me:HxcInterp = this;
 			return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic return me.construct(o, args));
 		}
-		if(Std.isOfType(o, HxcClass)) return cast(o, HxcClass).getStatic(f);
+		if(kind == HxcRuntime.KIND_OBJECT && Std.isOfType(o, HxcClass)) return cast(o, HxcClass).getStatic(f);
 
 		var scripted:HxcInstance = HxcRuntime.getInstance(o);
 		if(scripted != null) return scripted.getField(f);
@@ -953,7 +999,7 @@ class HxcInterp extends FlowInterp
 		// (a phone with the Computer Interface option is a computer to scripts, see backend.TouchControls.phoneInterface())
 		if(f == 'onMobile' && o == (flixel.FlxG:Dynamic)) return backend.TouchControls.phoneInterface();
 		// V-Slice's `NoteDirection` is a number with these (`NoteDirection.LEFT.name`, `note.direction.colorName`), numbers have nothing else
-		if(Std.isOfType(o, Int))
+		if((kind == HxcRuntime.KIND_INT || kind == HxcRuntime.KIND_FLOAT) && Std.isOfType(o, Int))
 		{
 			var direction:Int = o;
 			switch(f)
@@ -966,7 +1012,7 @@ class HxcInterp extends FlowInterp
 			}
 		}
 		// (and its `ScoringRank` is a name with these)
-		if(Std.isOfType(o, String) && funkin.play.scoring.Scoring.ScoringRank.METHODS.contains(f))
+		if(kind == HxcRuntime.KIND_STRING && funkin.play.scoring.Scoring.ScoringRank.METHODS.contains(f))
 			return funkin.play.scoring.Scoring.ScoringRank.method(o, f);
 		// (what Polymod puts in the place of V-Slice's libraries keeps the files mods add to each in `b.modLibraries`. Here the mods' files
 		// aren't put in the game's libraries: there are none for a script to go through or take out)
@@ -1242,6 +1288,17 @@ class HxcScope
 			if(name == 'super') return instance.superProxy;
 			if(instance.hasMember(name)) return instance.getField(name);
 		}
+		var found:Dynamic = find(name);
+		return (found != NOT_FOUND) ? found : null;
+	}
+
+	public static final NOT_FOUND:Dynamic = {};
+
+	/**
+	 * What there is by a name besides what the object has, `NOT_FOUND` when there's nothing by it.
+	 */
+	public function find(name:String):Dynamic
+	{
 		if(extras.exists(name)) return extras.get(name);
 
 		var owner:HxcClass = findStatic(name);
@@ -1250,7 +1307,7 @@ class HxcScope
 		var localClass = fromOwnWorld(name);
 		if(localClass != null) return localClass;
 		if(HxcRuntime.classes.exists(name)) return HxcRuntime.classes.get(name);
-		return HxcRuntime.globals.get(name);
+		return HxcRuntime.globals.exists(name) ? HxcRuntime.globals.get(name) : NOT_FOUND;
 	}
 
 	public function set(name:String, value:Dynamic):Void
