@@ -937,7 +937,7 @@ class WeekEditorFreeplayState extends WeekEditorBase
 	override function create()
 	{
 		add(new states.editors.content.EditorMusic(1, 10));
-		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		bg = new backend.MenuPicture();
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 

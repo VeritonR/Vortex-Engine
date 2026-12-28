@@ -678,6 +678,33 @@ class Strumline
 	function vsliceStart():Float return (playedSide() ? FlxG.width / 2 : 0) + funkin.util.Constants.STRUMLINE_X_OFFSET;
 
 	/**
+	 * The strumline's place for a script with receptors of its own (see `middlescrolled()`): its place on V-Slice, and how far it went.
+	 */
+	public var ownReceptorsX(get, never):Float;
+	function get_ownReceptorsX():Float return usesMiddlescroll ? vsliceStart() + middleShift : x;
+
+	/**
+	 * How far from its place on V-Slice Middlescroll has one of the song's receptors, 0 for any other.
+	 */
+	public static function middlescrolled(strum:StrumNote):Float
+	{
+		var state = states.PlayState.instance;
+		var facade = funkin.play.PlayState.instance;
+		if(state == null || facade == null || state.totalColumns != KEY_COUNT || Math.isNaN(strum.homeX) || backend.TouchControls.touchLayout()) return 0;
+
+		for (line in [facade.playerStrumline, facade.opponentStrumline])
+		{
+			if(line == null || !line.usesMiddlescroll) continue;
+			var index:Int = line.strums.indexOf(strum);
+			if(index < 0) continue;
+			// (by how much the line really went from its place, not by the place the last script asked for: one that read where it is on the
+			// screen to move it a bit asks for that place)
+			return strum.homeX - line.laneShift(index, line.middleShift) + strum.width / 2 - startingMiddle(index, line.isPlayer);
+		}
+		return 0;
+	}
+
+	/**
 	 * A script's `line.x += change` with Middlescroll: the place it asks for, in V-Slice's numbers. One that measured where a receptor is on
 	 * the screen to take it to the usual place asks for no movement: it's in its place already (keeping the script's fine adjustment).
 	 */

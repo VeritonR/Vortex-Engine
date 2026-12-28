@@ -152,6 +152,8 @@
 	<haxelib name="hxvlc" if="VIDEOS_ALLOWED" version="2.3.5"/>
 	<!-- A file of that version of the library with a fix, used on its place: see "fixes/README.md". It has to go when the library is updated -->
 	<source path="fixes/hxvlc-2.3.5" if="VIDEOS_ALLOWED" />
+	<!-- The same for Haxe 4.3.7 itself: the numbers shared between threads (the video player has them) were given back to the memory while in use -->
+	<source path="fixes/haxe-4.3.7" />
 	<!-- The same for OpenFL 9.5.2: shaders that don't compile on phones are tried again written by their rules -->
 	<source path="fixes/openfl-9.5.2" />
 	<!-- The same for lime 8.3.2: a sound played from its file turns only its first parts into audio when it starts or comes back from a pause, the rest a little at a time -->

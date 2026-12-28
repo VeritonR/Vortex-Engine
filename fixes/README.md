@@ -7,6 +7,17 @@ came from, and `Project.xml` adds it to the build right after the library, so th
 **When a library is updated, its folder here has to go** (and its line in `Project.xml`): the file would otherwise replace the new
 version's with the old one. Every change is marked with `VORTEX ENGINE` on the file.
 
+## haxe-4.3.7
+
+`haxe/atomic/AtomicInt.hx`, a number several threads can change at the same time (`AtomicBool` is made of it). It's part of Haxe, not of
+a library. On C++ it kept the address of the number and nothing else (`cpp.Pointer.ofArray([value])`), and the garbage collector doesn't
+follow those: the memory was given to something else while the number was still in use, and each write went over what was there now. The
+only thing in the game with these numbers is the video player of hxvlc 2.3.5, which writes a zero every frame while a video is open, so
+half of some other address became zero and the game closed without any error, at any moment (5 of 15 tries of a song that opens three
+videos at its start). Now the array itself is kept.
+
+It has to go when Haxe is updated to a version with this fixed: look for `cpp.Pointer.ofArray` in `std/cpp/_std/haxe/atomic/AtomicInt.hx`.
+
 ## hxcpp-4.3.2
 
 The CPPIA host can link a compiled class to a parent exported by an active module. Member names, return types and interface slots are resolved using the module that owns them. The Haxe build macro applies the patch to a copy of the official sources under the target's object directory. The cross-module changes come from [the live-class change used by V-Slice](https://github.com/FunkinCrew/hxcpp/commit/f9b231384757).

@@ -49,7 +49,7 @@ class NoteSplashEditorState extends ModFileEditor
 		openFirst('noteSplashes' + NoteSplash.getSplashSkinPostfix());
 		add(new states.editors.content.EditorMusic(1, 10));
 
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		var bg:FlxSprite = new backend.MenuPicture();
 		bg.scrollFactor.set();
 		bg.color = 0xFF505050;
 		add(bg);

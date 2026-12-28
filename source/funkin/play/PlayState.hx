@@ -959,7 +959,114 @@ class PlayState
 		object = shownObject(object);
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		addedByScripts.set(object, true);
+		tellReceptorShown(object);
+		if(addedByStage != null && !addedByStage.contains(object)) addedByStage.push(object);
 		return game.add(object);
+	}
+
+	// A receptor a script made that goes on the screen by itself, see `hxc.HxcInterp.ownReceptors`
+	inline function tellReceptorShown(object:Dynamic):Void
+	{
+		#if HSCRIPT_ALLOWED
+		var receptor:funkin.play.notes.StrumlineNote = Std.downcast(object, funkin.play.notes.StrumlineNote);
+		if(receptor != null && receptor.maker != null) receptor.maker.ownReceptors = true;
+		#end
+	}
+
+	// What the stage's script puts here (not on the stage itself) while it's told it's made, null the rest of the time
+	var addedByStage:Array<FlxBasic> = null;
+
+	/**
+	 * Lets the stage's script do something while it's being made. V-Slice tells it that before the stage is on its PlayState, so what
+	 * the script puts there itself (`PlayState.instance.add()`, not the stage's `add()`) comes before the stage, characters and all, and
+	 * stays behind it unless it's given a layer over the stage's (0). Here the characters are there already and it covered them.
+	 */
+	@:allow(backend.VSliceScripts)
+	function makingStage(work:Void->Void):Void
+	{
+		addedByStage = [];
+		try work() catch(e:Dynamic)
+		{
+			addedByStage = null;
+			throw e;
+		}
+		var added:Array<FlxBasic> = addedByStage;
+		addedByStage = null;
+
+		var behind:Array<{object:FlxBasic, layer:Float, order:Int}> = [];
+		for (index => object in added)
+		{
+			var layer:Null<Float> = layerOf(object);
+			if(layer == null) layer = 0;
+			if(layer <= 0 && game.members.contains(object)) behind.push({object: object, layer: layer, order: index});
+		}
+		behind.sort((a, b) -> (a.layer != b.layer) ? ((a.layer < b.layer) ? -1 : 1) : a.order - b.order);
+		for (index => entry in behind)
+		{
+			game.remove(entry.object, true);
+			game.insert(index, entry.object);
+			behindStage.set(entry.object, true);
+		}
+	}
+
+	// What `makingStage()` left behind the stage, which goes on there while its layer is the stage's
+	var behindStage:haxe.ds.ObjectMap<Dynamic, Bool> = new haxe.ds.ObjectMap();
+
+	// Where the first thing of the stage is on the game (its props and the characters), -1 if there's none
+	function stageStart():Int
+	{
+		for (index => member in game.members)
+			if(member != null && isOfStage(member)) return index;
+		return -1;
+	}
+
+	function isOfStage(object:FlxBasic):Bool
+	{
+		if(object == game.gfGroup || object == game.dadGroup || object == game.boyfriendGroup) return true;
+		if(currentStage != null && currentStage.owns(object)) return true;
+		if(addedByScripts.exists(object) || object == game.uiGroup || object == game.comboGroup || object == game.noteGroup
+			|| object == game.hudLayerMark || object == game.iconP1 || object == game.iconP2) return false;
+		return object.cameras.contains(game.camGame);
+	}
+
+	/**
+	 * On V-Slice the stage is a single thing on its PlayState, at layer 0, with the characters inside: what a script puts on the world is
+	 * all behind it or all in front of it, by its layer. Here the stage's things are the song's own, so this puts each on its side.
+	 * Gives where the stage starts, 0 if there's none.
+	 */
+	function sideWithStage():Int
+	{
+		var start:Int = stageStart();
+		if(start < 0) return 0;
+
+		var behind:Array<FlxBasic> = [];
+		var front:Array<FlxBasic> = [];
+		for (index => member in game.members)
+		{
+			if(member == null || !addedByScripts.exists(member) || !member.cameras.contains(game.camGame)) continue;
+			if(currentStage != null && currentStage.owns(member)) continue;
+			var layer:Float = hudLayerOf(member);
+			if(layer < 0 || (layer == 0 && behindStage.exists(member)))
+			{
+				if(index > start) behind.push(member);
+			}
+			else if(layer > 0 && index < start) front.push(member);
+		}
+		for (member in behind)
+		{
+			game.remove(member, true);
+			game.insert(start++, member);
+		}
+		if(front.length > 0)
+		{
+			for (member in front) game.remove(member, true);
+			var end:Int = 0;
+			for (index => member in game.members)
+				if(member != null && isOfStage(member)) end = index + 1;
+			for (index => member in front) game.insert(end + index, member);
+			start -= front.length;
+		}
+		return start;
 	}
 
 	// What scripts put here themselves: `refresh()` puts it in its layer whatever camera it's on (they give it one after adding it,
@@ -972,12 +1079,22 @@ class PlayState
 		if(initialBar != null && object == initialBar)
 		{
 			game.uiGroup.remove(initialBar, splice);
+			initialBar.cameras = [game.camHUD]; //(like the icons below)
 			initialBar = null;
 			return object;
 		}
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
-		// (the health icons are in the group of the HUD here, on V-Slice they're on the PlayState itself)
-		if(game.uiGroup != null && game.uiGroup.members.contains(object)) return game.uiGroup.remove(object, splice);
+		// (the health icons are in the group of the HUD here, on V-Slice they're on the PlayState itself,
+		// with the HUD's camera as their own: a script that takes one out and adds it again, to have it over a bar it made, had it on
+		// the camera of the stage)
+		if(game.uiGroup != null && game.uiGroup.members.contains(object))
+		{
+			var icon:FlxSprite = cast object;
+			var cameras:Array<FlxCamera> = icon.cameras;
+			game.uiGroup.remove(icon, splice); //(which leaves it with none)
+			icon.cameras = (cameras != null && cameras != game.uiGroup.cameras) ? cameras : [game.camHUD];
+			return object;
+		}
 		return game.remove(object, splice);
 	}
 
@@ -986,6 +1103,7 @@ class PlayState
 		object = shownObject(object);
 		if(Std.isOfType(object, Stage) || !Std.isOfType(object, FlxBasic)) return object;
 		addedByScripts.set(object, true);
+		tellReceptorShown(object);
 
 		// (a place in `members`, where the strumlines are things of their own: it goes before what's there)
 		betweenStrumlines.remove(object);
@@ -1094,10 +1212,20 @@ class PlayState
 			game.add(icon);
 		}
 
+		// (each side of the stage on its own: a script's thing of another layer took the place of the stage's background, which went
+		// to the next one, in front of the characters. They vanished in the middle of a song)
+		var start:Int = sideWithStage();
+		sortByLayer(0, start);
+		sortByLayer(start, game.members.length);
+	}
+
+	function sortByLayer(from:Int, to:Int):Void
+	{
 		var places:Array<Int> = [];
 		var sorted:Array<FlxBasic> = [];
-		for (index => member in game.members)
+		for (index in from...to)
 		{
+			var member:FlxBasic = game.members[index];
 			if(member == null || hudLayerOf(member) == null || (member.cameras.contains(game.camGame) && !addedByScripts.exists(member))) continue;
 			// (what's on the stage is in the stage's group on V-Slice, under all of the HUD: a video on its HUD camera at layer 9999 too)
 			if(currentStage != null && currentStage.owns(member)) continue;

@@ -179,9 +179,10 @@ class LoadingState extends MusicBeatState
 		var bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		defaultBg = bg;
 		bg.antialiasing = ClientPrefs.data.antialiasing;
-		bg.setGraphicSize(Std.int(FlxG.width));
+		backend.GameScaleMode.cover(bg, FlxG.camera, 0);
 		bg.color = 0xFFD16FFF;
-		bg.updateHitbox();
+		bg.screenCenter();
+		bg.x = backend.MenuPicture.placeX(bg, FlxG.width / 2, FlxG.width);
 		addBehindBar(bg);
 	
 		loadingText = new FlxText(520, 600, 400, Language.getPhrase('now_loading', 'Now Loading', ['...']), 32);

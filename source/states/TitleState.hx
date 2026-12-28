@@ -165,9 +165,11 @@ class TitleState extends MusicBeatState
 		gfDance = new FlxSprite(gfPosition.x, gfPosition.y);
 		gfDance.antialiasing = ClientPrefs.data.antialiasing;
 		
+		// (always there, as on V-Slice: a mod that puts its own characters here gives them this shader, and with the Shaders option off
+		// its script stopped halfway, with its logo and Girlfriend still there)
+		swagShader = new ColorSwap();
 		if(ClientPrefs.data.shaders)
 		{
-			swagShader = new ColorSwap();
 			gfDance.shader = swagShader.shader;
 			logoBl.shader = swagShader.shader;
 		}

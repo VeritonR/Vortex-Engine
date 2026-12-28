@@ -159,6 +159,12 @@ class FreeplayClearText extends FlxSpriteGroup
 }
 
 /**
+ * The names of the difficulties and their dots: groups with a place and a `group` of their own, like V-Slice's, which scripts go
+ * through and place things by (`grpDifficulties.group.members`, `grpDifficulties.y`).
+ */
+class DifficultyGroup<T:FlxSprite> extends FlxTypedSpriteGroup<T> {}
+
+/**
  * Name of a difficulty: the image "freeplay/freeplay(difficulty)" if there's one, otherwise it's written with the letters of "freeplay/letterStuff".
  */
 class DifficultySprite extends FlxSpriteGroup
@@ -188,6 +194,9 @@ class DifficultySprite extends FlxSpriteGroup
 
 			sprite.antialiasing = ClientPrefs.data.antialiasing;
 			add(sprite);
+			// (on V-Slice this is the image itself: scripts center the ones of another height by it)
+			frameWidth = sprite.frameWidth;
+			frameHeight = sprite.frameHeight;
 			return;
 		}
 
@@ -347,6 +356,10 @@ class DifficultyDot extends FlxSprite
 	}
 
 	public var difficultyId:String;
+
+	// (V-Slice's is a group with the dot and its pulse)
+	public var dot(get, never):FlxSprite;
+	inline function get_dot():FlxSprite return this;
 
 	var colorTween:FlxTween = null;
 	var fadeTween:FlxTween = null;

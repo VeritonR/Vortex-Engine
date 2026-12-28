@@ -160,6 +160,25 @@ class HxcRuntime
 	}
 
 	/**
+	 * If two things are the same one for scripts. A stand-in and the engine's object it stands for are, like on V-Slice where there's only
+	 * one: `FlxG.state != PlayState.instance` is how scripts check if a song is what's on the screen.
+	 */
+	public static function isSame(a:Dynamic, b:Dynamic):Bool
+	{
+		if(a == b) return true;
+		if(a == null || b == null || Std.isOfType(a, String) || Std.isOfType(b, String)) return false;
+		if(!Reflect.isObject(a) || !Reflect.isObject(b)) return false;
+		return standsFor(a, b) || standsFor(b, a);
+	}
+
+	static function standsFor(stand:Dynamic, real:Dynamic):Bool
+	{
+		var cls:Class<Dynamic> = Type.getClass(stand);
+		var getter:Dynamic->Dynamic = (cls != null) ? standIns.get(Type.getClassName(cls)) : null;
+		return getter != null && getter(stand) == real;
+	}
+
+	/**
 	 * Classes scripts extend without importing them (they're on the same package as the "Scripted" ones on V-Slice).
 	 */
 	public static var defaultBases:Map<String, String> = [];
@@ -401,6 +420,25 @@ class HxcRuntime
 				cls.module.world = byMod.get(modOfPath(cls.module.path));
 	}
 
+	// If a class that's already there is kept instead of another one of the same name: when both are of one mod, V-Slice has the one of the
+	// first file it reads, going through the mod's folders in order, and leaves the other out ("has already been defined"). A mod with
+	// an old copy of its scripts in "scripts/scripts" ran those here, the last ones read
+	static function staysOver(first:HxcClass, second:HxcClass):Bool
+	{
+		if(first.module == null || second.module == null || first.compiled != null || first.fullName != second.fullName) return false;
+		var mod:String = modOfPath(first.module.path);
+		if(mod.length < 1 || mod != modOfPath(second.module.path)) return false;
+
+		var a:Array<String> = first.module.path.toLowerCase().split('/');
+		var b:Array<String> = second.module.path.toLowerCase().split('/');
+		for (i in 0...a.length)
+		{
+			if(i >= b.length) return false;
+			if(a[i] != b[i]) return a[i] < b[i];
+		}
+		return false;
+	}
+
 	// The folder of the mod a file is in ("mods/YOURSELF/scripts/x.hx": "YOURSELF"), empty for the game's own
 	public static function modOfPath(path:String):String
 	{
@@ -638,8 +676,13 @@ class HxcRuntime
 
 				case DClass(classDecl):
 					var cls:HxcClass = new HxcClass(classDecl, module);
-					module.classes.push(cls);
 					var previous = classes.get(cls.name);
+					if(previous != null && staysOver(previous, cls))
+					{
+						shadowedClasses.push(cls);
+						continue;
+					}
+					module.classes.push(cls);
 					if(previous != null)
 					{
 						shadowedClasses.push(previous);
@@ -1208,6 +1251,12 @@ class HxcRuntime
 		#end
 		return Std.string(error);
 	}
+
+	/**
+	 * The files of the scripts that are left out of this song (see `backend.VSliceScripts.restOthers()`), null if there are none. What
+	 * they gave the game before the song (a function on `FlxG.signals.postUpdate`, a key's) does nothing until it's over.
+	 */
+	public static var resting:Map<String, Bool> = null;
 
 	/**
 	 * While true, errors of scripts are only traced: for what the engine calls on scripts in a way V-Slice never does, where an error

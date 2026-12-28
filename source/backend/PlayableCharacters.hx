@@ -29,6 +29,7 @@ typedef PlayableCharacter =
 	var stickerPack:String; //Stickers of the transition back to the menus ("data/stickerpacks"), null for the default ones
 	var mod:String; //Mod folder it comes from, empty for the base game
 	@:optional var character:String; //Vortex: the character that plays songs not made for it, from "data/vortex/players/(id).json" (see `getMainCharacter()`)
+	@:optional var card:Dynamic; //Vortex: the card behind its Freeplay DJ, "freeplayCard" of the same file (see `FreeplayBackingCard`)
 }
 
 typedef CharSelectArt =
@@ -362,7 +363,8 @@ class PlayableCharacters
 				results: data.results,
 				stickerPack: VSliceConvert.str(data.stickerPack, null),
 				mod: mod,
-				character: (extra != null) ? VSliceConvert.str(extra.character, null) : null
+				character: (extra != null) ? VSliceConvert.str(extra.character, null) : null,
+				card: (extra != null && Reflect.isObject(extra.freeplayCard)) ? extra.freeplayCard : null
 			};
 		}
 	}

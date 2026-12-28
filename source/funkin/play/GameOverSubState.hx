@@ -50,6 +50,29 @@ class GameOverSubState
 	static var givenEnd:String = null;
 	static var givenDeath:String = null;
 
+	// What was found for each suffix on this song. A suffix is a plain variable on V-Slice and modules set it on every frame: looking
+	// through the folders of every mod each time took 26 ms of each one. The game over itself looks again, see `findSounds()`
+	static var found:Map<String, String> = [];
+
+	static function sound(kind:String, suffix:String):String
+	{
+		var game:states.PlayState = states.PlayState.instance;
+		var key:String = kind + '|' + suffix + '|' + backend.Mods.currentModDirectory + '|'
+			+ ((game != null && game.boyfriend != null) ? game.boyfriend.curCharacter : '');
+		if(found.exists(key)) return found.get(key);
+
+		var own:String = ownerFolder();
+		var name:String = switch(kind)
+		{
+			case 'loop': find('music', s -> ['gameplay/gameover/gameOver$s', 'gameOver$s', '$own/game-over$s/game-over$s'], suffix);
+			case 'end': find('music', s -> ['gameplay/gameover/gameOverEnd$s', 'gameOverEnd$s', '$own/game-over$s/game-over$s-end'], suffix);
+			case 'start': find('music', s -> ['gameplay/gameover/gameOverStart$s', 'gameOverStart$s', '$own/game-over$s/game-over$s-start'], suffix);
+			default: find('sounds', s -> ['gameplay/gameover/fnf_loss_sfx$s', 'fnf_loss_sfx$s', '$own/loss-sfx$s'], suffix);
+		}
+		found.set(key, name);
+		return name;
+	}
+
 	// Where 0.9 has the sounds of the player the character is of, Boyfriend's for a character that's nobody's
 	static function ownerFolder():String
 	{
@@ -107,13 +130,12 @@ class GameOverSubState
 			defaultEnd = GameOverSubstate.endSoundName;
 		}
 
-		var own:String = ownerFolder();
-		var loop:String = find('music', s -> ['gameplay/gameover/gameOver$s', 'gameOver$s', '$own/game-over$s/game-over$s'], suffix);
-		var end:String = find('music', s -> ['gameplay/gameover/gameOverEnd$s', 'gameOverEnd$s', '$own/game-over$s/game-over$s-end'], suffix);
+		var loop:String = sound('loop', suffix);
+		var end:String = sound('end', suffix);
 		GameOverSubstate.loopSoundName = givenLoop = (loop != null && (suffix.length > 0 || loop.startsWith('gameplay/'))) ? loop : defaultLoop;
 		GameOverSubstate.endSoundName = givenEnd = (end != null && (suffix.length > 0 || end.startsWith('gameplay/'))) ? end : defaultEnd;
 		// (played once before the loop, like V-Slice's "gameOverStart(suffix)", 0.9's "game-over(suffix)-start")
-		var start:String = find('music', s -> ['gameplay/gameover/gameOverStart$s', 'gameOverStart$s', '$own/game-over$s/game-over$s-start'], suffix);
+		var start:String = sound('start', suffix);
 		startMusicName = (start != null && (suffix.length > 0 || start.startsWith('gameplay/'))) ? start : null;
 	}
 
@@ -138,9 +160,8 @@ class GameOverSubState
 		var suffix:String = (blueBallSuffix != null) ? blueBallSuffix : '';
 		if(defaultDeath == null) defaultDeath = GameOverSubstate.deathSoundName;
 
-		var own:String = ownerFolder();
-		var sound:String = find('sounds', s -> ['gameplay/gameover/fnf_loss_sfx$s', 'fnf_loss_sfx$s', '$own/loss-sfx$s'], suffix);
-		GameOverSubstate.deathSoundName = givenDeath = (sound != null && (suffix.length > 0 || sound.startsWith('gameplay/'))) ? sound : defaultDeath;
+		var death:String = sound('death', suffix);
+		GameOverSubstate.deathSoundName = givenDeath = (death != null && (suffix.length > 0 || death.startsWith('gameplay/'))) ? death : defaultDeath;
 	}
 
 	/**
@@ -152,6 +173,7 @@ class GameOverSubState
 	{
 		#if HSCRIPT_ALLOWED
 		if(!backend.VSliceScripts.active) return;
+		found.clear();
 		if(givenLoop == null || (GameOverSubstate.loopSoundName == givenLoop && GameOverSubstate.endSoundName == givenEnd)) findMusic();
 		// (a script chose the loop itself: it's played from its start)
 		else startMusicName = null;
@@ -176,6 +198,7 @@ class GameOverSubState
 
 		animationSuffix = '';
 		facade = null;
+		found.clear();
 
 		// (a mod that replaces the base game's own files gets them used from the start, like on V-Slice)
 		musicSuffix = '';

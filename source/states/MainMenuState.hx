@@ -187,6 +187,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		bgBaseY = menuBG.y;
 
 		style = ClientPrefs.data.mainMenuStyle;
+		menusFrom = ClientPrefs.data.menusFrom;
 		if (style != 'Classic')
 		{
 			wheel = new objects.MenuWheel(screenHeight);
@@ -286,7 +287,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 			sprite.setGraphicSize(Std.int(sprite.width * 1.175));
 			sprite.updateHitbox();
 		}
-		sprite.x = (screenWidth - sprite.width) / 2;
+		sprite.x = backend.MenuPicture.placeX(sprite, screenWidth / 2, screenWidth);
 		sprite.y = (screenHeight - sprite.height) / 2;
 		return sprite;
 	}
@@ -344,11 +345,13 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		menu.openSubState(new CustomFadeTransition(0.5, true));
 	}
 
+	var menusFrom:String;
+
 	function optionsClosed():Void
 	{
-		if (style != ClientPrefs.data.mainMenuStyle)
+		if (style != ClientPrefs.data.mainMenuStyle || menusFrom != ClientPrefs.data.menusFrom)
 		{
-			// (the Main Menu Style option was changed: made again with it)
+			// (the Main Menu Style or the Menus From option was changed: made again with it)
 			MusicBeatState.switchState(new MainMenuState());
 			return;
 		}
@@ -590,7 +593,19 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 					MusicBeatState.switchState(new StoryMenuState());
 				case 'freeplay':
 					if (ClientPrefs.data.freeplayStyle == 'V-Slice')
-						MusicBeatState.switchState(new states.FreeplayStateVslice());
+					{
+						var freeplayMenu = new states.FreeplayStateVslice();
+						#if HSCRIPT_ALLOWED
+						freeplayMenu.pickPlayer(); //(modules ask who it's for)
+						if (backend.VSliceScripts.askFreeplay(freeplayMenu))
+						{
+							// (a mod's own Freeplay is on its way. If it isn't, the menu goes on)
+							FlxTimer.wait(1.5, backToMenu);
+							return;
+						}
+						#end
+						MusicBeatState.switchState(freeplayMenu);
+					}
 					else
 						MusicBeatState.switchState(new states.FreeplayState());
 				case 'online':
@@ -623,6 +638,17 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			if (memb == item) continue;
 			FlxTween.tween(memb, {alpha: 0}, 0.4, {ease: FlxEase.quadOut});
+		}
+	}
+
+	function backToMenu():Void
+	{
+		selectedSomethin = false;
+		for (memb in allItems())
+		{
+			FlxTween.cancelTweensOf(memb);
+			memb.alpha = 1;
+			memb.visible = isOn(memb);
 		}
 	}
 
@@ -1047,7 +1073,7 @@ class MainMenuState extends MusicBeatState implements psychlua.StateScripts.Name
 		{
 			if (layer == null) continue;
 			backend.GameScaleMode.cover(layer, FlxG.camera, 1.175, 60);
-			layer.x = (screenWidth - layer.width) / 2;
+			layer.x = backend.MenuPicture.placeX(layer, screenWidth / 2, screenWidth);
 		}
 		if (menuBG != null) bgBaseY = (screenHeight - menuBG.height) / 2;
 		if (snow != null) snow.setArea(screenWidth, screenHeight);

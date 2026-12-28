@@ -15,6 +15,9 @@
 
 - New **Square** note skin: the notes are bars. Options > Visuals > Note Skins.
 - New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style, Window Color and Classic BF Skin.
+- New background on the menus, drawn by me: Vex, the engine's mascot, on a stage. Wider windows show more of the stage.
+- **Menus From**: choose which mod the menus are of, wherever it is on the mods list, or None for the engine's own. First Mod, the one at the top of the list, is how it was and still the default.
+- V-Slice mods with a **Freeplay of their own** are on Menus From too, and theirs opens when the menus are of that mod. It opened by itself on the main menu, after closing the engine's Freeplay, with the mod anywhere on the list.
 - **Window Color** (Windows): the title bar and the edge of the window can be dark, black, red, orange, yellow, green, cyan, blue, purple or pink. Windows 10 only has the dark one.
 - **Classic BF Skin**: Boyfriend with his white shirt and red cap in songs, Freeplay, Character Select, the cutscenes and the results screen. Mods with a Boyfriend of their own keep it.
 
@@ -49,11 +52,31 @@
 - Mods can change the scripts of the game and of other mods instead of replacing them: `_merge` folders with `.hxc` files (`@:merge_combine`, `@:merge_insert`, `@:merge_add`, `@:merge_override`). The `.json` ones work with 0.9's folders too.
 - Scripts can run something before and after a function of the game with **`@patch`**: what the functions of the strumline do when a note is hit, held or moved, the music of the menus, and any function a script calls.
 - A character whose texture atlas isn't in the mod no longer closes the game: it isn't drawn, and the song goes on.
+- V-Slice scripts are told about the steps and beats of the countdown and about the first step of the song. A mod's black intro screen that fades out there stayed for the whole song.
+- What a stage script adds to the song's screen while the stage is made goes behind the characters, instead of covering them.
+- Health icons that a script takes out and puts back, to have them over its own health bar, stay on the HUD.
+- Songs with no opponent (or no player) don't show Boyfriend's health icon in its place.
+- Characters don't vanish in the middle of a song when another mod's script sorts what's on the screen: the stage's background went in front of them.
+- Stages that put the characters on their places themselves (`character.name`, `character.cornerPosition`) have them there, and not far above.
+- `character.anim.curAnim` works on characters made as a texture atlas, so stages that move someone along with their legs don't stop.
+- When a mod has two copies of the same script, the one V-Slice goes with is used.
+- **Limit V-Slice Modules** keeps out the HUDs that a mod starts on the menus too: the time bar of one was on every other mod's songs. The same goes for V-Slice Scripts on Psych Songs when it's off.
+- A song that asks for a stage its mod doesn't have uses the mod's stage with the song's name, when there is one, and `hxc_errors.txt` says so. The background was black and the characters were out of place.
+- An import with the wrong folder of a class that scripts have anyway is no longer reported as not supported.
 - Dialogues that use a box or a music of the base game show and play them in any mod.
 - Songs with **more than one instrumental** ask which one to play when picked on the V-Slice Freeplay (on PC, as on V-Slice). Scripts can start the song over with another one, and add options of their own to the pause menu.
 - Scripts can move songs to another place of the V-Slice Freeplay, change songs that are still out of sight, and give the difficulty dots other colors. Songs know the week they're from, and the name a week gives itself for Freeplay is shown under them.
 - Songs without a girlfriend or an opponent no longer stop scripts that keep track of the characters. Script functions brought by `using` that find nothing give `null` instead of an error.
 - The bars on the pixel Nene's speaker show up.
+- Songs of V-Slice mods whose scripts choose the game over's sounds on every frame are much lighter: with several mods on, the engine spent up to 26 ms of each frame looking for those files, and now it looks once.
+- What scripts ask for over and over (an image or a sound no mod has, the lists of weeks, stages and characters, the stage's things) is looked for in the mods' folders once instead of each time, which took up to 30 ms with many mods on. Options a script sets to what they already are don't write the save anymore.
+- Title screens of V-Slice mods show whole with the Shaders option off: the mod's logo came with Girlfriend instead of the mod's own characters.
+- **Girlfriend and Nene react to your combo** on V-Slice songs, as on V-Slice: they cheer at a combo of 50 (and at the other numbers a character has an animation for) and are sad when a big one is lost. Their animations were there and nothing played them. A "sad" animation that V-Slice never plays, left on a mod's Girlfriend, isn't played on a miss anymore: one of them jumped to the middle of the screen.
+- The instrumentals to pick on the V-Slice Freeplay are the ones the song's script allows: Pico's shows up once his mix of the song is beaten.
+- V-Slice mods with a **screen of their own before the song** (to pick a character) no longer freeze on it: no key did anything. The character's icon shows up there, and the background covers the whole screen.
+- A V-Slice mod's own Freeplay DJ no longer ends up higher after coming back from Character Select.
+- Scripts of V-Slice mods that arrange Freeplay's difficulties (pages of dots, names with an image of another height) work: they gave an error each time Freeplay opened.
+- Questions and notices that a script opens over the V-Slice Freeplay when a song is picked show their text and can be answered. They stopped halfway, and no key worked on them.
 - Scripts that open a menu of their own over the V-Slice Freeplay work: they can hold its keys (`uiStateMachine`), and read its style and the album and instrumental of each version of a song. Songs they put together from their files keep the version asked for, and `FunkinSound.playMusic` plays previews of songs.
 - Mods that look for songs repeated in other mods no longer stop with an error.
 - Lists made in a script from the keys and values of a map (`[for (key => value in map) key]`) come out right.
@@ -64,6 +87,9 @@
 - A mod's mix of a song from another mod only shows up on Freeplay when that other mod is installed, like on V-Slice.
 - **Touch controls (Arrows):** the arrows' touch areas are V-Slice's: one finger between two arrows presses both, and touching below the arrows, down to the end of the screen, counts too.
 - **Middlescroll:** songs whose scripts move the strumlines no longer take your notes off the screen. What the option already moved isn't moved again: your notes stay in the middle when a script swaps the sides or centers them, small shakes are kept, and what leaves the screen on purpose still does. When a script changes the opponent's note style in the middle of a song, their new receptors stay at the sides instead of under yours.
+- **Middlescroll:** small receptors that a V-Slice mod adds for its extra characters now stay together under each side, where V-Slice has them. They were spread out over each other. They also stay lit for the whole of a long note.
+- Restarting a song no longer stays on a black screen forever when a V-Slice mod reloads the screen at that moment (`FlxG.resetState()` in `onSongRetry`).
+- V-Slice stage scripts that write `game = PlayState.instance` without declaring `game` no longer stop there with "Invalid field:game".
 - **Game over:** the camera goes where the character's file says, with its zoom (`death`), starting from where it was. Characters with big sprites could be out of the screen, which was all black. Timers a script starts when the player dies are no longer cut.
 
 ### Online multiplayer
@@ -88,6 +114,7 @@
 - Scripts can change what opens over a screen or a song, like the pause menu (`states/PauseSubState.hx`) and the options (`states/OptionsMenu.hx`).
 - **F4**, or holding the back button on a phone, opens the main menu without mods. Before, a mod with a main menu of its own and no Mods button couldn't be turned off from the game.
 - **F5** on a menu reads its files again, so changes show without closing the game.
+- A mod with `runsGlobally` can open screens of its own (`switchState('ExtrasState')`) from any place of the mods list, with its own pictures and sounds.
 - When a custom menu fails, the error is now shown on the menu that opens in its place. `switchState()` also tells the real error of a file.
 - Custom menus receive the values given to `switchState()`, and `onStepHit` and `onBeatHit` follow the music on them.
 - A custom V-Slice Freeplay is no longer skipped when coming back from a song. A custom options screen now opens from the main menu too.
@@ -95,6 +122,7 @@
 
 ### Gameplay options
 
+- **Break Timer:** new bar, drawn by me, with the seconds beside it. It empties to the left. The pictures are `images/InGameSprites/restBar` (the frame) and `restBarFill`.
 - Notes Direction previews Upscroll and Downscroll with your note skin and colors. The preview fits beside the translated option labels. Notes pass over the receptors, which keep their size during the hit animation.
 
 ### Graphics options
@@ -130,6 +158,9 @@
 
 ### Character Select
 
+- **The mouse picks characters**: point at an icon to go to it and click to confirm. The wheel, or a click on the icons at the edge, changes the page, and the right button goes back. Scripts can turn it off with `allowMouse`.
+- On phones, touching an icon goes to it, and touching it again (or touching the character) confirms, like on V-Slice. Before, a touch anywhere confirmed the character that was already selected. A touch after confirming takes it back.
+- On PC, going over a padlock for the first time no longer stops the game for a moment.
 - **More than nine characters**, like V-Slice 0.9: when they don't fit on the grid it gets more pages. Going down from the last row (or swiping on a phone) scrolls to the next one, and its first icons are seen fading at the edge. Before, characters past the ninth didn't show up.
 - The Character Select editor places characters on any page (place 9 is the first of page 2), and a new one gets the next free place.
 - Switching characters briefly pixelates the name card. The selected pixel icon now uses V-Slice's white outline and offset black shadow, including during animated frames.
@@ -145,8 +176,11 @@
 
 ### Character Select editor
 
-- New characters: **New...** makes a player that's empty, a copy of another one, or made from a Psych character (its image and animations, with a pixel icon from its health icon). **Save** puts every file in the mod you pick, a Psych mod included, and asks first.
+- New characters: **New...** makes a player that's empty, a copy of another one, or made from a Psych character (its image and animations, with a pixel icon from its health icon). **Save** puts every file in the mod you pick, a Psych mod included, and asks first. Made from a Psych character with no mod picked, it goes to the mod that character is in.
+- **Flip X** and **Flip Y** for each spritesheet animation. One taken out and picked again no longer faces the other way.
+- Changing an animation's prefix, FPS or loop leaves the editor on that animation and plays it. It jumped back to `idle`, and the next change went to the wrong one.
 - Spritesheets (an image with its .xml) for the player, its girlfriend and its Freeplay DJ, saved in V-Slice 0.9's format so they work there too. Each animation's prefix is picked from a list of the .xml, with its FPS, loop, frames and offsets (I/J/K/L move it). Old files with Vortex's own spritesheet are converted when saved.
+- The DJ tab has the **card behind the DJ**: the three texts show up now (they were asked for, and only Boyfriend had them), with colors for the card, its bar and the texts, or an image. The preview shows it. It's only for Vortex: on V-Slice a card like that is a script.
 - **Copy at this size** makes a copy of a spritesheet at the size it's shown at, because V-Slice has no size for it.
 - The Icon tab also takes the player's name card (its name at the top of Character Select), saved where V-Slice looks for it. Animations made from a Psych character keep their offsets, and dragging with the mouse only moves the character when it's grabbed.
 - A **Merge** tab gives a player that's already there (Boyfriend, Pico...) more characters and songs, a new name or a new place, with a `_merge` file like V-Slice mods have. Psych mods can do this too.
@@ -155,7 +189,7 @@
 
 ### Playable characters
 
-- Psych mods can have their own players: `data/players/ID.json`, plus `data/vortex/players/ID.json` for what only Vortex reads (the character that plays the songs and the size of the spritesheets on Character Select).
+- Psych mods can have their own players: `data/players/ID.json`, plus `data/vortex/players/ID.json` for what only Vortex reads (the character that plays the songs, the size of the spritesheets on Character Select and the card behind the Freeplay DJ).
 - The V-Slice Freeplay shows V-Slice 0.9 DJs made as spritesheets. Character Select spritesheets use the offsets and loop of each animation, as on V-Slice 0.9. Name cards in V-Slice 0.9's folder (`images/ui/character-select/characters`) are shown too.
 
 ### V-Slice Freeplay
@@ -355,6 +389,7 @@
 - V-Slice scripts that shake the whole stage (`IntervalShake.shake(currentStage, ...)`) shake it like on V-Slice. V-Slice's stage is a group of sprites; here it had no place of its own, so the shake stopped on an error on every frame, which on phones made the song slow. The stage now has V-Slice's `x`, `y`, `width` and `height`, and moving it moves everything on it.
 - V-Slice modules that set V-Slice's scale mode when the screen changes (`FlxG.scaleMode = new FullScreenScaleMode(false)`) no longer stop the game: they get the game's own, which already handles wide screens.
 - The game no longer stops on a "RangeError" at the end of 2Hot (Weekend 1) on phones. Nene's speaker reads the song's audio to move its bars, and it read past the end of the audio when the song's time went past it. It now skips what it can't read, like V-Slice (V-Slice's own speaker from scripts too).
+- The game no longer closes by itself, with no error message, in songs that have videos open. It could happen at any moment, even with the video not showing yet, and on phones too: the video player kept writing on a piece of memory that was already being used for something else.
 - The game no longer crashes at the end of a song that played a video over it (Lua `startVideo` with `forMidSong`). Once the video ended, changing the song's speed back at the end reached the video that was already gone.
 - Starting a song from a point (Skip Time in the pause menu, V-Slice scripts with `startTimestamp`) works again: the music and the vocals started from the beginning, and the song went back to them.
 - Lua scripts made for Psych 0.6 (the ones that name the game's classes the old way, like `getPropertyFromClass('ClientPrefs', 'shaders')`) no longer show the errors of their `runHaxeCode` on the screen, unless the script turns `luaDebugMode` on. That's what Psych 0.6 did, so mods made for it showed errors that nobody saw when they were made ("Invalid access to field shader", from a shader put on a sprite the mod never makes). Scripts made for Psych 1.0 still show them.

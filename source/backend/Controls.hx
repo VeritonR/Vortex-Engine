@@ -141,6 +141,20 @@ class Controls
 		return (buttons != null) ? [for (button in buttons) if(button != FlxGamepadInputID.NONE) button] : [];
 	}
 
+	/**
+	 * V-Slice's: the keys or the controller's buttons of a control, as their numbers (added to `list` when there's one).
+	 */
+	public function getInputsFor(control:Dynamic, device:funkin.input.Controls.Device, ?list:Array<Int>):Array<Int>
+	{
+		if(list == null) list = [];
+		switch(device)
+		{
+			case Keys: for (key in getKeysForAction(control)) list.push(key);
+			case Gamepad(_): for (button in getButtonsForAction(control)) list.push(button);
+		}
+		return list;
+	}
+
 	// V-Slice's action (or control) as the engine names its binds: "NOTE_LEFT" and "note_left" are "note_left" (cutscenes go on with ACCEPT)
 	static function actionName(token:String):String
 	{

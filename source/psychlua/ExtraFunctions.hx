@@ -204,6 +204,7 @@ class ExtraFunctions
 				if(FileSystem.exists(lePath))
 				{
 					FileSystem.deleteFile(lePath);
+					#if sys backend.MobileStorage.forgetFolders(); #end
 					return true;
 				}
 			} catch (e:Dynamic) {

@@ -98,6 +98,9 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 
 	public var originalPosition(get, never):flixel.math.FlxPoint;
 	function get_originalPosition():flixel.math.FlxPoint return (character != null) ? character.originalPosition : null;
+	public var cornerPosition(get, set):flixel.math.FlxPoint;
+	function get_cornerPosition():flixel.math.FlxPoint return (character != null) ? character.cornerPosition : null;
+	function set_cornerPosition(value:flixel.math.FlxPoint):flixel.math.FlxPoint return (character != null) ? character.cornerPosition = value : value;
 	public var cameraFocusPoint(get, never):flixel.math.FlxPoint;
 	function get_cameraFocusPoint():flixel.math.FlxPoint return (character != null) ? character.cameraFocusPoint : null;
 	public var globalOffsets(get, set):Array<Float>;
@@ -434,31 +437,17 @@ class BaseCharacter extends funkin.modding.ScriptedBase #if HSCRIPT_ALLOWED impl
 	 * The numbers of the character's animations named that way followed by one ("combo50", "drop10"...), smallest first.
 	 */
 	public function findCountAnimations(prefix:String):Array<Int>
-	{
-		var result:Array<Int> = [];
-		if(character == null || character.animOffsets == null) return result;
-		for (name in character.animOffsets.keys())
-		{
-			if(!StringTools.startsWith(name, prefix)) continue;
-			var count:Null<Int> = Std.parseInt(name.substr(prefix.length));
-			if(count != null && !result.contains(count)) result.push(count);
-		}
-		result.sort((a, b) -> a - b);
-		return result;
-	}
+		return (character != null) ? character.findCountAnimations(prefix) : [];
 
 	public function playComboAnimation(comboCount:Int):Void
 	{
-		if(character != null && character.hasAnimation('combo$comboCount')) character.playAnim('combo$comboCount', true);
+		if(character != null) character.playComboAnimation(comboCount);
 	}
 
 	// (the highest "drop" animation the combo that was lost reaches)
 	public function playComboDropAnimation(comboCount:Int):Void
 	{
-		var drop:String = null;
-		for (count in findCountAnimations('drop'))
-			if(comboCount >= count) drop = 'drop$count';
-		if(drop != null && character != null) character.playAnim(drop, true);
+		if(character != null) character.playComboDropAnimation(comboCount);
 	}
 
 	public function getDeathCameraOffsets():Array<Float>

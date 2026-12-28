@@ -92,6 +92,11 @@ class Character extends FlxSprite
 
 	public var missingCharacter:Bool = false;
 	public var missingText:FlxText;
+
+	/**
+	 * A V-Slice song whose character doesn't exist just has none ("opponent": "none"): it's never drawn, whatever scripts do to it.
+	 */
+	public var absent:Bool = false;
 	public var hasMissAnimations:Bool = false;
 	public var vocalsFile:String = '';
 	public var isVSlice:Bool = false; //Converted from a V-Slice (Polymod) mod, PlayState places these by their feet
@@ -187,7 +192,7 @@ class Character extends FlxSprite
 		dance();
 
 		// (the size of a V-Slice texture atlas is the one of what it's playing, which is its idle now)
-		if(cornerPosition) updateHitbox();
+		if(placedByCorner) updateHitbox();
 	}
 
 	/**
@@ -217,7 +222,7 @@ class Character extends FlxSprite
 		#if flxanimate atlasLoads++; #end
 		isAnimateAtlas = false;
 		sheetAnimations = null;
-		cornerPosition = false;
+		placedByCorner = false;
 		hitboxOffsetX = 0;
 		hitboxOffsetY = 0;
 		#if flxanimate
@@ -266,10 +271,10 @@ class Character extends FlxSprite
 			mainAtlas = atlas;
 			loadSheetFrames(json.animations);
 
-			// V-Slice's texture atlases are placed and flipped by the box of what they play: see `cornerPosition`
+			// V-Slice's texture atlases are placed and flipped by the box of what they play: see `placedByCorner`
 			if(isVSlice)
 			{
-				cornerPosition = true;
+				placedByCorner = true;
 				atlasOnDocument = (Reflect.field(json, 'applyStageMatrix') == true);
 				useRenderTexture = (Reflect.field(json, 'useRenderTexture') == true);
 				atlas.labelsOnDocument = atlasOnDocument;
@@ -277,8 +282,8 @@ class Character extends FlxSprite
 		}
 		#end
 
-		// (see `cornerPosition`)
-		if(isVSlice) cornerPosition = true;
+		// (see `placedByCorner`)
+		if(isVSlice) placedByCorner = true;
 
 		imageFile = json.image;
 		jsonScale = json.scale;
@@ -868,6 +873,11 @@ class Character extends FlxSprite
 		return (game != null) ? game.currentStage : null;
 	}
 
+	/**
+	 * Who the character is on a V-Slice stage: "bf", "dad" or "gf", given by the stage when it gets them. Null for the others.
+	 */
+	public var name:String = null;
+
 	public var originalPosition(get, set):FlxPoint;
 	function get_originalPosition():FlxPoint
 	{
@@ -885,6 +895,18 @@ class Character extends FlxSprite
 	public function resetPosition():Void
 	{
 		if(homePosition != null) setPosition(homePosition.x, homePosition.y);
+	}
+
+	/**
+	 * V-Slice's name for the character's position, the top left corner of its box. Stage scripts give it another one to put
+	 * a character on its place; the point the camera looks at goes along.
+	 */
+	public var cornerPosition(get, set):FlxPoint;
+	function get_cornerPosition():FlxPoint return FlxPoint.weak(x, y);
+	function set_cornerPosition(value:FlxPoint):FlxPoint
+	{
+		if(value != null) setPosition(value.x, value.y);
+		return value;
 	}
 
 	/**
@@ -936,7 +958,7 @@ class Character extends FlxSprite
 			}
 		}
 
-		if(cornerPosition)
+		if(placedByCorner)
 		{
 			updateHitbox(); //(the others have no size to update: their sprite grows from its middle, see PlayState's `positionCharacterByFeet()`)
 			applyAnimationOffset();
@@ -971,8 +993,11 @@ class Character extends FlxSprite
 	public var isDead:Bool = false;
 	public var tempVocals:Bool = false;
 	public var curNoteKind:Dynamic = null;
-	public var comboNoteCounts:Array<Int> = [];
-	public var dropNoteCounts:Array<Int> = [];
+	// The combos the character has an animation for ("combo50"...), and the lost ones ("drop70"...), smallest first
+	public var comboNoteCounts(get, null):Array<Int>;
+	function get_comboNoteCounts():Array<Int> return findCountAnimations('combo');
+	public var dropNoteCounts(get, null):Array<Int>;
+	function get_dropNoteCounts():Array<Int> return findCountAnimations('drop');
 
 	// If the character dances between "danceLeft" and "danceRight" (V-Slice's name for it; scripts turn it on for another dance)
 	public var shouldAlternate(get, set):Bool;
@@ -1039,11 +1064,11 @@ class Character extends FlxSprite
 		placeAnimationOffset(offsets);
 	}
 
-	// The sprite's offset for an animation's offsets: those, the corner's (see `cornerPosition`) and what V-Slice scripts put on top
+	// The sprite's offset for an animation's offsets: those, the corner's (see `placedByCorner`) and what V-Slice scripts put on top
 	function placeAnimationOffset(offsets:Array<Dynamic>):Void
 	{
 		offset.set(offsets[0], offsets[1]);
-		if(cornerPosition && !isAnimateAtlas) offset.add(hitboxOffsetX, hitboxOffsetY);
+		if(placedByCorner && !isAnimateAtlas) offset.add(hitboxOffsetX, hitboxOffsetY);
 		offset.add(scriptOffsetX, scriptOffsetY);
 	}
 
@@ -1067,8 +1092,8 @@ class Character extends FlxSprite
 		return _vsliceOffset;
 	}
 
-	inline function cornerOffsetX():Float return (cornerPosition && !isAnimateAtlas) ? hitboxOffsetX : 0;
-	inline function cornerOffsetY():Float return (cornerPosition && !isAnimateAtlas) ? hitboxOffsetY : 0;
+	inline function cornerOffsetX():Float return (placedByCorner && !isAnimateAtlas) ? hitboxOffsetX : 0;
+	inline function cornerOffsetY():Float return (placedByCorner && !isAnimateAtlas) ? hitboxOffsetY : 0;
 
 	@:allow(objects.VSliceOffsetPoint)
 	function vsliceOffsetChanged(newX:Float, newY:Float):Void
@@ -1157,7 +1182,7 @@ class Character extends FlxSprite
 	public var characterOrigin(get, never):FlxPoint;
 	function get_characterOrigin():FlxPoint
 	{
-		if(cornerPosition) return new FlxPoint(width / 2, height); //the same V-Slice has
+		if(placedByCorner) return new FlxPoint(width / 2, height); //the same V-Slice has
 
 		#if flxanimate
 		var bounds:flixel.math.FlxRect = getAtlasBounds();
@@ -1232,7 +1257,7 @@ class Character extends FlxSprite
 	private function get_animPaused():Bool
 	{
 		if(isAnimationNull()) return false;
-		return !isAnimateAtlas ? animation.curAnim.paused : atlas.anim.isPlaying;
+		return !isAnimateAtlas ? animation.curAnim.paused : !atlas.anim.isPlaying;
 	}
 	private function set_animPaused(value:Bool):Bool
 	{
@@ -1313,7 +1338,7 @@ class Character extends FlxSprite
 	 */
 	public function playComboAnimation(comboCount:Int):Void
 	{
-		if(hasAnimation('combo$comboCount')) playAnim('combo$comboCount', true);
+		if(hasAnimation('combo$comboCount')) playAnimation('combo$comboCount', true, true);
 	}
 
 	/**
@@ -1322,13 +1347,26 @@ class Character extends FlxSprite
 	public function playComboDropAnimation(comboCount:Int):Void
 	{
 		var best:Int = -1;
+		for (count in findCountAnimations('drop'))
+			if(comboCount >= count) best = count;
+		if(best >= 0) playAnimation('drop$best', true, true);
+	}
+
+	/**
+	 * The numbers of the character's animations named that way followed by one ("combo50", "drop10"...), smallest first.
+	 */
+	public function findCountAnimations(prefix:String):Array<Int>
+	{
+		var result:Array<Int> = [];
+		if(animOffsets == null) return result;
 		for (name in animOffsets.keys())
 		{
-			if(!name.startsWith('drop')) continue;
-			var count:Null<Int> = Std.parseInt(name.substr(4));
-			if(count != null && comboCount >= count && count > best) best = count;
+			if(!name.startsWith(prefix)) continue;
+			var count:Null<Int> = Std.parseInt(name.substr(prefix.length));
+			if(count != null && !result.contains(count)) result.push(count);
 		}
-		if(best >= 0) playAnim('drop$best', true);
+		result.sort((a, b) -> a - b);
+		return result;
 	}
 
 	/**
@@ -1386,7 +1424,7 @@ class Character extends FlxSprite
 		var offsets = animOffsets.get(anim);
 		var x:Float = offsets[0];
 		var y:Float = offsets[1];
-		if(cornerPosition && !isAnimateAtlas)
+		if(placedByCorner && !isAnimateAtlas)
 		{
 			x += hitboxOffsetX;
 			y += hitboxOffsetY;
@@ -1605,6 +1643,7 @@ class Character extends FlxSprite
 		#if HSCRIPT_ALLOWED
 		if(scriptOverrides != null && scriptOverrides.contains('draw') && backend.VSliceScripts.callOverride(this, 'draw')) return;
 		#end
+		if(absent) return;
 		syncGlobalOffsets();
 		var lastAlpha:Float = alpha;
 		var lastColor:FlxColor = color;
@@ -1686,7 +1725,7 @@ class Character extends FlxSprite
 	 * that's showing), and treats them like any other sprite from there: `origin` is counted from the box's corner,
 	 * and when flipped the art is mirrored inside of it.
 	 */
-	public var cornerPosition(default, null):Bool = false;
+	public var placedByCorner(default, null):Bool = false;
 
 	// If the atlas is drawn where its file puts it instead (V-Slice's "applyStageMatrix"): the position is the corner of Adobe Animate's stage then
 	var atlasOnDocument:Bool = false;
@@ -1722,7 +1761,7 @@ class Character extends FlxSprite
 	// (the middle of what's showing: the sprite itself has no image for it to be counted from)
 	override function getGraphicMidpoint(?point:FlxPoint):FlxPoint
 	{
-		var box:flixel.math.FlxRect = cornerPosition ? getAtlasBox() : null;
+		var box:flixel.math.FlxRect = placedByCorner ? getAtlasBox() : null;
 		if(point == null) point = FlxPoint.get();
 		// (counted like flixel 5 did, which Psych's camera on Girlfriend and Psych mods' scripts were made with: flixel 6 counts the
 		// animation's offset in, which moves it on every pose. V-Slice's characters don't use it, they have `cameraFocusPoint`)
@@ -1737,8 +1776,8 @@ class Character extends FlxSprite
 		if(scriptOverrides != null && scriptOverrides.contains('updateHitbox') && backend.VSliceScripts.callOverride(this, 'updateHitbox')) return;
 		#end
 
-		var box:flixel.math.FlxRect = (cornerPosition && isAnimateAtlas) ? getAtlasBox() : null;
-		if(!cornerPosition || (isAnimateAtlas && box == null))
+		var box:flixel.math.FlxRect = (placedByCorner && isAnimateAtlas) ? getAtlasBox() : null;
+		if(!placedByCorner || (isAnimateAtlas && box == null))
 		{
 			super.updateHitbox();
 			return;
@@ -1768,7 +1807,7 @@ class Character extends FlxSprite
 	 */
 	public function remakeScriptedBox():Void
 	{
-		if(!cornerPosition || isAnimateAtlas || frames == null || frames.frames.length == 0) return;
+		if(!placedByCorner || isAnimateAtlas || frames == null || frames.frames.length == 0) return;
 
 		var oldWidth:Float = width;
 		var oldHeight:Float = height;
@@ -1936,10 +1975,10 @@ class Character extends FlxSprite
 			atlas.scale = scale;
 			atlas.offset = offset;
 
-			var box:flixel.math.FlxRect = cornerPosition ? getAtlasBox() : null;
+			var box:flixel.math.FlxRect = placedByCorner ? getAtlasBox() : null;
 			if(box != null)
 			{
-				// (see `cornerPosition`)
+				// (see `placedByCorner`)
 				var left:Float = atlasOnDocument ? 0 : box.x;
 				var top:Float = atlasOnDocument ? 0 : box.y;
 				atlasOrigin.set(origin.x + left, origin.y + top);

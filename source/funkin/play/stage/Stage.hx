@@ -194,8 +194,13 @@ class Stage extends funkin.modding.ScriptedBase
 	}
 
 	// Names of the sprites of the stage's file
+	// (read once: the stage's `group` and `members` ask for them each time a script does, and the file was read each time)
+	var fileProps:Array<String> = null;
+	var filePropsOf:String = null;
+
 	function propNames():Array<String>
 	{
+		if(fileProps != null && filePropsOf == id) return fileProps;
 		var names:Array<String> = [];
 		try
 		{
@@ -205,6 +210,8 @@ class Stage extends funkin.modding.ScriptedBase
 				for (object in objects)
 					if(object != null && object.name != null && !backend.StageData.reservedNames.contains(Std.string(object.name)))
 						names.push(Std.string(object.name));
+			fileProps = names;
+			filePropsOf = id;
 		}
 		catch(e:Dynamic) {}
 		return names;
@@ -527,6 +534,7 @@ class Stage extends funkin.modding.ScriptedBase
 		charType = (charType == null) ? 'other' : charType.toLowerCase();
 
 		character.characterType = charType;
+		if(isSongKind(charType)) character.name = charType; //(stage scripts tell the characters apart by it)
 		settingCharacter = true;
 		characters.set(isSongKind(charType) ? charType : character.characterId, character); //(the others by their name, like V-Slice's)
 		settingCharacter = false;
@@ -1436,7 +1444,7 @@ class NamedProps
 	public function keys():Iterator<String>
 	{
 		@:privateAccess
-		var names:Array<String> = stage.propNames();
+		var names:Array<String> = stage.propNames().copy();
 		@:privateAccess
 		if(stage.game != null)
 			for (name => value in stage.game.variables)

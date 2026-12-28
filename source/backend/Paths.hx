@@ -23,6 +23,11 @@ import haxe.Json;
 import backend.Mods;
 #end
 
+#if MODS_ALLOWED
+// (see `Paths.findInMods()`)
+private typedef SearchedFile = {path:String, there:Bool, wait:Float, until:Float};
+#end
+
 @:access(openfl.display.BitmapData)
 class Paths
 {
@@ -598,6 +603,15 @@ class Paths
 	// showed the image of the mod that read it first
 	static var imageMods:Map<String, String> = [];
 	static var imageFiles:Map<String, String> = [];
+
+	/**
+	 * If an image is a mod's file, by the name it's kept under (the same one the game's own has, for the first one that was read).
+	 */
+	public static function isModImage(key:String):Bool
+	{
+		var file:String = imageMods.exists(key) ? imageFiles.get(key) : key;
+		return file != null && file.startsWith(mods());
+	}
 
 	static inline function currentMod():String
 		return (Mods.currentModDirectory != null) ? Mods.currentModDirectory : '';
@@ -1178,7 +1192,32 @@ class Paths
 		return null;
 	}
 
+	// The images, sounds and musics already looked for on this screen (see `MobileStorage.searches`). One that wasn't there is looked
+	// for again later, in case a script makes the file by itself: after 1 second, then 2, 4... up to 30
+	static var searched:Map<String, SearchedFile> = [];
+	static var searchedAt:Int = -1;
+
 	static function findInMods(key:String)
+	{
+		if(!isMediaKey(key) || !MobileStorage.keepsSearches()) return searchMods(key);
+
+		if(searchedAt != MobileStorage.searches)
+		{
+			searchedAt = MobileStorage.searches;
+			searched.clear();
+		}
+		var id:String = Mods.currentModDirectory + '|' + scriptModDirectory + '|' + key;
+		var known:SearchedFile = searched.get(id);
+		var now:Float = haxe.Timer.stamp();
+		if(known != null && (known.there || now < known.until)) return known.path;
+
+		var path:String = searchMods(key);
+		var wait:Float = (known != null) ? Math.min(known.wait * 2, 30) : 1;
+		searched.set(id, {path: path, there: MobileStorage.exists(path), wait: wait, until: now + wait});
+		return path;
+	}
+
+	static function searchMods(key:String)
 	{
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{

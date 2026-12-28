@@ -118,14 +118,14 @@ class NeneBaseCharacter extends AnimateAtlasCharacter
 		// (texture atlases aren't drawn from it), so the area her pose takes is used
 		var left:Float = character.x;
 		var top:Float = character.y;
-		if(character.cornerPosition)
+		if(character.placedByCorner)
 		{
 			// its position is the same corner V-Slice has, the script's own numbers: moved by the offsets of the character's file as well
 			left += character.positionArray[0] * character.scale.x;
 			top += character.positionArray[1] * character.scale.y;
 		}
 
-		var bounds:flixel.math.FlxRect = #if flxanimate (character.cornerPosition ? null : character.getAtlasBounds()) #else null #end;
+		var bounds:flixel.math.FlxRect = #if flxanimate (character.placedByCorner ? null : character.getAtlasBounds()) #else null #end;
 		if(bounds != null)
 		{
 			left += bounds.x;

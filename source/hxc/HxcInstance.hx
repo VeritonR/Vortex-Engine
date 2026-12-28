@@ -626,7 +626,17 @@ class HxcInstance
 
 		if(fields.exists(name) || base == null) fields.set(name, value);
 		else if(mixinOwns(name)) Reflect.setProperty(mixin, name, value);
-		else if(hasBaseField(name)) Reflect.setProperty(base, name, value);
+		else if(hasBaseField(name))
+		{
+			try Reflect.setProperty(base, name, value)
+			catch(e:Dynamic)
+			{
+				// (something the engine's class only gives, which V-Slice's doesn't have: a stage's script that writes `game = ...` with no
+				// `var` stopped there. It's a variable of the script from now on, so this only fails once)
+				if(!baseFields.exists('get_' + name) || baseFields.exists('set_' + name)) throw e;
+				fields.set(name, value);
+			}
+		}
 		else if(hasMixinField(name)) Reflect.setProperty(mixin, name, value);
 		else
 		{
@@ -636,6 +646,9 @@ class HxcInstance
 		}
 		return value;
 	}
+
+	/** If a function is being run by `call()`: the engine asking for it, not something that kept the function (see `HxcRuntime.resting`). */
+	public static var asked(default, null):Bool = false;
 
 	/**
 	 * Calls a function of the object: the script's if it has it, the base's otherwise.
@@ -654,6 +667,8 @@ class HxcInstance
 		#end
 
 		var result:Dynamic = null;
+		var wasAsked:Bool = asked;
+		asked = true;
 		try
 		{
 			var method:Dynamic = findMethod(name);
@@ -673,12 +688,14 @@ class HxcInstance
 		}
 		catch(e:Dynamic)
 		{
+			asked = wasAsked;
 			HxcRuntime.reportError(cls.name, name, e);
 			#if mobile
 			countFailure(name);
 			#end
 			return null;
 		}
+		asked = wasAsked;
 		#if mobile
 		if(failing != null && failing.exists(name)) failing.remove(name); //(only the ones that fail every time in a row)
 		#end

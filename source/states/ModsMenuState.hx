@@ -77,11 +77,10 @@ class ModsMenuState extends MusicBeatState
 		DiscordClient.changePresence(Language.getPhrase('discord_mods', 'Managing Mods'), Language.getPhrase('discord_mods_enabled', '{1} mods enabled', [Mods.parseList().enabled.length]), 'menu');
 		#end
 
-		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		bg = new backend.MenuPicture();
 		bg.color = 0xFF665AFF;
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
-		bg.screenCenter();
 
 		bgList = FlxSpriteUtil.drawRoundRect(new FlxSprite(40, 40).makeGraphic(340, 440, FlxColor.TRANSPARENT), 0, 0, 340, 440, 15, 15, FlxColor.BLACK);
 		bgList.alpha = 0.6;

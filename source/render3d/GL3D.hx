@@ -236,6 +236,12 @@ class GL3D
 		var found:Program3D = programs.get(key);
 		if(found != null) return found;
 
+		if(!watchingContext && flixel.FlxG.stage != null && flixel.FlxG.stage.window != null)
+		{
+			watchingContext = true;
+			flixel.FlxG.stage.window.onRenderContextRestored.add(function(_) forgetContext());
+		}
+
 		// (phones without high precision in fragment shaders get medium there; vertex shaders always have it)
 		var defined:String = '';
 		for (define in defines) defined += '#define ${define.replace('=', ' ')}\n';
@@ -246,13 +252,19 @@ class GL3D
 		return made;
 	}
 
+	static var watchingContext:Bool = false;
+
 	/**
-	 * Forgets every program, texture and buffer it made (the graphics context was lost and made again, or the game is closing).
+	 * Some phones throw away what's on their graphics card when the game is left, and it's made again on coming back: the programs,
+	 * textures and buffers every scene shares are gone, and are made again when they're needed. (They aren't deleted: their numbers can
+	 * be of something new by now)
 	 */
-	public static function clearPrograms():Void
+	public static function forgetContext():Void
 	{
-		for (program in programs) program.dispose();
 		programs.clear();
+		_white = _flatNormal = _black = null;
+		Scene3D.forgetPrograms();
+		Sprite3D.forgetQuad();
 	}
 
 	// ------------------------------------------------------------------------------------------

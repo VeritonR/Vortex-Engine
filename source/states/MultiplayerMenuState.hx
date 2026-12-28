@@ -89,10 +89,8 @@ class MultiplayerMenuState extends MusicBeatState
             NetworkManager.myNickname = NetworkManager.cleanNickname(FlxG.save.data.multiplayerNickname);
         }
 
-        var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+        var bg:FlxSprite = new backend.MenuPicture();
         bg.color = 0xFF453C6E;
-        bg.screenCenter();
-        bg.antialiasing = ClientPrefs.data.antialiasing;
         add(bg);
 
         // a faint grid going by, and a dark band at the top and the bottom for the texts there

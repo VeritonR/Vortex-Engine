@@ -111,6 +111,7 @@ class FreeplayState extends MusicBeatState
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 		bg.screenCenter();
+		bg.x = backend.MenuPicture.placeX(bg, FlxG.width / 2, FlxG.width);
 
 		grpSongs = new FlxTypedGroup<Alphabet>();
 		add(grpSongs);

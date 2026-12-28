@@ -196,14 +196,33 @@ class MobileStorage
 		if(mainThread != null) return;
 		mainThread = sys.thread.Thread.current();
 		FlxG.signals.preStateSwitch.add(function() { forgetFolders(); opening = true; });
-		FlxG.signals.postStateSwitch.add(function() { forgetFolders(); opening = false; });
+		FlxG.signals.postStateSwitch.add(function()
+		{
+			forgetFolders();
+			opening = false;
+			// (the editors write files of mods and look for them again)
+			editing = Type.getClassName(Type.getClass(FlxG.state)).indexOf('.editors.') >= 0;
+		});
 	}
 
-	/** For who adds or takes out folders while a screen is being made. */
+	static var editing:Bool = false;
+
+	/** For who adds or takes out files or folders of mods while a screen is open or being made. */
 	public static function forgetFolders():Void
 	{
+		searches++;
 		if(mainThread != null && sys.thread.Thread.current() == mainThread) folders = [];
 	}
+
+	/**
+	 * What was looked for through every mod can be kept until this changes (another screen, another list of mods, a file written by
+	 * the engine), when `keepsSearches()`. Scripts ask for the same things on every frame: on V-Slice the mods' files are listed
+	 * once, when the game opens, so asking is free there. Here each question went to the disk, for every mod that's on.
+	 */
+	public static var searches(default, null):Int = 0;
+
+	public static function keepsSearches():Bool
+		return remembering && !editing && mainThread != null && sys.thread.Thread.current() == mainThread;
 
 	static function remembers(path:String):Bool
 	{

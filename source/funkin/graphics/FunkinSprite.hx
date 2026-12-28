@@ -120,8 +120,28 @@ class FunkinSprite extends FlxSprite #if HSCRIPT_ALLOWED implements IHxcScripted
 	public function loadTexture(key:String):FunkinSprite
 	{
 		var graphic:FlxGraphic = funkin.Paths.image(key);
+		var empty:Bool = (this.graphic == null);
 		if(graphic != null) loadGraphic(graphic);
+		if(empty) fitMenuPicture(this);
 		return this;
+	}
+
+	static inline final MENU_PICTURE_WIDTH:Int = 1286; //(V-Slice's)
+
+	/**
+	 * The backgrounds of the engine's menus are wider than V-Slice's, for wide windows. A sprite a script makes with one of them shows the
+	 * middle (the right of the engine's own drawing, see backend.MenuPicture), the size of V-Slice's: scripts stretch it to a width, and the whole one didn't reach the top and the bottom of the screen.
+	 * (The menus' own sprites, which scripts give another picture and then theirs back, keep the whole one. Mods' pictures aren't touched)
+	 */
+	public static function fitMenuPicture(sprite:FlxSprite):Void
+	{
+		var graphic:FlxGraphic = sprite.graphic;
+		if(graphic == null || graphic.key == null || graphic.width <= MENU_PICTURE_WIDTH || sprite.frameWidth != graphic.width) return;
+		if(!backend.MenuPicture.isGames(graphic)) return;
+		var left:Int = graphic.width - MENU_PICTURE_WIDTH;
+		if(!backend.MenuPicture.isEngines(graphic)) left = Std.int(left / 2);
+		sprite.frames = flixel.graphics.frames.FlxImageFrame.fromRectangle(graphic,
+			flixel.math.FlxRect.get(left, 0, MENU_PICTURE_WIDTH, graphic.height));
 	}
 
 	public function loadSparrow(key:String, modId:String = ''):FunkinSprite

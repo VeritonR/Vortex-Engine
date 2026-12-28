@@ -14,6 +14,14 @@ class StrumlineNote extends objects.StrumNote
 {
 	public var isPlayer(default, null):Bool;
 
+	#if HSCRIPT_ALLOWED
+	/**
+	 * The script that made it. When it goes on the screen by itself (not in a strumline), that script is laying out receptors of its own
+	 * around the song's: see `hxc.HxcInterp.ownReceptors`.
+	 */
+	public var maker:hxc.HxcInterp = null;
+	#end
+
 	public function new(noteStyle:NoteStyle, isPlayer:Bool, direction:Int)
 	{
 		objects.StrumNote.vsliceHitbox = objects.StrumNote.songRoom;

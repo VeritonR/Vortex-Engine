@@ -135,8 +135,19 @@ class HealthIcon extends FlxSprite
 
 	// (kept where they can be read by default: they're small, and scripts take their colors from their pixels, like the health bars
 	// of V-Slice mods do. Only on the graphics card those can't be read)
+	/**
+	 * The icon of a character the song doesn't have (see `Character.absent`): not drawn until it's given another one's.
+	 */
+	public var absent:Bool = false;
+
+	override public function draw():Void
+	{
+		if(!absent) super.draw();
+	}
+
 	public function changeIcon(char:String, ?allowGPU:Bool = false) {
 		if(this.char != char) {
+			absent = false;
 			var name:String = 'icons/' + char;
 			var key:String = (foundIcons != null) ? Mods.currentModDirectory + ':' + char : null;
 			var found = (key != null) ? foundIcons.get(key) : null;

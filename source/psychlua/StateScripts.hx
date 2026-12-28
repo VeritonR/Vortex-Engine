@@ -47,7 +47,7 @@ class StateScripts
 	static var started:Bool = false;
 
 	/**
-	 * The menus the first mod can replace with one of its own (a file with `create()`), by their classes, and their files' names.
+	 * The menus the mod they're of (the first one, or the "Menus From" option's) can replace with one of its own (a file with `create()`), by their classes, and their files' names.
 	 * Not the Mods menu: it's where a mod is turned off. The title screen runs its own way, see states.TitleState.
 	 */
 	static final REPLACEABLE:Map<String, Array<String>> = [
@@ -144,6 +144,7 @@ class StateScripts
 		if(newState == null) return;
 
 		var name:String = nameOf(newState);
+		if(lastMenusFrom == null) lastMenusFrom = ClientPrefs.data.menusFrom;
 		plain = plainNext && name == 'MainMenuState';
 		plainNext = false;
 		if(plain) return;
@@ -154,6 +155,10 @@ class StateScripts
 		var replacement = Std.isOfType(newState, ScriptMenuState);
 		#if MODS_ALLOWED
 		if(replacement || name == 'TitleState') Mods.loadTopMod();
+		// (a screen of a mod that isn't the one the menus are of: its pictures and sounds are its own)
+		var owner:String = ownerOf(newState);
+		if(owner != null) Mods.currentModDirectory = owner;
+		if(name == 'MainMenuState') followMenuMod();
 		#end
 		// (the results screen told its scripts the name of V-Slice's class until 1.8.2: files made with it still run)
 		var fileNames:Array<String> = (name == 'ResultsState') ? [GLOBAL_NAME, 'ResultState', name] : [GLOBAL_NAME, name];
@@ -166,7 +171,7 @@ class StateScripts
 				if(script == null) continue;
 				scripts.push(script);
 				if(fileName != GLOBAL_NAME && script.exists('create') && !script.exists('onCreate') && !script.exists('onCreatePost')
-					&& (replacement || name == 'TitleState') && path == menuPath(name))
+					&& (replacement ? path == (cast newState:ScriptMenuState).file : name == 'TitleState' && path == menuPath(name)))
 					standalone = script;
 			}
 		}
@@ -189,13 +194,45 @@ class StateScripts
 		// was missing when coming back from it. The loading screen stays the song's mod's only
 		if(name != 'LoadingState' && !Std.isOfType(state, states.PlayState))
 		{
-			var top:String = Mods.parseList().enabled[0];
+			var top:String = Mods.menuMod();
+			var current:String = Mods.currentModDirectory;
+			// (with a mod chosen for the menus, the one left behind has nothing to do with them)
+			if(ClientPrefs.data.menusFrom != Mods.FIRST_MOD && current != null && current.length > 0 && current != top && current != ownerOf(state)
+				&& !Mods.getGlobalMods().contains(current)) folders.remove(Paths.mods(current + '/' + FOLDER));
 			var folder:String = (top != null && top.length > 0) ? Paths.mods(top + '/' + FOLDER) : null;
 			if(folder != null && !folders.contains(folder) && FileSystem.exists(folder)) folders.push(folder);
 		}
 		#end
 		return folders;
 	}
+
+	static var lastMenusFrom:String = null;
+
+	#if MODS_ALLOWED
+	// The mod a file of a "states" folder is of, null for the loose ones (mods/states/)
+	static function modOf(path:String):String
+	{
+		var mods:String = Paths.mods();
+		if(path == null || !path.startsWith(mods)) return null;
+		var parts:Array<String> = path.substr(mods.length).split('/');
+		return (parts.length > 2 && parts[1] + '/' == FOLDER) ? parts[0] : null;
+	}
+
+	// The mod a screen made by a script is of, null for any other screen
+	static function ownerOf(screen:FlxState):String
+		return Std.isOfType(screen, ScriptMenuState) ? modOf((cast screen:ScriptMenuState).file) : null;
+
+	// The "Menus From" option was changed: the music of the menus is the new mod's too
+	static function followMenuMod():Void
+	{
+		var before:String = lastMenusFrom;
+		lastMenusFrom = ClientPrefs.data.menusFrom;
+		if(before == lastMenusFrom) return;
+		Mods.loadTopMod();
+		Mods.pushGlobalMods();
+		FlxG.sound.playMusic(Paths.music('freakyMenu'), 0.7);
+	}
+	#end
 
 	// Runs a file with a screen (or what's open over it) as its `game`, null if there's none or it has an error
 	static function runFile(path:String, owner:FlxState, name:String):HScript
@@ -437,14 +474,22 @@ class StateScripts
 				if(script != null && !script.exists(name)) script.set(name, object);
 	}
 
-	// A complete menu belongs to the top mod. Global scripts can still decorate
-	// it, but an unrelated globally enabled mod must not take over navigation.
-	static function menuPath(name:String):String
+	// A complete menu belongs to the mod the menus are of (Mods.menuMod()). Global scripts can still decorate
+	// it, but an unrelated globally enabled mod must not take over navigation. A screen of a mod's own ("ExtrasState")
+	// takes nothing's place: it's the mod's that asks for it (`own`), and global mods have theirs too.
+	static function menuPath(name:String, ?own:String):String
 	{
 		if(!~/^[A-Za-z_][A-Za-z_0-9]*$/.match(name) || name == GLOBAL_NAME) return null;
 		var file = FOLDER + name + '.hx';
 		#if MODS_ALLOWED
-		var top = Mods.parseList().enabled[0];
+		var extra:Bool = !isEngineMenu(name);
+		if(!extra && ClientPrefs.data.menusFrom == Mods.NO_MOD) return null;
+		if(extra && own != null)
+		{
+			var mine = Paths.mods(own + '/' + file);
+			if(FileSystem.exists(mine)) return mine;
+		}
+		var top = Mods.menuMod();
 		if(top != null && top.length > 0)
 		{
 			var local = Paths.mods(top + '/' + file);
@@ -452,17 +497,29 @@ class StateScripts
 		}
 		var shared = Paths.mods(file);
 		if(FileSystem.exists(shared)) return shared;
+		if(extra) for (mod in Mods.getGlobalMods())
+		{
+			var global = Paths.mods(mod + '/' + file);
+			if(FileSystem.exists(global)) return global;
+		}
 		#end
 		return null;
+	}
+
+	static function isEngineMenu(name:String):Bool
+	{
+		if(name == 'TitleState') return true;
+		for (files in REPLACEABLE) if(files.contains(name)) return true;
+		return false;
 	}
 
 	// Why the last file looked at couldn't be a menu, null if it was fine or there was none
 	static var lastProblem:String = null;
 
-	static function replacementFor(name:String, ?args:Array<Dynamic>):FlxState
+	static function replacementFor(name:String, ?args:Array<Dynamic>, ?own:String):FlxState
 	{
 		lastProblem = null;
-		var path = menuPath(name);
+		var path = menuPath(name, own);
 		if(path == null) return null;
 		try
 		{
@@ -478,7 +535,7 @@ class StateScripts
 				case EFunction(_, _, 'create', _): creates = true;
 				default:
 			}
-			if(creates) return new ScriptMenuState(name, args);
+			if(creates) return new ScriptMenuState(name, args, path);
 			lastProblem = '$path has no create()';
 		}
 		catch(e:Dynamic)
@@ -574,7 +631,7 @@ class StateScripts
 
 		// goes to another screen, by its name ("MainMenuState", "options.OptionsState") or a screen made by the script
 		script.set('switchState', function(target:Dynamic, ?args:Array<Dynamic>) {
-			var next:FlxState = Std.isOfType(target, FlxState) ? target : makeState(Std.string(target), args);
+			var next:FlxState = Std.isOfType(target, FlxState) ? target : makeState(Std.string(target), args #if MODS_ALLOWED, modOf(script.filePath) #end);
 			if(next == null)
 			{
 				print((lastProblem != null) ? 'switchState: $lastProblem' : 'switchState: there is no screen named "$target"', FlxColor.RED);
@@ -595,7 +652,7 @@ class StateScripts
 	}
 	#end
 
-	public static function makeState(name:String, ?args:Array<Dynamic>):FlxState
+	public static function makeState(name:String, ?args:Array<Dynamic>, ?own:String):FlxState
 	{
 		#if HSCRIPT_ALLOWED lastProblem = null; #end
 		if(name == null || name.length < 1) return null;
@@ -604,7 +661,8 @@ class StateScripts
 		if(cls == null) cls = Type.resolveClass('options.' + name);
 		if(cls == null) cls = Type.resolveClass('states.editors.' + name);
 		#if HSCRIPT_ALLOWED
-		if(cls == null) return replacementFor(name, args);
+		#if MODS_ALLOWED if(own == null) own = ownerOf(FlxG.state); #end //(`MusicBeatState.switchStateByName()` doesn't say who asks)
+		if(cls == null) return replacementFor(name, args, own);
 		#else
 		if(cls == null) return null;
 		#end
@@ -721,18 +779,21 @@ class ScriptMenuState extends MusicBeatState
 	public final menuName:String;
 	/** What it was opened with, `stateArgs` for its script. */
 	public final menuArgs:Array<Dynamic>;
-	public function new(name:String, ?args:Array<Dynamic>)
+	/** The script's file. */
+	public final file:String;
+	public function new(name:String, ?args:Array<Dynamic>, ?file:String)
 	{
 		super();
 		menuName = name;
+		this.file = file;
 		menuArgs = (args != null) ? args : [];
 	}
 
 	override function create():Void
 	{
 		// Flixel's default reset calls the class with no arguments.
-		var name = menuName, args = menuArgs;
-		@:privateAccess this._constructor = () -> new ScriptMenuState(name, args);
+		var name = menuName, args = menuArgs, path = file;
+		@:privateAccess this._constructor = () -> new ScriptMenuState(name, args, path);
 		if(name == 'MainMenuState')
 		{
 			PlayState.isStoryMode = false;

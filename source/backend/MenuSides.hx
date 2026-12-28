@@ -9,7 +9,7 @@ import openfl.geom.Rectangle;
 
 /**
  * With the Widescreen option, the screens made for the game's 1280x720 (the menus) have bars on the sides of a wider window (or
- * above and under a taller one). Their background is often bigger than the game (the menus' pictures are 1674x730): what of it is
+ * above and under a taller one). Their background is often bigger than the game (the menus' pictures are 1680x756): what of it is
  * past the game's edges is shown in the bars, right where it would be, instead of a blurred copy of the screen (computers) or
  * black (phones). The same for what covers the game from one edge to the other with a picture that's the same all along that way
  * (a dark backdrop, the black of a transition, a fade), drawn on the bars too so they go dark with the screen.

@@ -19,6 +19,7 @@ V-Slice (.hxc) module and registry APIs:
   funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(playerId) checks the saved seen flag.
   Character Select modules receive onCharacterSelect(event), onCharacterConfirm(event) and onCharacterDeselect(event).
   Read event.characterId for the selected player ID, or "locked" on an empty slot.
+  The mouse picks characters there too: allowMouse = false turns it off, slotAt(x, y) gives the slot at a point of the screen (-1: none).
   On that screen, currentSelection is the selected slot (0 to 8 on the first page, 9 to 17 on the second...; set it to go to another),
   totalSlots how many there are and curPage the page that's shown. CharacterSelectState.SLOTS_PER_PAGE is 9.
 
@@ -175,8 +176,8 @@ getProperty('otherCharacter.curCharacter')     //   Opponent) and the one singin
 
 Objects of Vortex's own things, to move, recolor or hide like any other sprite:
 'restCountdownTxt'     // the text of the break timer ("5s")
-'restTimerBar'         // its bar
-'restportrait'         // its picture
+'restTimerBar'         // the part of its bar that empties (InGameSprites/restBarFill)
+'restportrait'         // the bar's frame (InGameSprites/restBar)
     setProperty('restCountdownTxt.color', getColorFromHex('FF66CC'))
     setProperty('restTimerBar.y', 600)
 'laneUnderlays'        // the 4 lanes (a group): setPropertyFromGroup('laneUnderlays', 0, 'color', getColorFromHex('220033'))

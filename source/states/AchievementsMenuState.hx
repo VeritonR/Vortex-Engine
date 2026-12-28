@@ -107,11 +107,10 @@ class AchievementsMenuState extends MusicBeatState
 		ink.updateHitbox();
 		add(ink);
 
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		var bg:FlxSprite = new backend.MenuPicture();
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.color = Style.BACKGROUND;
 		bg.alpha = 0.55;
-		bg.screenCenter();
 		add(bg);
 
 		// (darker at the top and the bottom)

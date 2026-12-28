@@ -728,6 +728,10 @@ class VSliceScripts
 			// V-Slice's texture atlases tell about their frames and their end with signals, like flixel's animations: "sprite.anim.onFrameChange.add(...)"
 			if(Std.isOfType(object, flxanimate.animate.FlxAnim))
 			{
+				// (a character's is flixel's animations too: a stage script that moves someone along with their legs reads `dad.anim.curAnim`)
+				var owner:objects.Character = HxcRuntime.getExtra(object, ATLAS_OWNER);
+				if(owner != null) return Reflect.getProperty(new funkin.play.character.AtlasCharacterAnimation(owner), name);
+
 				var parent:FlxSprite = null;
 				@:privateAccess parent = cast(object, flxanimate.animate.FlxAnim)._parent;
 
@@ -1087,7 +1091,13 @@ class VSliceScripts
 		// (V-Slice 0.8's characters are flixel-animate sprites: `anim` is how they animate, and `anim.hasAnimateAtlas` says if they're a
 		// texture atlas. Stage scripts check it before changing a character's symbols, see funkin.play.character.BaseCharacter)
 		atlasAnim.set('objects.Character', function(character:objects.Character):Dynamic
-			return (character.isAnimateAtlas && character.atlas != null) ? character.atlas.anim : character.animation);
+		{
+			if(!character.isAnimateAtlas || character.atlas == null) return character.animation;
+			// (what the library's own doesn't have, like `anim.curAnim`, is asked to the character's: see `resolveMissing` below)
+			var anim:Dynamic = character.atlas.anim;
+			if(HxcRuntime.getExtra(anim, ATLAS_OWNER) != character) HxcRuntime.setExtra(anim, ATLAS_OWNER, character);
+			return anim;
+		});
 		var hasAtlas:Map<String, Dynamic> = [];
 		hasAtlas.set('flxanimate.animate.FlxAnim', function(anim:Dynamic):Dynamic return true);
 		hasAtlas.set('objects.AtlasPlayer', function(anim:Dynamic):Dynamic return true);
@@ -1168,6 +1178,14 @@ class VSliceScripts
 			return target;
 		}));
 		HxcRuntime.memberReplacements.set('stamp', stampAtlas);
+		HxcRuntime.memberReplacements.set('loadGraphic', ['flixel.FlxSprite' => Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var sprite:FlxSprite = args[0];
+			var empty:Bool = (sprite.graphic == null);
+			sprite.loadGraphic(args[1], args[2] == true, (args[3] != null) ? args[3] : 0, (args[4] != null) ? args[4] : 0, args[5] == true, args[6]);
+			if(empty && args[2] != true) funkin.graphics.FunkinSprite.fitMenuPicture(sprite);
+			return sprite;
+		})]);
 		// Older interpreted mods request the raw string with an optional flag.
 		HxcRuntime.memberReplacements.set('getHoldNoteAssetPath', ['funkin.play.notes.notestyle.NoteStyle' =>
 			Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
@@ -1361,6 +1379,7 @@ class VSliceScripts
 	public static function create():Void
 	{
 		firstUpdate = true;
+		countdownStep = null;
 		refreshOnSongStart = false;
 		// (only the song's own scripts stay read: what the menus read of every mod would make each garbage collection of the song
 		// ~10 times longer, see HxcRuntime.forgetUnusedParses())
@@ -1383,7 +1402,7 @@ class VSliceScripts
 
 		var newModules:Array<HxcInstance> = [];
 		createNewModules(newModules);
-		callEvent(stageScript, new ScriptEvent(ScriptEventType.CREATE));
+		facade.makingStage(function() callEvent(stageScript, new ScriptEvent(ScriptEventType.CREATE)));
 		for (character in characterScripts.copy())
 			if(!createdCharacters.contains(character)) createCharacter(character);
 		facade.currentStage.setupCharacters();
@@ -1408,7 +1427,11 @@ class VSliceScripts
 		// it kept at the start of the song there, which were the last try's, already destroyed: it hid the song's own and every
 		// character was gone (on a retry, a difficulty changed on the pause menu, the chart editor's playtest). It's put back after,
 		// what's done when a state is done opening lets go of the last song's
-		if(states.PlayState.seenCutscene)
+		// A script that answers a retry with `FlxG.resetState()` gets a new screen on V-Slice, which isn't a retry: telling it again made
+		// it ask again, forever, on a black screen
+		var startedByScript:Bool = resetOnRetry;
+		resetOnRetry = false;
+		if(states.PlayState.seenCutscene && !startedByScript)
 		{
 			var undo:Array<Void->Void> = [];
 			var swap = sameAsLastSong();
@@ -1429,6 +1452,7 @@ class VSliceScripts
 			}
 			catch(e:Dynamic) {}
 			hxc.HxcRuntime.quietErrors = false;
+			resetOnRetry = @:privateAccess FlxG.game._nextState != null;
 			undo.reverse();
 			for (putBack in undo) putBack();
 		}
@@ -1533,7 +1557,12 @@ class VSliceScripts
 		var mod:String = Mods.currentModDirectory;
 		// Psych songs receive global modules while keeping their own note styles and strumlines.
 		var vsliceSong:Bool = PolymodCompat.isPolymod(mod);
-		if(game == null || (!vsliceSong && !ClientPrefs.data.vSliceScriptsOnPsychSongs)) return;
+		if(game == null) return;
+		if(!vsliceSong && !ClientPrefs.data.vSliceScriptsOnPsychSongs)
+		{
+			restOthers([]);
+			return;
+		}
 		var owners = PolymodCompat.songScriptMods(mod);
 		var related = vsliceSong && ClientPrefs.data.limitVSliceModules ? PolymodCompat.relatedSongMods(mod, states.PlayState.SONG) : null;
 		if(related != null) owners.isolated = owners.isolated.filter(owner -> related.exists(owner));
@@ -1646,6 +1675,10 @@ class VSliceScripts
 				funkin.Conductor.instance.mapTimeChanges(changes);
 		}
 
+		if(songData != null && songData.missingStage != null)
+			warn('The song asks for the stage "' + songData.missingStage + '", which does not exist'
+				+ ((states.PlayState.curStage != songData.missingStage) ? ': "' + states.PlayState.curStage + '" is used instead' : ''), true);
+
 		// things a script imports that don't exist here will fail when it uses them, better to say which ones up front
 		var missing:Array<String> = [];
 		var seenModules:Array<HxcModule> = [];
@@ -1657,12 +1690,15 @@ class VSliceScripts
 			// (a script class of the mod, imported by its name from another file of the mod, is there: it's not the engine's to have)
 			for (path in cls.module.missingImports)
 			{
-				if(HxcRuntime.classes.exists(path.split('.').pop())) continue;
+				// Nor is one of the classes scripts have without importing them, imported from the wrong folder (`funkin.Constants`): the name
+				// is still theirs, here and on V-Slice, which says nothing about it either
+				var name:String = path.split('.').pop();
+				if(HxcRuntime.classes.exists(name) || HxcRuntime.fallbacks.exists(name)) continue;
 				if(!missing.contains(path)) missing.push(path);
 				logMissing.push(path + '  (' + shortPath(cls.module.path) + ')');
 			}
 			for (path in cls.module.unusedImports)
-				if(!logUnused.contains(path) && !HxcRuntime.classes.exists(path.split('.').pop()))
+				if(!logUnused.contains(path) && !HxcRuntime.classes.exists(path.split('.').pop()) && !HxcRuntime.fallbacks.exists(path.split('.').pop()))
 					logUnused.push(path);
 		}
 		logMissing.sort(Reflect.compare);
@@ -1686,7 +1722,7 @@ class VSliceScripts
 		}
 		modules.sort(moduleOrder);
 		CreditsDataHandler.collect(mod, credits);
-
+		if(related != null) restOthers(related);
 
 		for (cls in modFirst(HxcRuntime.listSubclasses(SongEvent)))
 		{
@@ -1723,6 +1759,30 @@ class VSliceScripts
 		// the look of the song's note style, for each side (its notes are all made by now, the receptors may not be yet)
 		facade.opponentStrumline.applyNoteStyle();
 		facade.playerStrumline.applyNoteStyle();
+		#end
+	}
+
+	// The modules the menus made and this song leaves out ("Limit V-Slice Modules", "V-Slice Scripts on Psych Songs") are still there,
+	// and so is what they gave the game when they were made: a HUD made by a function on `FlxG.signals.postUpdate` was on every
+	// mod's songs. Those functions, and the ones of the other scripts of their mods, rest until the song is over
+	static function restOthers(related:Map<String, Bool>):Void
+	{
+		#if MODS_ALLOWED
+		var loaded:Map<String, Bool> = [for (cls in HxcRuntime.classes) if(cls.module != null) cls.module.path => true];
+		var resting:Map<String, Bool> = [];
+		for (module in sessionModules)
+		{
+			if(module == null || module.cls == null || module.cls.module == null || modules.contains(module)) continue;
+			var owner:String = getScriptMod(module.cls);
+			if(owner == null || owner == PolymodCompat.BASE_MOD || related.exists(owner)) continue;
+
+			resting.set(module.cls.module.path, true);
+			var world = module.cls.module.world;
+			if(world == null) continue;
+			for (cls in world)
+				if(cls != null && cls.module != null && !loaded.exists(cls.module.path) && getScriptMod(cls) == owner) resting.set(cls.module.path, true);
+		}
+		HxcRuntime.resting = resting.keys().hasNext() ? resting : null;
 		#end
 	}
 
@@ -1913,7 +1973,7 @@ class VSliceScripts
 		if(stageScript != null)
 		{
 			StepLog.add(stageScript.cls.name + ': buildStage');
-			stageScript.call('buildStage');
+			facade.makingStage(function() stageScript.call('buildStage'));
 		}
 	}
 
@@ -2318,7 +2378,7 @@ class VSliceScripts
 			atlas.forEachSymbol(onSymbol);
 
 		// The character was put on its place by the size it had (V-Slice's are put by their feet): it stays on its feet
-		if(char.cornerPosition)
+		if(char.placedByCorner)
 		{
 			char.updateHitbox();
 			char.x += (oldWidth - char.width) / 2;
@@ -2624,6 +2684,7 @@ class VSliceScripts
 
 	static function clear():Void
 	{
+		HxcRuntime.resting = null;
 		scriptModCache.clear();
 		funkin.modding.CppiaScripts.reset();
 		kindStyles = [];
@@ -2898,6 +2959,9 @@ class VSliceScripts
 	// The events that happen a few times per song are written down before each script gets them:
 	// if one of them makes the game stop answering, the last line of "last_steps.txt" says which
 	static var firstUpdate:Bool = true;
+	// If a script asked for another screen when it was told the song starts over (see `load()`'s end)
+	static var resetOnRetry:Bool = false;
+
 	static var stepEvents:Array<String> = ['CREATE', 'DESTROY', 'COUNTDOWN_START', 'COUNTDOWN_END', 'SONG_START', 'SONG_END', 'SONG_RETRY', 'SONG_LOADED', 'GAME_OVER',
 		'STATE_CHANGE_BEGIN', 'STATE_CHANGE_END'];
 
@@ -3060,6 +3124,47 @@ class VSliceScripts
 		}
 	}
 
+	// The last step of the countdown the scripts were told about, 0 when the song's first one was
+	static inline final ATLAS_OWNER:String = '__atlasOwner'; //(the character a texture atlas' `anim` was given to scripts as the one of)
+
+	static var countdownStep:Null<Int>;
+
+	/**
+	 * The steps and beats of before the song, up to its first one (0): V-Slice's clock goes through them on the countdown, and its scripts
+	 * are told about them like the rest. Psych's steps start on 1: what a script did on the step 0 (an intro's black screen fading out)
+	 * never happened. The songs with their own time map are told all of theirs by `updateMappedTime()`.
+	 */
+	static function updateCountdownTime(starting:Bool = false):Void
+	{
+		if(countdownStep != null && countdownStep >= 0) return;
+
+		var clock = funkin.Conductor.instance;
+		if(clock.hasSongMap || !@:privateAccess game.startedCountdown || game.paused) return;
+
+		var step:Int = clock.currentStep;
+		if(countdownStep == null)
+		{
+			// (the one the countdown starts on isn't told, and a song that starts in its middle has none of these)
+			if(step != 0)
+			{
+				countdownStep = step;
+				return;
+			}
+		}
+		else if(starting || step > 0) step = 0; //(a slow frame doesn't leave the first step out)
+		if(step == countdownStep) return;
+
+		var beat:Int = Math.floor(step / 4);
+		var newBeat:Bool = countdownStep == null || beat != Math.floor(countdownStep / 4);
+		countdownStep = step;
+		funkin.Conductor.dispatchSongStep();
+		dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_STEP_HIT, beat, step));
+		if(!newBeat) return;
+		danceExtras(beat);
+		funkin.Conductor.dispatchSongBeat();
+		dispatch(new SongTimeScriptEvent(ScriptEventType.SONG_BEAT_HIT, beat, step));
+	}
+
 	static function callbackOf(name:String, args:Array<Dynamic>):Bool
 	{
 		if(args == null) args = [];
@@ -3069,6 +3174,7 @@ class VSliceScripts
 			case 'onUpdate':
 				if(firstUpdate) StepLog.add('First update of the song');
 				updateMappedTime();
+				updateCountdownTime();
 				SongSequence.updateAll();
 				// Do this before mods attach their notes and hold covers to the receptors.
 				if(ClientPrefs.data.middleScroll) funkin.play.notes.Strumline.keepMiddleLanes(game);
@@ -3145,6 +3251,7 @@ class VSliceScripts
 				else dispatch(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_STEP, ['THREE', 'TWO', 'ONE', 'GO'][counter], false));
 
 			case 'onSongStart':
+				updateCountdownTime(true); //(V-Slice's clock gets to the first step right before the song starts)
 				if(!modulesOnly && facade != null) facade.assignSongSubtitles();
 				dispatch(new ScriptEvent(ScriptEventType.SONG_START));
 				if(refreshOnSongStart)
@@ -3462,6 +3569,9 @@ class VSliceScripts
 			if(!alreadySang(char, note)) singOwnWay(char, event);
 		}
 
+		for (other in everyone)
+			if(letToSing(other, 'onNoteHit', true)) girlfriendReacts(other, event);
+
 		// (a Girlfriend's note, Psych's "GF Sing" or a Girlfriend section, is only hers: the one on that side sang along with her)
 		for (other in everyone)
 		{
@@ -3555,6 +3665,8 @@ class VSliceScripts
 				var drop:HoldNoteScriptEvent = new HoldNoteScriptEvent(ScriptEventType.NOTE_HOLD_DROP, NoteSprite.get(head), -note.missHealth, 0, true, game.combo);
 				if(head.playable) playerEvent(() -> dispatch(drop));
 				else dispatch(drop);
+				if(!drop.eventCanceled && head.playable && !head.gfNote)
+					for (other in stageCharacters()) if(isGirlfriend(other)) comboLost(other, drop.comboCount);
 			}
 			return false;
 		}
@@ -3573,6 +3685,8 @@ class VSliceScripts
 		else dispatch(event);
 		toldNote = before;
 		if(event.eventCanceled) return true;
+		for (other in stageCharacters())
+			if(letToSing(other, 'onNoteMiss', false)) girlfriendReacts(other, event, true);
 
 		if(event.healthChange != -note.missHealth) note.missHealth = -event.healthChange;
 		return false;
@@ -3644,6 +3758,11 @@ class VSliceScripts
 	{
 		var note:Note = toldNote;
 		if(note == null || char == null || event == null || event.eventCanceled || event.note == null || event.note.note != note) return;
+		if(isGirlfriend(char))
+		{
+			girlfriendReacts(char, event, miss); //(before what her script does after its `super.onNoteHit(event)`, like there)
+			return;
+		}
 		if(note.gfNote || !singsSide(char, note.mustPress) || !objects.ExtraCharacter.mainSings(note) || alreadySang(char, note)) return;
 		if(miss ? (note.noMissAnimation || !char.hasMissAnimations) : (note.noAnimation || note.hitCausesMiss || note.noteType == 'Hey!')) return;
 
@@ -3658,6 +3777,49 @@ class VSliceScripts
 		}
 		char.playSingAnimation(backend.ExtraKeys.animShape(note.noteData), miss, note.animSuffix);
 		char.holdTimer = 0;
+	}
+
+	// (whoever has that place on the song: not the Girlfriend that's the opponent, as in Tutorial)
+	static function isGirlfriend(char:Character):Bool
+	{
+		if(char == null) return false;
+		var type:String = char.characterType;
+		if(type == null || type == 'other') return char == game.gf && char != game.dad && char != game.boyfriend;
+		return type == 'gf';
+	}
+
+	/**
+	 * V-Slice's Girlfriend (and Nene) and the combo of the one playing: she cheers when it gets to a number she has a "combo" animation
+	 * for ("combo50"), and has a "drop" one for the ones that are lost. (V-Slice loses the combo on a "Bad" and a "Shit" too. Here they
+	 * don't break it, and there's nothing for her to be sad about, unless a script has the hit break it)
+	 */
+	static function girlfriendReacts(char:Character, event:NoteScriptEvent, miss:Bool = false):Void
+	{
+		if(!isGirlfriend(char) || event == null || event.eventCanceled || event.note == null) return;
+		var note:Note = event.note.note;
+		if(note == null || !note.playable || note.gfNote || note.isSustainNote || alreadySang(char, note)) return;
+
+		if(!miss)
+		{
+			var hit:HitNoteScriptEvent = Std.downcast(event, HitNoteScriptEvent);
+			var kind:NoteKind = (note.noteType != null) ? getNoteKind(note.noteType) : null;
+			if(hit == null || note.hitCausesMiss || (kind != null && kind.noanim)) return;
+			var good:Bool = (hit.judgement == 'sick' || hit.judgement == 'good');
+			if(!good && !hit.isComboBreak) return;
+			miss = !good;
+		}
+
+		var told:Array<Character> = note.extraData.get(SUNG);
+		if(told == null) note.extraData.set(SUNG, told = []);
+		told.push(char);
+
+		if(miss) comboLost(char, event.comboCount);
+		else if(!callOverride(char, 'playComboAnimation', [event.comboCount])) char.playComboAnimation(event.comboCount);
+	}
+
+	static function comboLost(char:Character, combo:Int):Void
+	{
+		if(!callOverride(char, 'playComboDropAnimation', [combo])) char.playComboDropAnimation(combo);
 	}
 
 	/**
@@ -4358,12 +4520,94 @@ class VSliceScripts
 			// straight to Freeplay, so finish that pending change for the song's modules.
 			if(missedStateChange.length > 0 && Std.isOfType(state, states.FreeplayStateVslice))
 				dispatchToModules(new StateChangeScriptEvent(ScriptEventType.STATE_CHANGE_BEGIN, null, true));
-			dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, state, true));
+			if(Std.isOfType(state, states.FreeplayStateVslice)) menuReplaced = tellFreeplayOpens(state);
+			else dispatchToModules(new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, state, true));
 		}
 		if(DirectPlay.has('perf')) trace('MODTIME $stateName scripts=${Std.int(1000*(createStart-scriptStart))}ms onCreate=${Std.int(1000*(playerStart-createStart))}ms players=${Std.int(1000*(dispatchStart-playerStart))}ms dispatch=${Std.int(1000*(haxe.Timer.stamp()-dispatchStart))}ms');
 		#end
 	}
 
+
+	/**
+	 * If the mod the menus are of (see `Mods.menuMod()`) didn't let the Freeplay that's being made open, right after `startMenu()`:
+	 * it has one of its own, that it opens over the main menu.
+	 */
+	public static var menuReplaced(default, null):Bool = false;
+
+	// The Freeplay the main menu asked about before going to it, and the modules that were told about it then
+	static var askedFreeplay:Dynamic = null;
+	static var askedModules:Array<HxcInstance> = [];
+
+	/**
+	 * Tells the modules of the mod the menus are of that Freeplay is opening while the main menu is still there, like on V-Slice, where it opens
+	 * over it. Gives true if one of them cancelled it: it opens a Freeplay of its own instead, and this one isn't gone to.
+	 */
+	public static function askFreeplay(menu:Dynamic):Bool
+	{
+		askedFreeplay = menu;
+		askedModules = [];
+		#if MODS_ALLOWED
+		if(menuState == null || modules.length < 1) return false;
+		var menusOf:String = Mods.menuMod();
+		var event = new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, menu, true);
+		for (module in modules.copy())
+		{
+			var base:Module = cast module.base;
+			if(moduleMods.get(module) != menusOf || !base.active || !wantsState(base, event)) continue;
+			askedModules.push(module);
+			callEvent(module, event);
+		}
+		return event.eventCanceled;
+		#else
+		return false;
+		#end
+	}
+
+	/**
+	 * Tells the modules that Freeplay is opening. Only the mod the menus are of can put its own in its place: when another one cancels it, this
+	 * Freeplay opens just the same, and what the module wrote down about its own (to open it on the next main menu) is taken back.
+	 * It opened by itself when the player went back.
+	 */
+	static function tellFreeplayOpens(menu:Dynamic):Bool
+	{
+		var told:Array<HxcInstance> = (askedFreeplay == menu) ? askedModules : [];
+		askedFreeplay = null;
+		askedModules = [];
+
+		var menusOf:String = #if MODS_ALLOWED Mods.menuMod() #else '' #end;
+		var replaced:Bool = false;
+		var event = new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, menu, true);
+		for (module in modules.copy())
+		{
+			var base:Module = cast module.base;
+			if(told.contains(module) || !base.active || !wantsState(base, event)) continue;
+
+			var before:Map<String, Dynamic> = module.plainFields();
+			callEvent(module, event);
+			if(!event.eventCanceled) continue;
+
+			if(moduleMods.get(module) == menusOf) replaced = true;
+			else module.restoreFields(before);
+			event = new SubStateScriptEvent(ScriptEventType.SUBSTATE_OPEN_BEGIN, menu, true);
+		}
+		return replaced;
+	}
+
+	/**
+	 * If one of the mod's modules puts a menu of its own in the place of V-Slice's Freeplay, which it does when the menus are of that mod.
+	 */
+	public static function hasOwnFreeplay(mod:String):Bool
+	{
+		#if sys
+		for (path in modFiles(mod).source)
+		{
+			var text:String = '';
+			try text = sys.io.File.getContent(path) catch(e:Dynamic) {}
+			if(text.contains('onSubStateOpenBegin') && text.contains('FreeplayState') && text.contains('.cancel()') && text.contains('switchState')) return true;
+		}
+		#end
+		return false;
+	}
 
 	// "mods/<folder>/scripts/...": the folder
 	static function modOfPath(path:String):String
@@ -4477,6 +4721,27 @@ class VSliceScripts
 	{
 		var script = findSongScript(id, variation);
 		return script != null ? cast script.base : null;
+	}
+
+	/**
+	 * The other instrumentals of a song its script lets the player pick (V-Slice's `Song.listAltInstrumentalIds()`: the base game's
+	 * hide Pico's until his mix of the song is beaten). Null if the song has no script that says so.
+	 */
+	public static function altInstrumentals(songId:String, difficulty:String, variation:String):Array<Dynamic>
+	{
+		var script = (menuState != null) ? findSongScript(songId, variation) : null;
+		if(script == null || !script.hasOwn('listAltInstrumentalIds')) return null;
+
+		try
+		{
+			var ids:Dynamic = script.call('listAltInstrumentalIds', [difficulty, variation]);
+			return Std.isOfType(ids, Array) ? ids : [];
+		}
+		catch(e:Dynamic)
+		{
+			warn('listAltInstrumentalIds of the song "$songId": $e');
+			return null;
+		}
 	}
 
 	public static function isSongNew(songId:String, difficulty:String, variation:String):Bool

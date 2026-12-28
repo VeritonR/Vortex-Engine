@@ -17,6 +17,15 @@ class ThemesSettingsSubState extends BaseOptionsMenu
 			['Vortex', 'Classic']);
 		addOption(option);
 
+		#if MODS_ALLOWED
+		var option:Option = new Option('Menus From',
+			"Which mod the menus are of.\nFirst Mod: the one at the top of the mods list. None: the engine's own.\nOnly mods with something for the menus are here.",
+			'menusFrom',
+			STRING,
+			Mods.menuChoices());
+		addOption(option);
+		#end
+
 		var option:Option = new Option('Freeplay Style',
 			'Choose the visual style for the Freeplay Menu.',
 			'freeplayStyle',

@@ -6,7 +6,7 @@ import backend.VSliceConvert;
 /**
  * The fields of a spritesheet (an image with its .xml) and of its animations, the way V-Slice 0.9 has them for Character Select and
  * Freeplay DJs: `{"assetPath": "...", "renderType": "sparrow", "animations": [{"name", "prefix", "frameRate", "looped", "frameIndices",
- * "offsets"}], "offsets": [x, y]}`.
+ * "offsets", "flipX", "flipY"}], "offsets": [x, y]}`.
  *
  * One animation is shown at a time, picked by its name (the ones the menu plays: "idle", "select"...): its prefix comes from a list of
  * the ones the .xml has, so nothing has to be typed.
@@ -22,6 +22,8 @@ class SheetAnimFields
 
 	/** Called when something that changes how the sprite looks was changed: the editor makes it again. */
 	public var onReload:Void->Void = null;
+	/** Called with the animation picked on the list, and again after a reload: the editor plays it. */
+	public var onPicked:String->Void = null;
 	/** Called when only an animation's offsets changed (the sprite moves, it isn't made again). */
 	public var onOffset:String->Array<Float>->Void = null;
 	/** Called on every change, to tell the file isn't saved. */
@@ -34,6 +36,8 @@ class SheetAnimFields
 	public var prefixDropDown(default, null):PsychUIDropDownMenu;
 	public var fpsStepper(default, null):PsychUINumericStepper;
 	public var loopCheck(default, null):PsychUICheckBox;
+	public var flipXCheck(default, null):PsychUICheckBox;
+	public var flipYCheck(default, null):PsychUICheckBox;
 	public var indicesInput(default, null):PsychUIInputText;
 	public var offsetX(default, null):PsychUINumericStepper;
 	public var offsetY(default, null):PsychUINumericStepper;
@@ -88,7 +92,11 @@ class SheetAnimFields
 
 		add(new FlxText(10, row, 0, 'Animation:'));
 		add(new FlxText(150, row, 0, 'Prefix in the .xml:'));
-		animDropDown = new PsychUIDropDownMenu(10, row + 15, roles, function(_, name:String) select(name), 130);
+		animDropDown = new PsychUIDropDownMenu(10, row + 15, roles, function(_, name:String)
+		{
+			select(name);
+			if(onPicked != null) onPicked(name);
+		}, 130);
 		prefixDropDown = new PsychUIDropDownMenu(150, row + 15, [NO_PREFIX], function(_, prefix:String) setPrefix(prefix), 140);
 
 		row += 45;
@@ -102,6 +110,8 @@ class SheetAnimFields
 			offsetY = new PsychUINumericStepper(150, row + 15, 1, 0, -9999, 9999, 0, 60);
 		}
 		loopCheck = new PsychUICheckBox(220, row + 15, 'Loop', 60);
+		flipXCheck = new PsychUICheckBox(300, row + 15, 'Flip X', 60);
+		flipYCheck = new PsychUICheckBox(300, row + 40, 'Flip Y', 60);
 
 		row += 40;
 		add(new FlxText(10, row, 280, 'Only these frames (optional, "0,1,2,3"):'));
@@ -124,6 +134,8 @@ class SheetAnimFields
 		// (the fields last, over the texts, and the lists over everything)
 		for (stepper in [fpsStepper, offsetX, offsetY, globalX, globalY]) if(stepper != null) add(stepper);
 		add(loopCheck);
+		add(flipXCheck);
+		add(flipYCheck);
 		add(indicesInput);
 		if(assetInput != null) add(assetInput);
 		add(prefixDropDown);
@@ -150,6 +162,8 @@ class SheetAnimFields
 			changed();
 			reload();
 		}
+		flipXCheck.onClick = function() setFlip('flipX', flipXCheck.checked);
+		flipYCheck.onClick = function() setFlip('flipY', flipYCheck.checked);
 		indicesInput.onChange = function(_, text:String)
 		{
 			var anim:Dynamic = current(true);
@@ -194,6 +208,10 @@ class SheetAnimFields
 		for (anim in list) if(VSliceConvert.str(anim.name, '') == name) return anim;
 		if(!make) return null;
 		var anim:Dynamic = OrderedJson.ordered({name: name, prefix: ''}, CharSelectFiles.ANIM_ORDER);
+		// (turned like the others: one taken out and picked again on a player made from a Psych character faced the other way)
+		for (field in ['flipX', 'flipY'])
+			if(list.length > 0 && Lambda.foreach(list, function(other:Dynamic) return Reflect.field(other, field) == true))
+				Reflect.setField(anim, field, true);
 		list.push(anim);
 		return anim;
 	}
@@ -211,6 +229,8 @@ class SheetAnimFields
 		prefixDropDown.selectedLabel = (prefix.length > 0 && prefixes.contains(prefix)) ? prefix : NO_PREFIX;
 		fpsStepper.value = (anim != null) ? VSliceConvert.num(anim.frameRate, 24) : 24;
 		loopCheck.checked = (anim != null && anim.looped == true);
+		flipXCheck.checked = (anim != null && anim.flipX == true);
+		flipYCheck.checked = (anim != null && anim.flipY == true);
 		indicesInput.text = (anim != null && anim.frameIndices != null) ? [for (i in VSliceConvert.list(anim.frameIndices)) Std.string(i)].join(',') : '';
 		var offsets:Array<Float> = (anim != null) ? VSliceConvert.pair(anim.offsets, 0, 0) : [0, 0];
 		if(offsetX != null)
@@ -230,9 +250,21 @@ class SheetAnimFields
 			if(anim != null) (source(false).animations:Array<Dynamic>).remove(anim);
 		}
 		else current(true).prefix = prefix;
+		var picked:Dynamic = current();
+		flipXCheck.checked = (picked != null && picked.flipX == true);
+		flipYCheck.checked = (picked != null && picked.flipY == true);
 		changed();
 		reload();
 		describe();
+	}
+
+	function setFlip(field:String, value:Bool):Void
+	{
+		var anim:Dynamic = current(true);
+		if(value) Reflect.setField(anim, field, true);
+		else Reflect.deleteField(anim, field);
+		changed();
+		reload();
 	}
 
 	/**
@@ -340,7 +372,12 @@ class SheetAnimFields
 
 	function reload():Void
 	{
+		// (still on the same animation: the editor's preview goes back to "idle", and the next change was made to that one)
+		var keep:String = selected;
 		if(onReload != null) onReload();
+		if(keep == null) return;
+		select(keep);
+		if(onPicked != null) onPicked(keep);
 	}
 
 	function changed():Void

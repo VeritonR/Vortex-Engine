@@ -549,6 +549,19 @@ class StrumNote extends FlxSprite
 		if(player != 1 || states.PlayState.instance == null || states.PlayState.instance.cpuControlled) resetAnim = Conductor.stepCrochet * 1.25 / 1000;
 	}
 
+	/**
+	 * V-Slice's: how long the receptor has been lit up by itself, -1 when it isn't going back by itself. Scripts keep one lit up for the
+	 * whole of a long note with -1 (it went off and on again).
+	 */
+	public var confirmHoldTimer(get, set):Float;
+	static inline final CONFIRM_HOLD_TIME:Float = 0.15;
+	function get_confirmHoldTimer():Float return (resetAnim > 0) ? Math.max(0, CONFIRM_HOLD_TIME - resetAnim) : -1;
+	function set_confirmHoldTimer(value:Float):Float
+	{
+		resetAnim = (value < 0) ? 0 : Math.max(0.001, CONFIRM_HOLD_TIME - value);
+		return value;
+	}
+
 	public function isConfirm():Bool return animation.curAnim != null && animation.curAnim.name.startsWith('confirm');
 
 	public function holdConfirm():Void

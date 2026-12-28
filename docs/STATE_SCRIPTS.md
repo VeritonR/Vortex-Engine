@@ -54,7 +54,7 @@ function onUpdate(elapsed:Float)
 }
 ```
 
-3. Make sure your mod is enabled and at the **top of the mods list** (or set `"runsGlobally": true` in its `pack.json`), then open the main menu. The text is there and bounces with the music.
+3. Make sure your mod is enabled and at the **top of the mods list** (or pick it in Options > More > Themes > **Menus From**, or set `"runsGlobally": true` in its `pack.json`), then open the main menu. The text is there and bounces with the music.
 
 ---
 
@@ -85,7 +85,7 @@ A screen's scripts are looked for in these folders, in this order, and **all the
 On each screen, `Global.hx` runs before the screen's own file.
 
 **Which mod is the "current mod"?**
-* On menus, it's the mod at the **top of the mods list** (also when you come back to a menu from another screen, like Credits or a song). To have your menu scripts always run, use `"runsGlobally": true`.
+* On menus, it's the mod at the **top of the mods list**, or the one picked in Options > More > Themes > **Menus From** (also when you come back to a menu from another screen, like Credits or a song). To have your menu scripts always run, use `"runsGlobally": true`.
 * On the **loading screen**, it's the mod of the song being loaded. So a `LoadingState.hx` in your mod only changes the loading of **your mod's songs**.
 
 Only HScript (`.hx`) files are used. Lua isn't supported here, because Psych's Lua functions are made for songs.
@@ -454,7 +454,8 @@ A file with every callback and a short explanation of each is in [`docs/scripts/
 
 * **HScript only.** Lua files in `states` aren't run.
 * **Songs aren't included.** For songs, use Psych's script folders as always.
-* **Menus use the mod at the top of the list.** For menu scripts that always run, set `"runsGlobally": true` in `pack.json`.
+* **Menus use the mod at the top of the list**, unless the player picks another one, or None, in Options > More > Themes > **Menus From**. For menu scripts that always run, set `"runsGlobally": true` in `pack.json`.
+* A V-Slice module that cancels `onSubStateOpenBegin` of `FreeplayState` to open a Freeplay of its own only does it when the menus are of its mod. With another mod's menus, the engine's Freeplay opens.
 * Matching overlay hooks can run together. Only one script owns a standalone screen.
 * `onUpdate` goes on while something is open over the screen (the fade, a window). To stop then: `if (game.subState != null) return;`.
 * An error in `onUpdate` or `onUpdatePost` stops that callback for that script until the next visit. The other callbacks continue.
@@ -466,9 +467,9 @@ A file with every callback and a short explanation of each is in [`docs/scripts/
 
 Use `onCreate` or `onCreatePost` to customize an existing screen. A file that declares a top-level `create()` and neither of those two hooks builds a complete menu. The engine calls its optional `update(elapsed)` and `destroy()` functions while it runs and when it closes. Keep shared hooks in `Global.hx`.
 
-The first enabled mod can replace TitleState, MainMenuState, FreeplayState, FreeplayStateVslice, StoryMenuState, OptionsState, CreditsState, CharacterSelectState, AchievementsMenuState, GalleryState, MultiplayerMenuState and ResultsState. The Mods menu always stays the engine's, because it's where a mod is turned off. ResultsState gets what was played in `stateArgs[0]` (`title`, `songId`, `difficultyId`, `scoreData.score`, `scoreData.tallies.sick`...). A file under `mods/states/` provides a shared fallback. Startup preferences and safety prompts still run before the custom title. A standalone `FreeplayState.hx` also handles V-Slice Freeplay when it has no standalone file of its own.
+The first enabled mod, or the one picked in **Menus From**, can replace TitleState, MainMenuState, FreeplayState, FreeplayStateVslice, StoryMenuState, OptionsState, CreditsState, CharacterSelectState, AchievementsMenuState, GalleryState, MultiplayerMenuState and ResultsState. The Mods menu always stays the engine's, because it's where a mod is turned off. ResultsState gets what was played in `stateArgs[0]` (`title`, `songId`, `difficultyId`, `scoreData.score`, `scoreData.tallies.sick`...). A file under `mods/states/` provides a shared fallback. Startup preferences and safety prompts still run before the custom title. A standalone `FreeplayState.hx` also handles V-Slice Freeplay when it has no standalone file of its own.
 
-You can add another screen by placing a file such as `ExtrasState.hx` in the same folder. Open it with `switchState('ExtrasState')` or `MusicBeatState.switchStateByName('ExtrasState')`. The latter requires `import backend.MusicBeatState;`. Use `sharedData` to carry values between scripts. You can read `stateName` and `sharedData` in initializers.
+You can add another screen by placing a file such as `ExtrasState.hx` in the same folder. It takes no menu's place, so a mod with `"runsGlobally": true` can open its own from any place of the list. Open it with `switchState('ExtrasState')` or `MusicBeatState.switchStateByName('ExtrasState')`. The latter requires `import backend.MusicBeatState;`. Use `sharedData` to carry values between scripts. You can read `stateName` and `sharedData` in initializers.
 
 ```haxe
 // states/ExtrasState.hx

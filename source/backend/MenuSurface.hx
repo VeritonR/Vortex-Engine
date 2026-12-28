@@ -25,6 +25,7 @@ class MenuSurface extends FlxSprite
 				scale.set(ratio, ratio);
 				updateHitbox();
 				screenCenter();
+				x = MenuPicture.placeX(this, FlxG.width / 2, target);
 			}
 			else
 			{

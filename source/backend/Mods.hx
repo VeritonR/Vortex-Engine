@@ -39,6 +39,7 @@ class Mods
 	inline public static function pushGlobalMods() // prob a better way to do this but idc
 	{
 		globalMods = [];
+		#if sys MobileStorage.forgetFolders(); #end
 		for(mod in parseList().enabled)
 		{
 			var pack:Dynamic = getPack(mod);
@@ -239,14 +240,65 @@ class Mods
 		#end
 	}
 
+	/**
+	 * Goes back to the mod the menus are of (the first one of the list, unless the player chose another: see `menuMod()`).
+	 */
 	public static function loadTopMod()
+		Mods.currentModDirectory = menuMod();
+
+	public static inline final FIRST_MOD:String = 'First Mod';
+	public static inline final NO_MOD:String = 'None';
+
+	/**
+	 * The folder of the mod whose menus are used, '' if it's none: the "Menus From" option. One that was turned off or deleted leaves
+	 * them to the first of the list.
+	 */
+	public static function menuMod():String
 	{
-		Mods.currentModDirectory = '';
-		
 		#if MODS_ALLOWED
+		var chosen:String = (ClientPrefs.data != null) ? ClientPrefs.data.menusFrom : FIRST_MOD;
+		if(chosen == NO_MOD) return '';
 		var list:Array<String> = Mods.parseList().enabled;
-		if(list != null && list[0] != null)
-			Mods.currentModDirectory = list[0];
+		if(chosen != null && chosen != FIRST_MOD && list.contains(chosen)) return chosen;
+		if(list != null && list[0] != null) return list[0];
 		#end
+		return '';
+	}
+
+	// What a mod can change on the menus by being the one they're of
+	static final MENU_FILES:Array<String> = ['states', 'images/mainmenu', 'images/menuBG.png', 'images/menuDesat.png', 'images/logoBumpin.png',
+		'images/gfDanceTitle.png', 'images/gfDanceTitle.json', 'music/freakyMenu.ogg'];
+
+	/**
+	 * What the "Menus From" option can be: the mods that are on and have something for the menus.
+	 */
+	public static function menuChoices():Array<String>
+	{
+		var choices:Array<String> = [FIRST_MOD, NO_MOD];
+		#if MODS_ALLOWED
+		var chosen:String = ClientPrefs.data.menusFrom;
+		for (mod in Mods.parseList().enabled)
+		{
+			if(choices.contains(mod)) continue;
+			if(mod == chosen) choices.push(mod);
+			else for (file in MENU_FILES)
+			{
+				if(!FileSystem.exists(Paths.mods(mod + '/' + file))) continue;
+				choices.push(mod);
+				break;
+			}
+			// (a V-Slice mod with a Freeplay of its own)
+			#if HSCRIPT_ALLOWED
+			if(!choices.contains(mod) && PolymodCompat.isPolymod(mod) && VSliceScripts.hasOwnFreeplay(mod)) choices.push(mod);
+			#end
+		}
+		// (turned off for now: still what was chosen)
+		if(!choices.contains(chosen))
+		{
+			if(FileSystem.exists(Paths.mods(chosen))) choices.push(chosen);
+			else ClientPrefs.data.menusFrom = FIRST_MOD;
+		}
+		#end
+		return choices;
 	}
 }

@@ -27,7 +27,7 @@ class CharacterRegistry
 	public function fetchEntry(id:String, ?params:Dynamic):Character return CharacterDataParser.fetchCharacter(id);
 
 	/** What a character's file has, as it's written. */
-	public function fetchCharacterData(charId:String):Dynamic return CharacterDataParser.parseCharacterData(charId);
+	public function fetchCharacterData(charId:String):Dynamic return CharacterDataParser.fetchCharacterData(charId);
 	public function parseEntryData(id:String):Dynamic return CharacterDataParser.parseCharacterData(id);
 	public function parseEntryDataWithMigration(id:String, ?version:Dynamic):Dynamic return CharacterDataParser.parseCharacterData(id);
 

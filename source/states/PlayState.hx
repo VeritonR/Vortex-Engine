@@ -504,7 +504,7 @@ public var cameraSpeed:Float = 1;
 	var susWiggleFilter:ShaderFilter;
 	var susWiggleFilterOn:Bool = false;
 	public var restCountdownTxt:FlxText;
-	public var restTimerBar:FlxSprite;
+	public var restTimerBar:objects.BreakTimerBar;
 	public var restportrait:FlxSprite;
     public var maxRestTime:Float = 0;
     public var isResting:Bool = false;
@@ -949,7 +949,11 @@ public var cameraSpeed:Float = 1;
 			if(SONG.gfVersion == null || SONG.gfVersion.length < 1) SONG.gfVersion = 'gf'; //Fix for the Chart Editor
 			gf = new Character(0, 0, SONG.gfVersion);
 			// A V-Slice song whose girlfriend doesn't exist just has none (mods name one that isn't there to have it that way)
-			if(SONG.vslice != null && gf.missingCharacter) gf.visible = false;
+			if(SONG.vslice != null && gf.missingCharacter)
+			{
+				gf.visible = false;
+				gf.absent = true;
+			}
 			startCharacterPos(gf);
 			if(isVSliceStage) gfGroup.scrollFactor.set(stageData.vslice.gfScroll[0], stageData.vslice.gfScroll[1]);
 			else gfGroup.scrollFactor.set(0.95, 0.95);
@@ -958,6 +962,7 @@ public var cameraSpeed:Float = 1;
 
 		loadedPart('gf');
 		dad = backend.OnlineSkin.makeCharacter('dad', SONG.player2, false); //(online: the skin of the player on this side, if they picked one)
+		if(SONG.vslice != null && dad.missingCharacter) dad.absent = true; //(and so do the others)
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
 		loadedPart('opponent');
@@ -975,6 +980,7 @@ public var cameraSpeed:Float = 1;
 
 		backend.Mods.currentModDirectory = oldModDir_CS;
 
+		if(SONG.vslice != null && boyfriend.missingCharacter) boyfriend.absent = true;
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
 
@@ -1129,12 +1135,14 @@ public var cameraSpeed:Float = 1;
 		iconP1.y = healthBar.y - 75;
 		iconP1.visible = !ClientPrefs.data.hideHud;
 		iconP1.alpha = ClientPrefs.data.healthBarAlpha;
+		iconP1.absent = boyfriend.absent;
 		uiGroup.add(iconP1);
 
 		iconP2 = backend.OnlineSkin.makeIcon('dad', dad.healthIcon, false);
 		iconP2.y = healthBar.y - 75;
 		iconP2.visible = !ClientPrefs.data.hideHud;
 		iconP2.alpha = ClientPrefs.data.healthBarAlpha;
+		iconP2.absent = dad.absent;
 		uiGroup.add(iconP2);
 
 		scoreTxt = new FlxText(0, healthBar.y + 40, FlxG.width, "", 20);
@@ -1164,29 +1172,28 @@ public var cameraSpeed:Float = 1;
 		var startY:Float = ClientPrefs.data.downScroll ? FlxG.height - 250 : 200;
         var playerX:Float = ClientPrefs.data.middleScroll ? FlxG.width / 2 : (playAsOpponent ? FlxG.width * 0.25 : FlxG.width * 0.75); 
 
-        restTimerBar = new FlxSprite(0, startY).makeGraphic(250, 8, FlxColor.WHITE);
-        restTimerBar.x = playerX - (restTimerBar.width / 2);
+        restTimerBar = new objects.BreakTimerBar();
+        restTimerBar.antialiasing = ClientPrefs.data.antialiasing;
+        restTimerBar.scrollFactor.set();
         restTimerBar.cameras = [camOverlay];
         restTimerBar.alpha = 0;
         overlayGroup.add(restTimerBar);
 
-        restCountdownTxt = new FlxText(0, startY + 20, 400, "", 48);
-        restCountdownTxt.setFormat(Paths.font("vcr.ttf"), 48, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-        restCountdownTxt.x = playerX - (restCountdownTxt.width / 2);
+        restCountdownTxt = new FlxText(0, 0, 400, "", 40);
+        restCountdownTxt.setFormat(Paths.font("vcr.ttf"), 40, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
         restCountdownTxt.scrollFactor.set();
         restCountdownTxt.borderSize = 2;
         restCountdownTxt.cameras = [camOverlay];
         restCountdownTxt.alpha = 0;
 		overlayGroup.add(restCountdownTxt);
 
-		restportrait = new FlxSprite(0, startY - 32).loadGraphic(Paths.image('InGameSprites/restBar'));
-		//restportrait.antialiasing = ClientPrefs.data.antialiasing;
-		restportrait.antialiasing = false;
+		restportrait = new FlxSprite().loadGraphic(Paths.image('InGameSprites/restBar'));
+		restportrait.antialiasing = ClientPrefs.data.antialiasing;
 		restportrait.scrollFactor.set(0, 0);
-        restportrait.x = playerX - 178;
 		restportrait.cameras = [camOverlay];
         restportrait.alpha = 0;
 		overlayGroup.add(restportrait); //(with the rest of the timer: over everything, see camOverlay)
+		layoutBreakTimer(playerX, startY);
 
 		showBreakTimer = ClientPrefs.data.breakTimer && !ClientPrefs.data.hideHud; //(part of the HUD: "Hide HUD" hides it too)
 
@@ -1570,8 +1577,8 @@ public var cameraSpeed:Float = 1;
 		// V-Slice's characters, the same way its own code does it (`Stage.addCharacter()` and `BaseCharacter.setScale()` there):
 		// the bottom center of their box goes on the stage's spot. For a texture atlas that's the area of the whole timeline its idle is on
 		// and not the feet of its pose, which can be far from there: a stage of another format has nothing made for that, so there
-		// the atlases are still placed by their pose, below. See `Character.cornerPosition`
-		if(char.cornerPosition && (isVSliceStage || !char.isAnimateAtlas))
+		// the atlases are still placed by their pose, below. See `Character.placedByCorner`
+		if(char.placedByCorner && (isVSliceStage || !char.isAnimateAtlas))
 		{
 			// what the stage gives to who's on that place
 			var given:Dynamic = null;
@@ -4191,12 +4198,21 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var startY:Float = (top + height / 2 < FlxG.height / 2) ? top + 150 : top - 100;
 		startY = FlxMath.bound(startY, 40, FlxG.height - 80); //(still on the screen when the receptors aren't)
 
-		restTimerBar.x = centerX - restTimerBar.width / 2;
-		restTimerBar.y = startY;
-		restCountdownTxt.x = centerX - restCountdownTxt.width / 2;
-		restCountdownTxt.y = startY + 20;
-		restportrait.x = centerX - 178;
-		restportrait.y = startY - 32;
+		layoutBreakTimer(centerX, startY);
+	}
+
+	/** The bar and the seconds beside it, together around this point. **/
+	function layoutBreakTimer(centerX:Float, centerY:Float)
+	{
+		// (room for the number the break started with: the bar doesn't move when it goes from 10 to 9)
+		var numbers:Float = (Std.string(Math.ceil(maxRestTime)).length + 1) * restCountdownTxt.size * 0.6;
+		var gap:Float = 6;
+		var all:Float = restportrait.width + gap + numbers;
+		var left:Float = FlxMath.bound(centerX - all / 2, 10, Math.max(10, FlxG.width - all - 10));
+
+		restportrait.setPosition(left, centerY - restportrait.height / 2);
+		restTimerBar.setPosition(left + (restportrait.width - restTimerBar.width) / 2, centerY - restTimerBar.height / 2);
+		restCountdownTxt.setPosition(left + restportrait.width + gap, centerY - restCountdownTxt.height / 2);
 	}
 
 	var breakNextNote:Note = null;
@@ -4257,7 +4273,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			else if (timeLeft < 0.1) isResting = false;
 
 			restCountdownTxt.text = Math.ceil(timeLeft) + "s";
-			if (maxRestTime > 0) restTimerBar.scale.x = FlxMath.bound(timeLeft / maxRestTime, 0, 1);
+			if (maxRestTime > 0) restTimerBar.filled = FlxMath.bound(timeLeft / maxRestTime, 0, 1);
 
 			fadeIn = (isResting && timeLeft > 1.5 && maxRestTime >= 3.0);
 		}
@@ -7219,7 +7235,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			var animToPlay:String = singAnimations[dirIndex] + 'miss' + postfix;
 			if((note == null || note.isSustainNote || !sungByScript(char, note, animToPlay)) && !char.singByScript(dirIndex, true, postfix)) char.playAnim(animToPlay, true);
 
-			if(char != gf && lastCombo > 5 && gf != null && gf.hasAnimation('sad'))
+			// (Psych's: V-Slice's characters have the "drop" ones for it, see Character.playComboDropAnimation(), and nothing there plays
+			// a "sad" that a mod left in its file, which can be out of place)
+			if(char != gf && lastCombo > 5 && gf != null && !gf.isVSlice && gf.hasAnimation('sad'))
 			{
 				gf.playAnim('sad');
 				gf.specialAnim = true;

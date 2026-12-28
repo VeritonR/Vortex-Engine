@@ -672,6 +672,8 @@ class Scene3D extends FlxSprite
 	{
 		meshPrograms.clear();
 		depthPrograms.clear();
+		skyProgram = null;
+		skyTriangle = null;
 	}
 
 	function flagsOf(material:Material3D, primitive:Primitive3D, skinned:Bool, shadows:Bool):Int

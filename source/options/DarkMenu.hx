@@ -35,6 +35,7 @@ class DarkMenu
 		picture.alpha = 0.55;
 		picture.updateHitbox();
 		picture.screenCenter();
+		picture.x = backend.MenuPicture.placeX(picture, FlxG.width / 2, FlxG.width);
 		picture.scrollFactor.set();
 		holder.add(picture);
 

@@ -21,6 +21,10 @@ import openfl.display.BlendMode;
  *
  * The cards mods make for their players are still scripts: this class is what they get for V-Slice's `BackingCard`,
  * with the same names. Each function a script has its own version of is done by the script instead (see `scripted()`).
+ *
+ * A player can also change its card with no script, on the file only Vortex reads ("data/vortex/players/ID.json"):
+ * `"freeplayCard": {"texts": true, "color": "#3A8CC8", "barColor": "#2A6CA8", "textColor": "#FFFFFF", "image": "my-card"}`, all optional.
+ * `texts` shows the DJ's `text1` to `text3` going by, which on V-Slice only Boyfriend's card does.
  */
 class FreeplayBackingCard extends FlxSpriteGroup
 {
@@ -50,6 +54,39 @@ class FreeplayBackingCard extends FlxSpriteGroup
 
 	var player:PlayableCharacter;
 
+	// The colors of the card, Boyfriend's when the player's file has none
+	var lookColor:FlxColor = 0xFFFFD863;
+	var lookEnterColor:FlxColor = 0xFFFFD4E9;
+	var lookPickedColor:FlxColor = 0xFFFFD0D5;
+	var lookBarColor:FlxColor = 0xFFFEDA00;
+	var lookBarEdgeColor:FlxColor = 0xFFFFD400;
+	var lookHasBar:Bool = true;
+	var lookChanged:Bool = false;
+
+	/** If the player's file gives the card an image of its own. */
+	public var hasOwnImage(default, null):Bool = false;
+
+	/** Where the image behind the songs starts, on the card's edge: the same place with an image of any width. */
+	public var songsX(get, never):Float;
+	function get_songsX():Float return (hasOwnImage ? 524 : pinkBack.width) * 0.74;
+
+	/** If the texts of the player's DJ go by on its card: only Boyfriend's do, unless its Vortex file says something else. */
+	public static function showsTexts(player:PlayableCharacter):Bool
+	{
+		if(player.card != null && player.card.texts != null) return player.card.texts == true;
+		return player.id == 'bf';
+	}
+
+	// A color of the player's file, null without one
+	function ownColor(name:String):Null<FlxColor>
+	{
+		if(player == null || player.card == null) return null;
+		var text:String = VSliceConvert.str(Reflect.field(player.card, name), '').trim();
+		if(text.length < 1) return null;
+		var color:Null<FlxColor> = CoolUtil.parseColor(text, true);
+		return (color != null) ? (color | 0xFF000000) : null;
+	}
+
 	public static function make(player:PlayableCharacter):FreeplayBackingCard
 	{
 		#if HSCRIPT_ALLOWED
@@ -57,12 +94,16 @@ class FreeplayBackingCard extends FlxSpriteGroup
 		if(scripted != null) return scripted;
 		#end
 
-		return switch(player.id)
-		{
-			case 'bf': new BoyfriendCard(player);
-			case 'pico': new PicoCard(player);
-			default: new FreeplayBackingCard(player);
-		}
+		return makeBuiltIn(player);
+	}
+
+	/**
+	 * The player's card without looking for a script that makes it: what the Character Select editor shows.
+	 */
+	public static function makeBuiltIn(player:PlayableCharacter):FreeplayBackingCard
+	{
+		if(showsTexts(player)) return new BoyfriendCard(player);
+		return (player.id == 'pico') ? new PicoCard(player) : new FreeplayBackingCard(player);
 	}
 
 	// True if a script made for the card has its own version of a function, after running it
@@ -94,14 +135,31 @@ class FreeplayBackingCard extends FlxSpriteGroup
 		confirmTextGlow = makeSprite(-8, 115, 'freeplay/glowingText');
 
 		// kept out of the GPU cache, the bar is cut with its pixels
-		pinkBack = makeSprite(0, 0, 'freeplay/pinkBack', false, true);
+		var image:String = (this.player != null && this.player.card != null) ? VSliceConvert.stripLibrary(VSliceConvert.str(this.player.card.image, '').trim()) : '';
+		hasOwnImage = (image.length > 0 && Paths.fileExists('images/$image.png', IMAGE));
+		pinkBack = makeSprite(0, 0, hasOwnImage ? image : 'freeplay/pinkBack', false, true);
 
-		orangeBackShit = new FlxSprite(84, 440).makeGraphic(Std.int(pinkBack.width), 75, 0xFFFEDA00, true);
-		alsoOrangeLOL = new CardEdge(0, orangeBackShit.y).makeGraphic(100, Std.int(orangeBackShit.height), 0xFFFFD400);
+		var color:Null<FlxColor> = ownColor('color');
+		var barColor:Null<FlxColor> = ownColor('barColor');
+		if(color != null || hasOwnImage)
+		{
+			lookChanged = true;
+			lookColor = lookEnterColor = lookPickedColor = (color != null) ? color : FlxColor.WHITE; //(an image has its own colors)
+			lookHasBar = (color != null);
+			if(color != null) lookBarColor = lookBarEdgeColor = color.getDarkened(0.15);
+		}
+		if(barColor != null)
+		{
+			lookHasBar = true;
+			lookBarColor = lookBarEdgeColor = barColor;
+		}
+
+		orangeBackShit = new FlxSprite(84, 440).makeGraphic(Std.int(pinkBack.width), 75, lookBarColor, true);
+		alsoOrangeLOL = new CardEdge(0, orangeBackShit.y).makeGraphic(100, Std.int(orangeBackShit.height), lookBarEdgeColor);
 
 		backingTextYeah = new FreeplayAtlas(640, 370, 'freeplay/backing-text-yeah');
 
-		pinkBack.color = 0xFFFFD4E9;
+		pinkBack.color = lookEnterColor;
 		pinkBack.x -= pinkBack.width;
 	}
 
@@ -210,9 +268,9 @@ class FreeplayBackingCard extends FlxSpriteGroup
 	{
 		if(scripted('introDone')) return;
 
-		pinkBack.color = 0xFFFFD863;
-		orangeBackShit.visible = true;
-		alsoOrangeLOL.visible = true;
+		pinkBack.color = lookColor;
+		orangeBackShit.visible = lookHasBar;
+		alsoOrangeLOL.visible = lookHasBar;
 		flashCardGlow(0.45);
 	}
 
@@ -235,7 +293,7 @@ class FreeplayBackingCard extends FlxSpriteGroup
 	{
 		if(scripted('confirm')) return;
 
-		FlxTween.color(pinkBack, 0.33, 0xFFFFD0D5, 0xFF171831, {ease: FlxEase.quadOut});
+		FlxTween.color(pinkBack, 0.33, lookPickedColor, 0xFF171831, {ease: FlxEase.quadOut});
 		orangeBackShit.visible = false;
 		alsoOrangeLOL.visible = false;
 
@@ -288,7 +346,7 @@ class FreeplayBackingCard extends FlxSpriteGroup
 	{
 		if(scripted('disappear')) return;
 
-		FlxTween.color(pinkBack, 0.25, 0xFFFFD863, 0xFFFFD0D5, {ease: FlxEase.quadOut});
+		FlxTween.color(pinkBack, 0.25, lookColor, lookPickedColor, {ease: FlxEase.quadOut});
 		flashCardGlow(0.25);
 
 		orangeBackShit.visible = false;
@@ -319,7 +377,7 @@ class FreeplayBackingCard extends FlxSpriteGroup
 }
 
 /**
- * Boyfriend's card, with his texts going by.
+ * Boyfriend's card, with his texts going by. Other players get it when their Vortex file asks for the texts (see `showsTexts()`).
  */
 class BoyfriendCard extends FreeplayBackingCard
 {
@@ -342,6 +400,20 @@ class BoyfriendCard extends FreeplayBackingCard
 		var text1:String = (dj != null) ? VSliceConvert.str(dj.text1, 'BOYFRIEND') : 'BOYFRIEND';
 		var text2:String = (dj != null) ? VSliceConvert.str(dj.text2, 'HOT BLOODED IN MORE WAYS THAN ONE') : 'HOT BLOODED IN MORE WAYS THAN ONE';
 		var text3:String = (dj != null) ? VSliceConvert.str(dj.text3, 'PROTECT YO NUTS') : 'PROTECT YO NUTS';
+		if(player.id != 'bf')
+		{
+			// another player's: a text it doesn't have is one it has (or its name), never one of Boyfriend's
+			var own:Array<String> = [for (i in 1...4) (dj != null) ? VSliceConvert.str(Reflect.field(dj, 'text$i'), '') : ''];
+			var some:String = player.name.toUpperCase();
+			for (text in own) if(text.trim().length > 0)
+			{
+				some = text;
+				break;
+			}
+			text1 = (own[0].trim().length > 0) ? own[0] : some;
+			text2 = (own[1].trim().length > 0) ? own[1] : some;
+			text3 = (own[2].trim().length > 0) ? own[2] : some;
+		}
 
 		funnyScroll = new BGScrollingText(0, 220, text1, FlxG.width / 2, false, 60);
 		funnyScroll2 = new BGScrollingText(0, 335, text1, FlxG.width / 2, false, 60);
@@ -374,21 +446,42 @@ class BoyfriendCard extends FreeplayBackingCard
 		cardGlow.blend = BlendMode.ADD;
 		cardGlow.visible = false;
 
-		moreWays.color = 0xFFFFF383;
+		// the colors of the texts: Boyfriend's, or shades of the card's when it has a color of its own
+		var bigColor:FlxColor = 0xFFFF9963;
+		var smallColor:FlxColor = 0xFFFFF383;
+		var barTextColor:FlxColor = 0xFFFEA400;
+		var textColor:Null<FlxColor> = ownColor('textColor');
+		if(textColor != null)
+		{
+			bigColor = barTextColor = textColor;
+			smallColor = textColor.getLightened(0.4);
+		}
+		else if(lookChanged || ownColor('barColor') != null)
+		{
+			if(ownColor('color') != null)
+			{
+				bigColor = lookColor.getDarkened(0.3);
+				smallColor = lookColor.getLightened(0.6);
+			}
+			else if(hasOwnImage) bigColor = smallColor = FlxColor.WHITE;
+			barTextColor = lookHasBar ? lookBarColor.getDarkened(0.3) : bigColor;
+		}
+
+		moreWays.color = smallColor;
 		moreWays.speed = 6.8;
 
-		funnyScroll.color = 0xFFFF9963;
+		funnyScroll.color = bigColor;
 		funnyScroll.speed = -3.8;
 
 		txtNuts.speed = 3.5;
 
-		funnyScroll2.color = 0xFFFF9963;
+		funnyScroll2.color = bigColor;
 		funnyScroll2.speed = -3.8;
 
-		moreWays2.color = 0xFFFFF383;
+		moreWays2.color = smallColor;
 		moreWays2.speed = 6.8;
 
-		funnyScroll3.color = 0xFFFEA400;
+		funnyScroll3.color = barTextColor;
 		funnyScroll3.speed = -3.8;
 
 		for (text in scrollingTexts)

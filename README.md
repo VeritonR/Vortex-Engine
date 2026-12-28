@@ -125,6 +125,7 @@ Tell me about it with the [issue forms](https://github.com/VeritonR/Vortex-Engin
 
 ### Vortex Engine
 * VeritonR - Creator of Vortex Engine.
+* Lele_arj - Artist from the spritesheet for the extra lil' buddies chart editor's sprites.
 
 ### Psych Engine
 * Shadow Mario - Main Programmer and Head of Psych Engine.
@@ -147,7 +148,6 @@ Tell me about it with the [issue forms](https://github.com/VeritonR/Vortex-Engin
 * MaliciousBunny - Video for the Final Update.
 * The Funkin' Crew - Friday Night Funkin' and V-Slice.
 * Rozebud - Artist from FPS Plus Engine, the spritesheet for the chart editor's lil' buddies.
-* Lele_arj - Artist from the spritesheet for the extra lil' buddies chart editor's sprites.
 * The Android Open Source Project and Binomial (Basis Universal) - ASTC image decoder (Apache License 2.0).
 
 ***

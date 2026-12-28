@@ -467,7 +467,29 @@ class PolymodCompat
 		return list;
 	}
 
+	// (kept while the same screen is open, see `MobileStorage.searches`: scripts ask for these lists on every frame)
+	static var listedIds:Map<String, Array<String>> = [];
+	static var listedAt:Int = -1;
+
 	public static function listDataIds(kind:String, ?owners:Array<String>):Array<String>
+	{
+		if(!MobileStorage.keepsSearches()) return readDataIds(kind, owners);
+		if(listedAt != MobileStorage.searches)
+		{
+			listedAt = MobileStorage.searches;
+			listedIds.clear();
+		}
+		var key:String = kind + '|' + (owners != null ? owners.join('|') : 'of ' + Mods.currentModDirectory);
+		var ids:Array<String> = listedIds.get(key);
+		if(ids == null)
+		{
+			ids = readDataIds(kind, owners);
+			listedIds.set(key, ids);
+		}
+		return ids.copy();
+	}
+
+	static function readDataIds(kind:String, owners:Array<String>):Array<String>
 	{
 		var ids:Array<String> = [];
 		if(owners == null)
@@ -1071,8 +1093,25 @@ class PolymodCompat
 		var stageFile:String = 'data/stages/${song.stage}.json';
 		var modHasIt:Bool = (mod != BASE_MOD && findFile(mod, stageFile) != null);
 		var baseHasIt:Bool = (!isEngineOwnStage(song.stage) && findFile(BASE_MOD, stageFile) != null);
+		// A stage that's nowhere: V-Slice says so and leaves the characters and the background out. The mod's stage with the song's own
+		// name is the one that was meant (`missingStage`: the one the file asks for, see VSliceScripts.load())
+		var missingStage:String = null;
 		if(!modHasIt && !baseHasIt)
-			song.stage = VSliceConvert.psychStageName(song.stage);
+		{
+			var wanted:String = song.stage;
+			song.stage = VSliceConvert.psychStageName(wanted);
+			if(song.stage == wanted && mod != BASE_MOD && !StageData.HARDCODED_STAGES.contains(wanted)
+				&& findFile(mod, 'stages/$wanted.json') == null && findFile(mod, 'stages/$wanted.lua') == null)
+			{
+				missingStage = wanted;
+				for (id in [songData.id, key])
+					if(findFile(mod, 'data/stages/$id.json') != null)
+					{
+						song.stage = id;
+						break;
+					}
+			}
+		}
 
 		var audioFolder:String = 'songs/${songData.id}/';
 		var audio = VSliceConvert.resolveAudio(metadata, variation.id, (file) -> findFile(mod, '$audioFolder$file.${Paths.SOUND_EXT}') != null);
@@ -1093,6 +1132,7 @@ class PolymodCompat
 			// the events' values as they're written, which Psych's events only keep as two texts (scripts get these, see VSliceScripts)
 			eventValues: [for (event in VSliceConvert.list((chart != null) ? chart.events : null)) if(event != null) {t: event.t, e: event.e, v: event.v}],
 			mod: mod,
+			missingStage: missingStage,
 			variation: variation.id,
 			noteStyle: VSliceConvert.str(metadata.playData.noteStyle, 'funkin'),
 			noGirlfriend: (song.gfVersion == null || song.gfVersion.length < 1),
@@ -1467,13 +1507,19 @@ class PolymodCompat
 
 	/**
 	 * The instrumentals the player can pick for a variation, by their ids, its own one first ('' is "Inst.ogg"): V-Slice's
-	 * `altInstrumentals`. Only the ones whose file is there, empty when there's nothing to pick.
+	 * `altInstrumentals`, or the ones the song's script gives for the difficulty. Only the ones whose file is there, empty when
+	 * there's nothing to pick.
 	 */
-	public static function getInstrumentals(mod:String, song:VSliceSong, variation:VSliceVariation):Array<String>
+	public static function getInstrumentals(mod:String, song:VSliceSong, variation:VSliceVariation, ?difficulty:String):Array<String>
 	{
 		if(song == null || variation == null || variation.metadata == null || variation.metadata.playData == null) return [];
 		var characters:Dynamic = variation.metadata.playData.characters;
-		var others:Array<Dynamic> = VSliceConvert.list((characters != null) ? characters.altInstrumentals : null);
+		if(characters == null) return [];
+		var others:Array<Dynamic> = null;
+		#if HSCRIPT_ALLOWED
+		if(difficulty != null) others = VSliceScripts.altInstrumentals(song.id, difficulty, variation.id);
+		#end
+		if(others == null) others = VSliceConvert.list(characters.altInstrumentals);
 		if(others.length < 1) return [];
 
 		var ids:Array<String> = [VSliceConvert.str(characters.instrumental, '')];
@@ -1611,7 +1657,9 @@ class PolymodCompat
 			borrowedFor = Mods.currentModDirectory;
 			borrowedMods = [];
 		}
-		if(!borrowedMods.contains(owner)) borrowedMods.push(owner);
+		if(borrowedMods.contains(owner)) return;
+		borrowedMods.push(owner);
+		#if sys MobileStorage.forgetFolders(); #end //(what wasn't found may be this one's)
 	}
 
 	/**

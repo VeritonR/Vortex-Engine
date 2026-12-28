@@ -68,6 +68,13 @@ class HxcInterp extends FlowInterp
 	public var instance(default, null):HxcInstance;
 
 	/**
+	 * The script put receptors of its own on the screen (V-Slice's `StrumlineNote`, small ones for more characters...): it works out
+	 * where they go from where the song's are, so with Middlescroll those are for it where V-Slice has them. The side that isn't played
+	 * is split in two by that option, and the script's receptors ended up spread out over each other.
+	 */
+	public var ownReceptors:Bool = false;
+
+	/**
 	 * Class of the object's chain that has the function being run, `super` is relative to it.
 	 */
 	public var level:Int = 0;
@@ -200,6 +207,7 @@ class HxcInterp extends FlowInterp
 			{
 				// (an object replaced by a newer one of the same module: it's that one's turn, see HxcInstance.passTo())
 				if(me.instance != null && me.instance.successor != null) return me.instance.newest().callOwn(level, name, args);
+				if(me.rests()) return null;
 				var fromScript:Bool = (running > 0);
 				try
 				{
@@ -219,6 +227,7 @@ class HxcInterp extends FlowInterp
 		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 		{
 			if(me.instance != null && me.instance.successor != null) return me.instance.newest().callOwn(level, name, args);
+			if(me.rests()) return null;
 			var fromScript:Bool = (running > 0);
 			try
 			{
@@ -260,6 +269,11 @@ class HxcInterp extends FlowInterp
 
 	// How many functions of scripts are being run, of any object
 	static var running:Int = 0;
+
+	// If the game is running a function it kept from a script that's left out of this song (see `HxcRuntime.resting`). Not one that
+	// another script calls, nor an event of the engine
+	inline function rests():Bool
+		return HxcRuntime.resting != null && running == 0 && !HxcInstance.asked && HxcRuntime.resting.exists(cls.module.path);
 
 	// The parameters of the class functions that are being run and what each was given, the innermost last: see resolve()
 	var callNames:Array<Array<Argument>> = [];
@@ -506,8 +520,8 @@ class HxcInterp extends FlowInterp
 				#if hscriptPos curExpr = e; #end
 				switch(op)
 				{
-					case '==': return ClientPrefs.data.middleScroll ? sameWithMiddlescroll(left, right) : expr(left) == expr(right);
-					case '!=': return ClientPrefs.data.middleScroll ? !sameWithMiddlescroll(left, right) : expr(left) != expr(right);
+					case '==': return sameThing(left, right);
+					case '!=': return !sameThing(left, right);
 					case '&&': return expr(left) == true && expr(right) == true;
 					case '||': return expr(left) == true || expr(right) == true;
 					default:
@@ -693,6 +707,9 @@ class HxcInterp extends FlowInterp
 				#if hscriptPos curExpr = e; #end
 				var target:Dynamic = readFields(object);
 				if(safe && target == null) return null;
+				// (Freeplay is its own `subState` to scripts, see `scriptSubState()`: the one of that is what's open over it)
+				if(field == 'subState' && Tools.expr(object).match(EField(_, 'subState', _)) && Std.isOfType(target, states.FreeplayStateVslice))
+					return (cast target:states.FreeplayStateVslice).subState;
 				return get(target, field);
 			case EIdent(id):
 				#if hscriptPos curExpr = e; #end
@@ -851,11 +868,12 @@ class HxcInterp extends FlowInterp
 	}
 
 	// (`if(strumline.x == whereIPutIt)`: where it is on the screen or where the script put it)
-	function sameWithMiddlescroll(left:Expr, right:Expr):Bool
+	function sameThing(left:Expr, right:Expr):Bool
 	{
 		var first:Dynamic = expr(left);
 		var second:Dynamic = expr(right);
-		if(first == second) return true;
+		if(HxcRuntime.isSame(first, second)) return true;
+		if(!ClientPrefs.data.middleScroll) return false;
 		var asked:Null<Float> = askedPlace(left);
 		if(asked != null) return asked == second;
 		asked = askedPlace(right);
@@ -933,6 +951,7 @@ class HxcInterp extends FlowInterp
 		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 		{
 			if(me.depth > 0) return me.run(func, args, madeAt); //called from the script itself, which can catch what it throws
+			if(me.rests()) return null;
 
 			try
 			{
@@ -994,6 +1013,13 @@ class HxcInterp extends FlowInterp
 
 		var scripted:HxcInstance = HxcRuntime.getInstance(o);
 		if(scripted != null) return scripted.getField(f);
+
+		if(ownReceptors && f == 'x' && ClientPrefs.data.middleScroll)
+		{
+			if(Std.isOfType(o, objects.StrumNote)) return (cast o:objects.StrumNote).x - Strumline.middlescrolled(o);
+			var line:Strumline = Std.downcast(o, Strumline);
+			if(line != null && !Strumline.scriptSum && line.usesMiddlescroll) return line.ownReceptorsX;
+		}
 
 		if(backend.TouchControls.watchingKeys && Std.isOfType(o, flixel.input.FlxBaseKeyList)) backend.TouchControls.askedKey(f);
 		// (a phone with the Computer Interface option is a computer to scripts, see backend.TouchControls.phoneInterface())
@@ -1141,6 +1167,12 @@ class HxcInterp extends FlowInterp
 		var scripted:HxcInstance = HxcRuntime.getInstance(o);
 		if(scripted != null) return scripted.setField(f, v);
 
+		if(ownReceptors && f == 'x' && ClientPrefs.data.middleScroll && Std.isOfType(o, objects.StrumNote))
+		{
+			(cast o:objects.StrumNote).x = v + Strumline.middlescrolled(o);
+			return v;
+		}
+
 		// things V-Slice has on every object and the engine's classes don't ("zIndex" and such) are kept on the side
 		if(!HxcRuntime.hasNativeField(o, f))
 		{
@@ -1220,9 +1252,12 @@ class HxcInterp extends FlowInterp
 			var made:Dynamic = null;
 			try made = maker(plainArgs(args)) catch(e:Dynamic) { HxcRuntime.constructingMod = before; throw e; }
 			HxcRuntime.constructingMod = before;
+			if(Std.isOfType(made, funkin.play.notes.StrumlineNote)) (cast made:funkin.play.notes.StrumlineNote).maker = this;
 			if(made != null) return made;
 		}
-		return smoothByDefault(() -> Type.createInstance(type, plainArgs(args)));
+		var made:Dynamic = smoothByDefault(() -> Type.createInstance(type, plainArgs(args)));
+		if(args.length > 2 && Std.isOfType(made, flixel.FlxSprite)) funkin.graphics.FunkinSprite.fitMenuPicture(made); //(`new FlxSprite(x, y, picture)`)
+		return made;
 	}
 
 	/**

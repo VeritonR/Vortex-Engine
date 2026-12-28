@@ -70,13 +70,51 @@ class CharacterDataParser
 		return character;
 	}
 
+	/**
+	 * What a character's file has, with V-Slice's values for what it leaves out: scripts read `data.healthIcon.id` right away. For one of
+	 * Psych's characters it's what Psych's file has, with V-Slice's names for its icon and name.
+	 */
 	public static function fetchCharacterData(charId:String):Dynamic
 	{
 		#if MODS_ALLOWED
-		return backend.PolymodCompat.getSongCharacterFile(charId, false, Paths.getPath('characters/$charId.json', TEXT));
+		var data:Dynamic = parseCharacterData(charId);
+		if(data == null)
+		{
+			data = backend.PolymodCompat.getSongCharacterFile(charId, false, Paths.getPath('characters/$charId.json', TEXT));
+			if(data == null) return null;
+			data = Reflect.copy(data);
+			if(data.healthIcon == null) data.healthIcon = {id: data.healthicon};
+			data.isPixel = (data.no_antialiasing == true);
+			if(data.name == null) data.name = charId;
+		}
+
+		fill(data, 'name', DEFAULT_NAME);
+		fill(data, 'renderType', DEFAULT_RENDERTYPE);
+		for (name in ['offsets', 'cameraOffsets']) fill(data, name, DEFAULT_OFFSETS.copy());
+		fill(data, 'startingAnimation', DEFAULT_STARTINGANIM);
+		fill(data, 'scale', DEFAULT_SCALE);
+		fill(data, 'isPixel', DEFAULT_ISPIXEL);
+		fill(data, 'danceEvery', DEFAULT_DANCEEVERY);
+		fill(data, 'singTime', DEFAULT_SINGTIME);
+		fill(data, 'flipX', DEFAULT_FLIPX);
+		fill(data, 'animations', []);
+		fill(data, 'healthIcon', {});
+		var icon:Dynamic = data.healthIcon;
+		fill(icon, 'id', charId);
+		fill(icon, 'shouldBop', DEFAULT_SHOULDBOP);
+		fill(icon, 'scale', DEFAULT_SCALE);
+		fill(icon, 'flipX', DEFAULT_FLIPX);
+		fill(icon, 'offsets', DEFAULT_OFFSETS.copy());
+		fill(icon, 'isPixel', data.isPixel);
+		return data;
 		#else
 		return null;
 		#end
+	}
+
+	static function fill(data:Dynamic, name:String, value:Dynamic):Void
+	{
+		if(Reflect.field(data, name) == null) Reflect.setField(data, name, value);
 	}
 
 	/**

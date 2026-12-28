@@ -136,6 +136,7 @@ class FileUtil
 		if(isSkip(mode) && FileSystem.exists(path)) return;
 		makeFolderFor(path);
 		File.saveContent(path, data);
+		backend.MobileStorage.forgetFolders();
 		#end
 	}
 
@@ -147,6 +148,7 @@ class FileUtil
 		if(isSkip(mode) && FileSystem.exists(path)) return;
 		makeFolderFor(path);
 		File.saveBytes(path, data);
+		backend.MobileStorage.forgetFolders();
 		#end
 	}
 

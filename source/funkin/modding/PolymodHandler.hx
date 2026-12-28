@@ -8,6 +8,11 @@ class PolymodHandler
 {
 	public static var API_VERSION:String = '0.8.0';
 
+	/**
+	 * Where the mods are, for the scripts that read files of theirs (`PolymodHandler.MOD_FOLDER + '/' + metadata.dirName`).
+	 */
+	public static final MOD_FOLDER:String = 'mods';
+
 	public static var modFileSystem:ModFileSystem = new ModFileSystem();
 
 	public static var loadedModDirs(get, never):Array<String>;

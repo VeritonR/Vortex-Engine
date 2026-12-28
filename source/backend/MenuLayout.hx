@@ -274,14 +274,18 @@ class MenuLayout
 	function raiseAll(value:Dynamic, item:LayoutItem, hide:Bool):Void
 	{
 		if(value == null) return;
-		if(Std.isOfType(value, FlxObject))
+		if(Std.isOfType(value, FlxObject) && !isHolder(value))
 		{
 			raiseThing(value, item, hide);
 			return;
 		}
-		var list:Array<Dynamic> = Std.isOfType(value, Array) ? value : Std.isOfType(value, FlxTypedGroup) ? value.members : null;
+		var list:Array<Dynamic> = Std.isOfType(value, Array) ? value : (Std.isOfType(value, FlxTypedGroup) || isHolder(value)) ? value.members : null;
 		if(list != null) for (member in list) if(member != null) raiseAll(member, item, hide);
 	}
+
+	// Freeplay's difficulties: each one is there or not by itself, so they're not moved as one thing
+	static inline function isHolder(value:Dynamic):Bool
+		return Std.isOfType(value, objects.freeplay.FreeplayDisplays.DifficultyGroup);
 
 	function raiseThing(thing:FlxObject, item:LayoutItem, hide:Bool):Void
 	{
@@ -342,7 +346,7 @@ class MenuLayout
 	public static function modFolder():String
 	{
 		#if MODS_ALLOWED
-		var top:String = Mods.parseList().enabled[0];
+		var top:String = Mods.menuMod();
 		return (top != null && top.length > 0) ? Paths.mods(top + '/' + psychlua.StateScripts.FOLDER) : Paths.mods(psychlua.StateScripts.FOLDER);
 		#else
 		return Paths.getSharedPath(psychlua.StateScripts.FOLDER);
@@ -556,10 +560,10 @@ class MenuLayout
 	static function collect(value:Dynamic, into:Array<FlxObject>):Array<FlxObject>
 	{
 		if(value == null) return into;
-		if(Std.isOfType(value, FlxObject)) into.push(value);
+		if(Std.isOfType(value, FlxObject) && !isHolder(value)) into.push(value);
 		else
 		{
-			var list:Array<Dynamic> = Std.isOfType(value, Array) ? value : Std.isOfType(value, FlxTypedGroup) ? value.members : null;
+			var list:Array<Dynamic> = Std.isOfType(value, Array) ? value : (Std.isOfType(value, FlxTypedGroup) || isHolder(value)) ? value.members : null;
 			if(list != null) for (member in list) collect(member, into);
 		}
 		return into;
@@ -588,7 +592,7 @@ class MenuLayout
 
 		function add(name:String, value:Dynamic, alone:Bool = false):Void
 		{
-			if(value == null || !Std.isOfType(value, FlxObject) || Std.isOfType(value, FlxCamera)) return;
+			if(value == null || !Std.isOfType(value, FlxObject) || Std.isOfType(value, FlxCamera) || isHolder(value)) return;
 			var thing:FlxObject = value;
 			if(!thing.exists) return;
 			if(!alone && together.contains(thing)) return;

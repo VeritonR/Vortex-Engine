@@ -374,12 +374,49 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		bg.updateHitbox();
 		djScene.add(bg);
 
+		// what's beyond the edge of the card: on Freeplay the image behind the songs covers it
+		var cover:FlxSprite = new FlxSprite(388).makeGraphic(FlxG.width - 388, FlxG.height, FlxColor.TRANSPARENT, true);
+		flixel.util.FlxSpriteUtil.drawPolygon(cover, [FlxPoint.get(0, 0), FlxPoint.get(cover.width, 0), FlxPoint.get(cover.width, cover.height), FlxPoint.get(129, cover.height)], 0xFF20152E);
+		djScene.add(cover);
+
 		var floorLine:FlxSprite = new FlxSprite(0, 366).makeGraphic(FlxG.width, 2, 0x55FFFFFF);
 		djScene.add(floorLine);
 		var middleLine:FlxSprite = new FlxSprite(640, 0).makeGraphic(2, FlxG.height, 0x55FFFFFF);
 		djScene.add(middleLine);
 
+		reloadCard();
 		reloadDJ();
+	}
+
+	// The card behind the DJ, as Freeplay shows it (a mod's script for it isn't run here)
+	function reloadCard():Void
+	{
+		cardWait = 0;
+		if(djCard != null)
+		{
+			for (sprite in [djCard.pinkBack, djCard.cardGlow]) FlxTween.cancelTweensOf(sprite);
+			djScene.remove(djCard, true);
+			djCard.destroy();
+			djCard = null;
+		}
+		djCard = objects.freeplay.FreeplayBackingCard.makeBuiltIn(edited());
+		djCard.create();
+		djCard.skipIntroTween();
+		djCard.introDone();
+		FlxTween.cancelTweensOf(djCard.cardGlow);
+		djCard.cardGlow.visible = false; //(it flashes when the menu opens)
+		djScene.insert(1, djCard);
+	}
+
+	// Changes something of the card on the file only Vortex reads ("freeplayCard"), taking it out when there's nothing left on it
+	function setCard(field:String, value:Dynamic):Void
+	{
+		if(extra.freeplayCard == null) extra.freeplayCard = {};
+		if(value == null || value == '') Reflect.deleteField(extra.freeplayCard, field);
+		else Reflect.setField(extra.freeplayCard, field, value);
+		if(Reflect.fields(extra.freeplayCard).length < 1) Reflect.deleteField(extra, 'freeplayCard');
+		cardWait = 0.4;
+		describeFile();
 	}
 
 	function reloadDJ():Void
@@ -453,6 +490,10 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 	var djAssetInput:PsychUIInputText;
 	var djTextInputs:Array<PsychUIInputText> = [];
+	var cardTextsCheck:PsychUICheckBox;
+	var cardInputs:Map<String, PsychUIInputText> = [];
+	var djCard:objects.freeplay.FreeplayBackingCard;
+	var cardWait:Float = 0; //(it's made again a moment after the last change, not on every letter)
 	var djOffsetX:PsychUINumericStepper;
 	var djOffsetY:PsychUINumericStepper;
 	var djGlobalX:PsychUINumericStepper;
@@ -646,6 +687,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		fields.withMod = withPlayerMod;
 		fields.onChanged = function() unsaved = true;
 		fields.onReload = reloadArt;
+		fields.onPicked = function(name:String) previewEdited(fields, name, gf ? 'Girlfriend' : 'Player', CharSelectSheet.roleOf09(name, gf));
 		fields.onOffset = function(name:String, offsets:Array<Float>)
 		{
 			var sprite:CharSelectSheet = Std.downcast(gf ? gfSprite : playerSprite, CharSelectSheet);
@@ -764,6 +806,22 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		}
 		tab.add(new FlxText(10, 57, 0, 'Texts behind the DJ:'));
 
+		// (V-Slice's cards are scripts, and only Boyfriend's has the texts: these are Vortex's)
+		var card:Dynamic = Reflect.isObject(extra.freeplayCard) ? extra.freeplayCard : null;
+		tab.add(new FlxText(225, 102, 0, 'The card behind it (Vortex):'));
+		cardTextsCheck = new PsychUICheckBox(225, 117, 'Show the texts', 120);
+		cardTextsCheck.checked = objects.freeplay.FreeplayBackingCard.showsTexts(edited());
+		tab.add(cardTextsCheck);
+		tab.add(new FlxText(225, 140, 0, 'Colors: card, bar, texts'));
+		tab.add(new FlxText(225, 175, 0, 'Its image (inside "images"):'));
+		for (i => field in ['color', 'barColor', 'textColor', 'image'])
+		{
+			var input:PsychUIInputText = (field == 'image') ? new PsychUIInputText(225, 190, 160, '', 8) : new PsychUIInputText(225 + i * 55, 155, 50, '', 8);
+			input.text = (card != null) ? VSliceConvert.str(Reflect.field(card, field), '') : '';
+			cardInputs.set(field, input);
+			tab.add(input);
+		}
+
 		var global:Array<Float> = (djData != null) ? VSliceConvert.pair(djData.offsets, 0, 0) : [0, 0];
 		djGlobalX = new PsychUINumericStepper(10, 120, 1, global[0], -9999, 9999, 0, 70);
 		djGlobalY = new PsychUINumericStepper(90, 120, 1, global[1], -9999, 9999, 0, 70);
@@ -773,7 +831,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 
 		djOffsetX = new PsychUINumericStepper(10, 165, 1, 0, -9999, 9999, 0, 70);
 		djOffsetY = new PsychUINumericStepper(90, 165, 1, 0, -9999, 9999, 0, 70);
-		tab.add(new FlxText(10, 147, 0, 'Offsets of the animation being previewed (I/J/K/L):'));
+		tab.add(new FlxText(10, 147, 0, 'Offsets of this animation (I/J/K/L):'));
 		tab.add(djOffsetX);
 		tab.add(djOffsetY);
 
@@ -782,17 +840,19 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			djSheetFields.readPrefixes();
 			withPlayerMod(function()
 			{
+				reloadCard();
 				reloadDJ();
 				reloadPreviewTargets();
 			});
 		});
 		tab.add(djReload);
-		if(djData == null) tab.add(new FlxText(100, 200, 290, 'No DJ yet: write its folder or image above and reload.'));
+		if(djData == null) tab.add(new FlxText(10, 183, 210, 'No DJ yet: write its image above.'));
 
 		djSheetFields = new SheetAnimFields(tab, 225, function(make:Bool) return make ? this.djData() : data.freeplayDJ, CharSelectFiles.DJ_ANIMS, false, false, false);
 		djSheetFields.withMod = withPlayerMod;
 		djSheetFields.readPrefixes();
 		djSheetFields.onChanged = function() unsaved = true;
+		djSheetFields.onPicked = function(name:String) previewEdited(djSheetFields, name, 'Freeplay DJ', name);
 		djSheetFields.onReload = function() withPlayerMod(function()
 		{
 			reloadDJ();
@@ -1118,6 +1178,20 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 		selectAnim((idle > -1) ? idle : 0, true);
 	}
 
+	// Plays the animation that's being edited, if it's there (one with no prefix isn't), and leaves its fields on it
+	function previewEdited(fields:SheetAnimFields, name:String, target:String, anim:String):Void
+	{
+		if(targetDropDown == null || !previewTargets.contains(target)) return;
+		if(previewTarget != target)
+		{
+			targetDropDown.selectedLabel = target;
+			selectTarget(target);
+		}
+		var index:Int = previewAnims.indexOf(anim);
+		if(index > -1) selectAnim(index, true);
+		fields.select(name);
+	}
+
 	static function spriteAnims(sprite:FlxSprite):Array<String>
 	{
 		if(sprite == null) return [];
@@ -1264,7 +1338,22 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			else if(sender == gfAssetInput) gfData.assetPath = gfAssetInput.text.trim();
 			else if(sender == gfAnimInfoInput) gfData.animInfoPath = gfAnimInfoInput.text.trim();
 			else if(sender == djAssetInput) djData().assetPath = djAssetInput.text.trim();
-			else if(djTextInputs.contains(sender)) Reflect.setField(djData(), 'text${djTextInputs.indexOf(sender) + 1}', sender.text);
+			else if(djTextInputs.contains(sender))
+			{
+				var typed:String = sender.text;
+				Reflect.setField(djData(), 'text${djTextInputs.indexOf(sender) + 1}', typed);
+				// written to be seen: a player that isn't Boyfriend needs its card to show them
+				if(typed.trim().length > 0 && !cardTextsCheck.checked && (extra.freeplayCard == null || extra.freeplayCard.texts == null))
+				{
+					cardTextsCheck.checked = true;
+					setCard('texts', true);
+				}
+				cardWait = 0.4;
+			}
+			else if([for (input in cardInputs) input].contains(sender))
+			{
+				for (field => input in cardInputs) if(input == sender) setCard(field, input.text.trim());
+			}
 			else if(sender == characterInput)
 			{
 				var text:String = characterInput.text.trim();
@@ -1286,6 +1375,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 			if(sender == unownedCheck) data.showUnownedChars = unownedCheck.checked;
 			else if(sender == unlockedCheck) data.unlocked = unlockedCheck.checked;
 			else if(sender == visualizerCheck) gfData.visualizer = visualizerCheck.checked;
+			else if(sender == cardTextsCheck) setCard('texts', (cardTextsCheck.checked == (playerId == 'bf')) ? null : cardTextsCheck.checked);
 			else if(sender == mergePositionCheck)
 			{
 				describeMerge();
@@ -1345,6 +1435,7 @@ class CharSelectEditorState extends MusicBeatState implements PsychUIEventHandle
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+		if(cardWait > 0 && (cardWait -= elapsed) <= 0) withPlayerMod(reloadCard);
 
 		if(PsychUIInputText.focusOn == null)
 		{
@@ -2548,6 +2639,19 @@ Saving puts it in: ' + shortPath(nametagSavePath()) + '
 		}));
 	}
 
+	// The mod a Psych character is in: the picked one, or else the first one that's on and has it. Null when it's in none of them
+	function modWithCharacter(character:String):String
+	{
+		#if MODS_ALLOWED
+		if(character.length < 1) return null;
+		if(sys.FileSystem.exists(modRoot(targetMod) + 'characters/$character.json')) return targetMod;
+		if(sys.FileSystem.exists(Paths.getSharedPath('characters/$character.json'))) return null; //(the engine's own: any mod can use it)
+		for (mod in Mods.parseList().enabled)
+			if(mod != backend.PolymodCompat.BASE_MOD && sys.FileSystem.exists(Paths.mods('$mod/characters/$character.json'))) return mod;
+		#end
+		return null;
+	}
+
 	/**
 	 * Opens the editor on a new player (not saved yet: "Save" puts it in the mod picked on the Player tab). Null when it was made,
 	 * what went wrong otherwise.
@@ -2560,6 +2664,16 @@ Saving puts it in: ' + shortPath(nametagSavePath()) + '
 		if(PlayableCharacters.get(id) != null) return 'There\'s a player "$id" already: pick it on the list to edit it.';
 		var newExtra:Dynamic = (from == 'copy') ? Reflect.copy(extra) : {};
 		Reflect.deleteField(newExtra, 'character');
+		// (no mod picked, or another one: the character says which mod it is)
+		if(from == 'psych')
+		{
+			var owner:String = modWithCharacter(character);
+			if(owner != null && owner != targetMod)
+			{
+				if(targetMod.length > 0) return '"$character" is in the mod "$owner": pick it on "Save into the mod" (Player tab).';
+				targetMod = owner;
+			}
+		}
 		// (with the picked mod as the current one: the character and its image are found there)
 		var lastMod:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = targetMod;
@@ -2610,7 +2724,9 @@ Saving puts it in: ' + shortPath(nametagSavePath()) + '
 			+ 'Spritesheet animations: idle (looped), select and deselect.',
 		'DJ' => 'Who\'s on the turntable of the V-Slice Freeplay menu: a texture atlas folder, or an image with its .xml (V-Slice 0.9).\n\n'
 			+ 'Its animations: intro, idle, confirm (a song was picked), fistPump and loss (after the results), cartoon, charSelect... '
-			+ 'Move the one being previewed with I/J/K/L.',
+			+ 'Move the one being previewed with I/J/K/L.\n\n'
+			+ 'The card behind it is only for Vortex: "Show the texts" makes the three texts go by, and its colors are written like #3A8CC8 '
+			+ '(empty: the usual ones). Its image is drawn like images/freeplay/pinkBack.png.',
 		'Results' => 'What the results screen shows for each rank: its animations (texture atlas or spritesheet), where they are, when they start, '
 			+ 'and the music. SPACE plays the screen.',
 		'Icon' => 'The pixel icon on the grid and in Freeplay: a .png (50x50, drawn twice as big), with its .xml for an animated one.\n\n'

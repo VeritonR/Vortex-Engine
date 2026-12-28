@@ -101,6 +101,7 @@ import states.TitleState;
 	public var mainMenuStyle:String = 'Vortex'; //the main menu's buttons around a disc, or 'Classic': Psych's list in the middle
 	public var loadingScreenStyle:String = 'V-Slice'; //black with a character running on the corner (V-Slice 0.9's), or 'Classic'
 	public var windowColor:String = 'Default'; //the window's title bar (see backend.WindowColor)
+	public var menusFrom:String = 'First Mod'; //the mod the menus are of: the first of the list, 'None' or a mod's folder (see Mods.menuMod())
 	public var classicBF:Bool = false; //Boyfriend with the white shirt and the red cap (see backend.ClassicBF)
 	public var menuMusic:String = 'Mods'; //(backend.MenuMusic: "Mods", "Off", "Default" or a mod's folder)
 	public var checkForUpdates:Bool = false; //(Psych's, off and unused: mods may still read it)

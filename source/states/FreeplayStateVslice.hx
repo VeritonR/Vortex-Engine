@@ -262,8 +262,8 @@ class FreeplayStateVslice extends MusicBeatState
 	var backingCard:FreeplayBackingCard;
 	var dj:FreeplayDJ = null;
 	var blackOverlay:FlxSprite;
-	var grpDifficulties:FlxTypedGroup<DifficultySprite>;
-	var difficultyDots:FlxTypedGroup<DifficultyDot>;
+	var grpDifficulties:DifficultyGroup<DifficultySprite>;
+	var difficultyDots:DifficultyGroup<DifficultyDot>;
 	public var backingImage:funkin.graphics.FunkinSprite;
 	var backingBaseScale:Float = 0;
 	var backingOverlayBaseScale:Float = 0;
@@ -399,6 +399,12 @@ class FreeplayStateVslice extends MusicBeatState
 		loadProfileLast = now;
 	}
 
+	public function pickPlayer():Void
+	{
+		curPlayer = PlayableCharacters.getCurrent();
+		currentCharacterId = curPlayer.id;
+	}
+
 	override function create()
 	{
 		instance = this;
@@ -427,14 +433,21 @@ class FreeplayStateVslice extends MusicBeatState
 		objects.HealthIcon.foundIcons = []; //(until the menu is closed)
 
 		// V-Slice picks the player before the parent announces that Freeplay is opening.
-		curPlayer = PlayableCharacters.getCurrent();
-		currentCharacterId = curPlayer.id;
+		pickPlayer();
 
 		#if HSCRIPT_ALLOWED
 		// Freeplay opens over MainMenuState in V-Slice. Modules use its substate events
 		// to distinguish the first visit from a return after Character Select.
 		backend.VSliceScripts.startMenu(this);
 		profileLoadStep("Start V-Slice scripts");
+		if(backend.VSliceScripts.menuReplaced)
+		{
+			// (the mod the menus are of opens its own over the main menu, which is what's under this one on V-Slice)
+			FlxTransitionableState.skipNextTransIn = true;
+			persistentUpdate = false;
+			MusicBeatState.switchState(new states.MainMenuState());
+			return;
+		}
 		#end
 
 		#if DISCORD_ALLOWED
@@ -514,15 +527,11 @@ class FreeplayStateVslice extends MusicBeatState
 		#end
 	}
 
-	public var dispatchingCapsule(default, null):Bool = false;
-
-	// Freeplay is a substate on V-Slice. A closing search must not hide it
-	// from a script receiving an event for the newly rebuilt list.
-	public inline function scriptSubState():Dynamic
-	{
-		if(dispatchingCapsule || subState == null) return this;
-		return subState;
-	}
+	/**
+	 * Freeplay is a substate on V-Slice: `FlxG.state.subState` is always it for scripts, also with something open over it (a script's own
+	 * question reads the character and holds the keys of the menu under it). What's open is `FlxG.state.subState.subState`, see `HxcInterp`.
+	 */
+	public inline function scriptSubState():Dynamic return this;
 
 	function dispatchCapsuleEvent(type:String, ?rank:FreeplayRank):Void
 	{
@@ -543,10 +552,7 @@ class FreeplayStateVslice extends MusicBeatState
 			case FreeplayRank.GOOD: 'GOOD';
 			default: 'SHIT';
 		}
-		var previous = dispatchingCapsule;
-		dispatchingCapsule = true;
 		dispatchEvent(new funkin.modding.events.ScriptEvent.CapsuleScriptEvent(type, currentCapsule, currentDifficulty, variation, rankName));
-		dispatchingCapsule = previous;
 		#end
 	}
 
@@ -1170,7 +1176,7 @@ class FreeplayStateVslice extends MusicBeatState
 		profileCard("Freeplay DJ");
 
 		var bgAsset:String = FreeplayData.withMod(curPlayer.mod, () -> Paths.fileExists('images/${style.bgAsset}.png', IMAGE) ? style.bgAsset : 'freeplay/freeplayBGweek1-bf');
-		backingImage = new funkin.graphics.FunkinSprite(backingCard.pinkBack.width * 0.74, 0);
+		backingImage = new funkin.graphics.FunkinSprite(backingCard.songsX, 0);
 		backingImage.loadGraphic(FreeplayData.withMod(curPlayer.mod, () -> Paths.image(bgAsset)));
 		backingImage.antialiasing = ClientPrefs.data.antialiasing;
 		backingImage.visible = false;
@@ -1220,16 +1226,15 @@ class FreeplayStateVslice extends MusicBeatState
 
 	function createDifficulties():Void
 	{
-		grpDifficulties = new FlxTypedGroup<DifficultySprite>();
+		grpDifficulties = new DifficultyGroup<DifficultySprite>(-300, 80);
 		add(grpDifficulties);
 
-		difficultyDots = new FlxTypedGroup<DifficultyDot>();
+		difficultyDots = new DifficultyGroup<DifficultyDot>(260, 170);
 		add(difficultyDots);
 
 		for (id in allDifficulties)
 		{
 			var sprite:DifficultySprite = FreeplayData.withMod(difficultyMods.get(id), () -> new DifficultySprite(id, difficultyNames.get(id)));
-			sprite.setPosition(-300, 80);
 			sprite.visible = (id == currentDifficulty);
 			grpDifficulties.add(sprite);
 
@@ -1493,10 +1498,12 @@ class FreeplayStateVslice extends MusicBeatState
 		}
 		backingImage.visible = true;
 
+		// (the group takes its names along)
+		FlxTween.cancelTweensOf(grpDifficulties);
+		FlxTween.tween(grpDifficulties, {x: 90}, 0.6, {ease: FlxEase.quartOut});
 		for (sprite in grpDifficulties.members)
 		{
 			FlxTween.cancelTweensOf(sprite);
-			FlxTween.tween(sprite, {x: 90}, 0.6, {ease: FlxEase.quartOut});
 			sprite.y = 80;
 			sprite.visible = (sprite.difficultyId == currentDifficulty);
 		}
@@ -1574,6 +1581,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 			var state:DotState = (i == index) ? SELECTED : ((i == prevIndex) ? DESELECTING : DESELECTED);
 
+			dot.visible = true; //(a script can show them by pages)
 			dot.setPosition(startX + distance * (i % maxDotsPerRow), 170 + distance * Math.floor(i / maxDotsPerRow));
 			dot.updateState(type, state);
 		}
@@ -1717,6 +1725,9 @@ class FreeplayStateVslice extends MusicBeatState
 	function slideDifficulty(prevIndex:Int, newIndex:Int, change:Int):Void
 	{
 		difficultyBusy = true;
+		// (changed while they were still coming in)
+		FlxTween.cancelTweensOf(grpDifficulties);
+		grpDifficulties.x = 90;
 		var oldSprite:DifficultySprite = grpDifficulties.members[prevIndex];
 		var newSprite:DifficultySprite = grpDifficulties.members[newIndex];
 
@@ -2295,7 +2306,7 @@ class FreeplayStateVslice extends MusicBeatState
 		if(cap.songIndex != 0 && listed != null && listed.vslice != null)
 		{
 			listed.refresh(currentDifficulty);
-			var ids:Array<String> = backend.PolymodCompat.getInstrumentals(listed.folder, listed.vslice, listed.variation);
+			var ids:Array<String> = backend.PolymodCompat.getInstrumentals(listed.folder, listed.vslice, listed.variation, currentDifficulty);
 			if(ids.length > 1)
 			{
 				openInstrumentalList(cap, ids);
@@ -2949,6 +2960,8 @@ class FreeplayStateVslice extends MusicBeatState
 				FlxTween.tween(sprite, {y: sprite.y - moveY}, speed, {ease: FlxEase.expoOut});
 			}
 		}
+		// (like on V-Slice, the DJ is in its place from the first frame: scripts place their own things by it as soon as the menu opens)
+		if(dj != null) dj.resetPosition();
 
 		new FlxTimer().start(0.8 * 1.2, function(_)
 		{

@@ -21,7 +21,11 @@ class LevelRegistry
 
 	@:allow(backend.VSliceScripts)
 	@:allow(backend.PolymodCompat)
-	function clearCache():Void entries = [];
+	function clearCache():Void
+	{
+		entries = [];
+		sourcesAt = -1;
+	}
 
 	#if MODS_ALLOWED
 	static function levelMods():Array<String>
@@ -31,7 +35,26 @@ class LevelRegistry
 		return mods;
 	}
 
+	// (kept while the same screen is open, see `MobileStorage.searches`: going through the levels looked for each on every mod)
+	static var sources:Map<String, {path:String, owner:String, nativeWeek:Bool}> = [];
+	static var sourcesAt:Int = -1;
+
 	static function findSource(id:String):{path:String, owner:String, nativeWeek:Bool}
+	{
+		if(!backend.MobileStorage.keepsSearches()) return searchSource(id);
+		if(sourcesAt != backend.MobileStorage.searches)
+		{
+			sourcesAt = backend.MobileStorage.searches;
+			sources.clear();
+		}
+		var key:String = backend.Mods.currentModDirectory + '|' + id;
+		if(sources.exists(key)) return sources.get(key);
+		var source = searchSource(id);
+		sources.set(key, source);
+		return source;
+	}
+
+	static function searchSource(id:String):{path:String, owner:String, nativeWeek:Bool}
 	{
 		if(id == null || id.length == 0 || id.indexOf('/') >= 0 || id.indexOf('\\') >= 0) return null;
 		for (mod in levelMods())

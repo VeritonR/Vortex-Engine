@@ -83,6 +83,10 @@ class CharacterSelectState extends MusicBeatState
 	var gridMoved:Float = 0;
 	var gridFade:shaders.VSliceShaders.GridFade;
 
+	/** If the mouse picks characters too. A script with its own use for the mouse turns it off. */
+	public var allowMouse:Bool = true;
+	var mouseStill:Float = 0;
+
 	var allowInput:Bool = false;
 	var pressedSelect:Bool = false;
 	var leaving:Bool = false;
@@ -296,9 +300,48 @@ class CharacterSelectState extends MusicBeatState
 		updateCursor(0, true);
 
 		super.create();
+		#if desktop
+		if(slots.contains(null) && !previews.exists(LOCKED)) readLockedArt();
+		#end
 
 		new FlxTimer().start(0.5, function(_) allowInput = true);
 	}
+
+	#if desktop
+	static inline final LOCKED_ART:String = 'images/charSelect/lockedChill/spritemap1.png';
+	var lockedArt:sys.thread.Deque<Null<backend.PngDecoder.PngPixels>> = null;
+	var lockedFile:String = null;
+
+	/**
+	 * The one of the padlocks is a picture of 8192x2639: reading it stopped the game for more than half a second as the mouse went over
+	 * the first padlock. A thread reads it as the menu opens. (Not on phones: a finger only goes to the icon it touches, and it's 86 MB.)
+	 */
+	function readLockedArt():Void
+	{
+		if(Paths.currentTrackedAssets.exists(LOCKED_ART)) return;
+		var file:String = Paths.getPath(LOCKED_ART, IMAGE);
+		if(!FileSystem.exists(file) || backend.AstcDecoder.isAstc(file) || backend.DdsDecoder.isDds(file)) return;
+
+		lockedFile = file;
+		var result = lockedArt = new sys.thread.Deque();
+		sys.thread.Thread.create(function()
+		{
+			var png:backend.PngDecoder.PngPixels = null;
+			try png = backend.PngDecoder.decode(File.getBytes(file)) catch(e:Dynamic) {}
+			if(png != null) result.add(png);
+		});
+	}
+
+	function takeLockedArt():Void
+	{
+		if(lockedArt == null) return;
+		var png = lockedArt.pop(false);
+		if(png == null) return;
+		lockedArt = null;
+		// (someone got to a padlock first: it was read then)
+		if(!Paths.currentTrackedAssets.exists(LOCKED_ART)) Paths.cacheBitmap(LOCKED_ART, null, backend.PngDecoder.toBitmapData(png), true, lockedFile);
+	}
+	#end
 
 	// Each player asks for a slot, if it's taken it goes to the next free one (V-Slice 0.9's: past the last one there's another page)
 	function loadPlayers()
@@ -902,6 +945,7 @@ class CharacterSelectState extends MusicBeatState
 
 		super.update(elapsed);
 		updateMosaic(elapsed);
+		#if desktop takeLockedArt(); #end
 
 		if(allowInput && !leaving)
 		{
@@ -923,8 +967,9 @@ class CharacterSelectState extends MusicBeatState
 
 				if(controls.BACK) exit(false);
 				else if(controls.ACCEPT) confirm();
+				else updateMouse(elapsed);
 			}
-			else if(controls.BACK) deselect();
+			else if(controls.BACK || (usingMouse() && FlxG.mouse.justPressedRight)) deselect();
 		}
 
 		updateGrid(elapsed);
@@ -952,6 +997,92 @@ class CharacterSelectState extends MusicBeatState
 			MusicBeatState.switchState(new states.editors.CharSelectEditorState());
 		}
 		#end
+	}
+
+	// (a finger moves the mouse as well, but it's a touch: see onTouchTap())
+	inline function usingMouse():Bool
+		return #if mobile false #else allowMouse && !backend.TouchControls.mouseIsTouch && (backend.TouchControls.points.length == 0 || backend.TouchControls.fromMouse) #end;
+
+	/**
+	 * Pointing at an icon goes to it and clicking it confirms. A click on the icons seen of another page goes to that page, and so
+	 * does the wheel. The right button goes back.
+	 */
+	function updateMouse(elapsed:Float):Void
+	{
+		if(!usingMouse()) return;
+
+		var mouse = FlxG.mouse;
+		var moved:Bool = mouse.deltaScreenX != 0 || mouse.deltaScreenY != 0;
+		if(moved || mouse.justPressed || mouse.wheel != 0)
+		{
+			mouse.visible = true;
+			mouseStill = 0;
+		}
+		else if((mouseStill += elapsed) > 2) mouse.visible = false;
+
+		if(mouse.justPressedRight)
+		{
+			exit(false);
+			return;
+		}
+
+		if(mouse.wheel != 0)
+		{
+			var slot:Int = curSlot + ((mouse.wheel > 0) ? -SLOTS_PER_PAGE : SLOTS_PER_PAGE);
+			if(slot >= 0 && slot < slots.length) pickSlot(slot);
+			return;
+		}
+
+		if(!moved && !mouse.justPressed) return;
+		var slot:Int = slotAt(mouse.gameX, mouse.gameY);
+		if(slot < 0) return;
+
+		var onPage:Bool = Std.int(slot / SLOTS_PER_PAGE) == curPage;
+		if(onPage || mouse.justPressed) pickSlot(slot);
+		if(onPage && mouse.justPressed) confirm();
+	}
+
+	/**
+	 * A finger touched the screen (called by `backend.TouchControls`), like on V-Slice: on an icon it goes to it, on the one that's
+	 * selected or on the character it confirms, and once confirmed any touch takes it back.
+	 */
+	public function onTouchTap(x:Float, y:Float):Bool
+	{
+		if(!allowInput || leaving) return true;
+		if(pressedSelect)
+		{
+			deselect();
+			return true;
+		}
+
+		var slot:Int = slotAt(x, y);
+		if(slot >= 0 && slot != curSlot) pickSlot(slot);
+		else if(slot >= 0 || (x >= FlxG.width * 0.65 && x <= FlxG.width * 0.65 + 300 && y >= FlxG.height * 0.2 && y <= FlxG.height * 0.2 + 500))
+			confirm();
+		return true;
+	}
+
+	function pickSlot(slot:Int):Void
+	{
+		if(slot == curSlot) return;
+		cursorDenied.visible = false;
+		goToSlot(slot);
+		FlxG.sound.play(Paths.sound('CS_select'), 0.7);
+	}
+
+	/**
+	 * The slot whose icon is at a point of the screen, -1 if there's none. Each one takes its whole place on the grid, whatever the
+	 * size of its icon, so there are no gaps between them.
+	 */
+	public function slotAt(x:Float, y:Float):Int
+	{
+		for (index => icon in icons)
+		{
+			if(!icon.visible) continue; //(on a page that isn't shown)
+			if(Math.abs(x - (icon.x + icon.width / 2)) <= ICON_SPREAD_X / 2 && Math.abs(y - (icon.y + icon.height / 2)) <= ICON_SPREAD_Y / 2)
+				return index;
+		}
+		return -1;
 	}
 
 	function moveCursor(direction:Int)
@@ -1077,6 +1208,7 @@ class CharacterSelectState extends MusicBeatState
 		if(leaving) return;
 		leaving = true;
 		autoFollow = false;
+		FlxG.mouse.visible = false;
 
 		if(saveSelection && slots[curSlot] != null)
 		{

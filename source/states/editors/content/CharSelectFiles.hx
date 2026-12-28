@@ -428,6 +428,9 @@ class CharSelectFiles
 				found ? 'images/$path' : 'Nothing at images/$path.');
 		}
 
+		if(Reflect.isObject(extra.freeplayCard) && Reflect.fields(extra.freeplayCard).length > 0)
+			line('Card behind the DJ', 'OK', '--', '--', 'Its texts, colors and image are only for Vortex: on V-Slice a card like that is a script.');
+
 		line('Results screen', (data.results != null) ? 'OK' : '--', (data.results != null) ? 'OK' : 'NO', (data.results != null) ? 'OK' : 'NO',
 			(data.results != null) ? 'Its own animations for each rank.' : 'None: Vortex shows Boyfriend\'s, V-Slice needs them.');
 
