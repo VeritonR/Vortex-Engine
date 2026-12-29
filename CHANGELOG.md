@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.2 (Unreleased)
+## v1.9
 
 ### Main menu
 
