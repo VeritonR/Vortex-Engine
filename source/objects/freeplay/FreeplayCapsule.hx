@@ -280,6 +280,11 @@ class FreeplayCapsule extends FlxSpriteGroup
 			updateDifficultyRating(song.rating);
 			if(updateRank) updateScoringRank(song.getRank(difficulty));
 
+			if(weekTextReplaced)
+			{
+				weekTextReplaced = false;
+				weekText.text = ' '; //(the same text as before wouldn't be drawn again)
+			}
 			weekText.text = song.levelName;
 			weekText.visible = (song.levelName.length > 0);
 			weekText.clipRect = (weekText.width > 130) ? new FlxRect(0, 0, 130, weekText.height) : null;
@@ -290,6 +295,24 @@ class FreeplayCapsule extends FlxSpriteGroup
 			checkClip();
 		}
 		updateSelected();
+	}
+
+	var weekTextReplaced:Bool = false;
+
+	/**
+	 * Draws a text the way the name of the week is, and keeps it by the text itself: V-Slice's scripts give it to `weekText` with
+	 * `weekText.loadGraphic(FlxG.bitmap.get(text))`.
+	 */
+	@:keep public function createWeekTextGraphic(text:String):Void
+	{
+		weekTextReplaced = true;
+		if(text == null || text.length < 1 || FlxG.bitmap.checkCache(text)) return;
+
+		var base:FlxText = new FlxText(0, 0, 0, text);
+		base.setFormat(Paths.font('YoureGone-Regular.otf'), 20, 0xFF21242E);
+		@:privateAccess base.regenGraphic();
+		FlxG.bitmap.add(base.pixels.clone(), false, text);
+		base.destroy();
 	}
 
 	function setIcon(song:FreeplaySong):Void

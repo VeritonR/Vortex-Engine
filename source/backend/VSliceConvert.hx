@@ -453,12 +453,15 @@ class VSliceConvert
 		var propLayers:Dynamic = {};
 
 		var props:Array<Dynamic> = list(stage.props);
-		for (num => prop in props)
+		// (from the last one: when two props have the same name it's the last one's, like on V-Slice, and the ones before get another)
+		var index:Int = props.length;
+		while(--index >= 0)
 		{
-			var data:Dynamic = convertProp(prop, num, usedNames, id);
+			var prop:Dynamic = props[index];
+			var data:Dynamic = convertProp(prop, index, usedNames, id);
 			if(data == null) continue;
 
-			entries.push({zIndex: VSliceConvert.num(prop.zIndex, 0), order: num, data: data});
+			entries.push({zIndex: VSliceConvert.num(prop.zIndex, 0), order: index, data: data});
 			Reflect.setField(propLayers, data.name, VSliceConvert.num(prop.zIndex, 0));
 		}
 

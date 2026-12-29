@@ -1147,7 +1147,7 @@ class HxcRuntime
 	 */
 	public static function getValue(object:Dynamic, name:String):Dynamic
 	{
-		if(object == null) return null;
+		if(object == null || name == null) return null; //(a name that is null closes the game in C++)
 
 		var instance:HxcInstance = getInstance(object);
 		if(instance != null) return instance.getField(name);

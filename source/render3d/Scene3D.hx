@@ -216,7 +216,7 @@ class Scene3D extends FlxSprite
 		if(target == null) return false;
 		targetWidth = width;
 		targetHeight = height;
-		targetBitmap = BitmapData.fromTexture(target);
+		targetBitmap = backend.GpuBitmap.wrap(target);
 		targetGraphic = FlxGraphic.fromBitmapData(targetBitmap, false, null, false);
 		targetGraphic.persist = true;
 		targetGraphic.destroyOnNoUse = false;
@@ -234,6 +234,7 @@ class Scene3D extends FlxSprite
 			targetGraphic.destroy();
 			targetGraphic = null;
 		}
+		if(target != null) target.dispose();
 		if(targetBitmap != null) targetBitmap.dispose();
 		targetBitmap = null;
 		target = null;

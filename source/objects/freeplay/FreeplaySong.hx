@@ -312,6 +312,19 @@ class FreeplaySong
 	// V-Slice's names for these (`FreeplaySongData`), for the difficulty the menu is on
 	public var isNew(get, never):Bool;
 	function get_isNew():Bool return isDifficultyNew(currentDifficulty());
+	/**
+	 * The song's id, what V-Slice's save and the files of mods know it by.
+	 */
+	public var songId(get, never):String;
+	function get_songId():String return #if MODS_ALLOWED (vslice != null) ? vslice.id : #end Paths.formatToSongPath(name);
+	public var scoringRank(get, never):Null<String>;
+	function get_scoringRank():Null<String>
+	{
+		var rank:Null<FreeplayRank> = getRank(Paths.formatToSongPath(currentDifficulty()));
+		return (rank != null) ? @:privateAccess funkin.save.Save.RANK_NAMES[cast rank] : null;
+	}
+	public var instance(get, never):states.FreeplayStateVslice;
+	function get_instance():states.FreeplayStateVslice return Std.downcast(FlxG.state, states.FreeplayStateVslice);
 	public var songCharacter(get, never):String;
 	function get_songCharacter():String return (opponent != null) ? opponent : '';
 	public var songStartingBpm(get, never):Float;
@@ -321,7 +334,7 @@ class FreeplaySong
 	public var idAndVariation(get, never):String;
 	function get_idAndVariation():String
 	{
-		var id:String = #if MODS_ALLOWED (vslice != null) ? vslice.id : #end Paths.formatToSongPath(name);
+		var id:String = songId;
 		var variationId:String = #if MODS_ALLOWED (variation != null) ? variation.id : #end 'default';
 		return '$id:$variationId';
 	}

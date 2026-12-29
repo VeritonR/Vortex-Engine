@@ -198,14 +198,15 @@ class Sprite3D extends Node3D
 		disposeShot();
 		shotWidth = newWidth;
 		shotHeight = newHeight;
-		shotTexture = FlxG.stage.context3D.createRectangleTexture(shotWidth, shotHeight, BGRA, true);
+		shotTexture = FlxG.stage.context3D.createRectangleTexture(shotWidth, shotHeight, BGRA, false);
 		if(shotTexture == null) return false;
-		shotBitmap = openfl.display.BitmapData.fromTexture(shotTexture);
+		shotBitmap = backend.GpuBitmap.wrap(shotTexture);
 		return true;
 	}
 
 	function disposeShot():Void
 	{
+		if(shotTexture != null) shotTexture.dispose();
 		if(shotBitmap != null) shotBitmap.dispose();
 		shotBitmap = null;
 		shotTexture = null;

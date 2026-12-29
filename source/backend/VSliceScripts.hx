@@ -1083,6 +1083,10 @@ class VSliceScripts
 			'states.FreeplayStateVslice' => function(menu:states.FreeplayStateVslice):Dynamic
 				return menu.scriptSubState()
 		]);
+		// The album Freeplay shows, V-Slice's `Album` with what the engine found of it
+		HxcRuntime.memberGetters.set('albumData', [
+			'objects.freeplay.FreeplayAlbumRoll' => function(roll:objects.freeplay.FreeplayAlbumRoll):Dynamic return roll.scriptAlbum()
+		]);
 		// and its `anim`, which is the same thing on V-Slice (flixel-animate's sprites): a title screen's "Press Enter", made with
 		// `FunkinSprite.createTextureAtlas()`, gets its animations with `anim.addByFrameLabel()`. It was the library's own (flxanimate's)
 		var atlasAnim:Map<String, Dynamic> = [];
@@ -1249,6 +1253,34 @@ class VSliceScripts
 		keyFrameElements.set('flxanimate.animate.FlxKeyFrame', function(frame:flxanimate.animate.FlxKeyFrame):Dynamic
 			return @:privateAccess frame._elements);
 		HxcRuntime.memberGetters.set('elements', keyFrameElements);
+
+		var layerFrames:Map<String, Dynamic> = [];
+		layerFrames.set('flxanimate.animate.FlxLayer', function(layer:flxanimate.animate.FlxLayer):Dynamic
+			return @:privateAccess layer._keyframes);
+		HxcRuntime.memberGetters.set('frames', layerFrames);
+
+		var elementExtras:Map<String, Dynamic> = [];
+		elementExtras.set('getBounds', Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var atlas:flxanimate.PsychFlxAnimate = ScriptTimeline.atlasOf(args[0]);
+			var rect:flixel.math.FlxRect = (args[2] != null) ? args[2] : flixel.math.FlxRect.get();
+			return (atlas != null) ? atlas.getElementBounds(args[0], (args[1] != null) ? Std.int(args[1]) : 0, rect, args[3]) : rect.set();
+		}));
+		HxcRuntime.memberExtras.set('flxanimate.animate.FlxElement', elementExtras);
+
+		// (what `Paths.getAnimateAtlas()` gives is the library too on V-Slice)
+		var framesLibrary:Map<String, Dynamic> = [];
+		framesLibrary.set('getSymbol', function(frames:Dynamic, name:String):Dynamic
+		{
+			var library:AtlasLibrary = AtlasLibrary.ofFrames(frames);
+			return (library != null) ? library.getSymbol(name) : null;
+		});
+		framesLibrary.set('existsSymbol', function(frames:Dynamic, name:String):Bool
+		{
+			var library:AtlasLibrary = AtlasLibrary.ofFrames(frames);
+			return library != null && library.existsSymbol(name);
+		});
+		HxcRuntime.memberExtras.set('flixel.graphics.frames.FlxFramesCollection', framesLibrary);
 
 		var keyFrameExtras:Map<String, Dynamic> = [];
 		keyFrameExtras.set('forEachElement', function(frame:flxanimate.animate.FlxKeyFrame, func:Dynamic):Void
@@ -1909,7 +1941,12 @@ class VSliceScripts
 		songScript = findSongScript(songKey, variation);
 
 		var song:VSliceSongScript = (songScript != null) ? cast songScript.base : new VSliceSongScript(songKey, {variation: variation});
-		if(states.PlayState.SONG != null) song.songName = states.PlayState.SONG.song;
+		if(states.PlayState.SONG != null)
+		{
+			// (the name that's shown, like V-Slice's: the engine's own is the one of the song's folder)
+			var shown:String = Reflect.field(states.PlayState.SONG, 'displayName');
+			song.songName = (shown != null && shown.length > 0) ? shown : states.PlayState.SONG.song;
+		}
 		if(data != null)
 		{
 			song.songArtist = data.artist;
@@ -2899,7 +2936,86 @@ class VSliceScripts
 	// the lyrics' text) was let go with the song, and it still had it as made, then used it (Spooky Mix's modules, also in another mod)
 	static var missedStateChange:Array<HxcInstance> = [];
 
+	static final OPENING_EVENTS:Array<String> = [ScriptEventType.STATE_CREATE, ScriptEventType.STATE_CHANGE_BEGIN, ScriptEventType.STATE_CHANGE_END,
+		ScriptEventType.SUBSTATE_OPEN_BEGIN, ScriptEventType.SUBSTATE_OPEN_END];
+
+	/**
+	 * What `PlayState.instance` is for the scripts being told the results screen opens or closes: on V-Slice it's a substate over the
+	 * song, which is still there. Here the song is gone by then, this has what it was. Null at any other time.
+	 */
+	public static var playUnderResults(default, null):Dynamic = null;
+	static var lastPlay:Dynamic = null;
+
+	/**
+	 * Keeps what was played for the results screen that's about to open (see `playUnderResults`).
+	 */
+	public static function rememberPlay(from:states.PlayState, songId:String, difficultyId:String, variationId:String):Void
+	{
+		var song:backend.Song.SwagSong = states.PlayState.SONG;
+		var play:funkin.play.PlayState = facade;
+		var chart:Dynamic = (play != null) ? play.currentChart : null;
+		if(chart == null) chart = {
+			songName: song.song,
+			difficulty: difficultyId,
+			variation: variationId,
+			stage: states.PlayState.curStage,
+			scrollSpeed: song.speed,
+			characters: {player: song.player1, opponent: song.player2, girlfriend: song.gfVersion, instrumental: '', altInstrumentals: []}
+		};
+		var stage:String = states.PlayState.curStage;
+		lastPlay = {
+			currentSong: (play != null && play.currentSong != null) ? (play.currentSong:Dynamic) : {id: songId, songName: song.song, variation: variationId},
+			currentChart: chart,
+			currentDifficulty: (play != null) ? play.currentDifficulty : difficultyId,
+			previousDifficulty: (play != null) ? play.currentDifficulty : difficultyId,
+			currentVariation: (play != null) ? play.currentVariation : variationId,
+			currentInstrumental: (play != null) ? play.currentInstrumental : '',
+			currentStageId: stage,
+			isChartingMode: states.PlayState.chartingMode,
+			isPracticeMode: from.practiceMode,
+			isBotPlayMode: from.cpuControlled,
+			isMinimalMode: false,
+			isPlaytestResults: false,
+			isInCutscene: false,
+			isInCountdown: false,
+			isGameOverState: false,
+			isPlayerDying: false,
+			isGamePaused: true,
+			isSubState: false,
+			isSongEnd: true,
+			initialized: true,
+			songScore: from.songScore,
+			health: from.health,
+			playbackRate: from.playbackRate,
+			deathCounter: states.PlayState.deathCounter,
+			startTimestamp: 0,
+			subState: null
+		};
+	}
+
+	static final SUBSTATE_EVENTS:Array<String> = [ScriptEventType.SUBSTATE_OPEN_BEGIN, ScriptEventType.SUBSTATE_OPEN_END,
+		ScriptEventType.SUBSTATE_CLOSE_BEGIN, ScriptEventType.SUBSTATE_CLOSE_END];
+
 	public static function dispatchToModules(event:ScriptEvent):Void
+	{
+		if(lastPlay == null || playUnderResults != null || !SUBSTATE_EVENTS.contains(event.type) || !Std.isOfType(menuState, states.ResultsState))
+		{
+			tellModules(event);
+			return;
+		}
+
+		lastPlay.subState = menuState;
+		playUnderResults = lastPlay;
+		try tellModules(event)
+		catch(e:Dynamic)
+		{
+			playUnderResults = null;
+			throw e;
+		}
+		playUnderResults = null;
+	}
+
+	static function tellModules(event:ScriptEvent):Void
 	{
 		for (module in modules)
 		{
@@ -2909,7 +3025,14 @@ class VSliceScripts
 			// subclasses and compiled modules on the normal dispatch path.
 			if(event.type == ScriptEventType.UPDATE && module.cls.compiled == null && Type.getClass(base) == Module
 				&& !module.hasMethod('onUpdate') && !module.hasMethod('onScriptEvent')) continue;
-			if(wantsState(base, event)) callEvent(module, event);
+			if(!wantsState(base, event)) continue;
+			if(changesTitle(module) && event.type != ScriptEventType.STATE_CHANGE_BEGIN)
+			{
+				tellTitle(module, event);
+				continue;
+			}
+			if(OPENING_EVENTS.contains(event.type) && menuState != null && holdsMenu(module)) tellHeld(module, event);
+			else callEvent(module, event);
 		}
 		if(event.type == ScriptEventType.STATE_CHANGE_BEGIN && missedStateChange.length > 0)
 		{
@@ -4424,6 +4547,8 @@ class VSliceScripts
 		clear();
 		menuState = state;
 		menuIsState = asState;
+		titleMod = null;
+		if(!Std.isOfType(state, states.ResultsState)) lastPlay = null;
 		scriptedSprites = [];
 
 		#if MODS_ALLOWED
@@ -4594,16 +4719,20 @@ class VSliceScripts
 	}
 
 	/**
-	 * If one of the mod's modules puts a menu of its own in the place of V-Slice's Freeplay, which it does when the menus are of that mod.
+	 * If one of the mod's modules puts a menu of its own in the place of V-Slice's title screen, main menu or Freeplay: the mods the
+	 * "Menus From" option has.
 	 */
-	public static function hasOwnFreeplay(mod:String):Bool
+	public static function hasOwnMenus(mod:String):Bool
 	{
 		#if sys
 		for (path in modFiles(mod).source)
 		{
 			var text:String = '';
 			try text = sys.io.File.getContent(path) catch(e:Dynamic) {}
-			if(text.contains('onSubStateOpenBegin') && text.contains('FreeplayState') && text.contains('.cancel()') && text.contains('switchState')) return true;
+			if(titleScript(text)) return true;
+			if(!text.contains('.cancel()') || !text.contains('switchState')) continue;
+			if(text.contains('onSubStateOpenBegin') && text.contains('FreeplayState')) return true;
+			if(text.contains('onStateChangeEnd') && (text.contains('TitleState') || text.contains('MainMenuState'))) return true;
 		}
 		#end
 		return false;
@@ -4619,6 +4748,157 @@ class VSliceScripts
 		var rest:String = clean.substr(at + 5);
 		var slash:Int = rest.indexOf('/');
 		return (slash > 0) ? rest.substr(0, slash) : null;
+	}
+
+	// If the module being told about a menu can't put another screen in its place, and if it asked for one (see `tellHeld()`)
+	static var holding:Bool = false;
+	static var heldScreen:Bool = false;
+	// The mods that did it on the title screen or on the main menu
+	static var ownMenuMods:Map<String, Bool> = [];
+
+	/**
+	 * Every change of screen asks this first: true leaves it out, it's asked by a module that can't replace the menu that is opening.
+	 */
+	public static function holdsScreen():Bool
+	{
+		if(holding) heldScreen = true;
+		return holding;
+	}
+
+	// With the menus of a mod chosen (or of none), the modules of the others still decorate the engine's title screen and main menu, but
+	// can't open their own in the place of them. The results screen neither, for the mods that have menus of their own: after a song
+	// they'd go to those
+	static function holdsMenu(module:HxcInstance):Bool
+	{
+		#if MODS_ALLOWED
+		var mod:String = moduleMods.get(module);
+		if(mod == null || !Mods.menusChosen() || mod == Mods.menuMod()) return false;
+		if(Std.isOfType(menuState, states.TitleState) || Std.isOfType(menuState, states.MainMenuState)) return true;
+		return Std.isOfType(menuState, states.ResultsState) && (ownMenuMods.exists(mod) || scriptUse(module) & REPLACES_MENUS != 0);
+		#else
+		return false;
+		#end
+	}
+
+	// V-Slice's title screen is changed by the modules of every mod at once, each over what the others did to the same logo and
+	// Girlfriend. Here it's of one mod at a time: the one the menus are of or, with First Mod, the first to change it
+	static var titleMod:String = null;
+	static var scriptUses:Map<String, Int> = [];
+	static inline final CHANGES_TITLE:Int = 1;
+	static inline final REPLACES_MENUS:Int = 2;
+
+	// If a script changes what the title screen has: these are the names of its things
+	static function titleScript(text:String):Bool
+		return text.contains('TitleState') && ~/\.\s*(logoBl|gfDance|titleText)\b/.match(text);
+
+	static function changesTitle(module:HxcInstance):Bool
+	{
+		#if (MODS_ALLOWED && sys)
+		return Std.isOfType(menuState, states.TitleState) && moduleMods.get(module) != null && scriptUse(module) & CHANGES_TITLE != 0;
+		#else
+		return false;
+		#end
+	}
+
+	// What the file of a module does to the menus, read once
+	static function scriptUse(module:HxcInstance):Int
+	{
+		#if sys
+		var path:String = (module.cls.module != null) ? module.cls.module.path : null;
+		if(path == null) return 0;
+		var known:Null<Int> = scriptUses.get(path);
+		if(known == null)
+		{
+			known = 0;
+			try
+			{
+				var text:String = FileSystem.exists(path) ? File.getContent(path) : '';
+				if(titleScript(text)) known |= CHANGES_TITLE;
+				if(ownMenuScript(text)) known |= REPLACES_MENUS;
+			}
+			catch(e:Dynamic) {}
+			scriptUses.set(path, known);
+		}
+		return known;
+		#else
+		return 0;
+		#end
+	}
+
+	// If a script opens a screen of its own in the place of the title screen or the main menu
+	static function ownMenuScript(text:String):Bool
+		return text.contains('switchState') && text.contains('onStateChangeEnd') && (text.contains('TitleState') || text.contains('MainMenuState'))
+			&& ~/targetState\s*,\s*(TitleState|MainMenuState)|targetState\s+is\s+(TitleState|MainMenuState)/.match(text);
+
+	static function tellTitle(module:HxcInstance, event:ScriptEvent):Void
+	{
+		#if MODS_ALLOWED
+		var mod:String = moduleMods.get(module);
+		var title:states.TitleState = cast menuState;
+		var chosen:String = Mods.menusChosen() ? Mods.menuMod() : titleMod;
+		if(chosen != null)
+		{
+			if(mod != chosen) return;
+			title.characterOver(true);
+			callEvent(module, event);
+			return;
+		}
+
+		title.characterOver(true);
+		var before:Array<Dynamic> = title.look();
+		callEvent(module, event);
+		var after:Array<Dynamic> = title.look();
+		for (i in 0...before.length)
+		{
+			if(before[i] == after[i]) continue;
+			titleMod = mod;
+			StepLog.add('The title screen is of ' + mod);
+			return;
+		}
+		title.characterOver(false);
+		#end
+	}
+
+	// Tells a module about a menu it can't replace. If it tries to, what it did for that is undone: they stop the music, cover the screen,
+	// and write down that it's done
+	static function tellHeld(module:HxcInstance, event:ScriptEvent):Void
+	{
+		var base:Module = cast module.base;
+		var screen:flixel.FlxState = Std.downcast(menuState, flixel.FlxState);
+		var fields:Map<String, Dynamic> = module.plainFields();
+		var members:Array<flixel.FlxBasic> = (screen != null) ? screen.members.copy() : [];
+		var music:FlxSound = FlxG.sound.music;
+		var time:Float = (music != null && music.playing) ? music.time : -1;
+		var skipIn:Bool = flixel.addons.transition.FlxTransitionableState.skipNextTransIn;
+		var skipOut:Bool = flixel.addons.transition.FlxTransitionableState.skipNextTransOut;
+		var scaleMode = FlxG.scaleMode;
+		var canceled:Bool = event.eventCanceled;
+		var propagate:Bool = event.shouldPropagate;
+
+		holding = true;
+		heldScreen = false;
+		try callEvent(module, event)
+		catch(e:Dynamic)
+		{
+			holding = false;
+			throw e;
+		}
+		holding = false;
+		if(!heldScreen) return;
+
+		ownMenuMods.set(moduleMods.get(module), true);
+		StepLog.add(module.cls.name + ' asked for a menu of its own, and the menus are not of its mod: left out');
+		module.restoreFields(fields);
+		base.active = true;
+		@:privateAccess event.eventCanceled = canceled;
+		@:privateAccess event.shouldPropagate = propagate;
+		if(screen != null)
+			for (member in screen.members.copy())
+				if(member != null && !members.contains(member)) screen.remove(member, true);
+		if(time >= 0 && FlxG.sound.music == music && !music.playing) music.play(true, time);
+		flixel.addons.transition.FlxTransitionableState.skipNextTransIn = skipIn;
+		flixel.addons.transition.FlxTransitionableState.skipNextTransOut = skipOut;
+		if(FlxG.scaleMode != scaleMode) FlxG.scaleMode = scaleMode;
 	}
 
 	/**
@@ -5323,14 +5603,80 @@ class AtlasLibrary
 		this.atlases = (atlases != null) ? atlases : [];
 	}
 
+	/**
+	 * The library of what `Paths.getAnimateAtlas()` gave. Null if those frames aren't of a texture atlas.
+	 */
+	public static function ofFrames(frames:Dynamic):AtlasLibrary
+	{
+		var source:Dynamic = (frames != null) ? funkin.graphics.FunkinSprite.atlasesOfFrames.get(frames) : null;
+		return (source != null && source.sprite != null) ? new AtlasLibrary([source.sprite]) : null;
+	}
+
+	// The atlas whose library it is on V-Slice, the others are the ones added to it
+	function mainAtlas():flxanimate.PsychFlxAnimate
+	{
+		for (atlas in atlases)
+		{
+			var sprite = Std.downcast(atlas, flxanimate.PsychFlxAnimate);
+			if(sprite != null) return sprite;
+		}
+		return null;
+	}
+
+	/**
+	 * Adds another atlas to this one (`Paths.getAnimateAtlas()`, or another library): its symbols are found here too.
+	 */
+	public function addAtlas(collection:Dynamic, overwriteHash:Bool = false):AtlasLibrary
+	{
+		var main:flxanimate.PsychFlxAnimate = mainAtlas();
+		if(main == null || collection == null) return this;
+
+		if(Std.isOfType(collection, AtlasLibrary) || ofFrames(collection) != null)
+		{
+			if(!main.addedCollections.contains(collection)) main.addedCollections.push(collection);
+			return this;
+		}
+
+		// (a spritesheet: its pictures are found by their names)
+		var sheet:flixel.graphics.frames.FlxFramesCollection = Std.downcast(collection, flixel.graphics.frames.FlxFramesCollection);
+		if(sheet != null && main.frames != null)
+		{
+			@:privateAccess
+			for (name => frame in sheet.framesByName)
+				if(overwriteHash || !main.frames.framesByName.exists(name)) main.frames.framesByName.set(name, frame);
+		}
+		return this;
+	}
+
+	/**
+	 * The other atlases of the character, and the ones scripts added.
+	 */
+	public var addedCollections(get, never):Array<Dynamic>;
+	function get_addedCollections():Array<Dynamic>
+	{
+		var main:flxanimate.PsychFlxAnimate = mainAtlas();
+		var list:Array<Dynamic> = [for (atlas in atlases) if(atlas != null && atlas != main) (new AtlasLibrary([atlas]):Dynamic)];
+		return (main != null) ? list.concat(main.addedCollections) : list;
+	}
+
 	public function getSymbol(name:String):ScriptSymbol
 	{
+		if(name == null) return null;
 		for (atlas in atlases)
 		{
 			var sprite = Std.downcast(atlas, flxanimate.PsychFlxAnimate);
 			if(sprite == null || sprite.anim == null || sprite.anim.symbolDictionary == null) continue;
 			var symbol:flxanimate.animate.FlxSymbol = sprite.anim.symbolDictionary.get(name);
+			if(symbol == null && name.indexOf('/') > -1) symbol = sprite.anim.symbolDictionary.get(name.substr(name.lastIndexOf('/') + 1));
 			if(symbol != null) return new ScriptSymbol(sprite, symbol);
+		}
+
+		var main:flxanimate.PsychFlxAnimate = mainAtlas();
+		if(main != null) for (added in main.addedCollections)
+		{
+			var library:AtlasLibrary = Std.isOfType(added, AtlasLibrary) ? added : ofFrames(added);
+			var symbol:ScriptSymbol = (library != null) ? library.getSymbol(name) : null;
+			if(symbol != null) return symbol;
 		}
 		return null;
 	}

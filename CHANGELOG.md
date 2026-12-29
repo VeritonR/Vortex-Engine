@@ -18,6 +18,8 @@
 - New background on the menus, drawn by me: Vex, the engine's mascot, on a stage. Wider windows show more of the stage.
 - **Menus From**: choose which mod the menus are of, wherever it is on the mods list, or None for the engine's own. First Mod, the one at the top of the list, is how it was and still the default.
 - V-Slice mods with a **Freeplay of their own** are on Menus From too, and theirs opens when the menus are of that mod. It opened by itself on the main menu, after closing the engine's Freeplay, with the mod anywhere on the list.
+- V-Slice mods with a **title screen or a main menu of their own** follow Menus From as well: with None, or with another mod picked, the engine's stay. What mods only add to them, such as their name on the corner, is still there. With First Mod nothing changes: they open wherever the mod is on the list.
+- The **title screen** is changed by one V-Slice mod at a time: with several that put their own logo and characters on it, they were all there, one over the other. It's the mod picked on Menus From, none with None, or the first to change it with First Mod. Its Girlfriend is in front of the logo and of the stage it puts there, as on V-Slice: she was behind it.
 - **Window Color** (Windows): the title bar and the edge of the window can be dark, black, red, orange, yellow, green, cyan, blue, purple or pink. Windows 10 only has the dark one.
 - **Classic BF Skin**: Boyfriend with his white shirt and red cap in songs, Freeplay, Character Select, the cutscenes and the results screen. Mods with a Boyfriend of their own keep it.
 
@@ -30,6 +32,15 @@
 
 ### Gameplay fixes
 
+- Scripts of V-Slice mods can add another texture atlas to a character's and use its pieces on it (`library.addAtlas()`), as on V-Slice: characters whose mirrored body is on an atlas of its own get it. Animations can be made from a timeline too (`anim.addByTimeline()`): a cutscene that asked for one stopped there, and its song never started.
+- V-Slice scripts have the song that was played on the **results screen** (`PlayState.instance.currentSong`, `currentChart`...) when it opens and closes: mods that change that screen or give an achievement there stopped on an error. The album of Freeplay has V-Slice's functions too (`albumRoll.albumData.getAlbumArtAssetKey()`), and so do its songs' capsules (`createWeekTextGraphic()`).
+- Scripts of V-Slice mods that read a stage's file get V-Slice's default values for what the file leaves out, and can ask for the texts of the Discord status. Some stopped halfway, and what they add to the song was missing.
+- V-Slice characters that only have one of the two dance animations dance with it again after singing, as on V-Slice. They stayed on the pose of their last note.
+- When a V-Slice stage has two things with the same name, scripts get the last one, as on V-Slice. They got the first, so something that should appear in the middle of a song never did.
+- The V-Slice Freeplay no longer closes the game with mods whose scripts look up things by the song's id.
+- Title screens and menus made by V-Slice mods play their own music and move to its beat. Some were silent and still, or stayed black instead of showing the texts of their intro.
+- When a script turns off HUD filters, they also stop affecting the layers behind the notes and the long notes. Sustain Wiggle still works independently.
+- Touching a Hitbox lane no longer lights up a pixel of the next lane on screens that don't divide evenly.
 - V-Slice mods that change a character in the middle of a song leave the new one in the place of the old one, instead of up and to the left on stages that place their characters. A character that is its own spritesheet no longer mixes in frames of another character's, and events made for V-Slice's chart editor no longer report a missing import.
 - When two mods have a song by the same name, the V-Slice Freeplay shows a new rank on the song that was played. With a V-Slice mod that puts the list in another order, it was shown on the other mod's song. The rank itself was always saved on the right one.
 - Songs with something that moves to the music, such as Nene's speaker or a visualizer from a mod, no longer freeze for a moment on their first notes. It also happened every time the song restarted.
@@ -285,6 +296,11 @@
 
 ### Performance
 
+- Atlas effects, ghost images and 3D snapshots can use GPU textures directly without first allocating blank images in RAM.
+- Custom blends reuse camera data and skip redundant clears of empty backgrounds. Flat 2D passes no longer reserve depth and stencil buffers up front.
+- Long notes skip repeated clipping when the visible part stays the same. Scripted changes to a note's clip still take effect.
+- Hitbox borders now share one texture across all lanes. The note cameras reuse their lists and only copy HUD filters when they change.
+- Compatible 3D sprites and model faces can draw together, keeping their individual colors, opacity and drawing order.
 - The game takes less space, on phones and PC: songs that had far more quality than needed were saved again at about 190 kbps, and pictures are packed better with the same pixels.
 - **Songs with animated characters or props that use color effects, glows or masks are much lighter**, above all on phones, where a single one of them could slow the whole song down. Texture atlases do these effects on the graphics card now. Before, each new picture of the animation was brought back to the processor and sent again.
 - **Sprites nobody can see are no longer drawn all the time**: mods (and the characters a song changes to later) are kept with an alpha of 0.00001 to load their images early, and were drawn whole on every frame. Now they're drawn only the first times. The limit is so low that what it skips can't change a single pixel, and soft gradients and vignettes are never touched.

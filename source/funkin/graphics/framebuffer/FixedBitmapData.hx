@@ -19,15 +19,11 @@ class FixedBitmapData extends BitmapData
 	/**
 	 * An image that is the given GPU texture (it can't have its pixels read).
 	 */
-	@:access(openfl.display3D.textures.TextureBase)
-	@:access(openfl.display.BitmapData)
 	public static function fromTexture(texture:openfl.display3D.textures.TextureBase):FixedBitmapData
 	{
-		var bitmapData:FixedBitmapData = new FixedBitmapData(texture.__width, texture.__height, true, 0);
-		bitmapData.readable = false;
-		bitmapData.__texture = texture;
-		bitmapData.__textureContext = texture.__textureContext;
-		bitmapData.image = null;
+		if(texture == null) return null;
+		var bitmapData = new FixedBitmapData(0, 0, true, 0);
+		backend.GpuBitmap.attach(bitmapData, texture);
 		return bitmapData;
 	}
 }

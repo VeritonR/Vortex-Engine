@@ -140,6 +140,37 @@ class TitleState extends MusicBeatState
 	var titleText:FlxSprite;
 	var swagShader:ColorSwap = null;
 
+	/**
+	 * What the scripts of a mod change to make the title screen its own (see `VSliceScripts.tellTitle()`).
+	 */
+	public function look():Array<Dynamic>
+	{
+		var all:Array<Dynamic> = [members.length, FlxG.sound.music, curWacky];
+		for (sprite in [logoBl, gfDance, titleText])
+		{
+			var there:Bool = (sprite != null && sprite.scale != null);
+			all.push(sprite);
+			all.push(there ? sprite.frames : null);
+			all.push(there ? sprite.x : 0);
+			all.push(there ? sprite.y : 0);
+			all.push(there ? sprite.alpha : 0);
+			all.push(there && sprite.visible);
+		}
+		return all;
+	}
+
+	/**
+	 * Which of the two is in front: Girlfriend on V-Slice, whose mods put their stage right under the logo, and the logo on Psych.
+	 */
+	public function characterOver(inFront:Bool):Void
+	{
+		var logo:Int = members.indexOf(logoBl);
+		var character:Int = members.indexOf(gfDance);
+		if(logo < 0 || character < 0 || (character > logo) == inFront) return;
+		members[logo] = gfDance;
+		members[character] = logoBl;
+	}
+
 	function startIntro()
 	{
 		backend.GameScaleMode.centerMenu(FlxG.camera);

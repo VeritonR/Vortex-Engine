@@ -146,15 +146,17 @@ class StageProp extends FunkinSprite
 	}
 
 	/**
-	 * Plays the animation the prop dances with: "idle", or "danceLeft" and "danceRight" by turns if it has those.
+	 * Plays the animation the prop dances with: "idle", or "danceLeft" and "danceRight" by turns if it has the first.
 	 */
 	public function dance(forceRestart:Bool = false):Void
 	{
 		if(!canPlayOtherAnims) return;
 
-		if(hasAnimation('danceLeft' + idleSuffix) && hasAnimation('danceRight' + idleSuffix))
+		if(hasAnimation('danceLeft' + idleSuffix))
 		{
-			playAnimation((hasDanced ? 'danceRight' : 'danceLeft') + idleSuffix, forceRestart);
+			var right:String = hasAnimation('danceRight' + idleSuffix) ? 'danceRight' : 'idle';
+			var name:String = (hasDanced ? right : 'danceLeft') + idleSuffix;
+			if(hasAnimation(name)) playAnimation(name, forceRestart);
 			hasDanced = !hasDanced;
 		}
 		else playAnimation('idle' + idleSuffix, forceRestart);

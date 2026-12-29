@@ -185,6 +185,29 @@ class PlayState
 	public var discordRPCAlbum:String = '';
 	public var discordRPCIcon:String = '';
 
+	/**
+	 * The two lines V-Slice shows on Discord during a song, for scripts that set the presence themselves.
+	 */
+	public function buildDiscordRPCDetails():String
+	{
+		if(currentSong != null && currentSong.isDiscordRPCAnonymous()) return 'In Game';
+		if(PlayStatePlaylist.isStoryMode) return 'Story Mode: ${PlayStatePlaylist.campaignTitle}';
+		if(isChartingMode) return 'Chart Editor [Playtest]';
+		if(isPracticeMode) return 'Freeplay [Practice]';
+		if(isBotPlayMode) return 'Freeplay [Bot Play]';
+		return 'Freeplay';
+	}
+
+	public function buildDiscordRPCState():String
+	{
+		if(currentSong != null && currentSong.isDiscordRPCAnonymous()) return '??? [???]';
+
+		var chart:Dynamic = currentChart;
+		var name:String = (chart != null && chart.songName != null) ? Std.string(chart.songName) : '???';
+		var difficulty:String = (currentDifficulty != null) ? funkin.util.tools.StringTools.toTitleCase(currentDifficulty.split('-').join(' ')) : '???';
+		return '$name [$difficulty]';
+	}
+
 	// scripts that take over the end of a dialogue (their own "completeCallback") remove it themselves: "currentConversation = null"
 	public var currentConversation(get, set):cutscenes.VSliceConversation;
 	function get_currentConversation():cutscenes.VSliceConversation return game.conversation;

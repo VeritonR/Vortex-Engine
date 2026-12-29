@@ -120,7 +120,7 @@ class Stage extends funkin.modding.ScriptedBase
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * What the stage's file has, as it's written (V-Slice's `_data`: `props`, `directory`, `cameraZoom`...).
+	 * What the stage's file has, with the default values of what it leaves out (V-Slice's `_data`: `props`, `directory`, `cameraZoom`...).
 	 */
 	public var _data(get, never):Dynamic;
 	var __data:Dynamic = null;
@@ -698,6 +698,7 @@ class Stage extends funkin.modding.ScriptedBase
 		// bigger picture of another of its sheets, was measured on that one and stood almost 300 pixels too high when it came back,
 		// YOURSELF's opponent after turning small and back)
 		var idleName:String = (character.danceIdle ? 'danceLeft' : 'idle') + character.idleSuffix;
+		if(character.isVSlice && !character.hasAnimation(idleName)) idleName = 'danceLeft' + character.idleSuffix;
 		if(character.hasAnimation(idleName)) character.playAnim(idleName, true);
 		game.startCharacterPos(character, charType == 'dad');
 		if(!group.members.contains(character)) group.add(character);

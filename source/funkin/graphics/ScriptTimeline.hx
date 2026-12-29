@@ -21,9 +21,12 @@ class ScriptSymbol
 	function get_name():String return source.name;
 	public var timeline(default, set):ScriptTimeline;
 
+	var atlas:PsychFlxAnimate;
+
 	public function new(atlas:PsychFlxAnimate, symbol:FlxSymbol)
 	{
 		source = symbol;
+		this.atlas = atlas;
 		var existing = Std.downcast(symbol.timeline, ScriptTimeline);
 		@:bypassAccessor timeline = existing != null ? existing : new ScriptTimeline(symbol.timeline, atlas, symbol.name);
 	}
@@ -31,6 +34,11 @@ class ScriptSymbol
 	function set_timeline(value:ScriptTimeline):ScriptTimeline
 	{
 		if(value == null) return timeline;
+		if(atlas != null)
+		{
+			if(value.parent != null && value.parent != atlas) atlas.borrowSymbols(value.parent);
+			atlas.symbolsChanged();
+		}
 		@:privateAccess value._parent = source;
 		@:privateAccess source.timeline = value;
 		return timeline = value;
@@ -41,6 +49,9 @@ class ScriptSymbol
 @:keep
 class ScriptTimeline extends FlxTimeline
 {
+	// What the atlas of a timeline is kept as, for what's on it to be measured (see `atlasOf()`)
+	static inline var ATLAS:String = 'vortex atlas';
+
 	public var parent:PsychFlxAnimate;
 	public var name:String;
 	public var frameCount:Int;
@@ -58,8 +69,30 @@ class ScriptTimeline extends FlxTimeline
 		this.parent = parent;
 		this.name = name;
 		// A view of an existing timeline must not reparent or duplicate its layers.
-		if(source != null) @:privateAccess _layers = source.getList();
+		if(source != null)
+		{
+			@:privateAccess _layers = source.getList();
+			#if HSCRIPT_ALLOWED
+			if(parent != null) hxc.HxcRuntime.setExtra(source, ATLAS, parent);
+			#end
+		}
 		frameCount = totalFrames;
+	}
+
+	/** The atlas something on a frame is of. Null if no script asked for its symbol. */
+	public static function atlasOf(element:FlxElement):PsychFlxAnimate
+	{
+		var frame:FlxKeyFrame = (element != null) ? @:privateAccess element._parent : null;
+		var layer:FlxLayer = (frame != null) ? @:privateAccess frame._parent : null;
+		var timeline:FlxTimeline = (layer != null) ? @:privateAccess layer._parent : null;
+		if(timeline == null) return null;
+		var own:ScriptTimeline = Std.downcast(timeline, ScriptTimeline);
+		if(own != null) return own.parent;
+		#if HSCRIPT_ALLOWED
+		return hxc.HxcRuntime.getExtra(timeline, ATLAS);
+		#else
+		return null;
+		#end
 	}
 
 	public function getLayer(which:Dynamic):FlxLayer

@@ -659,57 +659,187 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			var keyFrame = keyFrameAt(layer, frame);
 			if(keyFrame == null) return;
 
-			for (element in keyFrame.getList())
+			for (element in keyFrame.getList()) addElementBounds(element, frame - keyFrame.index, matrix, bounds, depth);
+		}
+	}
+
+	// One thing of a frame: a picture, or another symbol (`passed`: how many frames its keyframe has been there for)
+	function addElementBounds(element:FlxElement, passed:Int, matrix:FlxMatrix, bounds:Array<Float>, depth:Int):Void
+	{
+		var elementMatrix:FlxMatrix = new FlxMatrix();
+		if(element.matrix != null) elementMatrix.copyFrom(element.matrix);
+		elementMatrix.concat(matrix);
+
+		if(element.bitmap != null)
+		{
+			var limb = (frames != null) ? frames.getByName(element.bitmap) : null;
+			if(limb == null) return;
+
+			// Not its "sourceSize": for the sprites of a texture atlas the library fills that with where they are on the image.
+			// The ones that are rotated on the image are drawn the right way up
+			var rotated:Bool = (limb.angle != flixel.graphics.frames.FlxFrame.FlxFrameAngle.ANGLE_0);
+			var limbWidth:Float = rotated ? limb.frame.height : limb.frame.width;
+			var limbHeight:Float = rotated ? limb.frame.width : limb.frame.height;
+			includeBox(bounds, elementMatrix, 0, 0, limbWidth, limbHeight);
+			return;
+		}
+
+		if(element.symbol == null || element.symbol.name == null) return;
+
+		var child:FlxSymbol = anim.symbolDictionary.get(element.symbol.name);
+		if(child == null) return;
+
+		// the frame of the symbol that's shown on this frame of its parent
+		var length:Int = child.length;
+		var childFrame:Int = 0;
+		if(element.symbol.type != MovieClip && element.symbol.type != Button)
+		{
+			childFrame = switch(element.symbol.loop)
 			{
-				var elementMatrix:FlxMatrix = new FlxMatrix();
-				if(element.matrix != null) elementMatrix.copyFrom(element.matrix);
-				elementMatrix.concat(matrix);
+				case SingleFrame: element.symbol.firstFrame;
+				case PlayOnce: Std.int(Math.min(element.symbol.firstFrame + passed, length - 1));
+				default: (length > 0) ? (element.symbol.firstFrame + passed) % length : 0;
+			}
+		}
+		// flixel-animate's Timeline.getBounds transforms the child frame's combined box.
+		// Translation and axis-aligned scaling give the same result directly on its pieces.
+		if(elementMatrix.b == 0 && elementMatrix.c == 0)
+			addFrameBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth + 1);
+		else
+		{
+			var local = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
+			addFrameBounds(element.symbol.name, childFrame, new FlxMatrix(), local, depth + 1);
+			if(local[0] < local[2] && local[1] < local[3])
+				includeBox(bounds, elementMatrix, local[0], local[1], local[2], local[3]);
+		}
+	}
 
-				if(element.bitmap != null)
+	/**
+	 * The area one thing of a frame takes, on the coordinates of the symbol it's in (flixel-animate's `element.getBounds()`).
+	 */
+	public function getElementBounds(element:FlxElement, frame:Int, ?rect:FlxRect, ?matrix:FlxMatrix):FlxRect
+	{
+		if(rect == null) rect = FlxRect.get();
+		var box:Array<Float> = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
+		addElementBounds(element, frame, (matrix != null) ? matrix : new FlxMatrix(), box, 0);
+		if(box[0] > box[2] || box[1] > box[3]) return rect.set();
+		return rect.set(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Symbols of another atlas
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * The atlases a script added to this one (`library.addAtlas()`), see `backend.VSliceScripts.AtlasLibrary`.
+	 */
+	public var addedCollections:Array<Dynamic> = [];
+
+	static var _lentCount:Int = 0;
+	// What goes before the names of this atlas' symbols and pictures once another one uses them, so they aren't mistaken for its own
+	var _lentAs:String = null;
+	// The names this atlas got that way, its own ones and the ones of others
+	var _lentSymbols:Array<String> = [];
+	var _lentPictures:Array<String> = [];
+
+	/**
+	 * Lets this atlas draw the symbols of another one, for a script that gives a symbol of this one the timeline of a symbol of that
+	 * one (a character whose mirrored body is on an atlas of its own). A timeline only has the names of what's on it, which this
+	 * atlas doesn't have, or has for something else: on the other one they get names nobody else has, which both atlases know then.
+	 */
+	public function borrowSymbols(other:PsychFlxAnimate):Void
+	{
+		if(other == null || other == this || other.anim == null || other.anim.symbolDictionary == null || other.frames == null) return;
+		if(anim == null || anim.symbolDictionary == null || frames == null) return;
+		if(_wholeBox == null) getWholeBox(); //(V-Slice's is the one the atlas was loaded with)
+
+		if(other._lentAs == null)
+		{
+			other._lentAs = 'vortex atlas ' + (++_lentCount) + ': ';
+			var own:Array<{name:String, symbol:FlxSymbol}> = [for (name => symbol in other.anim.symbolDictionary) {name: name, symbol: symbol}];
+			for (item in own)
+			{
+				if(item.symbol == null || other._lentSymbols.contains(item.name)) continue;
+				other.anim.symbolDictionary.set(other._lentAs + item.name, item.symbol);
+				other._lentSymbols.push(other._lentAs + item.name);
+			}
+			for (item in own)
+			{
+				if(item.symbol == null || item.symbol.timeline == null) continue;
+				for (layer in item.symbol.timeline.getList())
 				{
-					var limb = (frames != null) ? frames.getByName(element.bitmap) : null;
-					if(limb == null) continue;
-
-					// Not its "sourceSize": for the sprites of a texture atlas the library fills that with where they are on the image.
-					// The ones that are rotated on the image are drawn the right way up
-					var rotated:Bool = (limb.angle != flixel.graphics.frames.FlxFrame.FlxFrameAngle.ANGLE_0);
-					var limbWidth:Float = rotated ? limb.frame.height : limb.frame.width;
-					var limbHeight:Float = rotated ? limb.frame.width : limb.frame.height;
-					includeBox(bounds, elementMatrix, 0, 0, limbWidth, limbHeight);
-					continue;
-				}
-
-				if(element.symbol == null || element.symbol.name == null) continue;
-
-				var child:FlxSymbol = anim.symbolDictionary.get(element.symbol.name);
-				if(child == null) continue;
-
-				// the frame of the symbol that's shown on this frame of its parent
-				var length:Int = child.length;
-				var passed:Int = frame - keyFrame.index;
-				var childFrame:Int = 0;
-				if(element.symbol.type != MovieClip && element.symbol.type != Button)
-				{
-					childFrame = switch(element.symbol.loop)
-					{
-						case SingleFrame: element.symbol.firstFrame;
-						case PlayOnce: Std.int(Math.min(element.symbol.firstFrame + passed, length - 1));
-						default: (length > 0) ? (element.symbol.firstFrame + passed) % length : 0;
-					}
-				}
-				// flixel-animate's Timeline.getBounds transforms the child frame's combined box.
-				// Translation and axis-aligned scaling give the same result directly on its pieces.
-				if(elementMatrix.b == 0 && elementMatrix.c == 0)
-					addFrameBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth + 1);
-				else
-				{
-					var local = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
-					addFrameBounds(element.symbol.name, childFrame, new FlxMatrix(), local, depth + 1);
-					if(local[0] < local[2] && local[1] < local[3])
-						includeBox(bounds, elementMatrix, local[0], local[1], local[2], local[3]);
+					var keyFrames:Array<FlxKeyFrame> = @:privateAccess layer._keyframes;
+					if(keyFrames == null) continue;
+					for (keyFrame in keyFrames) for (element in keyFrame.getList()) other.nameForOthers(element);
 				}
 			}
 		}
+
+		for (name in other._lentSymbols)
+		{
+			if(anim.symbolDictionary.exists(name)) continue;
+			anim.symbolDictionary.set(name, other.anim.symbolDictionary.get(name));
+			_lentSymbols.push(name);
+		}
+		@:privateAccess
+		for (name in other._lentPictures)
+		{
+			if(frames.framesByName.exists(name)) continue;
+			frames.framesByName.set(name, other.frames.framesByName.get(name));
+			_lentPictures.push(name);
+		}
+	}
+
+	function nameForOthers(element:FlxElement):Void
+	{
+		if(element == null) return;
+		if(element.bitmap != null)
+		{
+			if(element.bitmap.startsWith(_lentAs)) return;
+			var name:String = _lentAs + element.bitmap;
+			@:privateAccess
+			if(!frames.framesByName.exists(name))
+			{
+				var picture = frames.framesByName.get(element.bitmap);
+				if(picture == null) return;
+				frames.framesByName.set(name, picture);
+				_lentPictures.push(name);
+			}
+			element.bitmap = name;
+		}
+		else if(element.symbol != null && element.symbol.name != null && anim.symbolDictionary.exists(_lentAs + element.symbol.name))
+			element.symbol.name = _lentAs + element.symbol.name;
+	}
+
+	/**
+	 * A script gave another timeline to one of the symbols: what was known of what's on them can be another now.
+	 */
+	public function symbolsChanged():Void
+	{
+		_singleImages = [];
+		_ownSymbols = true;
+	}
+
+	// (each symbol is destroyed by the atlas it's of, once)
+	function returnSymbols():Void
+	{
+		if(anim != null && anim.symbolDictionary != null)
+		{
+			for (name in _lentSymbols) anim.symbolDictionary.remove(name);
+			var swapped:Array<String> = [];
+			for (name => symbol in anim.symbolDictionary)
+			{
+				var timeline = (symbol != null) ? Std.downcast(symbol.timeline, funkin.graphics.ScriptTimeline) : null;
+				if(timeline != null && timeline.parent != null && timeline.parent != this) swapped.push(name);
+			}
+			for (name in swapped) anim.symbolDictionary.remove(name);
+		}
+		@:privateAccess
+		if(frames != null && frames.framesByName != null)
+			for (name in _lentPictures) frames.framesByName.remove(name);
+		_lentSymbols = [];
+		_lentPictures = [];
+		addedCollections = [];
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1443,14 +1573,10 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	static var _toFree:Array<FlxGraphic> = [];
 	static var _freeing:Bool = false;
 
-	@:access(openfl.display.BitmapData)
 	static function makePicture(width:Int, height:Int):BitmapData
 	{
-		var bitmap:BitmapData = new BitmapData(width, height, true, 0);
-		bitmap.getTexture(FlxG.stage.context3D);
-		bitmap.image = null;
-		bitmap.readable = false;
-		return bitmap;
+		var picture = backend.GpuBitmap.create(width, height);
+		return picture != null ? picture : new BitmapData(width, height, true, 0);
 	}
 
 	// One that's needed only until the filters being made are done, any atlas uses it again
@@ -2091,7 +2217,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 				var newHeight:Int = Std.int(Math.min(WHOLE_MAX_SIZE, Math.max(Math.ceil(tall * 1.25), (_wholeGraphic != null) ? _wholeGraphic.height : 0)));
 
 				_wholeGraphic = FlxDestroyUtil.destroy(_wholeGraphic);
-				_wholeGraphic = FlxGraphic.fromBitmapData(new BitmapData(newWidth, newHeight, true, 0), false, null, false);
+				_wholeGraphic = FlxGraphic.fromBitmapData(makePicture(newWidth, newHeight), false, null, false);
 				_wholeGraphic.persist = true;
 				_wholeGraphic.destroyOnNoUse = false;
 				wholeFrame = null;
@@ -2231,6 +2357,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 	override function destroy()
 	{
+		returnSymbols();
 		_maskedLayers = [];
 		_pictures = [];
 		_symbolCameras = FlxDestroyUtil.destroyArray(_symbolCameras);

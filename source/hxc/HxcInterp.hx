@@ -967,7 +967,7 @@ class HxcInterp extends FlowInterp
 	}
 
 	// (the names `get()` has something of its own for)
-	static final WATCHED_FIELDS:Map<String, Bool> = [for (name in ['state', 'subState', 'members', 'grpCapsules', 'freeplayData', 'newText',
+	static final WATCHED_FIELDS:Map<String, Bool> = [for (name in ['state', 'instance', 'subState', 'members', 'grpCapsules', 'freeplayData', 'newText',
 		'ranking', 'blurredRanking', 'favIcon', 'favIconBlurred', 'songText', 'weekText', 'bpmText', 'difficultyText', 'sparkle', 'data']) name => true];
 
 	override function get(o:Dynamic, f:String):Dynamic
@@ -983,6 +983,8 @@ class HxcInterp extends FlowInterp
 		if(WATCHED_FIELDS.exists(f)) switch(f)
 		{
 			case 'state' if(o == (flixel.FlxG:Dynamic)): return FlxG.state;
+			case 'instance' if(backend.VSliceScripts.playUnderResults != null && o == (funkin.play.PlayState:Dynamic)):
+				return backend.VSliceScripts.playUnderResults;
 			case 'subState' if(Std.isOfType(o, states.FreeplayStateVslice)):
 				return (cast o:states.FreeplayStateVslice).scriptSubState();
 			case 'members' if(Type.getClass(o) == flixel.group.FlxGroup.FlxTypedGroup):

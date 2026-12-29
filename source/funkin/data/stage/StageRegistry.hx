@@ -81,7 +81,8 @@ class StageRegistry
 	}
 
 	/**
-	 * What a stage's file has, as it's written (`props`, `directory`, `cameraZoom`, `characters`...). Null if there's no such stage.
+	 * What a stage's file has (`props`, `directory`, `cameraZoom`, `characters`...), with V-Slice's default values for what it doesn't
+	 * say. Null if there's no such stage.
 	 */
 	public function parseEntryData(id:String):Dynamic
 	{
@@ -91,7 +92,7 @@ class StageRegistry
 		try
 		{
 			#if sys
-			return haxe.Json.parse(sys.io.File.getContent(path));
+			return withDefaults(haxe.Json.parse(sys.io.File.getContent(path)));
 			#else
 			return null;
 			#end
@@ -104,7 +105,58 @@ class StageRegistry
 	}
 
 	public function parseEntryDataWithMigration(id:String, ?version:Dynamic):Dynamic return parseEntryData(id);
-	public function parseEntryDataRaw(contents:String, ?fileName:String):Dynamic return haxe.Json.parse(contents);
+	public function parseEntryDataRaw(contents:String, ?fileName:String):Dynamic return withDefaults(haxe.Json.parse(contents));
+
+	/**
+	 * V-Slice's reader gives scripts the default value of whatever the file leaves out (the ones of its `StageData`): a song's script
+	 * placed a character of its own by the girlfriend's "scroll" and "scale", which most stages don't write, and stopped there.
+	 */
+	static function withDefaults(data:Dynamic):Dynamic
+	{
+		if(data == null) return null;
+
+		fill(data, 'cameraZoom', 1.0);
+		fill(data, 'directory', 'shared');
+		if(data.characters != null) for (id in ['bf', 'dad', 'gf'])
+		{
+			var character:Dynamic = Reflect.field(data.characters, id);
+			if(character == null) continue;
+			// (its "cameraOffsets" have none on V-Slice either)
+			fill(character, 'zIndex', 0);
+			fill(character, 'position', [0, 0]);
+			fill(character, 'scale', 1);
+			fill(character, 'scroll', [1, 1]);
+			fill(character, 'alpha', 1.0);
+			fill(character, 'angle', 0.0);
+		}
+
+		if(Std.isOfType(data.props, Array)) for (prop in (data.props:Array<Dynamic>))
+		{
+			if(prop == null) continue;
+			fill(prop, 'zIndex', 0);
+			fill(prop, 'isPixel', false);
+			fill(prop, 'flipX', false);
+			fill(prop, 'flipY', false);
+			// (on V-Slice it's one of the two: `switch(prop.scale) { case Left(value): ... case Right(values): ... }`)
+			fill(prop, 'scale', 1.0);
+			var scale:Dynamic = prop.scale;
+			prop.scale = Std.isOfType(scale, Array) ? haxe.ds.Either.Right(scale) : haxe.ds.Either.Left(scale);
+			fill(prop, 'alpha', 1.0);
+			fill(prop, 'danceEvery', 0.0);
+			fill(prop, 'scroll', [1, 1]);
+			fill(prop, 'animations', []);
+			fill(prop, 'animType', 'sparrow');
+			fill(prop, 'angle', 0.0);
+			fill(prop, 'blend', '');
+			fill(prop, 'color', '#FFFFFF');
+		}
+		return data;
+	}
+
+	static inline function fill(data:Dynamic, field:String, value:Dynamic):Void
+	{
+		if(Reflect.field(data, field) == null) Reflect.setField(data, field, value);
+	}
 
 	public function fetchEntryVersion(id:String):String
 	{

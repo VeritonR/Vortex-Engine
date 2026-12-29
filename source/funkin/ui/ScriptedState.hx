@@ -127,8 +127,17 @@ class ScriptedState extends backend.MusicBeatState #if HSCRIPT_ALLOWED implement
 	public function __super_update(elapsed:Float):Void super.update(elapsed);
 	public function __super_draw():Void super.draw();
 	public function __super_destroy():Void super.destroy();
-	public function __super_stepHit():Void super.stepHit();
-	public function __super_beatHit():Void super.beatHit();
+	// (V-Slice's say if the screen goes on with the beat, not with something open over it: `if (!super.beatHit()) return false;`)
+	public function __super_stepHit():Bool
+	{
+		super.stepHit();
+		return subState == null || persistentUpdate;
+	}
+	public function __super_beatHit():Bool
+	{
+		super.beatHit();
+		return subState == null || persistentUpdate;
+	}
 	public function __super_openSubState(SubState:flixel.FlxSubState):Void super.openSubState(SubState);
 	public function __super_closeSubState():Void super.closeSubState();
 	public function __super_onFocus():Void super.onFocus();
@@ -249,8 +258,17 @@ class ScriptedSubState extends backend.MusicBeatSubstate #if HSCRIPT_ALLOWED imp
 	public function __super_draw():Void super.draw();
 	public function __super_destroy():Void super.destroy();
 	public function __super_close():Void super.close();
-	public function __super_stepHit():Void super.stepHit();
-	public function __super_beatHit():Void super.beatHit();
+	// (V-Slice's say if the screen goes on with the beat, not with something open over it: `if (!super.beatHit()) return false;`)
+	public function __super_stepHit():Bool
+	{
+		super.stepHit();
+		return subState == null || persistentUpdate;
+	}
+	public function __super_beatHit():Bool
+	{
+		super.beatHit();
+		return subState == null || persistentUpdate;
+	}
 	public function __super_openSubState(SubState:flixel.FlxSubState):Void super.openSubState(SubState);
 	public function __super_closeSubState():Void super.closeSubState();
 	public function __super_onFocus():Void super.onFocus();

@@ -3,12 +3,9 @@ package backend;
 import flixel.FlxCamera;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxFrame;
-import flixel.math.FlxRect;
-import flixel.math.FlxMatrix;
 import openfl.Lib;
 import openfl.display.BitmapData;
 import openfl.display.OpenGLRenderer;
-import openfl.display.Shape;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 
@@ -184,7 +181,9 @@ class CameraBlend
 		{
 			if(set != null) set.dispose();
 			// (a bit bigger than needed, not to make them again each time what's blended grows a little)
-			set = new BlendTextures(Std.int(Math.ceil(width / 128) * 128), Std.int(Math.ceil(height / 128) * 128));
+			// No need to round beyond the viewport, even for a full-screen blend.
+			set = new BlendTextures(Std.int(Math.min(Math.ceil(width / 128) * 128, Math.ceil(cameraWidth))),
+				Std.int(Math.min(Math.ceil(height / 128) * 128, Math.ceil(cameraHeight))));
 			if(set.background == null || set.source == null)
 			{
 				set.dispose();
@@ -198,9 +197,14 @@ class CameraBlend
 		// What the camera has so far, drawn again on a camera of its own (the camera's own drawing is left alone, it's done at the end of
 		// the frame like always, with the blend going over that area after it)
 		if(camera._headOfDrawStack == null && camera.bgColor.alpha == 0)
-			capture(camera, set.background, left, top, true);
+		{
+			// This slot can stay transparent across frames until a camera actually draws into it.
+			if(!set.emptyBackground) capture(camera, set.background, left, top, true);
+			set.emptyBackground = true;
+		}
 		else
 		{
+			set.emptyBackground = false;
 			var copy:FlxCamera = mirror(camera, copies);
 			copy.fill(camera.bgColor.to24Bit(), camera.useBgAlphaBlending, camera.bgColor.alphaFloat);
 			var item = camera._headOfDrawStack;
@@ -212,26 +216,30 @@ class CameraBlend
 			capture(copy, set.background, left, top);
 			copy.canvas.graphics.clear();
 		}
-		capture(layer, set.source, left, top);
+		capture(layer, set.source, left, top, false, true);
 		layer.clearDrawStack();
 		layer.canvas.graphics.clear();
 
-		var shader:shaders.ErrorHandledShader.ErrorHandledRuntimeShader = set.shader;
-		// (both: OpenFL gives the samplers after one with nothing set the wrong texture unit)
-		shader.setSampler2D('sourceSwag', set.source);
-		shader.setSampler2D('backgroundSwag', set.background);
-		shader.setInt('blendMode', mode);
+		if(set.mode != mode)
+		{
+			set.shader.setInt('blendMode', mode);
+			set.mode = mode;
+		}
 
 		var frame:FlxFrame = set.graphic.imageFrame.frame;
-		frame.frame = new FlxRect(0, 0, width, height);
-		frame.sourceSize.set(width, height);
+		if(frame.frame.width != width || frame.frame.height != height)
+		{
+			frame.frame = frame.frame.set(0, 0, width, height);
+			frame.sourceSize.set(width, height);
+		}
 
 		// from the texture's pixels to the camera's view: the window's scale and the zoom undone, from where the view starts
-		var matrix:FlxMatrix = new FlxMatrix();
+		var matrix = set.matrix;
+		matrix.identity();
 		matrix.scale(1 / (camera.scaleX * scaleX), 1 / (camera.scaleY * scaleY));
 		matrix.translate(0.5 * camera.width * (1 - camera.initialZoom / camera.scaleX) + left / (camera.scaleX * scaleX),
 			0.5 * camera.height * (1 - camera.initialZoom / camera.scaleY) + top / (camera.scaleY * scaleY));
-		camera.drawPixels(frame, null, matrix, null, null, camera.antialiasing, shader);
+		camera.drawPixels(frame, null, matrix, null, null, camera.antialiasing, set.shader);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -242,7 +250,8 @@ class CameraBlend
 
 	// Draws what was drawn on the camera so far (`render()` already done) on a texture, from that point of it in the window's pixels
 	@:allow(render3d.Sprite3D)
-	static function capture(camera:FlxCamera, target:BitmapData, left:Float, top:Float, empty:Bool = false):Void
+	@:access(openfl.display3D.Context3D)
+	static function capture(camera:FlxCamera, target:BitmapData, left:Float, top:Float, empty:Bool = false, updated:Bool = false):Void
 	{
 		if(_renderer == null)
 		{
@@ -252,37 +261,35 @@ class CameraBlend
 		}
 		var renderer:OpenGLRenderer = _renderer;
 
-		// (a new texture has nothing to draw on until something was drawn on it once)
-		if(target.__texture != null && target.__texture.__glFramebuffer == null)
+		// Bind once for both the clear and the draw. A first capture no longer needs a dummy draw to create the framebuffer.
+		var context = renderer.__context3D;
+		var previous = context.__state.renderToTexture;
+		var depth = context.__state.renderToTextureDepthStencil;
+		var samples = context.__state.renderToTextureAntiAlias;
+		var surface = context.__state.renderToTextureSurfaceSelector;
+		// Flixel draws flat graphics into these canvases. Keep stencil support for custom display lists.
+		var needsStencil = !empty && (camera.canvas.numChildren > 0 || camera.canvas.mask != null);
+		context.setRenderToTexture(target.getTexture(context), needsStencil);
+		context.clear(0, 0, 0, 0, 0, 0, openfl.display3D.Context3DClearMask.COLOR);
+		if(!empty)
 		{
+			// The blend layer was already updated to measure its bounds.
+			if(!updated) camera.flashSprite.__update(false, true);
+			renderer.__cleanup();
+			renderer.setShader(renderer.__defaultShader);
+			renderer.__allowSmoothing = camera.antialiasing;
+			renderer.__pixelRatio = Lib.current.stage.window.scale;
+			renderer.__worldAlpha = 1 / camera.flashSprite.__worldAlpha;
+			renderer.__worldTransform.copyFrom(camera.flashSprite.__renderTransform);
+			renderer.__worldTransform.invert();
+			renderer.__worldTransform.translate(camera._flashOffset.x - left, camera._flashOffset.y - top);
+			renderer.__worldColorTransform.__copyFrom(camera.flashSprite.__worldColorTransform);
+			renderer.__worldColorTransform.__invert();
 			renderer.__setRenderTarget(target);
-			target.__drawGL(new Shape(), renderer);
+			renderer.__render(camera.canvas);
 		}
-		target.__fillRect(target.rect, 0, true);
-		if(empty)
-		{
-			forgetState(renderer);
-			forgetState(Std.downcast(FlxG.stage.__renderer, OpenGLRenderer));
-			return;
-		}
-
-		camera.flashSprite.__update(false, true);
-
-		// the camera's middle is where its sprite is, half the camera away from its corner
-		var matrix:Matrix = new Matrix(1, 0, 0, 1, camera._flashOffset.x - left, camera._flashOffset.y - top);
-
-		renderer.__cleanup();
-		renderer.setShader(renderer.__defaultShader);
-		renderer.__allowSmoothing = camera.antialiasing;
-		renderer.__pixelRatio = Lib.current.stage.window.scale;
-		renderer.__worldAlpha = 1 / camera.flashSprite.__worldAlpha;
-		renderer.__worldTransform.copyFrom(camera.flashSprite.__renderTransform);
-		renderer.__worldTransform.invert();
-		renderer.__worldTransform.concat(matrix);
-		renderer.__worldColorTransform.__copyFrom(camera.flashSprite.__worldColorTransform);
-		renderer.__worldColorTransform.__invert();
-		renderer.__setRenderTarget(target);
-		target.__drawGL(camera.canvas, renderer);
+		if(previous != null) context.setRenderToTexture(previous, depth, samples, surface);
+		else context.setRenderToBackBuffer();
 
 		// each renderer remembers what it last set on the graphics context and skips setting it again (see `PsychFlxAnimate.renderFilter()`)
 		forgetState(renderer);
@@ -336,39 +343,27 @@ private class BlendTextures
 	public var background:BitmapData;
 	public var source:BitmapData;
 	public var graphic:FlxGraphic;
+	public var emptyBackground:Bool = false;
+	public var mode:Int = -1;
+	public final matrix = new flixel.math.FlxMatrix();
 	public var shader:shaders.ErrorHandledShader.ErrorHandledRuntimeShader;
 
 	public function new(width:Int, height:Int)
 	{
 		this.width = width;
 		this.height = height;
-		background = make(width, height);
-		source = make(width, height);
+		background = GpuBitmap.create(width, height);
+		if(background == null) return;
+		source = GpuBitmap.create(width, height);
 		if(source == null) return;
 
 		graphic = FlxGraphic.fromBitmapData(source, false, null, false);
 		graphic.persist = true;
 		graphic.destroyOnNoUse = false;
 		shader = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader('customBlend', CameraBlend.shaderCode());
-	}
-
-	@:access(openfl.display.BitmapData)
-	@:access(openfl.display3D.textures.TextureBase)
-	static function make(width:Int, height:Int):BitmapData
-	{
-		var context = FlxG.stage.context3D;
-		if(context == null) return null;
-		// BitmapData.fromTexture allocates a full CPU image and immediately discards it.
-		var texture = context.createRectangleTexture(width, height, BGRA, true);
-		if(texture == null) return null;
-		var target = new BitmapData(0, 0, true, 0);
-		target.__resize(width, height);
-		target.__isValid = true;
-		target.readable = false;
-		target.image = null;
-		target.__texture = texture;
-		target.__textureContext = texture.__textureContext;
-		return target;
+		// OpenFL needs both samplers bound. Each belongs to this slot for its entire lifetime.
+		shader.setSampler2D('sourceSwag', source);
+		shader.setSampler2D('backgroundSwag', background);
 	}
 
 	@:access(openfl.display.BitmapData)

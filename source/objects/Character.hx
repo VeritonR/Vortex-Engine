@@ -1410,6 +1410,14 @@ class Character extends FlxSprite
 				else
 					playAnim('danceLeft' + idleSuffix, force);
 			}
+			else if(isVSlice && hasAnimation('danceLeft' + idleSuffix))
+			{
+				// (V-Slice's rule: "danceLeft" alone is enough to dance with it, every other time. One with no "idle" either stayed on the
+				// pose of its last note)
+				danced = !danced;
+				if(!danced && hasAnimation('idle' + idleSuffix)) playAnim('idle' + idleSuffix, force);
+				else if(danced || !getAnimationName().startsWith('dance')) playAnim('danceLeft' + idleSuffix, force);
+			}
 			else if(hasAnimation('idle' + idleSuffix))
 				playAnim('idle' + idleSuffix, force);
 		}

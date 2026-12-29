@@ -62,12 +62,7 @@ class Perspective3D
 		return right > 0 && left < camera.width && bottom > 0 && top < camera.height;
 	}
 
-	/**
-	 * Makes the next triangles of that camera start a batch of their own. Flixel 5.6.1 puts calls of the same texture together, and
-	 * on each one gives the colors and the alpha again for every triangle the batch already has (`numTriangles` there is the batch's,
-	 * not the call's): from the second call on every triangle got another one's color (a model's trunk in its leaves' green, notes
-	 * turned in 3D with the alpha of another). A batch with only one call is right.
-	 */
+	/** Explicit batch boundary for scripts. Flixel 6.1.2 already appends colors and alpha only for the new indices. */
 	public static function freshBatch(camera:FlxCamera, graphic:flixel.graphics.FlxGraphic, smoothing:Bool, blend:openfl.display.BlendMode,
 		transform:openfl.geom.ColorTransform, shader:flixel.system.FlxAssets.FlxShader):Void
 	{
@@ -152,10 +147,9 @@ class Perspective3D
 			}
 			if(behind) continue; //(it went behind the eye: nothing to see)
 			if(!onCamera(vertices, camera)) continue; //(off the camera: see onCamera())
-			freshBatch(camera, sprite.graphic, sprite.antialiasing, sprite.blend, sprite.colorTransform, sprite.shader);
 
 			sprite._point.set(0, 0);
-camera.drawTriangles(sprite.graphic, vertices, indices, uvs, colors, sprite._point, sprite.blend, false, sprite.antialiasing, sprite.colorTransform, sprite.shader);
+			camera.drawTriangles(sprite.graphic, vertices, indices, uvs, colors, sprite._point, sprite.blend, false, sprite.antialiasing, sprite.colorTransform, sprite.shader);
 		}
 		return true;
 	}

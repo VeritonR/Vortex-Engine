@@ -892,7 +892,9 @@ class Note extends FlxSprite
 				swagRect.width = width / scale.x;
 				swagRect.height = (height / scale.y) - swagRect.y;
 			}
-			clipRect = swagRect;
+			// Flixel also checks the clip in draw(). Keep the immediate update for projected notes and scripts.
+			@:privateAccess if (swagRect != clipRect || !swagRect.equals(_lastClipRect))
+				clipRect = swagRect;
 		}
 	}
 
@@ -902,7 +904,12 @@ class Note extends FlxSprite
 		clipRect = rect;
 
 		if (frames != null)
+		{
 			frame = frames.frames[animation.frameIndex];
+			// Snapshot the applied values. In-place script edits after this still trigger Flixel's check.
+			@:privateAccess if (rect == null) _lastClipRect.set(Math.NaN);
+			else _lastClipRect.set(rect.x, rect.y, rect.width, rect.height);
+		}
 
 		return rect;
 	}

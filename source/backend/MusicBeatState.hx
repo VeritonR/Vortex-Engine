@@ -322,7 +322,15 @@ class MusicBeatState extends FlxState
 		return true;
 	}
 
+	override function startOutro(onOutroComplete:()->Void):Void
+	{
+		// (`FlxG.switchState()` comes through here)
+		#if HSCRIPT_ALLOWED if(backend.VSliceScripts.holdsScreen()) return; #end
+		super.startOutro(onOutroComplete);
+	}
+
 	public static function switchState(nextState:FlxState = null) {
+		#if HSCRIPT_ALLOWED if(backend.VSliceScripts.holdsScreen()) return; #end
 		if(nextState == null) nextState = FlxG.state;
 		if(!startSwitch())
 		{

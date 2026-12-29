@@ -736,6 +736,50 @@ class AtlasPlayer
 	}
 
 	/**
+	 * The atlas' whole timeline (flixel-animate's), for scripts to add as an animation: `anim.addByTimeline('name', anim.getDefaultTimeline())`.
+	 */
+	public function getDefaultTimeline():funkin.graphics.ScriptTimeline
+	{
+		if(!sprite.loaded || sprite.anim.symbolDictionary == null) return null;
+		var main:flxanimate.animate.FlxSymbol = sprite.anim.symbolDictionary.get(sprite.mainName);
+		return (main != null) ? new funkin.graphics.ScriptTimeline.ScriptSymbol(sprite, main).timeline : null;
+	}
+
+	/**
+	 * Adds a timeline as an animation: a symbol's, the whole one, or one a script made.
+	 */
+	public function addByTimeline(animName:String, timeline:funkin.graphics.ScriptTimeline, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false,
+		flipY:Bool = false):Void
+	{
+		var symbol:String = symbolOf(timeline);
+		if(symbol != null) addBySymbol(animName, symbol, frameRate, looped, flipX, flipY);
+	}
+
+	public function addByTimelineIndices(animName:String, timeline:funkin.graphics.ScriptTimeline, indices:Array<Int>, frameRate:Float = 0,
+		looped:Bool = true, flipX:Bool = false, flipY:Bool = false):Void
+	{
+		var symbol:String = symbolOf(timeline);
+		if(symbol != null) addBySymbolIndices(animName, symbol, indices, frameRate, looped, flipX, flipY);
+	}
+
+	// The name of the symbol with a timeline. One that's of no symbol of the atlas gets a symbol of its own
+	function symbolOf(timeline:funkin.graphics.ScriptTimeline):String
+	{
+		if(timeline == null || !sprite.loaded || sprite.anim.symbolDictionary == null) return null;
+
+		if(timeline.parent != null && timeline.parent != sprite) sprite.borrowSymbols(timeline.parent);
+		var layers = timeline.getList(); //(what scripts get is a view of the symbol's own timeline, with the same layers)
+		for (name => symbol in sprite.anim.symbolDictionary)
+			if(symbol != null && symbol.timeline != null && symbol.timeline.getList() == layers) return name;
+
+		var name:String = 'vortex timeline ' + (++timelinesMade);
+		@:privateAccess
+		sprite.anim.symbolDictionary.set(name, new flxanimate.animate.FlxSymbol(name, timeline));
+		return name;
+	}
+	static var timelinesMade:Int = 0;
+
+	/**
 	 * Adds a frame label of the main timeline as an animation with another name.
 	 */
 	public function addByFrameLabel(animName:String, label:String, frameRate:Float = 0, looped:Bool = true, flipX:Bool = false, flipY:Bool = false):Void

@@ -87,6 +87,38 @@ class FreeplayAlbumRoll extends FlxSpriteGroup
 		buildAlbumTitle(albumData.titleAsset, albumData.titleOffsets);
 	}
 
+	var albumOfScripts:Dynamic = null;
+	var albumOfScriptsId:String = null;
+
+	/**
+	 * The album being shown, with the functions V-Slice's `Album` has: what `albumRoll.albumData` is for its scripts.
+	 */
+	public function scriptAlbum():Dynamic
+	{
+		var album:FreeplayAlbum = albumData;
+		if(album == null) return null;
+		if(albumOfScripts != null && albumOfScriptsId == album.id && albumOfScripts.shown == album) return albumOfScripts;
+
+		var data:Dynamic = (album.data != null) ? album.data : {};
+		var titleAnimations:Array<Dynamic> = Std.isOfType(data.albumTitleAnimations, Array) ? data.albumTitleAnimations : [];
+		albumOfScriptsId = album.id;
+		return albumOfScripts = {
+			shown: album,
+			id: album.id,
+			_data: data,
+			getAlbumName: function():String return (data.name != null) ? data.name : 'Unknown',
+			getAlbumArtists: function():Array<String> return (data.artists != null) ? data.artists : ['None'],
+			getAlbumArtAssetKey: function():String return album.artAsset,
+			getAlbumArtGraphic: function():Dynamic return Paths.image(album.artAsset),
+			getAlbumTitleAssetKey: function():String return album.titleAsset,
+			getAlbumTitleOffsets: function():Array<Float> return album.titleOffsets,
+			hasAlbumTitleAnimations: function():Bool return titleAnimations.length > 0,
+			getAlbumTitleAnimations: function():Array<Dynamic> return titleAnimations,
+			getAlbumOSTName: function():String return album.ostName,
+			getDiscordRPCImage: function():String return data.discordRPCImage
+		};
+	}
+
 	var titleWaiting:Bool = false; //(the title of the album is shown with its picture, when it's there)
 	var titleMod:String = null; //(and found on the mod of the album)
 

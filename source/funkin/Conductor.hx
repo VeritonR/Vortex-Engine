@@ -50,6 +50,10 @@ class Conductor
 	var isSong(get, never):Bool;
 	inline function get_isSong():Bool return this == instance;
 
+	/** No song is being played: `instance` goes by the music of the menus. */
+	public static var onMenu(get, never):Bool;
+	static inline function get_onMenu():Bool return states.PlayState.instance == null && funkin.play.PlayState.instance == null;
+
 	public function new() {}
 
 	// ------------------------------------------------------------------------------------------
@@ -90,11 +94,19 @@ class Conductor
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * A single tempo for everything, null to go back to the ones `mapTimeChanges()` gave. The song's own tempo isn't changed from here.
+	 * A single tempo for everything, null to go back to the ones `mapTimeChanges()` gave. The song's own tempo isn't changed from here,
+	 * on a menu it's the one of its music.
 	 */
 	public function forceBPM(?bpm:Float):Void
 	{
-		if(isSong) return;
+		if(isSong)
+		{
+			if(!onMenu || bpm == null || bpm <= 0) return;
+			ownChanges = [];
+			backend.Conductor.bpmChangeMap = [];
+			backend.Conductor.bpm = bpm;
+			return;
+		}
 		forcedBpm = (bpm != null && bpm > 0) ? bpm : null;
 	}
 
@@ -133,6 +145,20 @@ class Conductor
 			previous = {change: change, measure: measure, beatMs: 60000 / change.bpm * 4 / change.timeSignatureDen};
 			ownChanges.push(previous);
 		}
+		if(isSong && onMenu && ownChanges.length > 0) giveToMenus();
+	}
+
+	// The engine's menus (and the screens scripts make, which are one of them) count their steps with the engine's own clock
+	function giveToMenus():Void
+	{
+		backend.Conductor.bpm = 60000 / ownChanges[0].beatMs;
+		backend.Conductor.bpmChangeMap = [];
+		if(ownChanges.length > 1)
+			for (point in ownChanges)
+				backend.Conductor.bpmChangeMap.push({stepTime: Math.round(point.change.beatTime * 4), songTime: point.change.timeStamp,
+					bpm: 60000 / point.beatMs, stepCrochet: point.beatMs / 4});
+		// (a single tempo in 4/4 is all in there: kept here too, it'd go on being this one after a menu puts another)
+		else if(ownChanges[0].change.timeSignatureNum == 4 && ownChanges[0].change.timeSignatureDen == 4) ownChanges = [];
 	}
 
 	function tempoAt(ms:Float):TempoPoint
@@ -176,7 +202,7 @@ class Conductor
 
 	/**
 	 * Tells a Conductor made by a script where its music is at, in milliseconds (the game's music when given nothing).
-	 * The song's own is kept up to date by the engine.
+	 * The song's own is kept up to date by the engine. On a menu a screen made by a script updates it on each frame, like V-Slice's.
 	 */
 	public function update(?songPos:Float, applyOffsets:Bool = true, forceDispatch:Bool = false):Void
 	{
@@ -191,11 +217,12 @@ class Conductor
 				backend.Conductor.songPosition = time;
 				if(!@:privateAccess game.startedCountdown) game.scriptSongPosition = time;
 			}
-			return;
+			if(!onMenu) return;
 		}
 
 		if(songPos == null) songPos = (FlxG.sound.music != null) ? FlxG.sound.music.time : 0;
-		ownPosition = songPos + (applyOffsets ? combinedOffset : 0);
+		if(isSong) backend.Conductor.songPosition = songPos; //(the state's steps and beats come from it, see backend.MusicBeatState)
+		else ownPosition = songPos + (applyOffsets ? combinedOffset : 0);
 
 		var step:Int = currentStep;
 		var beat:Int = Math.floor(step / 4);
@@ -208,9 +235,9 @@ class Conductor
 		lastBeat = beat;
 		lastMeasure = measure;
 
-		if(stepChanged || forceDispatch) onStepHit.dispatch();
-		if(beatChanged || forceDispatch) onBeatHit.dispatch();
-		if(measureChanged || forceDispatch) onMeasureHit.dispatch();
+		if(stepChanged || forceDispatch) isSong ? dispatchSongStep() : onStepHit.dispatch();
+		if(beatChanged || forceDispatch) isSong ? dispatchSongBeat() : onBeatHit.dispatch();
+		if(measureChanged || forceDispatch) isSong ? dispatchSongMeasure() : onMeasureHit.dispatch();
 	}
 
 	// ------------------------------------------------------------------------------------------

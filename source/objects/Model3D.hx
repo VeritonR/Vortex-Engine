@@ -287,7 +287,7 @@ class Model3D extends FlxSprite
 		order.sort(function(first:Int, second:Int):Int return depths[first] < depths[second] ? 1 : (depths[first] > depths[second] ? -1 : 0));
 
 		// The triangles go to flixel in runs of the same color (each run is one call, with one color for all of it), from the
-		// farthest to the closest. (A color per call: see Perspective3D.freshBatch() for why each call is a batch of its own)
+		// farthest to the closest. Flixel can batch consecutive runs without changing their order.
 		var base:ColorTransform = colorTransform;
 		_point.set(0, 0);
 		runLength = 0;
@@ -357,7 +357,6 @@ class Model3D extends FlxSprite
 		runUVs.length = runLength * 6;
 		runIndices.length = runLength * 3;
 		runColors.length = runLength * 3;
-		backend.Perspective3D.freshBatch(camera, graphic, antialiasing, blend, shadeTransform, shader);
 		camera.drawTriangles(graphic, runPoints, runIndices, runUVs, runColors, _point, blend, true, antialiasing, shadeTransform, shader);
 		runLength = 0;
 	}

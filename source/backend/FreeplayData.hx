@@ -21,6 +21,7 @@ typedef FreeplayAlbum =
 	var titleAsset:String;
 	var titleOffsets:Array<Float>;
 	var ostName:String; //null to use the default one
+	@:optional var data:Dynamic; //(all that its file has, null without one)
 }
 
 typedef ChartInfo =
@@ -176,7 +177,8 @@ class FreeplayData
 			artAsset: asset(data.albumArtAsset, 'freeplay/albumRoll/volume1', 'ui/freeplay/albums'),
 			titleAsset: asset(data.albumTitleAsset, 'freeplay/albumRoll/volume1-text', 'ui/freeplay/albums'),
 			titleOffsets: [VSliceConvert.num(offsets[0], 0), VSliceConvert.num(offsets[1], 0)],
-			ostName: VSliceConvert.str(data.albumOSTName, null)
+			ostName: VSliceConvert.str(data.albumOSTName, null),
+			data: data
 		};
 	}
 

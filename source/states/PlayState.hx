@@ -1725,8 +1725,11 @@ public var cameraSpeed:Float = 1;
 			#end
 
 			var anim:String = 'idle' + suffix;
-			if(sprite.animation.exists('danceLeft' + suffix) && sprite.animation.exists('danceRight' + suffix))
-				anim = ((Math.floor(beat / bopper.every) % 2 == 0) ? 'danceLeft' : 'danceRight') + suffix;
+			if(sprite.animation.exists('danceLeft' + suffix))
+			{
+				if(Math.floor(beat / bopper.every) % 2 == 0) anim = 'danceLeft' + suffix;
+				else if(sprite.animation.exists('danceRight' + suffix)) anim = 'danceRight' + suffix;
+			}
 
 			if(sprite.animation.exists(anim)) sprite.playAnim(anim, true);
 		}
@@ -4012,18 +4015,22 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 	}
 
+	// Only publish a copy when the list changes. Mods can edit the HUD or a secondary camera's filters in place.
+	final pendingSusFilters:Array<openfl.filters.BitmapFilter> = [];
+
 	function setSusWiggleFilter(enable:Bool)
 	{
 		susWiggleFilterOn = enable;
 		if (camSus == null) return;
 
 		// the HUD's own (shaders scripts put on it) go on the long notes too, they're part of it. Not while the long notes aren't on it
-		var filters:Array<openfl.filters.BitmapFilter> = [];
+		var filters = pendingSusFilters;
+		filters.resize(0);
 		if (enable) filters.push(susWiggleFilter);
-		if (enable && camHUD != null && camHUD.filters != null)
+		if (enable && camHUD != null && camHUD.filtersEnabled && camHUD.filters != null)
 			for (filter in camHUD.filters)
 				if (filter != null) filters.push(filter);
-		if (!sameFilters(camSus.filters, filters)) camSus.filters = filters;
+		if (!sameFilters(camSus.filters, filters)) camSus.filters = filters.copy();
 	}
 
 	static function sameFilters(a:Array<openfl.filters.BitmapFilter>, b:Array<openfl.filters.BitmapFilter>):Bool
@@ -4052,15 +4059,19 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		FlxG.cameras.add(camOverlay, false);
 	}
 
+	final noteCameraOrder:Array<FlxCamera> = [];
+
 	function keepNoteCamerasUnderHud():Void
-{
+	{
 		var list:Array<FlxCamera> = FlxG.cameras.list;
 		var hud:Int = list.indexOf(camHUD);
 		if (hud < 0) return;
 
-		var ours:Array<FlxCamera> = [];
-		for (camera in [camLanes, camHUDUnder, camSus])
-			if (camera != null && camera.flashSprite != null) ours.push(camera);
+		var ours = noteCameraOrder;
+		ours.resize(0);
+		if (camLanes != null && camLanes.flashSprite != null) ours.push(camLanes);
+		if (camHUDUnder != null && camHUDUnder.flashSprite != null) ours.push(camHUDUnder);
+		if (camSus != null && camSus.flashSprite != null) ours.push(camSus);
 		if (ours.length < 1) return;
 
 		var placed:Bool = hud >= ours.length;
@@ -4145,8 +4156,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		camera.flashSprite.scaleX = camHUD.flashSprite.scaleX;
 		camera.flashSprite.scaleY = camHUD.flashSprite.scaleY;
 		// (the HUD's shaders, on the part of it under the long notes only while there's one: they'd be done twice for nothing)
-		var wanted:Array<openfl.filters.BitmapFilter> = (camera == camHUDUnder && !susCameraInUse) ? [] : ((camHUD.filters != null) ? camHUD.filters.copy() : []);
-		if (camera != camSus && !sameFilters(camera.filters, wanted)) camera.filters = wanted;
+		if (camera != camSus)
+		{
+			var wanted = camHUD.filtersEnabled && (camera != camHUDUnder || susCameraInUse) ? camHUD.filters : null;
+			if (!sameFilters(camera.filters, wanted)) camera.filters = wanted == null ? [] : wanted.copy();
+		}
 	}
 
 	function updateBreakTimer(elapsed:Float)
@@ -6206,6 +6220,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var player:Character = boyfriend;
 		canResync = false;
 
+		#if HSCRIPT_ALLOWED
+		backend.VSliceScripts.rememberPlay(this, Paths.formatToSongPath(Song.loadedSongName), Paths.formatToSongPath(Difficulty.getString(null, false)),
+			(songData != null && songData.variation != null) ? songData.variation : 'default');
+		#end
 		MusicBeatState.switchState(new funkin.play.ResultState({
 			storyMode: isStoryMode,
 			title: title,

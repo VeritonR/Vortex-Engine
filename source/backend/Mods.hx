@@ -265,6 +265,19 @@ class Mods
 		return '';
 	}
 
+	/**
+	 * If the player said whose menus they want, instead of leaving them to the first mod of the list.
+	 */
+	public static function menusChosen():Bool
+	{
+		#if MODS_ALLOWED
+		var chosen:String = (ClientPrefs.data != null) ? ClientPrefs.data.menusFrom : FIRST_MOD;
+		return chosen == NO_MOD || (chosen != null && chosen != FIRST_MOD && Mods.parseList().enabled.contains(chosen));
+		#else
+		return false;
+		#end
+	}
+
 	// What a mod can change on the menus by being the one they're of
 	static final MENU_FILES:Array<String> = ['states', 'images/mainmenu', 'images/menuBG.png', 'images/menuDesat.png', 'images/logoBumpin.png',
 		'images/gfDanceTitle.png', 'images/gfDanceTitle.json', 'music/freakyMenu.ogg'];
@@ -287,9 +300,9 @@ class Mods
 				choices.push(mod);
 				break;
 			}
-			// (a V-Slice mod with a Freeplay of its own)
+			// (a V-Slice mod with a title screen, a main menu or a Freeplay of its own)
 			#if HSCRIPT_ALLOWED
-			if(!choices.contains(mod) && PolymodCompat.isPolymod(mod) && VSliceScripts.hasOwnFreeplay(mod)) choices.push(mod);
+			if(!choices.contains(mod) && PolymodCompat.isPolymod(mod) && VSliceScripts.hasOwnMenus(mod)) choices.push(mod);
 			#end
 		}
 		// (turned off for now: still what was chosen)

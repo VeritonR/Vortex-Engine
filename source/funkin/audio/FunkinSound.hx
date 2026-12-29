@@ -227,12 +227,31 @@ class FunkinSound extends FlxSound
 		// (`pathsFunction: INST`, a song's instrumental with a `suffix`: Freeplay's previews on V-Slice)
 		var ofSong:Bool = params != null && Std.string(params.pathsFunction) == 'INST';
 		var sound:Sound = ofSong ? funkin.Paths.inst(key, params.suffix) : backend.MenuMusic.get(key); //(the "Menu Music" option)
+		var picked:Bool = !ofSong && sound != null;
+		// (V-Slice's musics have a folder of their own: "honkers" is "music/honkers/honkers.ogg")
+		if(sound == null && !ofSong) sound = funkin.Paths.music(key + '/' + key.substr(key.lastIndexOf('/') + 1));
 		if(sound == null && !ofSong) sound = resolve(key, true);
 		if(sound == null) return false;
 
+		// (the one that's playing already goes on, unless it's asked to start again: scripts ask for theirs every time a menu opens)
+		var current:FlxSound = FlxG.sound.music;
+		if(!ofSong && current != null && current.playing && @:privateAccess current._sound == sound && (params == null || params.restartTrack != true))
+			return false;
+
+		// Its tempo is the one of the menu it's played on, for the beats of the screens and modules of the mods. (A song has its own)
+		var data:Dynamic = null;
+		if(!ofSong && !picked && funkin.Conductor.onMenu && (params == null || params.mapTimeChanges != false))
+		{
+			data = musicMetadata(new funkin.assets.Paths.MusicAssetPathBuilder(key));
+			if(data == null) data = musicMetadata(new funkin.assets.Paths.MusicAssetPathBuilder(key, '', false));
+			if(data != null && Std.isOfType(data.timeChanges, Array)) funkin.Conductor.instance.mapTimeChanges(data.timeChanges);
+			else if(key == 'freakyMenu') funkin.Conductor.instance.forceBPM(states.TitleState.menuMusicBPM);
+		}
+
 		var volume:Float = (params != null && params.startingVolume != null) ? params.startingVolume : 1;
-		var looped:Bool = (params == null || params.loop != false);
+		var looped:Bool = (params != null && params.loop != null) ? params.loop : (data == null || data.looped != false);
 		FlxG.sound.playMusic(sound, volume, looped);
+		if(params != null && params.onComplete != null) FlxG.sound.music.onComplete = params.onComplete;
 
 		// (from a part of it, from 0 to 1)
 		var part:Dynamic = (params != null) ? params.partialParams : null;

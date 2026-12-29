@@ -2,12 +2,13 @@ package funkin.util;
 
 /**
  * V-Slice's `ReflectUtil`: what its scripts use in place of `Reflect` and `Type`, with the same functions and a few more.
+ * Scripts also ask for a field with a name that is null (something a song doesn't have): there is none, where the C++ side would close the game.
  */
 class ReflectUtil
 {
 	public static function callMethod(obj:Dynamic, name:String, args:Array<Dynamic>):Dynamic
 	{
-		return Reflect.callMethod(obj, Reflect.field(obj, name), (args != null) ? args : []);
+		return Reflect.callMethod(obj, field(obj, name), (args != null) ? args : []);
 	}
 
 	public static function compare(valueA:Dynamic, valueB:Dynamic):Int return Reflect.compare(valueA, valueB);
@@ -17,29 +18,29 @@ class ReflectUtil
 	public static function copy(obj:Dynamic):Dynamic return Reflect.copy(obj);
 	public static function copyAnonymousFieldsOf(obj:Dynamic):Dynamic return Reflect.copy(obj);
 
-	public static function delete(obj:Dynamic, name:String):Bool return Reflect.deleteField(obj, name);
-	public static function deleteAnonymousField(obj:Dynamic, name:String):Bool return Reflect.deleteField(obj, name);
+	public static function delete(obj:Dynamic, name:String):Bool return name != null && Reflect.deleteField(obj, name);
+	public static function deleteAnonymousField(obj:Dynamic, name:String):Bool return name != null && Reflect.deleteField(obj, name);
 
-	public static function field(obj:Dynamic, name:String):Dynamic return Reflect.field(obj, name);
-	public static function getField(obj:Dynamic, name:String):Dynamic return Reflect.field(obj, name);
-	public static function getAnonymousField(obj:Dynamic, name:String):Dynamic return Reflect.field(obj, name);
+	public static function field(obj:Dynamic, name:String):Dynamic return (name != null) ? Reflect.field(obj, name) : null;
+	public static function getField(obj:Dynamic, name:String):Dynamic return (name != null) ? Reflect.field(obj, name) : null;
+	public static function getAnonymousField(obj:Dynamic, name:String):Dynamic return (name != null) ? Reflect.field(obj, name) : null;
 
 	public static function fields(obj:Dynamic):Array<String> return Reflect.fields(obj);
 	public static function getFieldsOf(obj:Dynamic):Array<String> return Reflect.fields(obj);
 	public static function getAnonymousFieldsOf(obj:Dynamic):Array<String> return Reflect.fields(obj);
 
-	public static function getProperty(obj:Dynamic, name:String):Dynamic return Reflect.getProperty(obj, name);
+	public static function getProperty(obj:Dynamic, name:String):Dynamic return (name != null) ? Reflect.getProperty(obj, name) : null;
 
-	public static function hasField(obj:Dynamic, name:String):Bool return Reflect.hasField(obj, name);
-	public static function hasAnonymousField(obj:Dynamic, name:String):Bool return Reflect.hasField(obj, name);
+	public static function hasField(obj:Dynamic, name:String):Bool return name != null && Reflect.hasField(obj, name);
+	public static function hasAnonymousField(obj:Dynamic, name:String):Bool return name != null && Reflect.hasField(obj, name);
 
 	public static function isEnumValue(value:Dynamic):Bool return Reflect.isEnumValue(value);
 	public static function isFunction(value:Dynamic):Bool return Reflect.isFunction(value);
 	public static function isObject(value:Dynamic):Bool return Reflect.isObject(value);
 
-	public static function setField(obj:Dynamic, name:String, value:Dynamic):Void Reflect.setField(obj, name, value);
-	public static function setAnonymousField(obj:Dynamic, name:String, value:Dynamic):Void Reflect.setField(obj, name, value);
-	public static function setProperty(obj:Dynamic, name:String, value:Dynamic):Void Reflect.setProperty(obj, name, value);
+	public static function setField(obj:Dynamic, name:String, value:Dynamic):Void if(name != null) Reflect.setField(obj, name, value);
+	public static function setAnonymousField(obj:Dynamic, name:String, value:Dynamic):Void if(name != null) Reflect.setField(obj, name, value);
+	public static function setProperty(obj:Dynamic, name:String, value:Dynamic):Void if(name != null) Reflect.setProperty(obj, name, value);
 
 	public static function createEmptyInstance(cls:Class<Dynamic>):Dynamic return Type.createEmptyInstance(cls);
 	public static function createInstance(cls:Class<Dynamic>, args:Array<Dynamic>):Dynamic return Type.createInstance(cls, (args != null) ? args : []);

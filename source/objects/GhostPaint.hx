@@ -68,7 +68,9 @@ class GhostPaint
 			var newWidth:Int = Std.int(Math.max(Math.ceil(wide * 1.25), (graphic != null) ? graphic.width : 0));
 			var newHeight:Int = Std.int(Math.max(Math.ceil(tall * 1.25), (graphic != null) ? graphic.height : 0));
 			graphic = FlxDestroyUtil.destroy(graphic);
-			graphic = FlxGraphic.fromBitmapData(new BitmapData(newWidth, newHeight, true, 0), false, null, false);
+			var target = backend.GpuBitmap.create(newWidth, newHeight);
+			if(target == null) return null;
+			graphic = FlxGraphic.fromBitmapData(target, false, null, false);
 			graphic.persist = true;
 			graphic.destroyOnNoUse = false;
 			frame = null;

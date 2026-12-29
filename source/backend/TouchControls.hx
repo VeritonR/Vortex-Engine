@@ -4,6 +4,10 @@ import flixel.FlxCamera;
 import flixel.math.FlxPoint;
 import openfl.display.BitmapData;
 import openfl.display.Shape;
+import openfl.display.Tile;
+import openfl.display.Tilemap;
+import openfl.display.Tileset;
+import openfl.geom.Matrix;
 
 /**
  * Something on the screen that turns touches into keys of the game's controls.
@@ -568,7 +572,9 @@ class TouchNotes implements TouchArea
 	var holder:openfl.display.Sprite = new openfl.display.Sprite();
 	var lanes:Array<openfl.display.Bitmap> = []; //the hitbox's lanes or the buttons, one per arrow
 	var lanePressed:Array<Bool> = [];
-	var laneEdges:Array<Array<openfl.display.Bitmap>> = []; //Hitbox: the frame of each lane (left, right, top, bottom), always shown
+	static inline var EDGE_LENGTH:Int = 16;
+	var edgeMap:Tilemap;
+	var laneEdges:Array<Array<Tile>> = []; //Hitbox: the frame of each lane (left, right, top, bottom), always shown
 	var place:openfl.geom.Rectangle = new openfl.geom.Rectangle();
 	var pauseButton:openfl.display.Bitmap;
 	var pausePressed:Bool = false;
@@ -626,17 +632,7 @@ class TouchNotes implements TouchArea
 			lanePressed.push(false);
 		}
 		// (Hitbox: each lane's frame in its arrow's color, so where the lanes are can be seen; the lane lights up when touched)
-		if(mode == 'Hitbox')
-			for (i in 0...actions.length)
-			{
-				var edges:Array<openfl.display.Bitmap> = [for (side in 0...4) new openfl.display.Bitmap(edgeGraphic(ExtraKeys.rgbOf(i)[0], side), AUTO, true)];
-				for (edge in edges)
-				{
-					edge.alpha = 0;
-					holder.addChild(edge);
-				}
-				laneEdges.push(edges);
-			}
+		if(mode == 'Hitbox' && lanes.length > 0) createEdges();
 
 		pauseButton = new openfl.display.Bitmap(pauseGraphic(), AUTO, true);
 		holder.addChild(pauseButton);
@@ -701,6 +697,11 @@ class TouchNotes implements TouchArea
 		var count:Int = lanes.length;
 		var resized = width != layoutWidth || height != layoutHeight || scale != layoutScale;
 		var updateLanes = resized;
+		if(resized && edgeMap != null)
+		{
+			edgeMap.width = width;
+			edgeMap.height = height;
+		}
 		layoutWidth = width;
 		layoutHeight = height;
 		layoutScale = scale;
@@ -728,26 +729,23 @@ class TouchNotes implements TouchArea
 		{
 			if(mode == 'Hitbox')
 			{
-				lane.x = Math.floor(width / count * i);
+				// Share the rounded boundaries. Rounding every width up lets the fill spill into the next lane.
+				var left = Math.floor(width * i / count);
+				var right = Math.floor(width * (i + 1) / count);
+				lane.x = left;
 				lane.y = 0;
-				lane.width = Math.ceil(width / count);
+				lane.width = right - left;
 				lane.height = height;
 				if(i < laneEdges.length)
 				{
-					var edges:Array<openfl.display.Bitmap> = laneEdges[i];
+					var edges = laneEdges[i];
 					var thick:Float = Math.max(4, 14 * scale);
-					var laneX:Float = Math.floor(width / count * i);
-					var laneWidth:Float = Math.floor(width / count * (i + 1)) - laneX;
-					edges[0].x = laneX;
-					edges[1].x = laneX + laneWidth - thick;
-					edges[0].y = edges[1].y = 0;
-					edges[0].width = edges[1].width = thick;
-					edges[0].height = edges[1].height = height;
-					edges[2].x = edges[3].x = laneX;
-					edges[2].y = 0;
-					edges[3].y = height - thick;
-					edges[2].width = edges[3].width = laneWidth;
-					edges[2].height = edges[3].height = thick;
+					var step = thick / EDGE_LENGTH;
+					// Turn the same 16 x 1 strip towards the inside of the lane on all four sides.
+					edges[0].matrix = new Matrix(step, 0, 0, height, left, 0);
+					edges[1].matrix = new Matrix(-step, 0, 0, height, right, 0);
+					edges[2].matrix = new Matrix(0, step, right - left, 0, left, 0);
+					edges[3].matrix = new Matrix(0, -step, right - left, 0, left, height);
 				}
 			}
 			else if(mode == 'Buttons')
@@ -917,6 +915,7 @@ class TouchNotes implements TouchArea
 
 		var opacity:Float = ClientPrefs.data.touchOpacity;
 		pauseButton.visible = pauseShown;
+		if(edgeMap != null) edgeMap.visible = lanesShown;
 		for (i => lane in lanes)
 		{
 			lane.visible = (mode == 'Hitbox' || mode == 'Buttons') && lanesShown;
@@ -925,11 +924,11 @@ class TouchNotes implements TouchArea
 			// (going out it only gets near 0, and a lane that can't be seen was drawn anyway: the lanes cover the whole screen)
 			if(target == 0 && lane.alpha < 0.004) lane.alpha = 0;
 			if(i < laneEdges.length)
-				for (edge in laneEdges[i])
-				{
-					edge.visible = lanesShown;
-					edge.alpha = FlxMath.lerp(edge.alpha, (lanePressed[i] ? 1 : 0.45) * opacity, Math.min(1, elapsed * 24));
-				}
+			{
+				var edges = laneEdges[i];
+				var alpha = FlxMath.lerp(edges[0].alpha, (lanePressed[i] ? 1 : 0.45) * opacity, Math.min(1, elapsed * 24));
+				if(alpha != edges[0].alpha) for (edge in edges) edge.alpha = alpha;
+			}
 		}
 		pauseButton.alpha = (pausePressed ? 1 : 0.55) * opacity;
 		skipButton.alpha = (skipPressed ? 1 : 0.7) * opacity;
@@ -1024,6 +1023,11 @@ class TouchNotes implements TouchArea
 		TouchControls.watchingKeys = false;
 		TouchControls.remove(this);
 		if(holder.parent != null) holder.parent.removeChild(holder);
+		if(edgeMap != null)
+		{
+			edgeMap.tileset.bitmapData.dispose();
+			edgeMap = null;
+		}
 		game = null;
 	}
 
@@ -1056,20 +1060,33 @@ class TouchNotes implements TouchArea
 		return out;
 	}
 
-	// Hitbox: a side of a lane's frame, in its arrow's color, fading towards the middle of the lane (0: left, 1: right, 2: top, 3: bottom)
-	static function edgeGraphic(color:Int, side:Int):BitmapData
+	// One strip per lane in a single texture. Duplicate the row above and below so smoothing never samples another color.
+	function createEdges():Void
 	{
-		var length:Int = 16;
-		var across:Bool = side < 2;
-		var bitmap:BitmapData = new BitmapData(across ? length : 1, across ? 1 : length, true, 0);
-		for (n in 0...length)
+		var pixels = new BitmapData(EDGE_LENGTH, lanes.length * 3, true, 0);
+		var tileset = new Tileset(pixels);
+		edgeMap = new Tilemap(FlxG.stage.stageWidth, FlxG.stage.stageHeight, tileset, true);
+		edgeMap.tileColorTransformEnabled = false;
+		holder.addChild(edgeMap);
+		for(i in 0...lanes.length)
 		{
-			var fromEdge:Int = (side == 0 || side == 2) ? n : length - 1 - n;
-			var fade:Float = 1 - fromEdge / (length - 1);
-			var alpha:Int = Std.int(fade * fade * 255);
-			bitmap.setPixel32(across ? n : 0, across ? 0 : n, (alpha << 24) | (color & 0xFFFFFF));
+			var rgb = ExtraKeys.rgbOf(i)[0] & 0xFFFFFF;
+			var y = i * 3;
+			for(x in 0...EDGE_LENGTH)
+			{
+				var fade = 1 - x / (EDGE_LENGTH - 1);
+				var color = (Std.int(fade * fade * 255) << 24) | rgb;
+				for(row in 0...3) pixels.setPixel32(x, y + row, color);
+			}
+			var id = tileset.addRect(new openfl.geom.Rectangle(0, y + 1, EDGE_LENGTH, 1));
+			var edges = [for(side in 0...4) new Tile(id)];
+			for(edge in edges)
+			{
+				edge.alpha = 0;
+				edgeMap.addTile(edge);
+			}
+			laneEdges.push(edges);
 		}
-		return bitmap;
 	}
 
 	// A circle of the arrow's color with a white arrow on it
