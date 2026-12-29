@@ -1,6 +1,7 @@
 @echo off
 rem Builds the Android APK: double click it. The finished APK goes to export\VortexEngine-android.apk
 rem   build_android.bat -Clean     builds everything again from scratch
+rem   build_android.bat -NoCompact leaves the songs and pictures at the size they have
 rem   build_android.bat -Install   also installs it on the phone plugged in by USB
 setlocal
 cd /d "%~dp0..\.."

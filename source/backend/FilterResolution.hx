@@ -14,6 +14,9 @@ import openfl.geom.Matrix;
  * OpenFL does it by itself with `cacheAsBitmapMatrix` (what a picture with filters is drawn at), set here before each frame on
  * what has filters, and taken away when it has none or the option is "Full". The picture's place on the screen is fixed in
  * "fixes/openfl-9.5.2" (it was off by half the screen at any size but the screen's).
+ *
+ * V-Slice mods do the same by themselves (their shaders drawn at 720p on a bigger screen), and move the camera to make up for where
+ * OpenFL puts that picture. What a script sets is left alone, and drawn where OpenFL has it: only a `FilterMatrix` is this class's.
  */
 @:access(openfl.display.DisplayObject)
 class FilterResolution
@@ -28,7 +31,17 @@ class FilterResolution
 		if(listening) return;
 		listening = true;
 		FlxG.signals.preDraw.add(update);
+		// (after the scripts' own: a mod takes away, now and then, the matrix of what it thinks is at its full size)
+		FlxG.signals.postStateSwitch.add(function()
+		{
+			own.clear();
+			FlxG.signals.preDraw.remove(update);
+			FlxG.signals.preDraw.add(update);
+		});
 	}
+
+	// What's drawn at another size because of the option
+	static var own:Map<DisplayObject, FilterMatrix> = [];
 
 	static function update():Void
 	{
@@ -41,19 +54,27 @@ class FilterResolution
 	static function fit(sprite:DisplayObject, size:Float):Void
 	{
 		if(sprite == null) return;
+		var matrix:Matrix = sprite.__cacheAsBitmapMatrix;
+		if(matrix != null && !Std.isOfType(matrix, FilterMatrix)) return; //(a script's)
 		if(size >= 1 || sprite.__filters == null || sprite.__filters.length == 0)
 		{
-			if(sprite.__cacheAsBitmapMatrix != null) sprite.__cacheAsBitmapMatrix = null;
+			if(matrix != null)
+			{
+				sprite.__cacheAsBitmapMatrix = null;
+				own.remove(sprite);
+			}
 			return;
 		}
 
 		// (the size it's drawn at on the screen, from the last frame: the game zoomed by a tutorial, a turned camera)
 		var shown:Matrix = sprite.__renderTransform;
 		if(shown.a == 0 && shown.b == 0) return; //(not drawn yet)
-		var matrix:Matrix = sprite.__cacheAsBitmapMatrix;
+		if(matrix == null && own.exists(sprite)) matrix = sprite.__cacheAsBitmapMatrix = own.get(sprite); //(a script took it away)
 		if(matrix == null)
 		{
-			matrix = sprite.__cacheAsBitmapMatrix = new Matrix();
+			var made:FilterMatrix = new FilterMatrix();
+			own.set(sprite, made);
+			matrix = sprite.__cacheAsBitmapMatrix = made;
 			// (the pictures it was drawn on are the screen's size, and OpenFL only makes them again when they're too small: they're
 			// let go, and made again at the new one)
 			sprite.__cacheBitmapData = null;
@@ -62,4 +83,25 @@ class FilterResolution
 		}
 		matrix.setTo(shown.a * size, shown.b * size, shown.c * size, shown.d * size, 0, 0);
 	}
+
+	/**
+	 * How far a camera's picture goes past the camera on the left (or above, `vertical`), on the screen: the HUD's with the Widescreen
+	 * option. A script that makes up for the place of a picture it shrinks only knows the camera's own size.
+	 */
+	public static function pastCamera(sprite:DisplayObject, vertical:Bool):Float
+	{
+		if(FlxG.cameras == null || FlxG.scaleMode == null) return 0;
+		for (camera in FlxG.cameras.list)
+		{
+			if(camera == null || camera.flashSprite != sprite) continue;
+			@:privateAccess var rect = camera._scrollRect;
+			if(rect == null) return 0;
+			return vertical ? Math.max(0, -rect.y - 0.5 * camera.height * camera.initialZoom * FlxG.scaleMode.scale.y)
+				: Math.max(0, -rect.x - 0.5 * camera.width * camera.initialZoom * FlxG.scaleMode.scale.x);
+		}
+		return 0;
+	}
 }
+
+/** The size the Shader Resolution option draws something at, to tell it from one a script set. */
+class FilterMatrix extends Matrix {}

@@ -15,7 +15,7 @@ using StringTools;
  *   haxe art/buildScripts/export_clean_build.hxml                                    (from export/release/windows/bin to export/clean)
  *   haxe art/buildScripts/export_clean_build.hxml <game folder> <output folder> [--zip] [--dry]
  *
- * or, on Windows, double click art/buildScripts/export_clean_build.bat (it takes the same options).
+ * With --full it's the whole game instead, to give to players: the base songs, weeks and videos too, in export/full.
  *
  * What's kept: the engine, the characters, the stages (and their images), the note skins, the menus, Freeplay's DJs, Character Select,
  * the results screen, the sounds and music of the menus, and the V-Slice base content mods use (characters, stages, note styles...).
@@ -31,16 +31,22 @@ using StringTools;
  * The game has to be built first (lime build windows). The output folder is made again from nothing each time: if it has something
  * an export didn't put there (a file saved in it, a mod in its mods folder), it stops and says what, unless --force is given.
  *
- *   --zip    also makes <output folder>.zip
- *   --dry    only shows what would be copied and left out
- *   --force  deletes what's in the output folder even if it isn't from an export
+ * The songs and pictures of the copy are made smaller (see CompactAssets).
+ *
+ *   --full        the whole game, with the base songs
+ *   --no-compact  leaves the songs and pictures at the size they have
+ *   --zip         also makes <output folder>.zip
+ *   --dry         only shows what would be copied and left out
+ *   --force       deletes what's in the output folder even if it isn't from an export
  */
 class ExportCleanBuild
 {
 	// Folders and files of the game folder that aren't copied at all (relative to it, with "/")
 	static final SKIP_ROOT:Array<String> = [
 		'mods', 'backups', 'logs', 'crash', 'screenshots', 'captures',
-		'modsList.txt', 'last_steps.txt', 'hxc_errors.txt', 'hxc_menu_errors.txt',
+		'modsList.txt', 'last_steps.txt', 'hxc_errors.txt', 'hxc_menu_errors.txt', 'hxc_errors_menu.txt',
+		// (the testers' repository, when the game folder is one)
+		'.git', '.gitignore', '.gitattributes', 'TESTER README.txt', 'update.bat', 'publicar_tester.bat', 'zerar_historico_tester.bat',
 	];
 	// Inside assets: whole folders that are songs only
 	static final SKIP_DIRS:Array<String> = [
@@ -57,6 +63,7 @@ class ExportCleanBuild
 	static var SRC:String;
 	static var DST:String;
 	static var DRY:Bool;
+	static var FULL:Bool;
 
 	static var copiedFiles:Int = 0;
 	static var copiedBytes:Float = 0.0;
@@ -68,7 +75,8 @@ class ExportCleanBuild
 		var all:Array<String> = Sys.args();
 		var args:Array<String> = [for (a in all) if (!a.startsWith('--')) a];
 		SRC = Tools.full(args.length > 0 ? args[0] : '$root/export/release/windows/bin');
-		DST = Tools.full(args.length > 1 ? args[1] : '$root/export/clean');
+		FULL = all.contains('--full');
+		DST = Tools.full(args.length > 1 ? args[1] : (FULL ? '$root/export/full' : '$root/export/clean'));
 		DRY = all.contains('--dry');
 		var zip:Bool = all.contains('--zip');
 
@@ -102,10 +110,13 @@ class ExportCleanBuild
 			if (FileSystem.isDirectory(example))
 				for (f in FileSystem.readDirectory(example))
 					if (!FileSystem.isDirectory('$example/$f')) File.copy('$example/$f', '$mods/$f');
-			// (empty folders for the songs' audio and the weeks, where the game looks for them)
-			FileSystem.createDirectory('$DST/assets/songs');
-			FileSystem.createDirectory('$DST/assets/shared/weeks');
-			File.saveContent('$DST/assets/shared/weeks/weekList.txt', '');
+			if (!FULL)
+			{
+				// (empty folders for the songs' audio and the weeks, where the game looks for them)
+				FileSystem.createDirectory('$DST/assets/songs');
+				FileSystem.createDirectory('$DST/assets/shared/weeks');
+				File.saveContent('$DST/assets/shared/weeks/weekList.txt', '');
+			}
 		}
 
 		Sys.println('Game folder:   ' + SRC);
@@ -115,6 +126,12 @@ class ExportCleanBuild
 		reasons.sort((a, b) -> leftOut[b].bytes > leftOut[a].bytes ? 1 : (leftOut[b].bytes < leftOut[a].bytes ? -1 : 0));
 		for (r in reasons)
 			Sys.println('Left out ($r): ${leftOut[r].count}, ' + Tools.mb(leftOut[r].bytes));
+
+		if (!DRY && !all.contains('--no-compact'))
+		{
+			Sys.println('Making the songs and pictures smaller (the first time takes some minutes)...');
+			CompactAssets.run('$DST/assets');
+		}
 
 		if (zip && !DRY)
 		{
@@ -172,7 +189,11 @@ class ExportCleanBuild
 	// Why a file or folder (relative path, with "/") is left out, or null
 	static function skipped(rel:String, full:String):String
 	{
-		if (SKIP_ROOT.contains(rel.split('/')[0])) return 'only on this computer';
+		var first:String = rel.split('/')[0];
+		if (SKIP_ROOT.contains(first)) return 'only on this computer';
+		if (first == rel && first.toLowerCase().startsWith('mods') && FileSystem.isDirectory(full)) return 'only on this computer'; //(another mods folder, put aside)
+		if (rel.endsWith('~')) return 'backup of an image editor';
+		if (FULL) return rel.toLowerCase().endsWith('.bkp') ? 'chart backup' : null;
 		if (SKIP_DIRS.contains(rel)) return 'base songs';
 		if (rel.startsWith('assets/shared/weeks/')) return 'base weeks';
 		if (rel.startsWith('assets/shared/data/') && rel.split('/').length == 4 && FileSystem.isDirectory(full) && isSongData(full))

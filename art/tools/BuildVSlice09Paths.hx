@@ -179,7 +179,7 @@ class BuildVSlice09Paths
 					var runtime:String = source.runtime + rel;
 					if (engineFiles.exists(runtime)) continue;
 					engineFiles.set(runtime, '$root/$rel');
-					var key:String = Std.string(Tools.fileSize('$root/$rel'));
+					var key:String = Std.string(original('$root/$rel').size);
 					if (!bySize.exists(key)) bySize.set(key, []);
 					bySize.get(key).push(runtime);
 				}
@@ -190,7 +190,14 @@ class BuildVSlice09Paths
 	}
 
 	static var engineFiles:Map<String, String> = [];
-	static var hashes:Map<String, String> = [];
+	static var known:Map<String, {hash:String, size:Float}> = [];
+
+	// (as it was before it was made smaller, see CompactAssets: that's what 0.9 has)
+	static function original(file:String):{hash:String, size:Float}
+	{
+		if (!known.exists(file)) known.set(file, CompactAssets.originalOf(file));
+		return known.get(file);
+	}
 
 	// The first of these engine files ("shared/images/x.png") with the same bytes as that file, null if none
 	static function sameBytes(file:String, engine:Array<String>):String
@@ -200,10 +207,9 @@ class BuildVSlice09Paths
 		for (runtime in engine)
 		{
 			var real:String = engineFiles.get(runtime);
-			if (real == null || Tools.fileSize(real) != size) continue;
+			if (real == null || original(real).size != size) continue;
 			if (hash == null) hash = Tools.md5(file);
-			if (!hashes.exists(real)) hashes.set(real, Tools.md5(real));
-			if (hashes.get(real) == hash)
+			if (original(real).hash == hash)
 			{
 				// (the pictures of the Classic BF Skin option are the base game's own: the file is the one they take the place of)
 				var classic:Int = runtime.indexOf('classicBF/');

@@ -131,4 +131,5 @@ game's own thread. `FlxRuntimeShader`'s copy of that search is left out of the b
 the filters go over it. The game draws it at half the screen's size on phones (`backend.FilterResolution`, the "Shader Resolution"
 option), with OpenFL's own `cacheAsBitmapMatrix`. One change, marked `VORTEX ENGINE`: where that picture starts was added to its place
 on the screen in its own pixels, which are the screen's only when both have the same size. At half, a camera was shown half the
-screen to the right and down.
+screen to the right and down. That's only for the size the option sets (`FilterMatrix`): when a script sets `cacheAsBitmapMatrix`, the place is OpenFL's own,
+because V-Slice mods move the camera to make up for it.

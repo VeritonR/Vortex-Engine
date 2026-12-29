@@ -277,7 +277,7 @@ class BuildVSliceBase
 				if (!isFile('$fontsRoot/$file') || !(lower.endsWith('.ttf') || lower.endsWith('.otf'))) continue;
 				var src:String = '$fontsRoot/$file';
 				var eng:String = '$ENG/fonts/$file';
-				if (isFile(eng) && Tools.fileSize(eng) == Tools.fileSize(src) && Tools.md5(eng) == Tools.md5(src))
+				if (isFile(eng) && CompactAssets.sameFile(eng, src))
 				{
 					skippedSame++;
 					continue;
@@ -356,6 +356,7 @@ class BuildVSliceBase
 		File.saveContent('$DST/_contents.txt', 'Made out of the assets of Friday Night Funkin\' (V-Slice) with a script, only what the engine does not already have.\n\n'
 			+ 'Song variations:\n' + [for (pair in included) '  ${pair[0]} (${pair[1]})'].join('\n') + '\n\nNew weeks: ' + levels.join(', ') + '\n');
 		Sys.println('written to $DST');
+		CompactAssets.run(DST, true); //(the songs and pictures of the engine's assets are kept small)
 	}
 
 	static final META:String = '{
@@ -400,7 +401,7 @@ class BuildVSliceBase
 		var eng:String = enginePath(key);
 		if (eng != null)
 		{
-			if (Tools.fileSize(eng) == Tools.fileSize(src) && Tools.md5(eng) == Tools.md5(src))
+			if (CompactAssets.sameFile(eng, src))
 			{
 				skippedSame++;
 				return true;

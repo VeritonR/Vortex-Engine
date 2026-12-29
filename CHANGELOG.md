@@ -285,6 +285,7 @@
 
 ### Performance
 
+- The game takes less space, on phones and PC: songs that had far more quality than needed were saved again at about 190 kbps, and pictures are packed better with the same pixels.
 - **Songs with animated characters or props that use color effects, glows or masks are much lighter**, above all on phones, where a single one of them could slow the whole song down. Texture atlases do these effects on the graphics card now. Before, each new picture of the animation was brought back to the processor and sent again.
 - **Images that a script only shows in the middle of a song** are read on the loading screen from the second time the song is opened, instead of stopping the song when they come up. The engine remembers them for each song, for V-Slice and Psych mods.
 - What a song's or a stage's `preload` list asks for stays in memory until the song ends. Images nothing used right at the start were let go and read again in the middle of the song.
@@ -389,6 +390,7 @@
 - V-Slice scripts that shake the whole stage (`IntervalShake.shake(currentStage, ...)`) shake it like on V-Slice. V-Slice's stage is a group of sprites; here it had no place of its own, so the shake stopped on an error on every frame, which on phones made the song slow. The stage now has V-Slice's `x`, `y`, `width` and `height`, and moving it moves everything on it.
 - V-Slice modules that set V-Slice's scale mode when the screen changes (`FlxG.scaleMode = new FullScreenScaleMode(false)`) no longer stop the game: they get the game's own, which already handles wide screens.
 - The game no longer stops on a "RangeError" at the end of 2Hot (Weekend 1) on phones. Nene's speaker reads the song's audio to move its bars, and it read past the end of the audio when the song's time went past it. It now skips what it can't read, like V-Slice (V-Slice's own speaker from scripts too).
+- V-Slice mods that draw their shaders at 720p on bigger screens no longer have the whole screen up and to the left in fullscreen (or in a window bigger than 1280x720).
 - The game no longer closes by itself, with no error message, in songs that have videos open. It could happen at any moment, even with the video not showing yet, and on phones too: the video player kept writing on a piece of memory that was already being used for something else.
 - The game no longer crashes at the end of a song that played a video over it (Lua `startVideo` with `forMidSong`). Once the video ended, changing the song's speed back at the end reached the video that was already gone.
 - Starting a song from a point (Skip Time in the pause menu, V-Slice scripts with `startTimestamp`) works again: the music and the vocals started from the beginning, and the song went back to them.

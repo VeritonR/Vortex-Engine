@@ -4,11 +4,13 @@
 #   build_android.bat            builds the APK
 #   build_android.bat -Clean     builds everything again from scratch (if a build ever comes out broken)
 #   build_android.bat -Install   also installs it on the phone plugged in by USB (USB debugging on)
+#   build_android.bat -NoCompact leaves the songs and pictures at the size they have
 #
 # What it does:
 #  1. Builds again from scratch by itself when Project.xml changed what's compiled since the last build (its defines,
 #     libraries...): what was compiled before doesn't match anymore, and the APK would open with "dlopen failed".
 #  2. Compiles the game (lime build android), with its files copied again (a renamed file would keep its old copy otherwise).
+#     The songs and pictures in the APK are then made smaller (art/tools/CompactAssets.hx): the engine's own files aren't touched.
 #  3. Checks the game's library: Lua has to be inside it (otherwise songs with Lua crash on the phone).
 #  4. Packs the APK with Gradle (only arm: what an emulator build left for x86 is taken out), and checks that every file of the
 #     game is in it with the right name (capital letters count on a phone).
@@ -17,6 +19,7 @@
 param(
 	[switch]$Clean,
 	[switch]$Install,
+	[switch]$NoCompact,
 	[switch]$CheckTools
 )
 
@@ -184,6 +187,16 @@ if ($renamed -gt 0) {
 		$copies = Join-Path $bin "app\build\intermediates\$folder"
 		if (Test-Path $copies) { Remove-Item -Recurse -Force $copies }
 	}
+}
+
+# 2c. Smaller songs and pictures, only on the copies that go in the APK (what was done before comes from export/compact-cache)
+if (-not $NoCompact) {
+	Step 'Diminuindo as musicas e imagens do APK (a primeira vez demora alguns minutos)'
+	$ErrorActionPreference = 'Continue'
+	& haxe -cp art/tools --run CompactAssets (Join-Path $assetsDir 'assets')
+	$compactCode = $LASTEXITCODE
+	$ErrorActionPreference = 'Stop'
+	if ($compactCode -ne 0) { Fail 'nao consegui diminuir as musicas e imagens (veja acima). Com -NoCompact o APK e feito sem isso.' }
 }
 
 # 3. The library: Lua inside it, nothing missing

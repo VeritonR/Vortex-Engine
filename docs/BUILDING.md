@@ -28,7 +28,7 @@ Run the setup once from the project root. If Haxelib asks for its initial setup,
 
 Both installers use [setup/Install.hx](../setup/Install.hx) and a [local Haxelib repository](https://lib.haxe.org/documentation/per-project-setup/) in `.haxelib/`. Other projects keep their selected versions. The first install needs internet access and downloads its own copies even if the same libraries are installed globally. Append `--dry-run` to the setup command to list the versions without changing anything. If a download fails, fix the reported error and rerun setup. Avoid editing the libraries in that folder because setup selects the pinned revisions again.
 
-The files under `fixes/` depend on specific releases. Run `haxelib list` from the checkout to check the selected versions. The build launchers can be called from a different directory. For a manual build, run `haxelib run lime build windows`, `haxelib run lime build linux` or `haxelib run lime build mac` from the root on the corresponding OS. The output goes to `export/release/<platform>/bin` (`macos` on Mac). Debug builds use `export/debug`. On Windows, `build_x32.bat` builds the 32-bit variant without video support in `export/32bit`.
+The files under `fixes/` depend on specific releases. Run `haxelib list` from the checkout to check the selected versions. The build launchers can be called from a different directory. For a manual build, run `haxelib run lime build windows`, `haxelib run lime build linux` or `haxelib run lime build mac` from the root on the corresponding OS. The output goes to `export/release/<platform>/bin` (`macos` on Mac). Debug builds use `export/debug`. For 32-bit Windows (no video support, in `export/32bit`), run `haxelib run lime build windows -32 -release -D 32bits -D HXCPP_M32`.
 
 ### Android
 
@@ -49,6 +49,21 @@ Run `haxelib run lime setup android` from the checkout to configure Lime. The Wi
 ```
 
 ---
+
+### Smaller files
+
+The songs and pictures in `assets/` are already small, so every build is too and nothing has to be installed. After adding new ones, run:
+
+```
+haxe -cp art/tools --run CompactAssets --assets
+```
+
+- Songs and sounds over 230 kbps are written again at Vorbis quality 6 (about 190 kbps). One that already went through this isn't written again. This needs [ffmpeg](https://ffmpeg.org/download.html).
+- Pictures are packed better without losing anything: same pixels, same format. This needs [oxipng](https://github.com/oxipng/oxipng/releases).
+
+Put each program in the `PATH` or in `art/tools/bin`. The APK's script and the two exports (below) do the same on the copies they give out, for what was added and not made smaller yet. Without one of the programs they still work: its part is skipped with a warning. The first time takes some minutes. The results are kept in `export/compact-cache`, which can be deleted. To leave everything at its full size, use `-NoCompact` on the APK's script and `--no-compact` on the exports.
+
+To get the whole game ready to give to players, without your mods, logs and backups, build it and run `haxe art/buildScripts/export_clean_build.hxml --full`. The result is in `export/full`; add `--zip` for a zip.
 
 ### Optional C++ cache on Windows
 
@@ -103,12 +118,12 @@ Nothing besides Haxe has to be installed: the export runs with Haxe itself, the 
    ```
    lime build windows
    ```
-2. Export the clean version. On Windows, double click `art/buildScripts/export_clean_build.bat`. On any system, open a terminal in the engine's folder (the one with `Project.xml`) and run:
+2. Export the clean version. Open a terminal in the engine's folder (the one with `Project.xml`) and run:
    ```
    haxe art/buildScripts/export_clean_build.hxml
    ```
 3. The result is in `export/clean`. Open `VortexEngine.exe` there to check it: the menus work, Freeplay and Story Mode are empty, and every song added under `mods/` shows up alone.
-4. To share it, add `--zip` (`haxe art/buildScripts/export_clean_build.hxml --zip`, or `art\buildScripts\export_clean_build.bat --zip` in a terminal) and send `export/clean.zip`.
+4. To share it, add `--zip` (`haxe art/buildScripts/export_clean_build.hxml --zip`) and send `export/clean.zip`.
 
 It prints what was copied and what was left out, like this:
 
@@ -127,11 +142,13 @@ Left out (base weeks): 10, 0.0 MB
 - V-Slice's base songs: their audio, charts and levels (`assets/vslice/songs`, `data/songs`, `data/levels`), their scripts (`scripts/songs`) and their videos (`assets/vslice/videos`).
 - What's only on your computer: your `mods` folder (a clean one with its `readme.txt` and the mod template takes its place), the chart editor's backups, the mods list, the logs and the script error files.
 
-**Options** (after the command, or after the `.bat` in a terminal):
+**Options** (after the command):
 
 | Option | What it does |
 | --- | --- |
 | `--zip` | Also makes `export/clean.zip`, ready to share. |
+| `--full` | The whole game, with the base songs, in `export/full`. |
+| `--no-compact` | Leaves the songs and pictures at the size they have (see [Smaller files](#smaller-files)). |
 | `--dry` | Only shows what would be copied and left out. Nothing is written. |
 | `<game folder> <output folder>` | Uses other folders. For example, for a Linux build: `haxe art/buildScripts/export_clean_build.hxml export/release/linux/bin export/clean-linux` |
 | `--force` | The output folder is made again from nothing on every export. If it has something an export didn't put there (a file you saved in it, a mod inside its `mods` folder), the export stops and lists it instead of deleting it. `--force` deletes it anyway. |

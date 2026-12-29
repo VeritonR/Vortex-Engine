@@ -499,6 +499,12 @@ class DisplayObjectRenderer extends EventDispatcher
 					cacheTransform.concat(displayObject.__renderTransform);
 					var startX = cacheTransform.a * offsetX + cacheTransform.c * offsetY;
 					var startY = cacheTransform.b * offsetX + cacheTransform.d * offsetY;
+					// (when it's a script that asked for that size, the place is OpenFL's own: V-Slice mods move the camera to make up for it)
+					if (!Std.isOfType(bitmapMatrix, backend.FilterResolution.FilterMatrix))
+					{
+						startX = offsetX - backend.FilterResolution.pastCamera(displayObject, false) * (1 - bitmapMatrix.a);
+						startY = offsetY - backend.FilterResolution.pastCamera(displayObject, true) * (1 - bitmapMatrix.d);
+					}
 					cacheTransform.a *= 1 / pixelRatio;
 					cacheTransform.b *= 1 / pixelRatio;
 					cacheTransform.c *= 1 / pixelRatio;
