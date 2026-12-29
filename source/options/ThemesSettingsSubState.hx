@@ -33,13 +33,6 @@ class ThemesSettingsSubState extends BaseOptionsMenu
 			['Standard', 'V-Slice']);
 		addOption(option);
 
-		var option:Option = new Option('Loading Screen Style',
-			"V-Slice: black, with a character running on the corner while the song loads.\nClassic: a picture that covers the screen, with a bar. A mod's own screen doesn't change.",
-			'loadingScreenStyle',
-			STRING,
-			['V-Slice', 'Classic']);
-		addOption(option);
-
 		#if (cpp && windows)
 		var option:Option = new Option('Window Color',
 			"The color of the window's title bar and edge.\nDefault: the usual one of Windows. On Windows 10, there's only Default and Dark.",

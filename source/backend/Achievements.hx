@@ -55,7 +55,7 @@ class Achievements {
 		#if BASE_GAME_FILES
 		createAchievement('debugger',				{name: "Debugger", description: "Beat the \"Test\" Stage from the Chart Editor.", hidden: true});
 		#end
-		#if (TITLE_SCREEN_EASTER_EGG || PSYCH_WATERMARKS)
+		#if TITLE_SCREEN_EASTER_EGG
 		createAchievement('pessy_easter_egg',		{name: "Engine Gal Pal", description: "Teehee, you found me~!", hidden: true});
 		#end
 

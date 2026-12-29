@@ -398,9 +398,6 @@ description_safe_frames: "Ajusta quanto tempo a mais ou a menos você terá\npar
 setting_sustains_as_one_note: "Notas Longas Fundidas"
 description_sustains_as_one_note: "Se marcado, notas longas não poderão ser acertadas se a principal não for acertada,\nalém de contar como um único erro."
 
-// Loading Screen
-now_loading: "Carregando{1}"
-
 // Difficulties
 difficulty_easy: "Fácil"
 difficulty_normal: "Normal"
@@ -456,9 +453,6 @@ setting_menus_from-first_mod: "Primeiro da Lista"
 setting_menus_from-none: "Nenhum"
 description_menus_from: "De qual mod são os menus.\nPrimeiro da Lista: o que está no topo da lista de mods. Nenhum: os da própria engine.\nSó aparecem aqui os mods que têm algo para os menus."
 description_main_menu_style: "Vortex: os botões giram em volta de um disco que acompanha a música.\nClássico: uma lista no meio da tela, como na Psych Engine."
-setting_loading_screen_style: "Estilo da Tela de Carregamento"
-setting_loading_screen_style-classic: "Clássico"
-description_loading_screen_style: "V-Slice: preta, com um personagem correndo no canto enquanto a música carrega.\nClássico: uma imagem que cobre a tela, com uma barra. A tela própria de um mod não muda."
 setting_window_color: "Cor da Janela"
 setting_window_color-default: "Padrão"
 setting_window_color-dark: "Escura"

@@ -45,8 +45,6 @@ class ExportCleanBuild
 	static final SKIP_ROOT:Array<String> = [
 		'mods', 'backups', 'logs', 'crash', 'screenshots', 'captures',
 		'modsList.txt', 'last_steps.txt', 'hxc_errors.txt', 'hxc_menu_errors.txt', 'hxc_errors_menu.txt',
-		// (the testers' repository, when the game folder is one)
-		'.git', '.gitignore', '.gitattributes', 'TESTER README.txt', 'update.bat', 'publicar_tester.bat', 'zerar_historico_tester.bat',
 	];
 	// Inside assets: whole folders that are songs only
 	static final SKIP_DIRS:Array<String> = [

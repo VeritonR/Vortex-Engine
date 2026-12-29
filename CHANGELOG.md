@@ -14,7 +14,7 @@
 ### Themes
 
 - New **Square** note skin: the notes are bars. Options > Visuals > Note Skins.
-- New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Loading Screen Style, Window Color and Classic BF Skin.
+- New **Themes** page in Options > More, with how the engine looks: Main Menu Style, Freeplay Style (it was in the V-Slice tab), Window Color and Classic BF Skin.
 - New background on the menus, drawn by me: Vex, the engine's mascot, on a stage. Wider windows show more of the stage.
 - **Menus From**: choose which mod the menus are of, wherever it is on the mods list, or None for the engine's own. First Mod, the one at the top of the list, is how it was and still the default.
 - V-Slice mods with a **Freeplay of their own** are on Menus From too, and theirs opens when the menus are of that mod. It opened by itself on the main menu, after closing the engine's Freeplay, with the mod anywhere on the list.
@@ -23,7 +23,7 @@
 
 ### Loading screen
 
-- V-Slice 0.9's **loading screen**: black, with a character running on the corner over a microphone stand that fills up. Boyfriend, Girlfriend and **Vex**, the engine's new mascot, take turns. The old one is in Options > More > Themes > **Loading Screen Style** > Classic.
+- V-Slice 0.9's **loading screen**: black, with a character running on the corner over a microphone stand that fills up. Boyfriend, Girlfriend and **Vex**, the engine's new mascot, take turns. It takes the place of the old one.
 - Mods can add their own running characters: V-Slice 0.9 mods in `ui/loading/characters`, as on V-Slice, and Psych mods in `images/ui/loading/characters`. A character called `bf`, `gf` or `vex` takes the place of the game's.
 - V-Slice songs that ask for a black screen or for the small spinning circle get it.
 - Mods with a loading screen of their own keep it.

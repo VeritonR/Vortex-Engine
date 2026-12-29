@@ -236,10 +236,10 @@ Open the screen's file in `source/states/` to see the names of its things. Every
   * an animation or a fade before the song.
 * `hideLoadingScreen(?hideBar)` – hides the engine's default screen, so yours is the only one. Without `true`, the plain bar at the bottom stays.
 
-What you add is drawn over the default screen, whichever the player chose in Options > More > Themes > Loading Screen Style:
+What you add is drawn over the default screen:
 
-* **V-Slice:** `progressBar` is the piece on the corner (`progressBar.character`, `progressBar.micStand`, `progressBar.displayProgress` from 0 to 1). It's `null` on the classic screen.
-* **Classic:** `funkay` is the picture, `defaultBg` the color behind it and `barGroup` / `bar` the bar. A script that uses one of these names always gets the classic screen.
+* `progressBar` is the piece on the corner (`progressBar.character`, `progressBar.micStand`, `progressBar.displayProgress` from 0 to 1).
+* A script that uses `barGroup` / `bar` (a plain bar), `defaultBg` (the color behind it) or `funkay` (your mod's `images/funkay.png`) gets a black screen with those instead, and `progressBar` is `null`.
 
 To only change who runs on the corner, no script is needed: see [Loading screen characters](modding.html#loading-characters).
 

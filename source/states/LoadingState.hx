@@ -89,28 +89,15 @@ class LoadingState extends MusicBeatState
 
 	/**
 	 * V-Slice 0.9's screen (see `darkScreen()`): black, with a character running on the corner over a microphone's stand that fills up.
-	 * Null on the classic one.
+	 * Null on the one of a mod (see `ownScreen()`).
 	 */
 	public var progressBar:funkin.ui.transition.progress.FunkinProgressBar = null;
 	/** The one of the songs that ask for "throbber". */
 	public var throbber:FlxSprite = null;
 	var screenCamera:FlxCamera = null;
 
-	#if PSYCH_WATERMARKS
-	var logo:FlxSprite;
-	var pessy:FlxSprite;
-	var loadingText:FlxText;
-
-	var timePassed:Float;
-	var shakeFl:Float;
-	var shakeMult:Float = 0;
-	
-	var isSpinning:Bool = false;
-	var spawnedPessy:Bool = false;
-	var pressedTimes:Int = 0;
-	#else
+	/** The picture of a mod with its own ("images/funkay.png"), hidden when there's none. */
 	var funkay:FlxSprite;
-	#end
 
 	#if HSCRIPT_ALLOWED
 	var hscript:HScript;
@@ -173,47 +160,7 @@ class LoadingState extends MusicBeatState
 
 		var dark:String = darkScreen();
 		if(dark != null) makeDarkScreen(dark);
-		else
-		{
-		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
-		var bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		defaultBg = bg;
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		backend.GameScaleMode.cover(bg, FlxG.camera, 0);
-		bg.color = 0xFFD16FFF;
-		bg.screenCenter();
-		bg.x = backend.MenuPicture.placeX(bg, FlxG.width / 2, FlxG.width);
-		addBehindBar(bg);
-	
-		loadingText = new FlxText(520, 600, 400, Language.getPhrase('now_loading', 'Now Loading', ['...']), 32);
-		loadingText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
-		loadingText.borderSize = 2;
-		addBehindBar(loadingText);
-	
-		logo = new FlxSprite(0, 0).loadGraphic(Paths.image('loading_screen/icon'));
-		logo.antialiasing = ClientPrefs.data.antialiasing;
-		logo.scale.set(0.75, 0.75);
-		logo.updateHitbox();
-		logo.screenCenter();
-		logo.x -= 50;
-		logo.y -= 40;
-		addBehindBar(logo);
-
-		#else // BASE GAME LOADING SCREEN
-		var bg = new FlxSprite().makeGraphic(1, 1, 0xFFCAFF4D);
-		defaultBg = bg;
-		bg.scale.set(FlxG.width, FlxG.height);
-		bg.updateHitbox();
-		bg.screenCenter();
-		addBehindBar(bg);
-
-		funkay = new FlxSprite(0, 0).loadGraphic(Paths.image('funkay'));
-		funkay.antialiasing = ClientPrefs.data.antialiasing;
-		funkay.setGraphicSize(0, FlxG.height);
-		funkay.updateHitbox();
-		addBehindBar(funkay);
-		#end
-		}
+		else ownScreen();
 		super.create();
 
 		if (stateChangeDelay <= 0 && checkLoaded())
@@ -230,8 +177,8 @@ class LoadingState extends MusicBeatState
 
 	/**
 	 * V-Slice 0.9's screen for what's being loaded: "runner", or "black" and "throbber" for the songs that ask for them (the
-	 * "loadingScreen" of their metadata). Null for the classic one: with that option, for a mod with its own picture for it
-	 * ("images/funkay.png") and for scripts and layouts that change its things.
+	 * "loadingScreen" of their metadata). Null for a mod's own: one with a picture for it ("images/funkay.png"), or with a script
+	 * or a layout that changes the things of the old screen (the bar, the picture).
 	 */
 	function darkScreen():String
 	{
@@ -251,12 +198,41 @@ class LoadingState extends MusicBeatState
 			}
 		}
 
-		if(ClientPrefs.data.loadingScreenStyle == 'Classic') return null;
-		#if MODS_ALLOWED
-		var picture:String = Paths.modFolders('images/funkay.png'); //(the game's own, for a V-Slice mod without one)
-		if(picture != null && picture.startsWith(Paths.mods()) && FileSystem.exists(picture)) return null;
-		#end
+		if(ownPicture()) return null;
 		return 'runner';
+	}
+
+	// (the game has one too, V-Slice's: only for the mods that ask for it by name)
+	static function ownPicture():Bool
+	{
+		#if MODS_ALLOWED
+		var picture:String = Paths.modFolders('images/funkay.png');
+		return picture != null && picture.startsWith(Paths.mods()) && FileSystem.exists(picture);
+		#else
+		return false;
+		#end
+	}
+
+	/** The screen a mod changes: a bar, over its own picture if it has one. */
+	function ownScreen():Void
+	{
+		var picture:Bool = ownPicture();
+		defaultBg = new FlxSprite().makeGraphic(1, 1, picture ? 0xFFCAFF4D : FlxColor.BLACK);
+		defaultBg.scale.set(FlxG.width, FlxG.height);
+		defaultBg.updateHitbox();
+		defaultBg.screenCenter();
+		addBehindBar(defaultBg);
+
+		funkay = new FlxSprite();
+		if(picture)
+		{
+			funkay.loadGraphic(Paths.image('funkay'));
+			funkay.antialiasing = ClientPrefs.data.antialiasing;
+			funkay.setGraphicSize(0, FlxG.height);
+			funkay.updateHitbox();
+		}
+		else funkay.visible = false;
+		addBehindBar(funkay);
 	}
 
 	function makeDarkScreen(kind:String):Void
@@ -371,78 +347,6 @@ class LoadingState extends MusicBeatState
 		}
 		#end
 
-		if(screenCamera != null) return;
-
-		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
-		timePassed += elapsed;
-		shakeFl += elapsed * 3000;
-		var dots:String = '';
-		switch(Math.floor(timePassed % 1 * 3))
-		{
-			case 0:
-				dots = '.';
-			case 1:
-				dots = '..';
-			case 2:
-				dots = '...';
-		}
-		loadingText.text = Language.getPhrase('now_loading', 'Now Loading{1}', [dots]);
-
-		if(!spawnedPessy)
-		{
-			if(!transitioning && controls.ACCEPT)
-			{
-				shakeMult = 1;
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-				pressedTimes++;
-			}
-			shakeMult = Math.max(0, shakeMult - elapsed * 5);
-			logo.offset.x = Math.sin(shakeFl * Math.PI / 180) * shakeMult * 100;
-
-			if(pressedTimes >= 5)
-			{
-				FlxG.camera.fade(0xAAFFFFFF, 0.5, true);
-				logo.visible = false;
-				spawnedPessy = true;
-				stateChangeDelay = 5;
-				FlxG.sound.play(Paths.sound('secret'));
-
-				pessy = new FlxSprite(700, 140);
-				pessy.frames = Paths.getSparrowAtlas('loading_screen/pessy');
-				pessy.animation.addByPrefix('run', 'run', 24, true);
-				pessy.animation.addByPrefix('spin', 'spin', 24, true);
-				pessy.antialiasing = ClientPrefs.data.antialiasing;
-				pessy.flipX = (logo.offset.x > 0);
-				pessy.visible = false;
-
-				new FlxTimer().start(0.01, function(tmr:FlxTimer) {
-					pessy.x = FlxG.width + 200;
-					pessy.velocity.x = -1100;
-					if(pessy.flipX)
-					{
-						pessy.x = -pessy.width - 200;
-						pessy.velocity.x *= -1;
-					}
-		
-					pessy.visible = true;
-					pessy.animation.play('run', true);
-					#if ACHIEVEMENTS_ALLOWED Achievements.unlock('pessy_easter_egg'); #end
-					
-					insert(members.indexOf(loadingText), pessy);
-				});
-			}
-		}
-		else if(!isSpinning && (pessy.flipX && pessy.x > FlxG.width) || (!pessy.flipX && pessy.x < -pessy.width))
-		{
-			isSpinning = true;
-			pessy.animation.play('spin', true);
-			pessy.flipX = false;
-			pessy.x = 500;
-			pessy.y = FlxG.height + 500;
-			pessy.velocity.x = 0;
-			FlxTween.tween(pessy, {y: 10}, 0.65, {ease: FlxEase.quadOut});
-		}
-		#end
 	}
 
 	#if HSCRIPT_ALLOWED
@@ -504,13 +408,7 @@ class LoadingState extends MusicBeatState
 	 */
 	public function hideDefaultScreen(hideBar:Bool = false):Void
 	{
-		#if PSYCH_WATERMARKS
-		var things:Array<FlxSprite> = [logo, loadingText];
-		#else
-		var things:Array<FlxSprite> = [funkay];
-		#end
-		for (thing in things)
-			if(thing != null) thing.visible = false;
+		if(funkay != null) funkay.visible = false;
 		if(defaultBg != null) defaultBg.visible = false;
 		if(progressBar != null) progressBar.visible = false;
 		if(throbber != null) throbber.visible = false;

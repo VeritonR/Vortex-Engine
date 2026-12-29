@@ -204,7 +204,7 @@ Health icons ('iconP1' / 'iconP2'):
 Player's options (read only): getPropertyFromClass('backend.ClientPrefs', 'data.NAME')
     ghostNotes, breakTimer, iconBop, sustainWiggle, laneUnderlay, holdCovers, scoreCamera ("HUD"/"Game"),
     smoothHealthBar, songCredits, resultsScreen, stickerTransition, freeplayStyle ("Standard"/"V-Slice"),
-    naughtyness, windowMode ("Windowed"/"Fullscreen"), sharpness, mainMenuStyle ("Vortex"/"Classic"), loadingScreenStyle ("V-Slice"/"Classic"), classicBF
+    naughtyness, windowMode ("Windowed"/"Fullscreen"), sharpness, mainMenuStyle ("Vortex"/"Classic"), classicBF
 Gameplay changers of Vortex: getPropertyFromClass('backend.ClientPrefs', 'data.gameplaySettings')... or in HScript
     ClientPrefs.getGameplaySetting('healthdrain') / ('hiddennotes') / ('speedmiss')
 
@@ -469,8 +469,8 @@ LOADING SCREEN (states/LoadingState.hx):
     onFinishedLoading()                         everything is loaded: return Function_Stop to keep the screen on,
                                                 then call finishLoading() to go on to the song
     hideLoadingScreen(hideBar)                  hides the screen's own things (the plain bar stays, unless true)
-    "progressBar" is the character running on the corner (null on the Classic style). A script that names "funkay",
-    "defaultBg", "barGroup" or "bar" always gets the classic screen.
+    "progressBar" is the character running on the corner . A script that names "funkay", "defaultBg", "barGroup" or
+    "bar" gets a black screen with that bar instead, and "progressBar" is null.
     Characters of your own, with no script: images/ui/loading/characters/NAME/NAME.json + .png + .xml (docs/modding.html).
     The bar is "bar" (and "barGroup"), the loaded and total things are LoadingState.loaded / LoadingState.loadMax.
 Example - a loading screen that shows for at least 2 seconds:
