@@ -121,8 +121,7 @@ class PlayableCharacter extends funkin.modding.ScriptedBase
 	 */
 	public function isUnlocked():Bool
 	{
-		var data = _data;
-		return data != null && data.unlocked;
+		return PlayableCharacters.isUnlockedByFile(id);
 	}
 
 	public function toString():String

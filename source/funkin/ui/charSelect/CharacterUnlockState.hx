@@ -66,7 +66,7 @@ class CharacterUnlockState extends MusicBeatState
   /**
    * V-Slice 0.9's: what the next screen needs loaded (`(AssetType) -> Array<AssetPath>`), kept for scripts.
    */
-  public var nextQueryAssetsFunc:Dynamic = null;
+  public var nextQueryAssetsFunc:Null<Dynamic> = null;
 
   public function new(targetPlayableCharacter:String, ?nextState:FlxState, ?nextQueryAssetsFunc:Dynamic)
   {
@@ -116,6 +116,7 @@ class CharacterUnlockState extends MusicBeatState
     var healthIcon:HealthIcon = new HealthIcon(healthIconCharacterId);
     @:privateAccess
     healthIcon.configure(baseCharacterData?.healthIcon);
+    healthIcon.autoAdjustOffset = false; // VORTEX ENGINE: its place is its corner at any size, as V-Slice's
     healthIcon.autoUpdate = false;
     healthIcon.bopEvery = 0; // You can increase this number later once the animation is done.
     healthIcon.size.set(0.5, 0.5);
@@ -132,6 +133,7 @@ class CharacterUnlockState extends MusicBeatState
     {
       dialogContainer.scale.set(curScale, curScale);
       healthIcon.size.set(0.5 * curScale, 0.5 * curScale);
+      healthIcon.snapToTargetSize(); // VORTEX ENGINE: V-Slice's icons do it by themselves when the size is changed
     });
 
     // performUnlock();
@@ -147,7 +149,7 @@ class CharacterUnlockState extends MusicBeatState
   {
     super.update(elapsed);
 
-    if (controls.ACCEPT_P || controls.BACK_P #if mobile || TouchUtil.pressAction() #end && !busy)
+    if ((controls.ACCEPT_P || controls.BACK_P #if mobile || TouchUtil.pressAction() #end) && !busy)
     {
       busy = true;
       startClose();
@@ -168,6 +170,8 @@ class CharacterUnlockState extends MusicBeatState
       #else
       funkin.FunkinMemory.purgeCache(true);
       #end
+      // VORTEX ENGINE: the engine's menus don't start their music by themselves (another one of these screens stops it again)
+      FlxG.sound.playMusic(backend.Paths.music('freakyMenu'));
       // VORTEX ENGINE: a mod's own menu in the place of the engine's
       final next = #if HSCRIPT_ALLOWED psychlua.StateScripts.menuFor(nextState) #else nextState #end;
       FlxG.switchState(() -> next);

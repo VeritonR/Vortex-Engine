@@ -87,6 +87,13 @@ class CharacterSelectState extends MusicBeatState
 	public var allowMouse:Bool = true;
 	var mouseStill:Float = 0;
 
+	// The slots of who was just unlocked: they have a padlock, which opens by itself when the menu does (see `updateUnlock()`)
+	var locksToUnlock:Array<Int> = [];
+	var unlockStep:Int = -1;
+	var unlockTime:Float = 0;
+	var openingLock:UnlockingLock;
+	var staticSound:FlxSound;
+
 	var allowInput:Bool = false;
 	var pressedSelect:Bool = false;
 	var leaving:Bool = false;
@@ -108,9 +115,15 @@ class CharacterSelectState extends MusicBeatState
 	public var curChar(get, never):String;
 	function get_curChar():String
 	{
-		if(curSlot < 0 || curSlot >= slots.length || slots[curSlot] == null) return LOCKED;
-		var player:PlayableCharacter = slots[curSlot];
-		return player.unlocked ? player.id : 'locked';
+		var player:PlayableCharacter = playerAt(curSlot);
+		return (player != null && player.unlocked) ? player.id : LOCKED;
+	}
+
+	// Who a slot shows: nobody while its padlock isn't open
+	function playerAt(slot:Int):PlayableCharacter
+	{
+		if(slot < 0 || slot >= slots.length || locksToUnlock.contains(slot)) return null;
+		return slots[slot];
 	}
 
 	public var gfChill(default, null):CharSelectGFProxy = null;
@@ -168,6 +181,7 @@ class CharacterSelectState extends MusicBeatState
 		#end
 
 		loadPlayers();
+		locksToUnlock = [for (i in 0...slots.length) if(PlayableCharacters.isNew(slots[i])) i];
 		#if HSCRIPT_ALLOWED
 		// (the players whose characters here are made by a script of their mod need the scripts before they're made)
 		for (player in slots)
@@ -289,7 +303,9 @@ class CharacterSelectState extends MusicBeatState
 		// the music's tempo, the idles and the cursor follow it
 		Conductor.bpmChangeMap = [];
 		Conductor.bpm = 90;
-		FlxG.sound.playMusic(Paths.music('stayFunky'), 1);
+		staticSound = FlxG.sound.load(Paths.sound('static loop'), 0.6, true);
+		if(locksToUnlock.length > 0) prepareUnlock();
+		else FlxG.sound.playMusic(Paths.music('stayFunky'), 1);
 
 		// Starts on the character that's currently picked
 		var startSlot:Int = slots.indexOf(PlayableCharacters.getCurrent());
@@ -301,10 +317,163 @@ class CharacterSelectState extends MusicBeatState
 
 		super.create();
 		#if desktop
-		if(slots.contains(null) && !previews.exists(LOCKED)) readLockedArt();
+		if((slots.contains(null) || locksToUnlock.length > 0) && !previews.exists(LOCKED)) readLockedArt();
 		#end
 
-		new FlxTimer().start(0.5, function(_) allowInput = true);
+		if(unlockStep < 0) new FlxTimer().start(0.5, function(_) allowInput = true);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Opening padlocks, V-Slice 0.9's `checkForUnlocks()` and `playUnlockAnimation()` with its times (in frames of the padlock's animation)
+	// ------------------------------------------------------------------------------------------
+
+	// (everything it shows is loaded with the menu, not in the middle of it)
+	function prepareUnlock():Void
+	{
+		unlockStep = 0;
+		if(FlxG.sound.music != null) FlxG.sound.music.stop(); //the menu's starts at the end
+		Conductor.songPosition = 0;
+
+		openingLock = new UnlockingLock();
+		openingLock.visible = false;
+		openingLock.scrollFactor.set();
+		Paths.sound('CS_unlock');
+		for (slot in locksToUnlock)
+		{
+			getPreview(slots[slot]);
+			getGF(slots[slot]);
+		}
+		#if !desktop getPreview(null); #end
+	}
+
+	function updateUnlock(elapsed:Float):Void
+	{
+		unlockTime += elapsed;
+		var frame:Int = Std.int(unlockTime * 24);
+		var slot:Int = locksToUnlock[0];
+		switch(unlockStep)
+		{
+			case 0: //a moment for everything to be in its place
+				if(unlockTime >= 2) goToUnlock();
+
+			case 1:
+				if(unlockTime < 0.5) return;
+				var lock:FlxSprite = icons[slot];
+				openingLock.setSlot(slot, lock.x, lock.y);
+				openingLock.playAnim('unlock');
+				insert(members.indexOf(lock), openingLock);
+				lock.visible = false;
+				openingLock.visible = true;
+				nextUnlockStep();
+
+			case 2:
+				if(frame < 2) return;
+				FlxG.sound.play(Paths.sound('CS_unlock'), 0.7);
+				unlockStep = 3;
+
+			case 3:
+				if(frame < 38) return;
+				playPreviewAnim(curPreview, 'death');
+				unlockStep = 4;
+
+			case 4:
+				if(frame < 38 + 34) return;
+				openLock(slot);
+				nextUnlockStep();
+
+			case 5:
+				if(locksToUnlock.length < 1)
+				{
+					unlockStep = -1;
+					allowInput = true;
+					FlxG.sound.playMusic(Paths.music('stayFunky'), 1);
+					return;
+				}
+				// (the next one waits for this one to be done showing up)
+				var atlas:CharSelectSprite = Std.isOfType(curPreview, CharSelectSprite) ? cast curPreview : null;
+				if((atlas != null && atlas.curAnim == 'unlock') ? unlockTime > 5 : unlockTime > 1) goToUnlock();
+		}
+	}
+
+	inline function nextUnlockStep():Void
+	{
+		unlockStep++;
+		unlockTime = 0;
+	}
+
+	function goToUnlock():Void
+	{
+		goToSlot(locksToUnlock[0]);
+		FlxG.sound.play(Paths.sound('CS_select'), 0.7);
+		unlockStep = 1;
+		unlockTime = 0;
+	}
+
+	// The padlock is gone: who was behind it takes the place of the one of the padlocks, which keeps fading over them
+	function openLock(slot:Int):Void
+	{
+		var player:PlayableCharacter = slots[slot];
+		locksToUnlock.remove(slot);
+		FlxG.camera.flash(FlxColor.WHITE, 0.1);
+
+		remove(openingLock, true);
+		openingLock.visible = false;
+		var lock:FlxSprite = icons[slot];
+		var icon:FlxSprite = makeIcon(slot);
+		icon.y += gridMoved;
+		icons[slot] = icon;
+		replace(lock, icon);
+		lock.destroy();
+		startIconBop(slot);
+
+		var locked:FlxSprite = curPreview;
+		curPreview = getPreview(player);
+		if(locked != null)
+		{
+			previewGroup.remove(locked, true);
+			previewGroup.add(locked);
+			var fading:CharSelectSprite = Std.isOfType(locked, CharSelectSprite) ? cast locked : null;
+			if(fading == null || fading.curAnim != 'death') locked.visible = false;
+		}
+		if(curPreview != null)
+		{
+			curPreview.visible = true;
+			curPreview.alpha = 1;
+			if(!playPreviewAnim(curPreview, 'unlock') && !playPreviewAnim(curPreview, 'slidein')) playPreviewAnim(curPreview, 'idle');
+		}
+		showGF(player);
+		showNametag(player, true);
+		updateStatic();
+
+		funkin.save.Save.instance.addCharacterSeen(player.id);
+		dispatchCharacterEvent(ScriptEventType.CHARACTER_SELECTED);
+	}
+
+	// How its icon shows up: a list of sizes, one for each frame (V-Slice's file)
+	static inline final ICON_BOP_INFO:String = 'images/charSelect/iconBopInfo/iconBopInfo.txt';
+	var iconBop:Array<Float> = [];
+	var iconBopSlot:Int = -1;
+	var iconBopTime:Float = 0;
+
+	function startIconBop(slot:Int):Void
+	{
+		if(!Paths.fileExists(ICON_BOP_INFO, TEXT)) return;
+		iconBop = [];
+		for (line in CoolUtil.listFromString(Paths.getTextFromFile(ICON_BOP_INFO)))
+		{
+			var size:Float = Std.parseFloat(line.split(' ')[3]);
+			if(!Math.isNaN(size)) iconBop.push(size);
+		}
+		iconBopSlot = slot;
+		iconBopTime = 0;
+	}
+
+	// The static of the one of the padlocks, heard while it's on the screen
+	function updateStatic():Void
+	{
+		if(staticSound == null) return;
+		if(curChar != LOCKED || leaving) staticSound.stop();
+		else if(!staticSound.playing) staticSound.play();
 	}
 
 	#if desktop
@@ -466,25 +635,31 @@ class CharacterSelectState extends MusicBeatState
 		if(slots.length > SLOTS_PER_PAGE && ClientPrefs.data.shaders) gridFade = new shaders.VSliceShaders.GridFade(90, 133, 477, 520);
 		for (i in 0...slots.length)
 		{
-			var player:PlayableCharacter = slots[i];
-			var icon:FlxSprite = null;
-			if(player != null) withPlayerMod(player, function() icon = makePlayerIcon(player));
-			if(icon == null) icon = makeLock(i);
-			else if(player.pixelIconOffsets != null && Std.isOfType(icon, CharSelectIcon))
-			{
-				// (V-Slice 0.9's "pixelIconOffsets" of the player's file)
-				icon.offset.x -= player.pixelIconOffsets[0];
-				icon.offset.y -= player.pixelIconOffsets[1];
-			}
-
-			icon.x += cutoutSize + GRID_X + (i % SLOTS_PER_ROW) * ICON_SPREAD_X;
-			icon.y += GRID_Y + Math.floor(i / SLOTS_PER_ROW) * ICON_SPREAD_Y;
-			icon.scrollFactor.set();
-			if(gridFade != null) icon.shader = gridFade;
-			icon.ID = (player != null) ? 0 : 1; //same as V-Slice: 0 is a character, 1 a lock
-			icons.push(icon);
-			add(icon);
+			icons.push(makeIcon(i));
+			add(icons[i]);
 		}
+	}
+
+	// The icon of a slot, on its place of the grid
+	function makeIcon(slot:Int):FlxSprite
+	{
+		var player:PlayableCharacter = playerAt(slot);
+		var icon:FlxSprite = null;
+		if(player != null) withPlayerMod(player, function() icon = makePlayerIcon(player));
+		if(icon == null) icon = makeLock(slot);
+		else if(player.pixelIconOffsets != null && Std.isOfType(icon, CharSelectIcon))
+		{
+			// (V-Slice 0.9's "pixelIconOffsets" of the player's file)
+			icon.offset.x -= player.pixelIconOffsets[0];
+			icon.offset.y -= player.pixelIconOffsets[1];
+		}
+
+		icon.x += cutoutSize + GRID_X + (slot % SLOTS_PER_ROW) * ICON_SPREAD_X;
+		icon.y += GRID_Y + Math.floor(slot / SLOTS_PER_ROW) * ICON_SPREAD_Y;
+		icon.scrollFactor.set();
+		if(gridFade != null) icon.shader = gridFade;
+		icon.ID = (player != null) ? 0 : 1; //same as V-Slice: 0 is a character, 1 a lock
+		return icon;
 	}
 
 	// (moved by the tweens themselves: the screen isn't updated while it fades in, and they stayed at the bottom until the fade was over)
@@ -643,8 +818,16 @@ class CharacterSelectState extends MusicBeatState
 		return lock;
 	}
 
-	function updateIcons()
+	function updateIcons(elapsed:Float)
 	{
+		var bop:Float = 0;
+		if(iconBopSlot >= 0)
+		{
+			var frame:Int = Std.int((iconBopTime += elapsed) * 24);
+			if(frame < iconBop.length) bop = iconBop[frame] - iconBop[iconBop.length - 1];
+			else iconBopSlot = -1;
+		}
+
 		for (index => icon in icons)
 		{
 			if(!icon.visible) continue; //(on a page that isn't shown)
@@ -660,6 +843,7 @@ class CharacterSelectState extends MusicBeatState
 			if(Std.isOfType(icon, HealthIcon)) continue;
 
 			icon.scale.set(selected ? 2.6 : 2, selected ? 2.6 : 2);
+			if(index == iconBopSlot) icon.scale.add(bop, bop);
 			if(Std.isOfType(icon, CharSelectIcon)) cast(icon, CharSelectIcon).outlined = selected;
 			if(icon.animation.exists('confirm'))
 			{
@@ -792,7 +976,7 @@ class CharacterSelectState extends MusicBeatState
 				atlas.playAnim('idle');
 			case 'deselect':
 				if(!atlas.playAnim('deselect loop start')) atlas.playAnim('idle');
-			case 'slideout':
+			case 'slideout', 'death':
 				if(sprite != curPreview) sprite.visible = false;
 			case 'idle':
 				if(sprite == previews.get(LOCKED)) atlas.playAnim('idle'); //Mr. Static doesn't wait for the beat
@@ -812,7 +996,7 @@ class CharacterSelectState extends MusicBeatState
 
 		var previousId:String = curChar;
 		curSlot = slot;
-		var player:PlayableCharacter = slots[slot];
+		var player:PlayableCharacter = playerAt(slot);
 
 		// Who was there leaves
 		var lastPreview:FlxSprite = curPreview;
@@ -841,6 +1025,18 @@ class CharacterSelectState extends MusicBeatState
 			}
 		}
 
+		showGF(player);
+		updateStatic();
+
+		if(player != null && player.unlocked && curPreview != null)
+			funkin.save.Save.instance.addCharacterSeen(player.id);
+		if(playSlide && curChar != previousId) dispatchCharacterEvent(ScriptEventType.CHARACTER_SELECTED);
+
+		showNametag(player, playSlide && curChar != previousId);
+	}
+
+	function showGF(player:PlayableCharacter):Void
+	{
 		var lastGF:FlxSprite = curGF;
 		curGF = getGF(player);
 		if(lastGF != null && lastGF != curGF) lastGF.visible = false;
@@ -849,12 +1045,10 @@ class CharacterSelectState extends MusicBeatState
 			curGF.visible = true;
 			if(lastGF != curGF) playPreviewAnim(curGF, 'idle');
 		}
+	}
 
-		if(player != null && player.unlocked && curPreview != null)
-			funkin.save.Save.instance.addCharacterSeen(player.id);
-		if(playSlide && curChar != previousId) dispatchCharacterEvent(ScriptEventType.CHARACTER_SELECTED);
-
-		// Nametag
+	function showNametag(player:PlayableCharacter, animated:Bool):Void
+	{
 		var graphic:FlxGraphic = null;
 		withPlayerMod(player, function() graphic = getNametag(player));
 		nametag.visible = (graphic != null);
@@ -867,7 +1061,7 @@ class CharacterSelectState extends MusicBeatState
 			nametag.scale.set(1, 1);
 			nametag.updateHitbox();
 			nametag.scale.set(0.77, 0.77);
-			if(playSlide && curChar != previousId && mosaic != null && nametag.width > 1)
+			if(animated && mosaic != null && nametag.width > 1)
 			{
 				mosaicTime = 0;
 				updateMosaic(0);
@@ -935,7 +1129,9 @@ class CharacterSelectState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-		if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
+		// (with no music yet while padlocks open, everyone keeps dancing to its tempo)
+		if(unlockStep >= 0) Conductor.songPosition += elapsed * 1000;
+		else if(FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
 
 		if(!introClosed)
 		{
@@ -947,6 +1143,7 @@ class CharacterSelectState extends MusicBeatState
 		updateMosaic(elapsed);
 		#if desktop takeLockedArt(); #end
 
+		if(unlockStep >= 0) updateUnlock(elapsed);
 		if(allowInput && !leaving)
 		{
 			if(!pressedSelect)
@@ -973,7 +1170,7 @@ class CharacterSelectState extends MusicBeatState
 		}
 
 		updateGrid(elapsed);
-		updateIcons();
+		updateIcons(elapsed);
 		updateCursor(elapsed);
 
 		slideNametag(nametagY);
@@ -1150,7 +1347,7 @@ class CharacterSelectState extends MusicBeatState
 
 	function confirm()
 	{
-		var player:PlayableCharacter = slots[curSlot];
+		var player:PlayableCharacter = playerAt(curSlot);
 		if(player == null)
 		{
 			// Nobody there
@@ -1209,6 +1406,7 @@ class CharacterSelectState extends MusicBeatState
 		leaving = true;
 		autoFollow = false;
 		FlxG.mouse.visible = false;
+		updateStatic();
 
 		if(saveSelection && slots[curSlot] != null)
 		{
@@ -1329,6 +1527,36 @@ class CharSelectAtlas extends FlxAnimate implements CharSelectSprite
 			animFinished = true;
 			if(onFinish != null) onFinish(this, curAnim);
 		}
+	}
+}
+
+/**
+ * A padlock opening: V-Slice's texture atlas of them, which has its colored parts painted with the color of the slot.
+ */
+class UnlockingLock extends CharSelectAtlas
+{
+	static final COLORS:Array<FlxColor> = [0xFF31F2A5, 0xFF20ECCD, 0xFF24D9E8, 0xFF20ECCD, 0xFF20C8D4, 0xFF209BDD, 0xFF209BDD, 0xFF2362C9, 0xFF243FB9];
+
+	public function new()
+	{
+		super(0, 0, 'charSelect/lock');
+	}
+
+	/**
+	 * @param x 	Where the padlock of the slot is (`CharacterSelectState.makeLock()`).
+	 */
+	@:access(flxanimate.animate.FlxLayer)
+	public function setSlot(slot:Int, x:Float, y:Float):Void
+	{
+		setPosition(x - 3 - 230, y + 2 - 110); //(how V-Slice places the atlas, from where its sheet is)
+
+		// (V-Slice 0.9's colors past the first page: back from the last one, and so on)
+		var index:Int = slot % (COLORS.length * 2);
+		var color:FlxColor = COLORS[(index < COLORS.length) ? index : COLORS.length * 2 - 1 - index];
+		var paint = new flxanimate.effects.FlxAdvanced(new openfl.geom.ColorTransform(0, 0, 0, 1, color.red, color.green, color.blue, 0));
+		for (symbol in anim.symbolDictionary)
+			for (layer in symbol.timeline.getList())
+				if(layer.name == 'color' && layer._keyframes != null) for (keyFrame in layer._keyframes) keyFrame.colorEffect = paint;
 	}
 }
 

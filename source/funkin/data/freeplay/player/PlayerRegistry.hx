@@ -64,16 +64,17 @@ class PlayerRegistry
 		#end
 	}
 
+	/**
+	 * If someone was unlocked and Character Select didn't show it yet (see `PlayableCharacters.isNew()`).
+	 */
 	public function hasNewCharacter():Bool
 	{
-		for (player in PlayableCharacters.list())
-			if(player.unlocked && !isCharacterSeen(player.id)) return true;
-		return false;
+		return PlayableCharacters.listNew().length > 0;
 	}
 
 	public function listNewCharacters():Array<String>
 	{
-		return [for (player in PlayableCharacters.list()) if(player.unlocked && !isCharacterSeen(player.id)) player.id];
+		return PlayableCharacters.listNew();
 	}
 
 	/**

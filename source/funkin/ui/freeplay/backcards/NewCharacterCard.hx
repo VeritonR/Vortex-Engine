@@ -132,6 +132,12 @@ class NewCharacterCard extends BackingCard
     FlxTween.tween(newUnlock3, {speed: 0}, 0.8, {ease: FlxEase.sineIn});
   }
 
+  // VORTEX ENGINE: what the engine's menu calls
+  override public function create():Void
+  {
+    onCreate(null);
+  }
+
   override public function onCreate(event:Dynamic):Void //(the engine's cards take any event)
   {
     FlxTween.tween(pinkBack, {x: 0}, 0.6, {ease: FlxEase.quartOut});
@@ -153,7 +159,8 @@ class NewCharacterCard extends BackingCard
     newUnlock3 = new BGScrollingText(0, 458, 'NEW UNLOCK!', FlxG.width / 2, true, 80);
 
     var bitmap = BitmapUtil.scalePartByWidth(Assets.getBitmapData(Paths.image('freeplay/backingCards/newCharacter/darkback')), FreeplayState.CUTOUT_WIDTH);
-    darkBg = new FlxSprite(0, 0).loadGraphic(bitmap);
+    // VORTEX ENGINE: these go on to the edge of a wide screen, where V-Slice stretches them
+    darkBg = BackingCard.makeWide(0, 0, bitmap);
     add(darkBg);
 
     friendFoe.color = 0xFF139376;
@@ -181,7 +188,7 @@ class NewCharacterCard extends BackingCard
     add(newUnlock3);
 
     var bitmap = BitmapUtil.scalePartByWidth(Assets.getBitmapData(Paths.image('freeplay/backingCards/newCharacter/multiplyBar')), FreeplayState.CUTOUT_WIDTH);
-    multiplyBar = new FlxSprite(-10, 440).loadGraphic(bitmap);
+    multiplyBar = BackingCard.makeWide(-10, 440, bitmap);
     multiplyBar.blend = BlendMode.MULTIPLY;
     add(multiplyBar);
 
@@ -191,11 +198,11 @@ class NewCharacterCard extends BackingCard
     add(lightLayer);
 
     var bitmap = BitmapUtil.scalePartByWidth(Assets.getBitmapData(Paths.image('freeplay/backingCards/newCharacter/red')), FreeplayState.CUTOUT_WIDTH);
-    multiply1 = new FlxSprite(-15, -125).loadGraphic(bitmap);
+    multiply1 = BackingCard.makeWide(-15, -125, bitmap);
     multiply1.blend = BlendMode.MULTIPLY;
     add(multiply1);
 
-    multiply2 = new FlxSprite(-15, -125).loadGraphic(bitmap);
+    multiply2 = BackingCard.makeWide(-15, -125, bitmap);
     multiply2.blend = BlendMode.MULTIPLY;
     add(multiply2);
 
@@ -206,7 +213,7 @@ class NewCharacterCard extends BackingCard
 
     var bitmap = BitmapUtil.scalePartByWidth(Assets.getBitmapData(Paths.image('freeplay/backingCards/newCharacter/yellow bg piece')),
       FreeplayState.CUTOUT_WIDTH);
-    yellow = new FlxSprite(0, 0).loadGraphic(bitmap);
+    yellow = BackingCard.makeWide(0, 0, bitmap);
     yellow.blend = BlendMode.MULTIPLY;
     add(yellow);
 

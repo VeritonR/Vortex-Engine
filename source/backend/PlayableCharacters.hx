@@ -70,6 +70,52 @@ class PlayableCharacters
 	static var players:Array<PlayableCharacter> = null;
 	static var owners:Map<String, String> = []; //Character -> id of the player that owns it
 	static var files:Map<String, String> = []; //Id -> the file it was read from
+	static var scriptUnlocks:Map<String, Bool> = []; //Id -> what the player's script answered, and what its file has is in `fileUnlocks`
+	static var fileUnlocks:Map<String, Bool> = [];
+
+	/**
+	 * What the scripts of the mods say about who is unlocked (V-Slice's `isUnlocked()`), over what the players' files have. It's kept
+	 * for when the files are read again, which the menus do with no scripts asked: a player unlocked by its script was locked again.
+	 */
+	public static function setScriptUnlocks(unlocks:Map<String, Bool>):Void
+	{
+		scriptUnlocks = unlocks;
+		for (player in list()) applyUnlock(player);
+		for (id => unlocked in unlocks) if(!unlocked) funkin.save.Save.instance.addCharacterLocked(id);
+	}
+
+	/**
+	 * If a player was unlocked by playing and Character Select didn't show it yet: V-Slice opens its padlock there, and Freeplay says there's
+	 * someone new. Not the ones that come unlocked, which V-Slice would do it for too: with a few mods it'd be one padlock after the other.
+	 */
+	public static function isNew(player:PlayableCharacter):Bool
+	{
+		if(player == null || !player.unlocked || player.id == getCurrent().id) return false;
+		if(fileUnlocks.get(player.id) == true && !funkin.save.Save.instance.wasCharacterLocked(player.id)) return false;
+		return !funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(player.id);
+	}
+
+	/**
+	 * The ids of the players that are new (see `isNew()`).
+	 */
+	public static function listNew():Array<String>
+	{
+		return [for (player in list()) if(isNew(player)) player.id];
+	}
+
+	static function applyUnlock(player:PlayableCharacter):Void
+	{
+		player.unlocked = scriptUnlocks.exists(player.id) ? scriptUnlocks.get(player.id) : fileUnlocks.get(player.id);
+	}
+
+	/**
+	 * If the file of a player has it unlocked, whatever its script says.
+	 */
+	public static function isUnlockedByFile(id:String):Bool
+	{
+		list();
+		return fileUnlocks.get(id) == true;
+	}
 
 	/**
 	 * Where the file of a player is (its "data/players/(id).json"), null for one that has none (the default Boyfriend, made by the game).
@@ -270,6 +316,9 @@ class PlayableCharacters
 				mod: ''
 			});
 		}
+
+		fileUnlocks = [for (player in players) player.id => player.unlocked];
+		for (player in players) applyUnlock(player);
 
 		for (player in players)
 			for (character in player.ownedChars)

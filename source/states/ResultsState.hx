@@ -915,6 +915,18 @@ class ResultsState extends MusicBeatState
 		else if(ClientPrefs.data.freeplayStyle == 'V-Slice') target = new FreeplayStateVslice();
 		else target = new FreeplayState();
 
+		// Someone was unlocked: V-Slice says so before the Story Menu, on a screen for each (Freeplay's DJ says it on Freeplay)
+		if(params.storyMode)
+		{
+			var unlocked:Array<String> = PlayableCharacters.listNew();
+			if(unlocked.length > 0)
+			{
+				for (id in unlocked) target = new funkin.ui.charSelect.CharacterUnlockState(id, target);
+				MusicBeatState.switchState(target);
+				return;
+			}
+		}
+
 		// the menu's music only starts when the menu is about to show up
 		FlxG.signals.preStateSwitch.addOnce(startMenuMusic);
 		backend.StickerTransition.switchState(target);

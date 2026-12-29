@@ -89,6 +89,9 @@ class FreeplayBackingCard extends FlxSpriteGroup
 
 	public static function make(player:PlayableCharacter):FreeplayBackingCard
 	{
+		// (V-Slice's: with someone new on Character Select, whoever is picked has this one)
+		if(PlayableCharacters.listNew().length > 0) return new funkin.ui.freeplay.backcards.NewCharacterCard(player);
+
 		#if HSCRIPT_ALLOWED
 		var scripted:FreeplayBackingCard = backend.VSliceScripts.makeBackingCard(player.id);
 		if(scripted != null) return scripted;
@@ -161,6 +164,23 @@ class FreeplayBackingCard extends FlxSpriteGroup
 
 		pinkBack.color = lookEnterColor;
 		pinkBack.x -= pinkBack.width;
+	}
+
+	/**
+	 * A picture of a card that goes on to the left edge of a wide screen. What it has left of the card's own edge is cut off: the soft
+	 * edge of the picture, which would be what goes on.
+	 */
+	public static function makeWide(x:Float, y:Float, bitmap:openfl.display.BitmapData):FlxSprite
+	{
+		if(x < 0)
+		{
+			var cut:Int = Std.int(-x);
+			var inside = new openfl.display.BitmapData(bitmap.width - cut, bitmap.height, true, FlxColor.TRANSPARENT);
+			inside.copyPixels(bitmap, new openfl.geom.Rectangle(cut, 0, inside.width, inside.height), new openfl.geom.Point());
+			bitmap = inside;
+			x = 0;
+		}
+		return new CardEdge(x, y).loadGraphic(bitmap);
 	}
 
 	function makeSprite(x:Float, y:Float, key:String, allowGPU:Bool = true, extendLeft:Bool = false):FlxSprite

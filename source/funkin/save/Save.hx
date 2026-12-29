@@ -359,7 +359,7 @@ class Save
 	public static function clearData():Void
 	{
 		if(_instance != null) _instance._modOptions = new Map<String, Dynamic>();
-		for (field in ['vsliceModOptions', 'vsliceCharactersSeen', 'vsliceOldChar'])
+		for (field in ['vsliceModOptions', 'vsliceCharactersSeen', 'vsliceCharactersLocked', 'vsliceOldChar'])
 			Reflect.deleteField(FlxG.save.data, field);
 		FlxG.save.flush();
 	}
@@ -370,6 +370,24 @@ class Save
 		if(seen.contains(character)) return;
 		seen.push(character);
 		FlxG.save.flush();
+	}
+
+	/**
+	 * Vortex only: a player its script had locked, for it to be a new one when the script unlocks it (see `PlayableCharacters.isNew()`).
+	 */
+	public function addCharacterLocked(character:String):Void
+	{
+		var locked:Array<String> = FlxG.save.data.vsliceCharactersLocked;
+		if(locked == null) FlxG.save.data.vsliceCharactersLocked = locked = [];
+		if(locked.contains(character)) return;
+		locked.push(character);
+		FlxG.save.flush();
+	}
+
+	public function wasCharacterLocked(character:String):Bool
+	{
+		var locked:Array<String> = FlxG.save.data.vsliceCharactersLocked;
+		return locked != null && locked.contains(character);
 	}
 
 	function seenCharacters():Array<String>

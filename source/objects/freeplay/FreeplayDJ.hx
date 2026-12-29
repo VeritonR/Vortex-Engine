@@ -691,7 +691,8 @@ class FreeplayDJ extends FreeplayAtlas
 		switch(animName(name))
 		{
 			case 'intro':
-				state = Idle;
+				// (V-Slice's: the DJ's turntable lights up while someone new waits on Character Select)
+				state = (hasAnim('newUnlock') && PlayableCharacters.listNew().length > 0) ? NewUnlock : Idle;
 				introDone = true;
 				onIntroDone.dispatch();
 

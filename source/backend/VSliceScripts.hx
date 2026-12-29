@@ -5430,14 +5430,15 @@ class VSliceScripts
 	// Done every time the scripts of every mod are loaded for a menu, the save could have changed since the last time
 	static function applyScriptedPlayers():Void
 	{
+		var unlocks:Map<String, Bool> = [];
 		for (id => script in listScriptedPlayers())
 		{
-			var player = PlayableCharacters.get(id);
-			if(player == null) continue;
+			if(PlayableCharacters.get(id) == null) continue;
 
 			var unlocked:Dynamic = inScriptMod(script, function() return script.call('isUnlocked'));
-			if(Std.isOfType(unlocked, Bool)) player.unlocked = unlocked;
+			if(Std.isOfType(unlocked, Bool)) unlocks.set(id, unlocked);
 		}
+		PlayableCharacters.setScriptUnlocks(unlocks);
 	}
 
 	/**

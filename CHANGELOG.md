@@ -86,6 +86,9 @@
 - The instrumentals to pick on the V-Slice Freeplay are the ones the song's script allows: Pico's shows up once his mix of the song is beaten.
 - V-Slice mods with a **screen of their own before the song** (to pick a character) no longer freeze on it: no key did anything. The character's icon shows up there, and the background covers the whole screen.
 - A V-Slice mod's own Freeplay DJ no longer ends up higher after coming back from Character Select.
+- Characters that a V-Slice mod unlocks as you play (after beating a song, for example) appear on Character Select. The ones still locked by the mod no longer appear before their time.
+- **Unlocking a character** is shown as on V-Slice: Boyfriend's turntable lights up on Freeplay in front of a "NEW UNLOCK!" card, the padlock opens there, and the Story Menu tells who it was after a week. It's for characters unlocked by playing; the ones a mod comes with are just there.
+- The locked character on Character Select has its static sound, as on V-Slice.
 - Scripts of V-Slice mods that arrange Freeplay's difficulties (pages of dots, names with an image of another height) work: they gave an error each time Freeplay opened.
 - Questions and notices that a script opens over the V-Slice Freeplay when a song is picked show their text and can be answered. They stopped halfway, and no key worked on them.
 - Scripts that open a menu of their own over the V-Slice Freeplay work: they can hold its keys (`uiStateMachine`), and read its style and the album and instrumental of each version of a song. Songs they put together from their files keep the version asked for, and `FunkinSound.playMusic` plays previews of songs.

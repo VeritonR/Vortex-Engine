@@ -423,7 +423,7 @@ mods/My Mod/ui/loading/characters/              ← V-Slice 0.9 mods
 <pre><code>{"character": "my-character", "playerScale": 0.8}</code></pre>
 			<ul class="feature-list">
 				<li><code>position</code> is its place on the 3x3 grid, from 0 (top left) to 8 (bottom right); 4 is the middle, Boyfriend's. From 9 on it's on the next pages, nine places each (9 is the top left of the second page), like V-Slice 0.9. If the place is taken, the player gets the next free one. V-Slice 0.8 only has the first page.</li>
-				<li><code>"unlocked": false</code> keeps it locked on the grid.</li>
+				<li><code>"unlocked": false</code> keeps it locked on the grid. A V-Slice mod unlocks it with a script of the player whose <code>isUnlocked()</code> becomes true, after a song is beaten for example. The first time, Freeplay and the Story Menu say there's someone new and the padlock opens on Character Select.</li>
 				<li>Without a <code>freeplayDJ</code>, Vortex's Freeplay shows no DJ; without <code>results</code>, the results screen shows Boyfriend's. V-Slice needs both, the Check tab says so.</li>
 				<li>A girlfriend made as a texture atlas also needs <code>In.txt</code> and <code>Out.txt</code> (the frames she comes in and goes out with), in the folder written in <code>animInfoPath</code>.</li>
 			</ul>
