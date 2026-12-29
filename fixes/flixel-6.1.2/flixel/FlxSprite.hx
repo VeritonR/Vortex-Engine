@@ -801,6 +801,10 @@ class FlxSprite extends FlxObject
 		}
 	}
 
+	// VORTEX ENGINE: the image already drawn with an alpha that can't be seen, and how many times (see backend.FaintSprites)
+	@:noCompletion var _faintGraphic:FlxGraphic = null;
+	@:noCompletion var _faintDraws:Int = 0;
+	
 	/**
 	 * Called by game loop, updates then blits or renders current frame of animation to the screen.
 	 */
@@ -816,11 +820,27 @@ class FlxSprite extends FlxObject
 		if (dirty) // rarely
 			calcFrame(useFramePixels);
 		
+		// VORTEX ENGINE: one that can't be seen is drawn only the first times, for its image to be ready (see backend.FaintSprites)
+		#if !macro
+		final faint = alpha <= backend.FaintSprites.LIMIT && backend.FaintSprites.isUnseen(colorTransform, blend, shader != null);
+		if (faint)
+		{
+			if (_faintGraphic != _frame.parent)
+			{
+				_faintGraphic = _frame.parent;
+				_faintDraws = 0;
+			}
+			else if (_faintDraws >= backend.FaintSprites.DRAWS)
+				return;
+		}
+		#end
+		
 		for (camera in getCamerasLegacy())
 		{
 			if (!camera.visible || !camera.exists || !isOnScreen(camera))
 				continue;
 			
+			#if !macro if (faint) _faintDraws++; #end
 			if (isSimpleRender(camera))
 				drawSimple(camera);
 			else

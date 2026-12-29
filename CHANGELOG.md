@@ -287,6 +287,7 @@
 
 - The game takes less space, on phones and PC: songs that had far more quality than needed were saved again at about 190 kbps, and pictures are packed better with the same pixels.
 - **Songs with animated characters or props that use color effects, glows or masks are much lighter**, above all on phones, where a single one of them could slow the whole song down. Texture atlases do these effects on the graphics card now. Before, each new picture of the animation was brought back to the processor and sent again.
+- **Sprites nobody can see are no longer drawn all the time**: mods (and the characters a song changes to later) are kept with an alpha of 0.00001 to load their images early, and were drawn whole on every frame. Now they're drawn only the first times. The limit is so low that what it skips can't change a single pixel, and soft gradients and vignettes are never touched.
 - **Images that a script only shows in the middle of a song** are read on the loading screen from the second time the song is opened, instead of stopping the song when they come up. The engine remembers them for each song, for V-Slice and Psych mods.
 - What a song's or a stage's `preload` list asks for stays in memory until the song ends. Images nothing used right at the start were let go and read again in the middle of the song.
 - V-Slice scripts run faster: reading and changing what they use most takes 20 to 45% less time.

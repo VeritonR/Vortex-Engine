@@ -1813,6 +1813,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			cameras = [for (camera in ((cameras != null) ? cameras : this.cameras)) blendLayers.exists(camera) ? blendLayers.get(camera) : camera];
 		}
 
+		_faintLimb = !filterin && blendLayers == null && backend.FaintSprites.isUnseen(colorTransform, blendMode, shader != null);
+		if(!_faintLimb && !filterin) _faintSettled = false;
 		if(!filterin || shader == null)
 		{
 			super.drawLimb(limb, _matrix, colorTransform, filterin, blendMode, scrollFactor, cameras);
@@ -1823,6 +1825,62 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		shader = null;
 		super.drawLimb(limb, _matrix, colorTransform, filterin, blendMode, scrollFactor, cameras);
 		shader = kept;
+	}
+
+	// The images (pages of the atlas) already drawn with an alpha that can't be seen, and how many times (see backend.FaintSprites)
+	var _faintLimb:Bool = false;
+	var _faintPages:Map<flixel.graphics.FlxGraphic, Int> = null;
+
+	// (the limb is still measured, for the sprite's size: only its drawing is skipped)
+	override function limbOnScreen(limb:flixel.graphics.frames.FlxFrame, m:FlxMatrix, ?Camera:FlxCamera = null)
+	{
+		var seen:Bool = super.limbOnScreen(limb, m, Camera);
+		if(!_faintLimb) return seen;
+
+		if(_faintPages == null) _faintPages = [];
+		var draws:Int = _faintPages.exists(limb.parent) ? _faintPages.get(limb.parent) : 0;
+		if(draws >= backend.FaintSprites.DRAWS) return false;
+		_faintSettled = false;
+		if(seen) _faintPages.set(limb.parent, draws + 1);
+		return seen;
+	}
+
+	// How it was the last time it was gone through without being seen
+	var _faintSettled:Bool = false;
+	var _faintInstance:FlxElement = null;
+	var _faintFrame:Int = -1;
+	var _faintCameras:Array<FlxCamera> = null;
+	var _faintPlace:Array<Float> = null;
+
+	/**
+	 * If it can't be seen, everything of it was already drawn once, and it's as it was the last time: going through its tens of pieces
+	 * again would only give the size it already has.
+	 */
+	function isFaintAsBefore():Bool
+	{
+		if(!(alpha <= backend.FaintSprites.LIMIT) || blendLayers != null || !backend.FaintSprites.isUnseen(colorTransform, directBlend, shader != null))
+		{
+			_faintSettled = false;
+			return false;
+		}
+
+		if(_faintPlace == null) _faintPlace = [for (i in 0...6) Math.NaN];
+		var mirrored:Float = (flipX ? 1 : 0) + (flipY ? 2 : 0);
+		if(_faintSettled && _faintInstance == anim.curInstance && _faintFrame == anim.curFrame && _faintCameras == _cameras && _faintPlace[0] == x
+			&& _faintPlace[1] == y && _faintPlace[2] == scale.x && _faintPlace[3] == scale.y && _faintPlace[4] == angle && _faintPlace[5] == mirrored)
+			return true;
+
+		_faintInstance = anim.curInstance;
+		_faintFrame = anim.curFrame;
+		_faintCameras = _cameras;
+		_faintPlace[0] = x;
+		_faintPlace[1] = y;
+		_faintPlace[2] = scale.x;
+		_faintPlace[3] = scale.y;
+		_faintPlace[4] = angle;
+		_faintPlace[5] = mirrored;
+		_faintSettled = true; //(until one of its pieces says it isn't, see `limbOnScreen()`)
+		return false;
 	}
 
 	var _walkedInstance:FlxElement = null;
@@ -1881,6 +1939,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 	{
 		if(anim.curInstance == null || anim.curSymbol == null) return;
 		if(backend.VideoCover.drawing && !onVisibleCamera()) return;
+		if(isFaintAsBefore()) return;
 
 		// A masked layer keeps a single bitmap for all of its keyframes, and the library only makes it again for the keyframes
 		// it flagged while updating. Flagging every keyframe but the one the bitmap was made for makes sure it's never shown on another one

@@ -107,6 +107,9 @@ covering the window. Without the option, or on a 16:9 window, it's one check and
 plain color that reaches the edge of the screen to go on to the corners, and in `isOnScreen()`, for what a script keeps right outside of
 the screen to stay hidden. The rest of the time it's one check too.
 
+And in `draw()`: a sprite whose alpha can't change a pixel (0.00001, how mods and Psych load an image before it's needed) is drawn only
+the first times, until its alpha goes up (`backend.FaintSprites`, which has the rules).
+
 ## openfl-9.5.2
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter
