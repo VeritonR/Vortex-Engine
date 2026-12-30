@@ -890,6 +890,7 @@ class VSliceScripts
 		HxcRuntime.customImports.set('funkin.play.stage.ScriptedStageProp', funkin.play.stage.StageProp);
 		HxcRuntime.customImports.set('funkin.play.components.HealthIcon', objects.HealthIcon);
 		HxcRuntime.customImports.set('funkin.ui.credits.CreditsState', states.CreditsState);
+		HxcRuntime.customImports.set('funkin.ui.modmenu.ModMenuState', states.ModsMenuState); //(0.9)
 		HxcRuntime.customImports.set('funkin.ui.freeplay.FreeplayState', states.FreeplayStateVslice);
 
 		// and so are the parts of the Freeplay menu their scripts extend
@@ -2865,6 +2866,20 @@ class VSliceScripts
 	{
 		if(!active || event == null) return;
 
+		// (with Play as Opponent, the receptors scripts get are the ones of the note's side: see funkin.play.PlayState.playerStrumline)
+		if(!funkin.play.PlayState.noteSides && game != null && game.playAsOpponent && Std.isOfType(event, NoteScriptEvent))
+		{
+			funkin.play.PlayState.noteSides = true;
+			try dispatch(event, toModules)
+			catch(e:Dynamic)
+			{
+				funkin.play.PlayState.noteSides = false;
+				throw e;
+			}
+			funkin.play.PlayState.noteSides = false;
+			return;
+		}
+
 		if(toModules) dispatchToModules(event);
 		callEvent(songScript, event);
 
@@ -4114,7 +4129,8 @@ class VSliceScripts
 			return Std.string(value.value1) == value1 && Std.string((value.value2 != null) ? value.value2 : '') == value2;
 
 		// the ones converted to Psych's own ("Play Animation" has the animation first, "Change Scroll Speed" the speed)
-		if(fields.contains('anim') && fields.contains('target')) return Std.string(value.anim) == value1;
+		if(fields.contains('anim') && fields.contains('target'))
+			return Std.string(value.anim) == value1 && VSliceConvert.animationTarget(value.target) == value2;
 		if(fields.contains('scroll')) return Std.parseFloat(Std.string(value.scroll)) == Std.parseFloat(value1);
 
 		// the rest: written whole on the first text
@@ -4177,7 +4193,37 @@ class VSliceScripts
 			handleSongEvent(data);
 			ownChartEvent = handled;
 		}
+		// (Psych's has one speed for both sides and no ease: the chart's own event says which side it's for)
+		else if(data.eventKind == 'ScrollSpeed' && data.value != null && Reflect.hasField(data.value, 'scroll'))
+		{
+			// (another speed was given to it on the chart editor, not saved yet)
+			var scroll:Float = Std.parseFloat(value1);
+			var before:Float = Std.parseFloat(Std.string(data.value.scroll));
+			if(data.getBool('absolute') == true) before /= states.PlayState.SONG.speed;
+			if(!Math.isNaN(scroll) && Math.abs(scroll - before) > 0.001)
+			{
+				var edited:Dynamic = Reflect.copy(data.value);
+				edited.scroll = scroll;
+				edited.absolute = false;
+				data = new SongEventData(time, 'ScrollSpeed', edited);
+			}
+			handleSongEvent(data);
+			ownChartEvent = true;
+		}
 		return false;
+	}
+
+	/**
+	 * If V-Slice's "PlayAnimation" event being done (Psych's "Play Animation" here) doesn't ask to be "force"d: the character plays it like
+	 * any other animation, and the next one can take its place. Psych's holds the character until it's done, which one that loops never
+	 * is: a fighter hit by an event spun through the punches and the hits of the next seconds, until an event of his own.
+	 */
+	public static function playsUnforced(value1:String, value2:String, time:Float):Bool
+	{
+		if(!active || states.PlayState.SONG == null || states.PlayState.SONG.vslice == null) return false;
+
+		var original:{value:Dynamic} = chartEventValue('PlayAnimation', time, value1, value2);
+		return original != null && original.value != null && Reflect.isObject(original.value) && original.value.force != true;
 	}
 
 	// (the arguments V-Slice gives to each kind of script class when it makes one, which their constructors can ask for:
@@ -4185,7 +4231,7 @@ class VSliceScripts
 
 	// The events of V-Slice the engine does by itself, when no script of the mod does (see `handleSongEvent()`)
 	static final OWN_EVENTS:Array<String> = ['FocusCamera', 'ZoomCamera', 'SetCameraBop', 'SetTargetBopSpeed', 'SetHealthIcon', 'PlayAnimation', 'CustomEvent',
-		'BopCameraOnce', 'RenderDistance', 'ScrollVelocity'];
+		'BopCameraOnce', 'RenderDistance', 'ScrollVelocity', 'ScrollSpeed'];
 
 	/**
 	 * If the event `onChartEvent()` was last called with was done as an event of V-Slice: by a script of the mod, or as one of
@@ -4224,6 +4270,7 @@ class VSliceScripts
 		{
 			case 'FocusCamera': focusCamera(data);
 			case 'ZoomCamera': zoomCamera(data);
+			case 'ScrollSpeed': new funkin.play.event.ScrollSpeedEvent().handleEvent(data);
 			// (0.9's, followed by the scripts on their `onCustomEvent()` while it lasts: see the update of the song)
 			case 'CustomEvent': if(facade != null) facade.customEvents.start(data);
 			case 'SetCameraBop':
@@ -5363,7 +5410,7 @@ class VSliceScripts
 	 */
 	public static function makeFreeplayDJ(className:String, playerId:String):objects.freeplay.FreeplayDJ
 	{
-		var cls:HxcClass = (className != null) ? HxcRuntime.classes.get(className) : null;
+		var cls:HxcClass = classNamed(className);
 		if(cls == null || !cls.isSubclassOf(objects.freeplay.FreeplayDJ)) return null;
 
 		#if MODS_ALLOWED
@@ -5388,8 +5435,7 @@ class VSliceScripts
 			onFinish:states.CharacterSelectState.CharSelectSprite->String->Void):funkin.ui.charSelect.characters.CharSelectCharacter
 	{
 		if(className == null) return null;
-		var cls:HxcClass = HxcRuntime.classes.get(className);
-		if(cls == null && className.indexOf('.') > -1) cls = HxcRuntime.classes.get(className.substr(className.lastIndexOf('.') + 1));
+		var cls:HxcClass = classNamed(className);
 		if(cls == null || !cls.isSubclassOf(funkin.ui.charSelect.characters.CharSelectCharacter)) return null;
 
 		var type:funkin.ui.charSelect.characters.CharSelectCharacter.CharacterSelectType = gf ? GF : PLAYER;
@@ -5441,13 +5487,22 @@ class VSliceScripts
 		PlayableCharacters.setScriptUnlocks(unlocks);
 	}
 
+	// A script class a file of the mod asks for ("scriptClass"), by its name or with its package before it
+	static function classNamed(name:String):HxcClass
+	{
+		if(name == null) return null;
+		var cls:HxcClass = HxcRuntime.classes.get(name);
+		if(cls == null && name.indexOf('.') > -1) cls = HxcRuntime.classes.get(name.substr(name.lastIndexOf('.') + 1));
+		return cls;
+	}
+
 	/**
 	 * Makes a texture atlas out of a script class of the mod (one that extends `FunkinSprite` and loads an atlas), null if there's no such class.
 	 * The mod's scripts have to be loaded: it's for menus, between `startMenu()` and `endMenu()`.
 	 */
 	public static function makeAtlasSprite(className:String, x:Float, y:Float):objects.AtlasSprite
 	{
-		var cls:HxcClass = HxcRuntime.classes.get(className);
+		var cls:HxcClass = classNamed(className);
 		if(cls == null) return null;
 
 		var proxy:funkin.graphics.AtlasSpriteProxy = new funkin.graphics.AtlasSpriteProxy(x, y);

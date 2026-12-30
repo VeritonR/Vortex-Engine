@@ -495,7 +495,12 @@ class Note extends FlxSprite
 
 		if(PlayState.isPixelStage) {
 			if(isSustainNote) {
-				var graphic = Paths.image('pixelUI/' + skinPixel + 'ENDS' + skinPostfix);
+				// (a pixel skin with no picture for its tails: the skin's own without the look picked on the options, or the engine's.
+				// The song stopped with an error)
+				var tails:String = skinPixel + 'ENDS' + skinPostfix;
+				if(!skinExists('pixelUI/' + tails)) tails = skinPixel + 'ENDS';
+				if(!skinExists('pixelUI/' + tails)) tails = defaultNoteSkin + 'ENDS';
+				var graphic = Paths.image('pixelUI/' + tails);
 				loadGraphic(graphic, true, Math.floor(graphic.width / 4), Math.floor(graphic.height / 2));
 				originalHeight = graphic.height / 2;
 			} else {

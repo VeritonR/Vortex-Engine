@@ -4,8 +4,11 @@
      extractNativeLibs: the native libraries go compressed in the APK and are taken out of it when the app is installed. Kept
      uncompressed (Gradle's choice for Android 6 and newer), they're used right from the APK, which needs them aligned to the
      phone's memory pages: phones with 16 KB pages (some new ones, Android 15 and newer) refused the APK ("App not installed as
-     package appears to be invalid", INSTALL_FAILED_INVALID_APK: Failed to extract native libraries). -->
+     package appears to be invalid", INSTALL_FAILED_INVALID_APK: Failed to extract native libraries).
+     The activity's theme: the game on the whole screen, with the strip where the camera is (see res/values-v28/styles.xml). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 	<uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
-	<application android:extractNativeLibs="true" tools:replace="android:extractNativeLibs" />
+	<application android:extractNativeLibs="true" tools:replace="android:extractNativeLibs">
+		<activity android:name="com.team.vortexengine.MainActivity" android:theme="@style/VortexTheme" />
+	</application>
 </manifest>

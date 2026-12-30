@@ -162,6 +162,7 @@ class AttractState extends MusicBeatState
       vid.bitmap.onEndReached.add(onAttractEnd);
       vid.bitmap.onVideoFormatSetup.add(() ->
       {
+        if (vid?.bitmap?.bitmapData == null) return; // (the screen was left meanwhile)
         vid.setGraphicSize(FlxG.initialWidth, FlxG.initialHeight);
         vid.updateHitbox();
         vid.screenCenter();

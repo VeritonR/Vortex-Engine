@@ -185,6 +185,91 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 		return [for (field in fields) Reflect.field(matrix, field)];
 	}
 
+	/**
+	 * The filters of a symbol or a keyframe. The "Better Texture Atlas" exporter (what V-Slice's atlases are made with) writes them as a
+	 * list, each with its name in it, and the library only knew the older format, one field for each: it saw no filter at all in the list.
+	 * The values are used like V-Slice's flixel-animate does (`FilterJson.toBitmapFilter()`).
+	 */
+	public static function readFilters(json:Dynamic):Array<openfl.filters.BitmapFilter>
+	{
+		if (!(json is Array)) return AnimationData.fromFilterJson(json);
+
+		var filters:Array<openfl.filters.BitmapFilter> = [];
+		for (entry in (cast json : Array<Dynamic>))
+		{
+			if (entry == null) continue;
+
+			inline function get(short:String, long:String):Dynamic
+			{
+				var value:Dynamic = Reflect.field(entry, short);
+				return (value != null) ? value : Reflect.field(entry, long);
+			}
+			inline function number(short:String, long:String, byDefault:Float):Float
+			{
+				var value:Dynamic = get(short, long);
+				return (value is Float) ? value : byDefault;
+			}
+			inline function color(short:String, long:String):Int
+			{
+				var value:Dynamic = get(short, long);
+				return (value is String) ? @:privateAccess AnimationData.colorFromString(value) : 0;
+			}
+
+			var blurX:Float = number("BLX", "blurX", 4);
+			var blurY:Float = number("BLY", "blurY", 4);
+			var quality:Int = Std.int(number("Q", "quality", 1));
+			var strength:Float = number("STR", "strength", 1);
+			var distance:Float = number("D", "distance", 4);
+			var angle:Float = number("AL", "angle", 45);
+			var alpha:Float = number("A", "alpha", 1);
+			var inner:Bool = (get("IN", "inner") == true);
+			var knockout:Bool = (get("KK", "knockout") == true);
+
+			switch (Std.string(get("N", "name")))
+			{
+				case "BLF", "blurFilter":
+					filters.push(new openfl.filters.BlurFilter(blurX, blurY, quality));
+				case "GF", "glowFilter":
+					filters.push(new openfl.filters.GlowFilter(color("C", "color"), alpha, blurX, blurY, strength / 100, quality, inner, knockout));
+				case "DSF", "dropShadowFilter":
+					filters.push(new openfl.filters.DropShadowFilter(distance, angle, color("C", "color"), alpha, blurX, blurY, strength, quality, inner,
+						knockout, get("HO", "hideObject") == true));
+				case "ACF", "adjustColorFilter":
+					filters.push(new openfl.filters.ColorMatrixFilter(adjustColorMatrix(number("BRT", "brightness", 0), number("H", "hue", 0),
+						number("CT", "contrast", 0), number("SAT", "saturation", 0))));
+				default:
+			}
+		}
+		return (filters.length > 0) ? filters : null;
+	}
+
+	// flixel-animate's "adjust color": brightness, then contrast, saturation and hue
+	static function adjustColorMatrix(brightness:Float, hue:Float, contrast:Float, saturation:Float):Array<Float>
+	{
+		final r:Float = 0.3086;
+		final g:Float = 0.6094;
+		final b:Float = 0.0820;
+		var c:Float = contrast / 100 + 1;
+		var s:Float = saturation / 100 + 1;
+		var cos:Float = Math.cos(hue * Math.PI / 180);
+		var sin:Float = Math.sin(hue * Math.PI / 180);
+
+		var matrix:Array<Float> = [
+			r + cos * (1 - r) - sin * r, g - cos * g - sin * g, b - cos * b + sin * (1 - b), 0, 0,
+			r - cos * r + sin * 0.143, g + cos * (1 - g) + sin * 0.140, b - cos * b - sin * 0.283, 0, 0,
+			r - cos * r - sin * (1 - r), g - cos * g + sin * g, b + cos * (1 - b) + sin * b, 0, 0,
+			0, 0, 0, 1, 0
+		];
+		for (column in 0...3)
+		{
+			var gray:Float = matrix[column] * r + matrix[column + 5] * g + matrix[column + 10] * b;
+			for (row in 0...3)
+				matrix[row * 5 + column] = (gray * (1 - s) + matrix[row * 5 + column] * s) * c;
+		}
+		for (row in 0...3) matrix[row * 5 + 4] = 128 * (1 - c) + brightness;
+		return matrix;
+	}
+
 	public static function fromJSON(element:Element)
 	{
 		var si = element.SI;
@@ -245,7 +330,7 @@ class FlxElement extends FlxObject implements IFlxDestroyable
 			// FlxAnim copies the stage pivot with copyFrom(), which releases weak points.
 			// Keep the point SymbolParameters already owns for the lifetime of this symbol.
 			params.transformationPoint.set(trp.x, trp.y);
-			params.filters = AnimationData.fromFilterJson(si.F);
+			params.filters = readFilters(si.F);
 		}
 
 		var asi = symbol ? null : element.ASI;

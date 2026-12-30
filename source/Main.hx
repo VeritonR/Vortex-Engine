@@ -217,6 +217,9 @@ class Main extends Sprite
 		backend.RotatedCameras.install();
 		backend.Native.WindowFocus.install();
 		backend.Native.syncFullscreenOnRestore();
+		#if (cpp && windows)
+		backend.WindowDrag.install();
+		#end
 		backend.CustomCursor.init(); //(images/cursor.png, if there's one)
 		backend.OnlineChat.init(); //(the online matches' chat, over every screen)
 		backend.Screenshots.init(); //(the screenshot key, see the Controls menu)

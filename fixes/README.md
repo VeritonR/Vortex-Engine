@@ -90,6 +90,8 @@ Filters and colors of symbols are drawn by `flxanimate.PsychFlxAnimate` on the g
 - `SymbolParameters.hx`: `_shownAt`, when the picture of a symbol's filters was last drawn, for the oldest ones to be let go first.
 - `FlxElement.hx`: a symbol that isn't kept as a picture isn't marked to be drawn again.
 
+`FlxElement.hx` and `FlxKeyFrame.hx` also read the filters that the "Better Texture Atlas" exporter writes (`FlxElement.readFilters()`): a list, each filter with its name in it. The library only knew one field for each filter and saw none in the list.
+
 ## flixel-6.1.2
 
 `flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). Two changes. After

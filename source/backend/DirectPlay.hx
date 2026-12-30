@@ -39,6 +39,7 @@ import backend.Native.AppExit;
  * --touch            The mouse counts as a finger on the menus too (dragging moves through them, a click picks), like on a phone.
  * --profileat=SECONDS  With hxcpp's profiler (vortex.py profile): it starts counting then, so only what's done from there is in it.
  * --window=WIDTHxHEIGHT  The size of the window for this run ("--window=2560x1080" is an ultrawide screen).
+ * --dragat=SECONDS:LENGTH  The window is moved around for LENGTH seconds from then ("--dragat=5:3:size": resized), like with the mouse.
  * --date=YYYY-MM-DD  The day this run takes as today, for the themes of a time of the year ("--date=2026-12-25": Christmas's).
  * --pref=NAME=VALUE    One of the game's options as this run should have it ("--pref=songCredits=false", more separated by commas).
  * --menu=options       Opens the options menu instead of a song (--select=NUMBER picks which of its entries is selected, from 0).
@@ -1245,6 +1246,26 @@ class DirectPlay
 			}
 		}
 
+		// "--dragat=SECONDS:LENGTH" (":size" after it: its edge): the window is dragged from then, for that long
+		#if (cpp && windows)
+		if(options.exists('dragat'))
+		{
+			var parts:Array<String> = options.get('dragat').split(':');
+			var start:Float = Std.parseFloat(parts[0]);
+			var length:Float = (parts.length > 1) ? Std.parseFloat(parts[1]) : 2;
+			if(!dragged && elapsed >= start)
+			{
+				dragged = true;
+				WindowDrag.test(parts[2] == 'size', length);
+			}
+			else if(!dragTold && elapsed >= start + length + 1)
+			{
+				dragTold = true;
+				say('DIRECTPLAY: the window was dragged, ' + WindowDrag.frames + ' frames meanwhile, now ' + FlxG.stage.window.width + 'x' + FlxG.stage.window.height);
+			}
+		}
+		#end
+
 		// "--windowedat=SECONDS": back to a window then, like with ALT+ENTER again (the size it's left with is written down)
 		if(options.exists('windowedat') && !wentWindowed && elapsed >= number('windowedat', 0))
 		{
@@ -1354,6 +1375,8 @@ class DirectPlay
 	static var wentFullscreen:Bool = false;
 	static var wentWindowed:Bool = false;
 	static var resized:Bool = false;
+	static var dragged:Bool = false;
+	static var dragTold:Bool = false;
 	static var mouseActions:Array<{time:Float, action:String, values:Array<Float>}> = [];
 	static var mouseX:Float = 640;
 	static var mouseY:Float = 360;

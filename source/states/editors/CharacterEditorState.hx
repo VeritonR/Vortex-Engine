@@ -20,8 +20,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 {
 	var character:Character;
 	var ghost:FlxSprite;
-	var animateGhost:FlxAnimate;
-	var animateGhostImage:String;
+	var animateGhost:Character; //(the ghost of a texture atlas)
 	var cameraFollowPointer:FlxSprite;
 	var isAnimateSprite:Bool = false;
 
@@ -311,6 +310,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		character.debugMode = true;
 		character.missingCharacter = false;
+		loadedImage = character.imageFile;
+		completeAnimations();
+
+		// (the changes of the one before aren't this one's: Ctrl + Z put its offsets here)
+		offsetUndos = [];
+		offsetRedos = [];
+		offsetChangeAnim = null;
+		unsavedProgress = false;
 
 		if(pos > -1) insert(pos, character);
 		else add(character);
@@ -335,12 +342,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		addSettingsUI();
 		addAnimationsUI();
 		addCharacterUI();
+		reloadCharacterOptions(); //(the scale and the sing length of the first character were shown as 1 and 4, whatever it has)
 
 		UI_box.selectedName = 'Settings';
 		UI_characterbox.selectedName = 'Character';
 	}
 
 	var ghostAlpha:Float = 0.6;
+	var highlightTheGhost:Void->Void;
 	function addGhostUI()
 	{
 		var tab_group = UI_box.getTab('Ghost').menu;
@@ -353,47 +362,44 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				var myAnim = anims[curAnim];
 				if(!character.isAnimateAtlas)
 				{
-					ghost.loadGraphic(character.graphic);
-					ghost.frames.frames = character.frames.frames;
+					ghost.frames = character.frames; //(its frames were put on the image's own, which every sprite with that image shows)
 					ghost.animation.copyFrom(character.animation);
 					ghost.animation.play(character.animation.curAnim.name, true, false, character.animation.curAnim.curFrame);
 					ghost.animation.pause();
 				}
-				else if(myAnim != null) //This is VERY unoptimized and bad, I hope to find a better replacement that loads only a specific frame as bitmap in the future.
+				else if(myAnim != null)
 				{
-					if(animateGhost == null) //If I created the animateGhost on create() and you didn't load an atlas, it would crash the game on destroy, so we create it here
+					// (one more character with the same data: the ghost showed nothing for the animations V-Slice's atlases have as frame labels)
+					if(animateGhost == null)
 					{
-						animateGhost = new FlxAnimate(ghost.x, ghost.y);
-						animateGhost.showPivot = false;
-						insert(members.indexOf(ghost), animateGhost);
+						animateGhost = new Character(0, 0, _char, character.isPlayer);
+						animateGhost.debugMode = true;
 						animateGhost.active = false;
+						insert(members.indexOf(ghost), animateGhost);
 					}
-
-					if(animateGhost == null || animateGhostImage != character.imageFile)
-						Paths.loadAnimateAtlas(animateGhost, character.imageFile);
-					
-					if(myAnim.indices != null && myAnim.indices.length > 0)
-						animateGhost.anim.addBySymbolIndices('anim', myAnim.name, myAnim.indices, 0, false);
-					else
-						animateGhost.anim.addBySymbol('anim', myAnim.name, 0, false);
-
-					animateGhost.anim.play('anim', true, false, character.atlas.anim.curFrame);
-					animateGhost.anim.pause();
-
-					animateGhostImage = character.imageFile;
+					animateGhost.missingCharacter = false;
+					animateGhost.isVSlice = character.isVSlice;
+					animateGhost.isPlayer = character.isPlayer;
+					animateGhost.reloadFile(haxe.Json.parse(haxe.Json.stringify(characterFile(loadedImage, true))));
+					animateGhost.playAnim(myAnim.anim, true, false, character.atlas.anim.curFrame);
+					animateGhost.animPaused = true;
 				}
 				
 				var spr:FlxSprite = !character.isAnimateAtlas ? ghost : animateGhost;
 				if(spr != null)
 				{
+					highlightTheGhost();
 					spr.setPosition(character.x, character.y);
 					spr.antialiasing = character.antialiasing;
 					spr.flipX = character.flipX;
 					spr.alpha = ghostAlpha;
 
-					spr.scale.set(character.scale.x, character.scale.y);
-					spr.updateHitbox();
-
+					if(spr == ghost)
+					{
+						spr.scale.set(character.scale.x, character.scale.y);
+						spr.updateHitbox();
+						spr.origin.copyFrom(character.origin); //(a scaled character grows from the middle of its first frame, not this one's)
+					}
 					spr.offset.set(character.offset.x, character.offset.y);
 					spr.visible = true;
 
@@ -415,7 +421,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		hideGhostButton.alpha = 0.6;*/
 
 		var highlightGhost:PsychUICheckBox = new PsychUICheckBox(20 + makeGhostButton.x + makeGhostButton.width, makeGhostButton.y, "Highlight Ghost", 100);
-		highlightGhost.onClick = function()
+		highlightTheGhost = highlightGhost.onClick = function()
 		{
 			var value = highlightGhost.checked ? 125 : 0;
 			ghost.colorTransform.redOffset = value;
@@ -491,10 +497,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				vocals_file: null
 			};
 
-			character.loadCharacterFile(_template);
+			character.isVSlice = false;
+			character.reloadFile(_template);
+			loadedImage = character.imageFile;
 			character.missingCharacter = false;
 			character.color = FlxColor.WHITE;
 			character.alpha = 1;
+			offsetUndos = [];
+			offsetRedos = [];
+			offsetChangeAnim = null;
+			unsavedProgress = true;
 			reloadAnimList();
 			reloadCharacterOptions();
 			updateCharacterPositions();
@@ -529,6 +541,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	function loadCharacterNamed(intended:String):Void
 	{
 		if(intended == null || intended.length < 1) return;
+
+		if(unsavedProgress && intended != _char)
+		{
+			openSubState(new Prompt('There\'s unsaved progress,\nload another character anyway?', function()
+			{
+				unsavedProgress = false;
+				loadCharacterNamed(intended);
+			}, reloadCharacterDropDown, 'Load'));
+			return;
+		}
 
 		#if MODS_ALLOWED
 		restoreModDirectory(); //(looked for with the mod the editor was opened with, the last V-Slice one shown may be of another)
@@ -573,17 +595,17 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		animationLoopCheckBox = new PsychUICheckBox(animationNameInputText.x + 170, animationNameInputText.y - 1, "Should it Loop?", 100);
 
 		animationDropDown = new PsychUIDropDownMenu(15, animationInputText.y - 55, [''], function(selectedAnimation:Int, pressed:String) {
-			var anim:AnimArray = character.animationsArray[selectedAnimation];
-			animationInputText.text = anim.anim;
-			animationNameInputText.text = anim.name;
-			animationLoopCheckBox.checked = anim.loop;
-			animationFramerate.value = anim.fps;
-
-			var indicesStr:String = anim.indices.toString();
-			animationIndicesInputText.text = indicesStr.substr(1, indicesStr.length - 2);
+			showAnimationFields(character.animationsArray[selectedAnimation]);
 		});
 
 		var addUpdateButton:PsychUIButton = new PsychUIButton(70, animationIndicesInputText.y + 60, "Add/Update", function() {
+			var name:String = animationInputText.text.trim();
+			if(name.length < 1)
+			{
+				showNotice('The animation needs a name');
+				return;
+			}
+
 			var indicesText:String = animationIndicesInputText.text.trim();
 			var indices:Array<Int> = [];
 			if(indicesText.length > 0)
@@ -593,6 +615,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				{
 					for (ind in indicesStr)
 					{
+						ind = ind.trim();
+						if(ind.length < 1) continue; //(a comma at the end was one more frame 0)
 						if(ind.contains('-'))
 						{
 							var splitIndices:Array<String> = ind.split('-');
@@ -615,55 +639,38 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				}
 			}
 
-			var lastAnim:String = (character.animationsArray[curAnim] != null) ? character.animationsArray[curAnim].anim : '';
-			var lastOffsets:Array<Int> = [0, 0];
-			for (anim in character.animationsArray)
-				if(animationInputText.text == anim.anim) {
-					lastOffsets = anim.offsets;
-					if(character.hasAnimation(animationInputText.text))
-					{
-						if(!character.isAnimateAtlas) character.animation.remove(animationInputText.text);
-						else @:privateAccess character.atlas.anim.animsMap.remove(animationInputText.text);
-					}
-					character.animationsArray.remove(anim);
-				}
+			// (an animation that's there is changed on its place, with what else it has: it went to the end of the list)
+			var list:Array<AnimArray> = character.animationsArray;
+			var index:Int = -1;
+			for (i => anim in list) if(index < 0 && anim.anim == name) index = i;
 
-			var addedAnim:AnimArray = newAnim(animationInputText.text, animationNameInputText.text);
+			var symbol:String = animationNameInputText.text;
+			var addedAnim:AnimArray = (index < 0) ? newAnim(name, symbol) : Reflect.copy(list[index]);
+			if(addedAnim.name != symbol) Reflect.deleteField(addedAnim, 'frameLabel'); //(of a V-Slice character)
+			addedAnim.name = symbol;
 			addedAnim.fps = Math.round(animationFramerate.value);
 			addedAnim.loop = animationLoopCheckBox.checked;
 			addedAnim.indices = indices;
-			addedAnim.offsets = lastOffsets;
-			addAnimation(addedAnim.anim, addedAnim.name, addedAnim.fps, addedAnim.loop, addedAnim.indices);
-			character.animationsArray.push(addedAnim);
+			if(index < 0) index = list.push(addedAnim) - 1;
+			else list[index] = addedAnim;
 
 			unsavedProgress = true;
-			reloadAnimList();
-			@:arrayAccess curAnim = Std.int(Math.max(0, character.animationsArray.indexOf(addedAnim)));
-			character.playAnim(addedAnim.anim, true);
-			trace('Added/Updated animation: ' + animationInputText.text);
+			reloadCharacterImage();
+			reloadAnimList(index);
+			if(!animationFound()) showNotice('Nothing called "$symbol" on the image');
+			trace('Added/Updated animation: $name');
 		});
 
 		var removeButton:PsychUIButton = new PsychUIButton(180, animationIndicesInputText.y + 60, "Remove", function() {
-			for (anim in character.animationsArray)
+			var list:Array<AnimArray> = character.animationsArray;
+			for (i => anim in list)
 				if(animationInputText.text == anim.anim)
 				{
-					var resetAnim:Bool = false;
-					if(anim.anim == character.getAnimationName()) resetAnim = true;
-					if(character.hasAnimation(anim.anim))
-					{
-						if(!character.isAnimateAtlas) character.animation.remove(anim.anim);
-						else @:privateAccess character.atlas.anim.animsMap.remove(anim.anim);
-						character.animOffsets.remove(anim.anim);
-						character.animationsArray.remove(anim);
-					}
-
-					if(resetAnim && character.animationsArray.length > 0) {
-						curAnim = FlxMath.wrap(curAnim, 0, anims.length-1);
-						character.playAnim(anims[curAnim].anim, true);
-					}
+					list.remove(anim);
 					unsavedProgress = true;
-					reloadAnimList();
-					trace('Removed animation: ' + animationInputText.text);
+					reloadCharacterImage();
+					reloadAnimList((i < curAnim) ? curAnim - 1 : curAnim);
+					trace('Removed animation: ' + anim.anim);
 					break;
 				}
 		});
@@ -710,12 +717,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		imageInputText = new PsychUIInputText(15, 30, 200, character.imageFile, 8);
 		var reloadImage:PsychUIButton = new PsychUIButton(imageInputText.x + 210, imageInputText.y - 3, "Reload Image", function()
 		{
-			var lastAnim = character.getAnimationName();
-			character.imageFile = imageInputText.text;
-			reloadCharacterImage();
-			if(!character.isAnimationNull()) {
-				character.playAnim(lastAnim, true);
+			if(!imageExists(imageInputText.text))
+			{
+				showNotice('Image not found: ' + imageInputText.text);
+				return;
 			}
+			character.imageFile = imageInputText.text;
+			loadedImage = character.imageFile;
+			reloadCharacterImage();
+			updatePointerPos(false);
+			unsavedProgress = true;
 		});
 
 		var decideIconColor:PsychUIButton = new PsychUIButton(reloadImage.x, reloadImage.y + 30, "Get Icon Color", function()
@@ -725,6 +736,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				character.healthColorArray[1] = coolColor.green;
 				character.healthColorArray[2] = coolColor.blue;
 				updateHealthBar();
+				unsavedProgress = true;
 			});
 
 		healthIconInputText = new PsychUIInputText(15, imageInputText.y + 35, 75, healthIcon.getCharacter(), 8);
@@ -821,12 +833,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		else if(id == PsychUINumericStepper.CHANGE_EVENT)
 		{
+			// (a field that was only clicked on says so too: what the character has isn't changed by it, nor rounded to what the field shows)
+			var current:Null<Float> = stepperValue(sender);
+			if(current != null && FlxMath.roundDecimal(current, sender.decimals) == sender.value) return;
+
 			if (sender == scaleStepper)
 			{
+				character.jsonScale = scaleStepper.value;
 				reloadCharacterImage();
-				character.jsonScale = sender.value;
-				character.scale.set(character.jsonScale, character.jsonScale);
-				character.updateHitbox();
 				updatePointerPos(false);
 				unsavedProgress = true;
 			}
@@ -880,49 +894,65 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 	}
 
+	// The image the character shows: the field's may be half written
+	var loadedImage:String = '';
+
+	function imageExists(image:String):Bool
+	{
+		if(Paths.fileExists('images/$image/Animation.json', TEXT)) return true;
+		try
+		{
+			for (one in image.split(',')) if(Paths.getAtlas(one.trim()) == null) return false;
+		}
+		catch(e:Dynamic) return false;
+		return true;
+	}
+
+	/**
+	 * Makes the character again with what's on the editor, the way the game loads its file: its size, the place the camera looks at,
+	 * the offsets and what each kind of character has (frame labels, more than one atlas, mirrored animations) are what the song has.
+	 */
 	function reloadCharacterImage()
 	{
-		var lastAnim:String = character.getAnimationName();
-		var anims:Array<AnimArray> = character.animationsArray.copy();
+		var playing:String = character.getAnimationName();
+		var frame:Int = 0;
+		var paused:Bool = false;
+		if(!character.isAnimationNull())
+		{
+			frame = character.isAnimateAtlas ? character.atlas.anim.curFrame : character.animation.curAnim.curFrame;
+			paused = character.animPaused;
+		}
 
-		character.atlas = FlxDestroyUtil.destroy(character.atlas);
-		character.isAnimateAtlas = false;
+		var typed:String = character.imageFile;
+		var json:Dynamic = characterFile(loadedImage, true);
+		if(character.fileData != null && character.fileData.image != loadedImage) Reflect.deleteField(json, 'vsliceAtlas'); //(of the image before)
+
+		character.reloadFile(json);
+		character.imageFile = typed;
 		character.color = FlxColor.WHITE;
 		character.alpha = 1;
+		anims = character.animationsArray;
 
-		if(Paths.fileExists('images/' + character.imageFile + '/Animation.json', TEXT))
+		if(playing != null && character.hasAnimation(playing))
 		{
-			character.atlas = new FlxAnimate();
-			character.atlas.showPivot = false;
-			try
-			{
-				Paths.loadAnimateAtlas(character.atlas, character.imageFile);
-			}
-			catch(e:Dynamic)
-			{
-				FlxG.log.warn('Could not load atlas ${character.imageFile}: $e');
-			}
-			character.isAnimateAtlas = true;
+			character.playAnim(playing, true, false, paused ? frame : 0);
+			if(paused) character.animPaused = true;
 		}
-		else
-		{
-			character.frames = Paths.getMultiAtlas(character.imageFile.split(','));
-		}
+	}
 
-		for (anim in anims) {
-			var animAnim:String = '' + anim.anim;
-			var animName:String = '' + anim.name;
-			var animFps:Int = anim.fps;
-			var animLoop:Bool = !!anim.loop; //Bruh
-			var animIndices:Array<Int> = anim.indices;
-			addAnimation(animAnim, animName, animFps, animLoop, animIndices);
-		}
-
-		if(anims.length > 0)
-		{
-			if(lastAnim != '') character.playAnim(lastAnim, true);
-			else character.dance();
-		}
+	// What the character has of a number field
+	function stepperValue(stepper:Dynamic):Null<Float>
+	{
+		if(stepper == scaleStepper) return character.jsonScale;
+		if(stepper == singDurationStepper) return character.singDuration;
+		if(stepper == positionXStepper) return character.positionArray[0];
+		if(stepper == positionYStepper) return character.positionArray[1];
+		if(stepper == positionCameraXStepper) return character.cameraPosition[0];
+		if(stepper == positionCameraYStepper) return character.cameraPosition[1];
+		if(stepper == healthColorStepperR) return character.healthColorArray[0];
+		if(stepper == healthColorStepperG) return character.healthColorArray[1];
+		if(stepper == healthColorStepperB) return character.healthColorArray[2];
+		return null;
 	}
 
 	function reloadCharacterOptions() {
@@ -944,11 +974,11 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		updateHealthBar();
 	}
 
+	var draggingOffset:Bool = false;
 	var holdingArrowsTime:Float = 0;
 	var holdingArrowsElapsed:Float = 0;
 	var holdingFrameTime:Float = 0;
 	var holdingFrameElapsed:Float = 0;
-	var undoOffsets:Array<Float> = null;
 
 	// The offset changes that can be undone (Ctrl + Z) and redone (Ctrl + Y), of any animation
 	var offsetUndos:Array<{anim:String, from:Array<Float>, to:Array<Float>}> = [];
@@ -984,18 +1014,25 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(index < 0 || anims[index].offsets == null) return;
 
 		var offsets:Array<Float> = redo ? change.to : change.from;
-		anims[index].offsets[0] = Std.int(offsets[0]);
-		anims[index].offsets[1] = Std.int(offsets[1]);
-		character.addOffset(change.anim, offsets[0], offsets[1]);
 		if(curAnim != index)
 		{
 			curAnim = index;
 			character.playAnim(change.anim, true);
 		}
-		character.offset.set(offsets[0], offsets[1]);
+		setOffsets(anims[index], offsets[0], offsets[1]);
 		unsavedProgress = true;
+	}
+
+	// Gives an animation its offsets, and moves the character if it's the one playing
+	function setOffsets(anim:AnimArray, x:Float, y:Float):Void
+	{
+		anim.offsets[0] = Std.int(x);
+		anim.offsets[1] = Std.int(y);
+		character.addOffset(anim.anim, anim.offsets[0], anim.offsets[1]);
+		if(character.getAnimationName() == anim.anim) character.applyAnimationOffsets(anim.anim);
 		updateText();
 	}
+
 	override function update(elapsed:Float)
 	{
 		#if sys var start = haxe.Timer.stamp(); #end
@@ -1062,21 +1099,23 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 			if(changedAnim)
 			{
-				undoOffsets = null;
 				curAnim = FlxMath.wrap(curAnim, 0, anims.length-1);
 				character.playAnim(anims[curAnim].anim, true);
 				updateText();
 			}
 		}
 
+		// (counted on the animation's own offsets: the sprite's has more in it, what the scale moves it by)
+		var anim = anims[curAnim];
 		var changedOffset = false;
-		var offsetBefore:Array<Float> = [character.offset.x, character.offset.y];
+		var offsetBefore:Array<Float> = (anim != null) ? [anim.offsets[0], anim.offsets[1]] : [0, 0];
+		var offset:Array<Float> = offsetBefore.copy();
 		var moveKeysP = [FlxG.keys.justPressed.LEFT, FlxG.keys.justPressed.RIGHT, FlxG.keys.justPressed.UP, FlxG.keys.justPressed.DOWN];
 		var moveKeys = [FlxG.keys.pressed.LEFT, FlxG.keys.pressed.RIGHT, FlxG.keys.pressed.UP, FlxG.keys.pressed.DOWN];
 		if(moveKeysP.contains(true))
 		{
-			character.offset.x += ((moveKeysP[0] ? 1 : 0) - (moveKeysP[1] ? 1 : 0)) * shiftMultBig;
-			character.offset.y += ((moveKeysP[2] ? 1 : 0) - (moveKeysP[3] ? 1 : 0)) * shiftMultBig;
+			offset[0] += ((moveKeysP[0] ? 1 : 0) - (moveKeysP[1] ? 1 : 0)) * shiftMultBig;
+			offset[1] += ((moveKeysP[2] ? 1 : 0) - (moveKeysP[3] ? 1 : 0)) * shiftMultBig;
 			changedOffset = true;
 		}
 
@@ -1088,8 +1127,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				holdingArrowsElapsed += elapsed;
 				while(holdingArrowsElapsed > (1/60))
 				{
-					character.offset.x += ((moveKeys[0] ? 1 : 0) - (moveKeys[1] ? 1 : 0)) * shiftMultBig;
-					character.offset.y += ((moveKeys[2] ? 1 : 0) - (moveKeys[3] ? 1 : 0)) * shiftMultBig;
+					offset[0] += ((moveKeys[0] ? 1 : 0) - (moveKeys[1] ? 1 : 0)) * shiftMultBig;
+					offset[1] += ((moveKeys[2] ? 1 : 0) - (moveKeys[3] ? 1 : 0)) * shiftMultBig;
 					holdingArrowsElapsed -= (1/60);
 					changedOffset = true;
 				}
@@ -1097,10 +1136,11 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		else holdingArrowsTime = 0;
 
-		if(FlxG.mouse.pressedRight && !onPanel && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		if(FlxG.mouse.justPressedRight) draggingOffset = !onUI; //(not when it starts on a window)
+		else if(draggingOffset && FlxG.mouse.pressedRight && (FlxG.mouse.deltaViewX != 0 || FlxG.mouse.deltaViewY != 0))
 		{
-			character.offset.x -= FlxG.mouse.deltaScreenX;
-			character.offset.y -= FlxG.mouse.deltaScreenY;
+			offset[0] -= FlxG.mouse.deltaViewX;
+			offset[1] -= FlxG.mouse.deltaViewY;
 			changedOffset = true;
 		}
 
@@ -1113,21 +1153,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			}
 			else if(FlxG.keys.justPressed.C)
 			{
-				copiedOffset[0] = character.offset.x;
-				copiedOffset[1] = character.offset.y;
-				changedOffset = true;
+				copiedOffset = offset.copy();
 			}
 			else if(FlxG.keys.justPressed.V)
 			{
-				undoOffsets = [character.offset.x, character.offset.y];
-				character.offset.x = copiedOffset[0];
-				character.offset.y = copiedOffset[1];
+				offset = copiedOffset.copy();
 				changedOffset = true;
 			}
 			else if(FlxG.keys.justPressed.R)
 			{
-				undoOffsets = [character.offset.x, character.offset.y];
-				character.offset.set(0, 0);
+				offset = [0, 0];
 				changedOffset = true;
 			}
 			else if(FlxG.keys.justPressed.Z || FlxG.keys.justPressed.Y)
@@ -1137,14 +1172,9 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			}
 		}
 
-		var anim = anims[curAnim];
-		if(changedOffset && anim != null && anim.offsets != null)
+		if(changedOffset && anim != null)
 		{
-			anim.offsets[0] = Std.int(character.offset.x);
-			anim.offsets[1] = Std.int(character.offset.y);
-
-			character.addOffset(anim.anim, character.offset.x, character.offset.y);
-			updateText();
+			setOffsets(anim, offset[0], offset[1]);
 
 			// (one step to undo for each move: a key press, or all of a drag or of a held key)
 			if(offsetChangeAnim == null)
@@ -1158,7 +1188,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		var txt = 'ERROR: No Animation Found';
 		var clr = FlxColor.RED;
-		if(!character.isAnimationNull())
+		if(animationFound())
 		{
 			if(FlxG.keys.pressed.A || FlxG.keys.pressed.D)
 			{
@@ -1205,6 +1235,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				clr = FlxColor.WHITE;
 			}
 		}
+		if(noticeTime > 0)
+		{
+			noticeTime -= elapsed;
+			txt = notice;
+			clr = FlxColor.RED;
+		}
 		if(txt != frameAdvanceText.text) frameAdvanceText.text = txt;
 		frameAdvanceText.color = clr;
 
@@ -1230,14 +1266,18 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				}
 				else openSubState(new ExitConfirmationPrompt());
 			}
-			else
-			{
-				FlxG.mouse.visible = false;
-				restoreModDirectory();
-				MusicBeatState.switchState(new PlayState());
-			}
+			else if(unsavedProgress)
+				openSubState(new Prompt('There\'s unsaved progress,\nare you sure you want to exit?', returnToSong, 'Exit'));
+			else returnToSong();
 			return;
 		}
+	}
+
+	function returnToSong():Void
+	{
+		FlxG.mouse.visible = false;
+		restoreModDirectory();
+		MusicBeatState.switchState(new PlayState());
 	}
 
 	final assetFolder = 'week1';  //load from assets/week1/
@@ -1284,7 +1324,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			offX = character.getMidpoint().x - 100 - character.cameraPosition[0];
 			offY = character.getMidpoint().y - 100 + character.cameraPosition[1];
 		}
-		cameraFollowPointer.setPosition(offX, offY);
+		// (its middle is the place the camera looks at: that was its corner, 20 pixels away)
+		cameraFollowPointer.setPosition(offX - cameraFollowPointer.width / 2, offY - cameraFollowPointer.height / 2);
 
 		if(snap)
 		{
@@ -1310,14 +1351,53 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		#end
 	}
 
-	inline function reloadAnimList()
+	function reloadAnimList(select:Int = 0)
 	{
 		anims = character.animationsArray;
-		if(anims.length > 0) character.playAnim(anims[0].anim, true);
-		curAnim = 0;
+		curAnim = Std.int(Math.max(0, Math.min(select, anims.length - 1)));
+		if(anims.length > 0) character.playAnim(anims[curAnim].anim, true);
 
 		updateText();
 		if(animationDropDown != null) reloadAnimationDropDown();
+	}
+
+	// If the character has what the selected animation asks for (its image may have nothing with that name)
+	function animationFound():Bool
+	{
+		var anim:AnimArray = anims[curAnim];
+		if(anim == null || character.isAnimationNull()) return false;
+		return character.isAnimateAtlas ? character.atlas.anim.getByName(anim.anim) != null : character.animation.exists(anim.anim);
+	}
+
+	// What an old or handmade file can leave out: with no offsets an animation couldn't be moved, with no indices picking it crashed
+	function completeAnimations():Void
+	{
+		if(character.animationsArray == null) character.animationsArray = [];
+		for (anim in character.animationsArray)
+		{
+			if(anim.offsets == null || anim.offsets.length < 2) anim.offsets = [0, 0];
+			if(anim.indices == null) anim.indices = [];
+		}
+	}
+
+	function showAnimationFields(anim:AnimArray):Void
+	{
+		if(anim == null) return;
+		animationInputText.text = anim.anim;
+		animationNameInputText.text = anim.name;
+		animationLoopCheckBox.checked = anim.loop;
+		animationFramerate.value = anim.fps;
+		animationIndicesInputText.text = anim.indices.join(',');
+	}
+
+	// A message in the place of the frame's number, for a few seconds
+	var notice:String = null;
+	var noticeTime:Float = 0;
+	function showNotice(text:String):Void
+	{
+		notice = text;
+		noticeTime = 3;
+		FlxG.sound.play(Paths.sound('cancelMenu'));
 	}
 
 	inline function updateText()
@@ -1354,27 +1434,6 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	{
 		return (name != 'bf' && !name.startsWith('bf-') && !name.endsWith('-player') && !name.endsWith('-playable') && !name.endsWith('-dead')) ||
 				name.endsWith('-opponent') || name.startsWith('gf-') || name.endsWith('-gf') || name == 'gf';
-	}
-
-	function addAnimation(anim:String, name:String, fps:Float, loop:Bool, indices:Array<Int>)
-	{
-		if(!character.isAnimateAtlas)
-		{
-			if(indices != null && indices.length > 0)
-				character.animation.addByIndices(anim, name, indices, "", fps, loop);
-			else
-				character.animation.addByPrefix(anim, name, fps, loop);
-		}
-		else
-		{
-			if(indices != null && indices.length > 0)
-				character.atlas.anim.addBySymbolIndices(anim, name, indices, fps, loop);
-			else
-				character.atlas.anim.addBySymbol(anim, name, fps, loop);
-		}
-
-		if(!character.hasAnimation(anim))
-			character.addOffset(anim, 0, 0);
 	}
 
 	inline function newAnim(anim:String, name:String):AnimArray
@@ -1448,18 +1507,35 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(animList.length < 1) animList.push('NO ANIMATIONS'); //Prevents crash
 
 		animationDropDown.list = animList;
+		animationDropDown.selectedLabel = animList[Std.int(Math.max(0, curAnim))];
+		showAnimationFields(anims[curAnim]); //(they kept the ones of the character before, "Add/Update" gave them to this one)
 	}
 
 	// save
 	var _file:FileReference;
+	function savedAs(saved:String):Void
+	{
+		#if MODS_ALLOWED
+		// saved with another name: that's the character being edited from now on (the next save offered to replace the first one)
+		if(saved != null && saved.toLowerCase().endsWith('.json')) saved = saved.substr(0, saved.length - 5);
+		if(saved != null && saved.length > 0 && saved != _char && FileSystem.exists(Paths.getPath('characters/$saved.json', TEXT, null, true)))
+		{
+			_char = saved;
+			reloadCharacterDropDown();
+			updatePresence();
+		}
+		#end
+		unsavedProgress = false;
+	}
+
 	function onSaveComplete(_):Void
 	{
 		if(_file == null) return;
+		savedAs(_file.name);
 		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
 		_file.removeEventListener(Event.CANCEL, onSaveCancel);
 		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 		_file = null;
-		unsavedProgress = false;
 		FlxG.log.notice("Successfully saved file.");
 	}
 
@@ -1495,9 +1571,30 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(character != null && character.isVSlice) backend.PolymodCompat.warnPsychExport('character');
 		#end
 
+		var data:String = PsychJsonPrinter.print(characterFile(character.imageFile, !character.isVSlice), ['offsets', 'position', 'healthbar_colors', 'camera_position', 'indices']);
+
+		if (data.length > 0)
+		{
+			if(backend.DirectPlay.editorSave('$_char.json', data)) return savedAs('$_char.json'); //(a test run)
+
+			_file = new FileReference();
+			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
+			_file.addEventListener(Event.CANCEL, onSaveCancel);
+			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
+			_file.save(data, '$_char.json');
+		}
+	}
+
+	/**
+	 * The character's file with what's on the editor.
+	 *
+	 * @param others	With what the file it was loaded from has besides (fields of a script or of another engine), which saving threw away.
+	 */
+	function characterFile(image:String, others:Bool):Dynamic
+	{
 		var json:Dynamic = {
 			"animations": character.animationsArray,
-			"image": character.imageFile,
+			"image": image,
 			"scale": character.jsonScale,
 			"sing_duration": character.singDuration,
 			"healthicon": character.healthIcon,
@@ -1512,15 +1609,9 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			"_editor_isPlayer": character.isPlayer
 		};
 
-		var data:String = PsychJsonPrinter.print(json, ['offsets', 'position', 'healthbar_colors', 'camera_position', 'indices']);
-
-		if (data.length > 0)
-		{
-			_file = new FileReference();
-			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
-			_file.addEventListener(Event.CANCEL, onSaveCancel);
-			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-			_file.save(data, '$_char.json');
-		}
+		if(others && character.fileData != null)
+			for (field in Reflect.fields(character.fileData))
+				if(!Reflect.hasField(json, field)) Reflect.setField(json, field, Reflect.field(character.fileData, field));
+		return json;
 	}
 }

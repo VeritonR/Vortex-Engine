@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- The game also goes on the strip of the screen where the camera is (Android 9 and newer). A fullscreen game that doesn't ask
+	     for it gets that strip black: a bar on the left side -->
+	<style name="VortexTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+		<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+	</style>
+</resources>

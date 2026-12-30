@@ -117,20 +117,30 @@ class PlayState
 	 * What scripts know as the player's and the opponent's receptors: with Play as Opponent, the player's are the ones being played
 	 * (the opponent's side of the chart). Mods hide or fade "the opponent's notes" and move "the player's" around for whoever plays
 	 * the song, which on V-Slice is always Boyfriend: without this their mechanics hide the notes being played.
+	 *
+	 * Not while they're told about a note (`noteSides`): what they do then goes by whose note it is (`getMustHitNote()`), and a splash
+	 * of their own for a note of Boyfriend's was put on the receptors of the one playing. Nor for a mod that numbers the receptors
+	 * like the chart does (see `hxc.HxcRuntime.chartLaneMods`).
 	 */
 	public var playerStrumline(get, set):Strumline;
 	function get_playerStrumline():Strumline
-		return (game != null && game.playAsOpponent) ? chartOpponentStrumline : chartPlayerStrumline;
+		return sidesSwapped() ? chartOpponentStrumline : chartPlayerStrumline;
 
 	function set_playerStrumline(value:Strumline):Strumline
-		return replaceStrumline(value, game == null || !game.playAsOpponent);
+		return replaceStrumline(value, !sidesSwapped());
 
 	public var opponentStrumline(get, set):Strumline;
 	function get_opponentStrumline():Strumline
-		return (game != null && game.playAsOpponent) ? chartPlayerStrumline : chartOpponentStrumline;
+		return sidesSwapped() ? chartPlayerStrumline : chartOpponentStrumline;
 
 	function set_opponentStrumline(value:Strumline):Strumline
-		return replaceStrumline(value, game != null && game.playAsOpponent);
+		return replaceStrumline(value, sidesSwapped());
+
+	/** If scripts are being told about a note (one that was hit, missed, held...), or a mod that goes by the chart's sides is asking. */
+	public static var noteSides:Bool = false;
+
+	inline function sidesSwapped():Bool
+		return !noteSides && game != null && game.playAsOpponent;
 
 	function replaceStrumline(value:Strumline, player:Bool):Strumline
 	{
@@ -791,6 +801,7 @@ class PlayState
 	{
 		game.bopRateSetByScript = true;
 		game.camZooming = (value > 0);
+		game.bopsOffByScript = (value <= 0);
 		if(value > 0)
 		{
 			zoomRate = value;
@@ -938,28 +949,70 @@ class PlayState
 
 	public var scrollSpeedTweens:Array<FlxTween> = [];
 
+	// Where the last change of the speed is going: the side (null: the song's, both of them), the speed and its tween
+	var scrollSpeedTargets:Array<{side:Strumline, speed:Float, tween:FlxTween}> = [];
+
 	/**
-	 * Changes how fast the notes go. V-Slice has a speed for each side (`strumlines` says which), Psych a single one for both.
+	 * Changes how fast the notes go, on the sides `strumlines` says ("player", "opponent" or V-Slice's "playerStrumline"...; both
+	 * without it). They're the chart's sides, also with Play as Opponent. Both at once is the song's own speed, Psych's single one,
+	 * unless one of them has its own already.
 	 */
 	public function tweenScrollSpeed(?speed:Float, ?duration:Float, ?ease:EaseFunction, ?strumlines:Array<String>, ?startSpeed:Float):Void
 	{
+		// (a change that's cut short gets to its end first, like on V-Slice)
+		var unfinished = [for (target in scrollSpeedTargets) if(target.tween != null && !target.tween.finished) target];
 		cancelScrollSpeedTweens();
+		for (target in unfinished) setSideSpeed(target.side, target.speed);
 		if(speed == null) return;
 
-		if(duration == null || duration <= 0)
+		var sides:Array<Strumline> = [];
+		if(strumlines == null || strumlines.length < 1) sides = [chartPlayerStrumline, chartOpponentStrumline];
+		else for (name in strumlines)
 		{
-			game.songSpeed = speed;
-			return;
+			var side:Strumline = StringTools.startsWith(name, 'opponent') ? chartOpponentStrumline : chartPlayerStrumline;
+			if(!sides.contains(side)) sides.push(side);
 		}
-		if(startSpeed != null) game.songSpeed = startSpeed; //(0.9: the tween starts from there)
-		scrollSpeedTweens.push(FlxTween.tween(game, {songSpeed: speed}, duration / Math.max(game.playbackRate, 0.01), {ease: (ease != null) ? ease : FlxEase.linear}));
+		var instant:Bool = (duration == null || duration <= 0);
+		if(sides.length > 1 && (instant || !hasSideSpeeds()))
+		{
+			for (side in sides) if(side != null) side.clearOwnSpeed();
+			sides = [null];
+		}
+
+		for (side in sides)
+		{
+			if(instant)
+			{
+				setSideSpeed(side, speed);
+				continue;
+			}
+			if(startSpeed != null) setSideSpeed(side, startSpeed); //(0.9: the tween starts from there)
+			var time:Float = duration / Math.max(game.playbackRate, 0.01);
+			var options:TweenOptions = {ease: (ease != null) ? ease : FlxEase.linear};
+			var tween:FlxTween = (side == null) ? FlxTween.tween(game, {songSpeed: speed}, time, options) : FlxTween.tween(side, {scrollSpeed: speed}, time, options);
+			scrollSpeedTweens.push(tween);
+			scrollSpeedTargets.push({side: side, speed: speed, tween: tween});
+		}
 	}
+
+	function setSideSpeed(side:Strumline, speed:Float):Void
+	{
+		if(side == null) game.songSpeed = speed;
+		else side.scrollSpeed = speed;
+	}
+
+	/**
+	 * If a side's notes go at a speed of their own, not the song's.
+	 */
+	public function hasSideSpeeds():Bool
+		return (chartPlayerStrumline != null && chartPlayerStrumline.hasOwnSpeed) || (chartOpponentStrumline != null && chartOpponentStrumline.hasOwnSpeed);
 
 	public function cancelScrollSpeedTweens():Void
 	{
 		for (tween in scrollSpeedTweens)
 			if(tween != null) tween.cancel();
 		scrollSpeedTweens = [];
+		scrollSpeedTargets = [];
 	}
 
 	// ------------------------------------------------------------------------------------------

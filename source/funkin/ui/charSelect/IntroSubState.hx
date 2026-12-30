@@ -129,6 +129,7 @@ class IntroSubState extends MusicBeatSubState
       vid.bitmap?.onEndReached.add(onLightsEnd);
       vid.bitmap?.onVideoFormatSetup.add(() ->
       {
+        if (vid?.bitmap?.bitmapData == null) return; // (the screen was left meanwhile)
         vid?.setGraphicSize(FlxG.initialWidth, FlxG.initialHeight);
         vid?.updateHitbox();
         vid.screenCenter();

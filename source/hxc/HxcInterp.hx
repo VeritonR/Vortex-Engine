@@ -968,7 +968,11 @@ class HxcInterp extends FlowInterp
 
 	// (the names `get()` has something of its own for)
 	static final WATCHED_FIELDS:Map<String, Bool> = [for (name in ['state', 'instance', 'subState', 'members', 'grpCapsules', 'freeplayData', 'newText',
-		'ranking', 'blurredRanking', 'favIcon', 'favIconBlurred', 'songText', 'weekText', 'bpmText', 'difficultyText', 'sparkle', 'data']) name => true];
+		'ranking', 'blurredRanking', 'favIcon', 'favIconBlurred', 'songText', 'weekText', 'bpmText', 'difficultyText', 'sparkle', 'data', 'playerStrumline', 'opponentStrumline']) name => true];
+
+	// The receptors of a side of the song, for a mod that goes by the chart's sides with Play as Opponent (see HxcRuntime.chartLaneMods)
+	inline function chartSides(o:Dynamic):Bool
+		return HxcRuntime.chartLaneMods.exists(cls.module.mod) && Std.isOfType(o, funkin.play.PlayState);
 
 	override function get(o:Dynamic, f:String):Dynamic
 	{
@@ -999,6 +1003,8 @@ class HxcInterp extends FlowInterp
 				| 'difficultyText' | 'sparkle' if(Std.isOfType(o, objects.freeplay.FreeplayCapsule)):
 				var capsule:objects.freeplay.FreeplayCapsule = cast o;
 				if(capsule.loadDisplay != null) capsule.loadDisplay();
+			case 'playerStrumline' if(chartSides(o)): return (cast o:funkin.play.PlayState).chartPlayerStrumline;
+			case 'opponentStrumline' if(chartSides(o)): return (cast o:funkin.play.PlayState).chartOpponentStrumline;
 			case 'data' if(Std.isOfType(o, objects.freeplay.FreeplaySong)):
 				return cast(o, objects.freeplay.FreeplaySong).data;
 			default:
@@ -1144,6 +1150,14 @@ class HxcInterp extends FlowInterp
 	{
 		if(o == null) error(EInvalidAccess(f));
 		if(f == 'shader') v = ClientPrefs.allowedShader(v); //(the Shaders option off: no effects from scripts)
+		if((f == 'playerStrumline' || f == 'opponentStrumline') && chartSides(o))
+		{
+			var before:Bool = funkin.play.PlayState.noteSides;
+			funkin.play.PlayState.noteSides = true;
+			Reflect.setProperty(o, f, v);
+			funkin.play.PlayState.noteSides = before;
+			return v;
+		}
 
 		if(Std.isOfType(o, HxcSuper))
 		{

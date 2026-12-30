@@ -121,7 +121,7 @@ class PsychUINumericStepper extends PsychUIInputText
 
 	function _updateValue()
 	{
-		var txt:String = text.replace('%', '');
+		var txt:String = text.replace('%', '').replace(',', '.'); //("1,15", how many countries write it, was read as 115)
 		if(txt.indexOf('-') > 0)
 			txt.replace('-', '');
 
@@ -160,9 +160,9 @@ class PsychUINumericStepper extends PsychUIInputText
 			if(decimals > 0)
 			{
 				if(isPercent)
-					customFilterPattern = ~/[^0-9.%\-]*/g;
+					customFilterPattern = ~/[^0-9.,%\-]*/g;
 				else
-					customFilterPattern = ~/[^0-9.\-]*/g;
+					customFilterPattern = ~/[^0-9.,\-]*/g;
 			}
 			else
 			{
@@ -177,9 +177,9 @@ class PsychUINumericStepper extends PsychUIInputText
 			if(decimals > 0)
 			{
 				if(isPercent)
-					customFilterPattern = ~/[^0-9.%]*/g;
+					customFilterPattern = ~/[^0-9.,%]*/g;
 				else
-					customFilterPattern = ~/[^0-9.]*/g;
+					customFilterPattern = ~/[^0-9.,]*/g;
 			}
 			else
 			{

@@ -60,6 +60,9 @@ class VideoSprite extends FlxSpriteGroup {
 			videoSprite.scale.set(FlxG.width / wd, FlxG.height / hg);
 			#end
 			*/
+			// (the player says this from its own thread: a video taken off right after it began still got it, and the game closed)
+			if(alreadyDestroyed) return;
+
 			videoSprite.setGraphicSize(FlxG.width);
 			videoSprite.updateHitbox();
 			videoSprite.screenCenter();

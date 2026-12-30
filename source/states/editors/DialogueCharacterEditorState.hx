@@ -456,14 +456,14 @@ Q/E / Mouse wheel - Zoom    R - Reset the camera';
 			if(FlxG.mouse.wheel != 0) camGame.zoom = FlxMath.bound(camGame.zoom * Math.pow(1.1, FlxG.mouse.wheel), 0.1, 1);
 			if(FlxG.mouse.pressedMiddle)
 			{
-				mainGroup.x += FlxG.mouse.deltaScreenX / camGame.zoom;
-				mainGroup.y += FlxG.mouse.deltaScreenY / camGame.zoom;
+				mainGroup.x += FlxG.mouse.deltaViewX;
+				mainGroup.y += FlxG.mouse.deltaViewY;
 			}
 		}
 		if(UI_box.selectedName == 'Animations' && anim != null && dragging != null && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
 		{
-			dragging[0] += FlxG.mouse.deltaScreenX / camGame.zoom;
-			dragging[1] += FlxG.mouse.deltaScreenY / camGame.zoom;
+			dragging[0] += FlxG.mouse.deltaViewX;
+			dragging[1] += FlxG.mouse.deltaViewY;
 			var x:Int = Std.int(dragging[0]), y:Int = Std.int(dragging[1]);
 			dragging[0] -= x;
 			dragging[1] -= y;

@@ -1018,13 +1018,31 @@ class Strumline
 		return value;
 	}
 
+	public var hasOwnSpeed(get, never):Bool;
+	function get_hasOwnSpeed():Bool return ownSpeed != null;
+
+	/**
+	 * This side goes back to the song's speed, and follows it from then on.
+	 */
+	public function clearOwnSpeed():Void
+	{
+		if(ownSpeed == null) return;
+		if(game != null) giveSpeed(1);
+		ownSpeed = null;
+	}
+
 	/**
 	 * Gives this side's notes its own speed again (after the song's speed changed).
 	 */
 	public function applyOwnSpeed():Void
 	{
 		if(game == null || ownSpeed == null || game.songSpeed <= 0) return;
-		var ratio:Float = ownSpeed / game.songSpeed;
+		giveSpeed(ownSpeed / game.songSpeed);
+	}
+
+	// (times the song's)
+	function giveSpeed(ratio:Float):Void
+	{
 		var group:FlxTypedGroup<StrumNote> = strumlineNotes;
 		function apply(note:objects.Note):Void
 		{

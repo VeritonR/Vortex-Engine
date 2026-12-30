@@ -456,7 +456,7 @@ class PlayState extends MusicBeatState
 	public var camGame:FlxCamera;
 	public var camOther:FlxCamera;
 	/**
-	 * Over every other camera, camOther too: the keystrokes and the break timer, which stay on the screen when a song hides or moves
+	 * Over every other camera, camOther too: the keystrokes, the judgement counter and the break timer, which stay on the screen when a song hides or moves
 	 * the HUD (see `keepOverlayOnTop()`). Pause menus and videos that take the camera on top end up on this one, over them.
 	 */
 	public var camOverlay:FlxCamera;
@@ -1152,19 +1152,19 @@ public var cameraSpeed:Float = 1;
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		uiGroup.add(scoreTxt);
 
-		// (the Judgement Counter option: how many of each rating, on a side)
-		if (ClientPrefs.data.judgementCounter == 'Left' || ClientPrefs.data.judgementCounter == 'Right')
-		{
-			judgementCounter = new objects.JudgementCounter(this, ClientPrefs.data.judgementCounter == 'Right');
-			judgementCounter.visible = !ClientPrefs.data.hideHud;
-			uiGroup.add(judgementCounter);
-		}
-
 		// Online: the other player's score, misses and accuracy, in the corner of their side
 		if (backend.NetworkManager.connected) makeOnlineStats();
 		overlayGroup = new FlxTypedGroup<FlxBasic>();
 		overlayGroup.cameras = [camOverlay];
 		add(overlayGroup);
+		// (the Judgement Counter option: how many of each rating, on a side. With the keystrokes: it doesn't bump with the HUD, nor go away with it)
+		if (ClientPrefs.data.judgementCounter == 'Left' || ClientPrefs.data.judgementCounter == 'Right')
+		{
+			judgementCounter = new objects.JudgementCounter(this, ClientPrefs.data.judgementCounter == 'Right');
+			judgementCounter.visible = !ClientPrefs.data.hideHud;
+			judgementCounter.cameras = [camOverlay];
+			overlayGroup.add(judgementCounter);
+		}
 		if (ClientPrefs.data.keystrokes != null && ClientPrefs.data.keystrokes != 'Off') makeKeystrokes();
 		// (tested from the chart editor: the time, BPM, section, beat, step... on the overlay, away from the camera's bumps)
 		if (chartingMode && !backend.NetworkManager.connected) overlayGroup.add(new objects.ChartTestInfo(this));
@@ -3080,7 +3080,7 @@ public var cameraSpeed:Float = 1;
 
 	override function openSubState(SubState:FlxSubState)
 	{
-		// (the keystrokes and the break timer are over everything: only the pause menu shows them, other screens would be under them)
+		// (the keystrokes, the judgement counter and the break timer are over everything: only the pause menu shows them, other screens would be under them)
 		if (overlayGroup != null) overlayGroup.visible = Std.isOfType(SubState, PauseSubState);
 stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (paused)
@@ -3684,6 +3684,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			FlxG.camera.zoom = FlxMath.lerp(defaultCamZoom, FlxG.camera.zoom, Math.exp(-elapsed * 3.125 * camZoomingDecay * playbackRate));
 			camHUD.zoom = FlxMath.lerp(defaultHUDZoom, camHUD.zoom, Math.exp(-elapsed * 3.125 * camZoomingDecay * playbackRate));
 		}
+		else if(bopsOffByScript) returnHUDZoom(elapsed);
 
 		FlxG.watch.addQuick("secShit", curSection);
 		FlxG.watch.addQuick("beatShit", curBeat);
@@ -3703,7 +3704,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		{
 			var time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) time /= songSpeed;
-			if(unspawnNotes[0] != null && unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
+			// (a side slower than the song shows its notes further ahead)
+			var sides:funkin.play.PlayState = funkin.play.PlayState.instance;
+			if(sides != null && sides.hasSideSpeeds())
+			{
+				var slowest:Float = Math.min(sides.chartPlayerStrumline.scrollSpeed, sides.chartOpponentStrumline.scrollSpeed);
+				if(slowest > 0 && slowest < 1) time = Math.max(time, spawnTime * playbackRate / slowest);
+			}
+			else if(unspawnNotes[0] != null && unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
 			// (a lane slowed down or stopped by a "ScrollVelocity" shows the notes further ahead: they come in sooner. Each side as far
 			// as the slowest of its own lanes goes with the usual distance, like V-Slice 0.9's Strumline.updateNotes(): every lane gets
 			// the same distance, not the one the lane before made longer)
@@ -4047,7 +4055,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	// existed put cameras of their own in the list and take the HUD's out and back on top ("camHUD" and "camOther" over a camera
 	// for the characters): the long notes stayed under the new ones, behind the characters (Gorefield's Bigotes). They're put back
 	// under the HUD's whenever that happens, as if they were part of it
-	// The overlay's camera (keystrokes, break timer) goes back on top when a song adds a camera of its own, or takes the HUD's out
+	// The overlay's camera (keystrokes, judgement counter, break timer) goes back on top when a song adds a camera of its own, or takes the HUD's out
 	// and puts them back over the rest
 	function keepOverlayOnTop():Void
 	{
@@ -4637,8 +4645,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 				if (char != null)
 				{
-					char.playAnim(value1, true);
-					char.specialAnim = true;
+					#if HSCRIPT_ALLOWED
+					if(backend.VSliceScripts.playsUnforced(value1, value2, strumTime)) char.playAnimation(value1);
+					else
+					#end
+					{
+						char.playAnim(value1, true);
+						char.specialAnim = true;
+					}
 				}
 
 			case 'Camera Follow Pos':
@@ -4906,6 +4920,33 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 	// (a V-Slice script set how often the camera bops, `cameraZoomRate`: the song doesn't turn the bops on by itself at its start)
 	public var bopRateSetByScript:Bool = false;
+
+	// A V-Slice script turned the song's bops off (`cameraZoomRate = 0`), usually to make its own. V-Slice 0.9 brings the HUD back to its
+	// size anyway (0.8 didn't: each bop of a script stayed there, and the HUD grew until only the notes could be seen)
+	public var bopsOffByScript(default, set):Bool = false;
+	function set_bopsOffByScript(value:Bool):Bool
+	{
+		if(!value) hudZoomIsScripts = false;
+		else if(!bopsOffByScript) lastHUDZoom = camHUD.zoom;
+		return bopsOffByScript = value;
+	}
+	var lastHUDZoom:Float = 1;
+	var hudZoomIsScripts:Bool = false;
+	var hudZoomFrom08:Null<Bool> = null;
+
+	function returnHUDZoom(elapsed:Float):Void
+	{
+		if(SONG == null || SONG.vslice == null) return;
+
+		// (a mod made for 0.8 that moves the HUD's zoom by itself, with a tween or taking it back, keeps doing it alone)
+		if(hudZoomFrom08 == null) hudZoomFrom08 = backend.VSliceScripts.madeBefore09(Mods.currentModDirectory);
+		if(hudZoomFrom08 && !hudZoomIsScripts)
+			hudZoomIsScripts = camHUD.zoom < lastHUDZoom - 0.00001 || @:privateAccess FlxTween.globalManager.containsTweensOf(camHUD, ['zoom']);
+		if(hudZoomIsScripts) return;
+
+		camHUD.zoom = FlxMath.lerp(defaultHUDZoom, camHUD.zoom, Math.exp(-elapsed * 3.125 * camZoomingDecay * playbackRate));
+		lastHUDZoom = camHUD.zoom;
+	}
 
 	// The camera's bop on the beat. V-Slice's songs bop like V-Slice: the stage's zoom times 1.015 (Psych adds 0.015 to the zoom, which is
 	// more on a stage seen from far), and up to the HUD's zoom being 1.35 times its own (Psych stops at a game camera zoom of 1.35, so a
@@ -7328,7 +7369,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	function updateVelocityLanes():Void
 	{
 		if(velocityLaneList == null) return;
-		for (lane in velocityLaneList) lane.update(Conductor.songPosition, songSpeed);
+		var sides:funkin.play.PlayState = funkin.play.PlayState.instance;
+		if(sides != null && !sides.hasSideSpeeds()) sides = null;
+		for (lane in velocityLaneList)
+		{
+			var speed:Float = songSpeed;
+			if(sides != null) speed = ((velocityLanes[1] != null && velocityLanes[1].contains(lane)) ? sides.chartPlayerStrumline : sides.chartOpponentStrumline).scrollSpeed;
+			lane.update(Conductor.songPosition, speed);
+		}
 	}
 
 	// The time before their own each side's notes come in at, from V-Slice's strumlines that have one of their own
@@ -8727,7 +8775,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	static inline final GUARD_NOTE_ALPHA:Float = 0.3;
 
 	// Where the receptors being played were put when the song started, and how big they were
-	var guardHome:Array<{x:Float, y:Float, scaleX:Float, scaleY:Float}> = [];
+	var guardHome:Array<GuardHome> = [];
 
 	function rememberPlayableStrums():Void
 	{
@@ -8736,7 +8784,27 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		for (strum in playableStrums.members)
 			if(strum != null)
-				guardHome.push({x: strum.x, y: strum.y, scaleX: strum.scale.x, scaleY: strum.scale.y});
+				guardHome.push({x: strum.x, y: strum.y, scaleX: strum.scale.x, scaleY: strum.scale.y, width: strum.frameWidth * Math.abs(strum.scale.x),
+					graphic: strum.graphic});
+	}
+
+	// A song can change the picture of the receptors halfway (a pixel part), and the scale it started with is of the other one's size:
+	// they went back to their place too small to be seen, or many times too big
+	function playableHome(index:Int, strum:StrumNote):GuardHome
+	{
+		var home:GuardHome = guardHome[index];
+		if(home.graphic != strum.graphic && strum.graphic != null && strum.frameWidth > 0)
+		{
+			home.graphic = strum.graphic;
+			var width:Float = strum.frameWidth * Math.abs(strum.scale.x);
+			if(width > home.width * 0.5 && width < home.width * 1.7)
+			{
+				home.scaleX = strum.scale.x;
+				home.scaleY = strum.scale.y;
+			}
+			else home.scaleX = home.scaleY = home.width / strum.frameWidth;
+		}
+		return home;
 	}
 
 	// If the one playing has something to hit soon: a note that's already on its way, or one about to show up
@@ -8772,7 +8840,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		{
 			if(strum == null || i >= guardHome.length) continue;
 
-			var home = guardHome[i];
+			var home = playableHome(i, strum);
 			var middleX:Float = strum.x + strum.width / 2;
 			var middleY:Float = strum.y + strum.height / 2;
 			if(middleX < GUARD_MARGIN || middleX > FlxG.width - GUARD_MARGIN || middleY < GUARD_MARGIN || middleY > FlxG.height - GUARD_MARGIN) lost = true;
@@ -8794,7 +8862,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			if(lost)
 			{
-				var home = guardHome[i];
+				var home = playableHome(i, strum);
 				strum.x = home.x;
 				strum.y = home.y;
 				strum.scale.set(home.scaleX, home.scaleY);
@@ -8818,7 +8886,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			// and does it with tweens that end right after)
 			if(Conductor.songPosition < guardRescuedUntil)
 			{
-				var home = guardHome[i];
+				var home = playableHome(i, strum);
 				strum.x = home.x;
 				strum.y = home.y;
 				strum.scale.set(home.scaleX, home.scaleY);
@@ -9796,4 +9864,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 		}
 	}
+}
+
+/** Where a receptor being played was when the song started, and how big: `width` is on the screen, with the picture it has now. */
+typedef GuardHome = {
+	x:Float,
+	y:Float,
+	scaleX:Float,
+	scaleY:Float,
+	width:Float,
+	graphic:flixel.graphics.FlxGraphic
 }

@@ -657,7 +657,7 @@ class TouchNotes implements TouchArea
 	function canSkip():Bool
 	{
 		return game.psychDialogue != null || game.conversation != null || (game.inCutscene && game.videoCutscene != null && game.videoCutscene.canSkip)
-			|| cutscenes.CutsceneHandler.current != null; //(a cutscene made in the game, like Weekend 1's and Week 7's)
+			|| (cutscenes.CutsceneHandler.current != null && cutscenes.CutsceneHandler.current.skipReady); //(a cutscene made in the game, like Weekend 1's and Week 7's)
 	}
 
 	// The keys asked for recently enough to have their button, in the order they were first asked for

@@ -272,7 +272,7 @@ class FlxKeyFrame
 				keyframe.add(FlxElement.fromJSON(element));
 			}
 		}
-		keyframe.filters = AnimationData.fromFilterJson(frame.F);
+		keyframe.filters = FlxElement.readFilters(frame.F);
 
 		return keyframe;
 	}

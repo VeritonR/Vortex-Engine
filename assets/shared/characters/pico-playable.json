@@ -142,11 +142,55 @@
 			"fps": 24,
 			"name": "Pico Shoot Hip Full",
 			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-12,
+				-10
+			],
+			"anim": "shootMISS",
+			"fps": 24,
+			"name": "Pico Hit Can0",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				60,
+				0
+			],
+			"anim": "intro1",
+			"fps": 24,
+			"name": "Pico Gets Pissed0",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				0,
+				0
+			],
+			"anim": "cockCutscene",
+			"fps": 24,
+			"name": "cutscene cock0",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				255,
+				231
+			],
+			"anim": "intro2",
+			"fps": 24,
+			"name": "shoot and return0",
+			"indices": []
 		}
 	],
 	"vocals_file": "pico",
 	"no_antialiasing": false,
-	"image": "characters/Pico_Playable",
+	"image": "characters/Pico_Playable, characters/picoAnims/Pico_Intro",
 	"position": [
 		0,
 		300

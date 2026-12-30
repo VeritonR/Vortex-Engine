@@ -800,6 +800,7 @@ class StoryMenuState extends MusicBeatState
 				
 				video.bitmap.onVideoFormatSetup.add(function()
 				{
+					if(video.bitmap == null || video.bitmap.bitmapData == null) return; //(the screen was left meanwhile)
 					video.setGraphicSize(FlxG.width, FlxG.height);
 					video.updateHitbox();
 					video.screenCenter();

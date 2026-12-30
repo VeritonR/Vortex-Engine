@@ -77,7 +77,14 @@ typedef ResultsParams =
 class ResultsState extends MusicBeatState
 {
 	public var params(default, null):ResultsParams;
-	public var rank(default, null):FreeplayRank;
+	var rankValue(default, null):FreeplayRank;
+
+	/**
+	 * V-Slice's name for the rank (one of `ScoringRank`'s), which is what the scripts of its mods ask this screen for.
+	 */
+	public var rank(get, never):String;
+	function get_rank():String return SCRIPT_RANKS[rankValue];
+	static final SCRIPT_RANKS:Array<String> = ['SHIT', 'GOOD', 'GREAT', 'EXCELLENT', 'PERFECT', 'PERFECT_GOLD'];
 
 	/**
 	 * Percentage shown as "clear", from 0 to 100.
@@ -125,7 +132,6 @@ class ResultsState extends MusicBeatState
 	var maskShaderDifficulty:LeftMaskShader = new LeftMaskShader();
 
 	var introMusicAudio:FlxSound = null;
-	var layers:Map<FlxBasic, Int> = [];
 	var leaving:Bool = false;
 	var clearPercentLerp:Int = 0;
 
@@ -146,7 +152,7 @@ class ResultsState extends MusicBeatState
 		clearPercentTarget = Math.floor(FreeplayRank.getCompletion(tallies.sick, tallies.good, tallies.missed, tallies.totalNotes) * 100);
 
 		var found:Null<FreeplayRank> = FreeplayRank.fromTallies(tallies.sick, tallies.good, tallies.missed, tallies.totalNotes);
-		rank = (found != null) ? found : FreeplayRank.LOSS;
+		rankValue = (found != null) ? found : FreeplayRank.LOSS;
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -171,8 +177,8 @@ class ResultsState extends MusicBeatState
 		var results:Dynamic = (playerCharacter != null) ? playerCharacter.results : null;
 		if(results == null) return [];
 
-		var list:Dynamic = Reflect.field(results, RANK_FIELDS[rank]);
-		if(list == null && rank == FreeplayRank.PERFECT_GOLD) list = results.perfect;
+		var list:Dynamic = Reflect.field(results, RANK_FIELDS[rankValue]);
+		if(list == null && rankValue == FreeplayRank.PERFECT_GOLD) list = results.perfect;
 		return Std.isOfType(list, Array) ? list : [];
 	}
 
@@ -183,8 +189,8 @@ class ResultsState extends MusicBeatState
 	{
 		var results:Dynamic = (playerCharacter != null) ? playerCharacter.results : null;
 		var music:Dynamic = (results != null) ? results.music : null;
-		var path:String = (music != null) ? Reflect.field(music, MUSIC_FIELDS[rank]) : null;
-		return (path != null && path.length > 0) ? path : DEFAULT_MUSIC[rank];
+		var path:String = (music != null) ? Reflect.field(music, MUSIC_FIELDS[rankValue]) : null;
+		return (path != null && path.length > 0) ? path : DEFAULT_MUSIC[rankValue];
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -196,7 +202,7 @@ class ResultsState extends MusicBeatState
 	 */
 	public function addLayered(object:FlxBasic, zIndex:Int):FlxBasic
 	{
-		layers.set(object, zIndex);
+		object.zIndex = zIndex; //(the scripts of V-Slice mods find the things of this screen by it, to give them other pictures)
 		add(object);
 		return object;
 	}
@@ -214,9 +220,7 @@ class ResultsState extends MusicBeatState
 		{
 			if(a == null || b == null) return (a == null) ? ((b == null) ? 0 : 1) : -1;
 
-			var layerA:Int = layers.exists(a) ? layers.get(a) : 0;
-			var layerB:Int = layers.exists(b) ? layers.get(b) : 0;
-			return (layerA != layerB) ? layerA - layerB : order.get(a) - order.get(b);
+			return (a.zIndex != b.zIndex) ? a.zIndex - b.zIndex : order.get(a) - order.get(b);
 		});
 	}
 
@@ -248,7 +252,7 @@ class ResultsState extends MusicBeatState
 
 		#if DISCORD_ALLOWED
 		var resultTitle:String = (params.title != null) ? params.title : '';
-		var resultLine:String = Language.getPhrase('discord_rank_' + rank, DISCORD_RANKS[rank]) + ' · ' + clearPercentTarget + '% · '
+		var resultLine:String = Language.getPhrase('discord_rank_' + rankValue, DISCORD_RANKS[rankValue]) + ' · ' + clearPercentTarget + '% · '
 			+ Language.getPhrase('discord_score', 'Score: {1}', [flixel.util.FlxStringUtil.formatMoney(params.scoreData.score, false)]);
 		DiscordClient.changePresence(Language.getPhrase('discord_results', 'Results: {1}', [resultTitle]), resultLine, 'results');
 		#end
@@ -334,6 +338,7 @@ class ResultsState extends MusicBeatState
 
 		clearPercentSmall = new ClearPercentCounter(screenWidth / 2 + 300, FlxG.height / 2 - 100, 100, true);
 		clearPercentSmall.visible = false;
+		clearPercentSmall.zIndex = 1000;
 
 		blackTopBar = new FlxSprite();
 		if(cutout > 0) blackTopBar.loadGraphic(wideTopBar()); //(the image is as wide as the game)
@@ -394,8 +399,8 @@ class ResultsState extends MusicBeatState
 			startRankTallySequence();
 		});
 
-		new FlxTimer().start(CHARACTER_DELAYS[rank] / 24, function(_) afterRankTallySequence());
-		new FlxTimer().start(FLASH_DELAYS[rank] / 24, function(_) displayRankText());
+		new FlxTimer().start(CHARACTER_DELAYS[rankValue] / 24, function(_) afterRankTallySequence());
+		new FlxTimer().start(FLASH_DELAYS[rankValue] / 24, function(_) displayRankText());
 
 		highscoreNew = makeSparrow(44, 557, 'resultScreen/highscoreNew');
 		highscoreNew.animation.addByPrefix('new', 'highscoreAnim0', 24, false);
@@ -403,7 +408,7 @@ class ResultsState extends MusicBeatState
 		highscoreNew.updateHitbox();
 		addLayered(highscoreNew, 1200);
 
-		new FlxTimer().start(HIGHSCORE_DELAYS[rank] / 24, function(_)
+		new FlxTimer().start(HIGHSCORE_DELAYS[rankValue] / 24, function(_)
 		{
 			if(params.isNewHighscore != true) return;
 
@@ -452,7 +457,7 @@ class ResultsState extends MusicBeatState
 			});
 		}
 
-		new FlxTimer().start(MUSIC_DELAYS[rank] / 24, function(_) withPlayerMod(startMusic));
+		new FlxTimer().start(MUSIC_DELAYS[rankValue] / 24, function(_) withPlayerMod(startMusic));
 
 		rankBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		rankBg.scale.set(screenWidth, screenHeight);
@@ -707,7 +712,7 @@ class ResultsState extends MusicBeatState
 		bgFlash.alpha = 1;
 		FlxTween.tween(bgFlash, {alpha: 0}, 14 / 24);
 
-		var rankTextVert:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankText' + RANK_NAMES[rank]), Y, 0, 30);
+		var rankTextVert:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankText' + RANK_NAMES[rankValue]), Y, 0, 30);
 		rankTextVert.antialiasing = ClientPrefs.data.antialiasing;
 		rankTextVert.x = screenWidth - 44;
 		rankTextVert.y = 100;
@@ -720,7 +725,7 @@ class ResultsState extends MusicBeatState
 
 		for (i in 0...12)
 		{
-			var rankTextBack:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankScroll' + RANK_NAMES[rank]), X, 10, 0);
+			var rankTextBack:FlxBackdrop = new FlxBackdrop(Paths.image('resultScreen/rankText/rankScroll' + RANK_NAMES[rankValue]), X, 10, 0);
 			rankTextBack.antialiasing = ClientPrefs.data.antialiasing;
 			rankTextBack.x = screenWidth / 2 - 320;
 			rankTextBack.y = 50 + (135 * i / 2) + 10;

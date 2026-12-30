@@ -39,6 +39,11 @@ BOOL CALLBACK findByPID(HWND handle, LPARAM lParam) {
 	if (targetPID != curPID || GetWindow(handle, GW_OWNER) != (HWND)0 || !IsWindowVisible(handle)) {
 		return TRUE;
 	}
+	// (Windows can put one of its own in the program, the keyboard language\'s, before the game\'s: SDL\'s is the one)
+	char name[16] = {};
+	if (GetClassNameA(handle, name, sizeof(name)) == 0 || strcmp(name, "SDL_app") != 0) {
+		return TRUE;
+	}
 
 	((HandleData*)lParam)->handle = handle;
 	return FALSE;

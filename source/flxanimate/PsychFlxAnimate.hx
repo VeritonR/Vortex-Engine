@@ -701,14 +701,72 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 				default: (length > 0) ? (element.symbol.firstFrame + passed) % length : 0;
 			}
 		}
+		// (a movie clip with a blur or a glow takes the space it spreads to as well, like flixel-animate's: V-Slice places a character by the
+		// size of its whole atlas, and one with a wide blur on a single animation stood far from its place)
+		if(element.symbol.type == MovieClip && element.symbol.filters != null && element.symbol.filters.length > 0)
+		{
+			var own = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
+			addSymbolBounds(element.symbol.name, childFrame, elementMatrix, own, depth);
+			if(own[0] > own[2] || own[1] > own[3]) return;
+			addFilterSpread(own, element.symbol.filters);
+			includeBox(bounds, _identity, own[0], own[1], own[2], own[3]);
+			return;
+		}
+		addSymbolBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth);
+	}
+
+	static final _identity:FlxMatrix = new FlxMatrix();
+
+	// How much further than the picture its filters go (flixel-animate's `FilterRenderer.expandFilterBounds()`)
+	static function addFilterSpread(box:Array<Float>, filters:Array<BitmapFilter>):Void
+	{
+		for (filter in filters)
+		{
+			var left:Float = 0;
+			var top:Float = 0;
+			var right:Float = 0;
+			var bottom:Float = 0;
+			if(Std.isOfType(filter, openfl.filters.BlurFilter))
+			{
+				var blur:openfl.filters.BlurFilter = cast filter;
+				left = right = Math.ceil(Math.max(0, blur.blurX));
+				top = bottom = Math.ceil(Math.max(0, blur.blurY));
+			}
+			else if(Std.isOfType(filter, openfl.filters.GlowFilter))
+			{
+				var glow:openfl.filters.GlowFilter = cast filter;
+				if(glow.inner) continue;
+				left = right = Math.ceil(Math.max(0, glow.blurX));
+				top = bottom = Math.ceil(Math.max(0, glow.blurY));
+			}
+			else if(Std.isOfType(filter, openfl.filters.DropShadowFilter))
+			{
+				var shadow:openfl.filters.DropShadowFilter = cast filter;
+				var x:Int = Std.int(shadow.distance * Math.cos(shadow.angle * Math.PI / 180));
+				var y:Int = Std.int(shadow.distance * Math.sin(shadow.angle * Math.PI / 180));
+				left = Math.ceil(Math.max(0, -x) + shadow.blurX);
+				right = Math.ceil(Math.max(0, x) + shadow.blurX);
+				top = Math.ceil(Math.max(0, -y) + shadow.blurY);
+				bottom = Math.ceil(Math.max(0, y) + shadow.blurY);
+			}
+			box[0] -= left;
+			box[1] -= top;
+			box[2] += right;
+			box[3] += bottom;
+		}
+	}
+
+	// What a symbol shows on one of its frames, where the thing that has it puts it
+	function addSymbolBounds(name:String, childFrame:Int, elementMatrix:FlxMatrix, bounds:Array<Float>, depth:Int):Void
+	{
 		// flixel-animate's Timeline.getBounds transforms the child frame's combined box.
 		// Translation and axis-aligned scaling give the same result directly on its pieces.
 		if(elementMatrix.b == 0 && elementMatrix.c == 0)
-			addFrameBounds(element.symbol.name, childFrame, elementMatrix, bounds, depth + 1);
+			addFrameBounds(name, childFrame, elementMatrix, bounds, depth + 1);
 		else
 		{
 			var local = [Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY];
-			addFrameBounds(element.symbol.name, childFrame, new FlxMatrix(), local, depth + 1);
+			addFrameBounds(name, childFrame, new FlxMatrix(), local, depth + 1);
 			if(local[0] < local[2] && local[1] < local[3])
 				includeBox(bounds, elementMatrix, local[0], local[1], local[2], local[3]);
 		}

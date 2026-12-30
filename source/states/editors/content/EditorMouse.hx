@@ -31,8 +31,9 @@ class EditorMouse
 		#if FLX_MOUSE_ADVANCED
 		if(FlxG.mouse.pressedMiddle && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
 		{
-			camera.scroll.x -= FlxG.mouse.deltaScreenX / camera.zoom;
-			camera.scroll.y -= FlxG.mouse.deltaScreenY / camera.zoom;
+			// (already in the scene's pixels: divided by the zoom once more, the scene ran away from the mouse with the camera far)
+			camera.scroll.x -= FlxG.mouse.deltaViewX;
+			camera.scroll.y -= FlxG.mouse.deltaViewY;
 			changed = true;
 		}
 		#end

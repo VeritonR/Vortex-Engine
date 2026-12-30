@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.9.1 (Unreleased)
+
+### Fixes
+
+- Windows: the game keeps going while its window is moved or resized, and fills the window as it grows, at the FPS limit you picked. It stood still with the music playing, and the new part of the window stayed black.
+- Windows: the title bar takes its color every time the game opens. Now and then a hidden window of Windows itself got it instead.
+- V-Slice songs that make their own camera bops no longer leave the HUD bigger on each one, until only giant notes could be seen. It goes back to its size, as on V-Slice 0.9.
+- V-Slice texture atlases: the blurs, glows and color filters of the newer exporter are drawn, and count on a character's size like on V-Slice. Without them the player of some fighting songs stood too far to the left.
+- V-Slice's `ScrollSpeed` events change only the side they're for. One meant for the opponent also sped up the player's notes, on any device: some songs had them 1.5 times too fast. They also follow the event's ease and starting speed now.
+- V-Slice's `PlayAnimation` events without "force" no longer hold a character in the animation. One that loops kept the player from punching, dodging or being hit for a few seconds.
+- Results screen: V-Slice mods can give it their own pictures and colors, and the animations of a player made by a script class with a package show up. The character was missing.
+- Weekend 1: skipping the video no longer skips the scene of Darnell and the can that comes after it too, when the key is held for a bit too long or the skip button is touched twice. The same goes for any cutscene that comes right after a video.
+- Weekend 1: Pico plays his part of that scene, he gets angry, reloads and shoots the can. He stood still while the can blew up. On 2hot, he is hit by the can when you miss the shot.
+- Android: the game covers the whole screen on phones with a camera hole or a notch, instead of leaving a black bar on that side.
+- The Square note skin has its own look on pixel songs (Week 6), with the engine's own drawing. A pixel note skin without the picture of its long notes uses the engine's, instead of stopping the song with an error.
+- Play as Opponent: V-Slice mods that draw their own note splashes put them on the right side. The ones for Boyfriend's notes came out on the receptors you were playing.
+- Play as Opponent: when a song changes to pixel notes halfway and hides the opponent's receptors, the ones you play keep the right size.
+- The game no longer closes when a video cutscene is ended right as it begins.
+- The Judgement Counter is on the same layer as the Keystrokes: it no longer moves with the HUD's bumps, and stays on the screen when a song hides or moves the HUD.
+- V-Slice scripts that write the types of what they make (`new StringMap<String>()`) are read. The whole script was left out with "Unexpected token".
+- Character Editor: the Scale and Sing Animation length fields show the character's own values when the editor opens. They always said 1 and 4, so the first click on Scale made the character jump to another size.
+- Character Editor: changing the scale no longer puts the animations out of place, and the size and the camera's cross are what the song is going to have. Moving an animation after that saved a wrong offset. V-Slice characters keep their animations too.
+- Character Editor: the camera's cross is right on the place the camera looks at. It was 20 pixels away.
+- Character Editor: "Add/Update" keeps the animation's place on the list, with everything else it has, and a comma at the end of the indices isn't one more frame. An animation or an image that isn't found is said on the screen, instead of closing the game or taking the character away. Removing every animation closed the game too.
+- Character Editor: picking another character, or going back to the song, with unsaved changes asks first. Ctrl + Z no longer puts one character's offsets on another.
+- Character Editor: saving with a new name goes on with that character, and keeps the fields of the file the editor doesn't know. Ghosts line up on scaled characters and work on every texture atlas.
+- Editors: with the camera zoomed out or in, dragging with the middle mouse button moves the scene along with the mouse. Number fields accept a comma ("1,15" was read as 115).
+
 ## v1.9
 
 ### Main menu
@@ -434,89 +462,6 @@
 - Psych's Girlfriend notes ("GF Sing" or a Girlfriend section) are no longer sung by the opponent along with her while a V-Slice mod with modules is turned on.
 - Chart Editor: ticking "Own strumline" on an extra character no longer gives its receptors a fixed place in the middle of the screen, where they covered the player's (with Middlescroll) or both sides' receptors. The game now places them side by side with the others, and the new "Placed by the game" checkbox brings that back after moving them. With Middlescroll, extra characters' strumlines always go side by side with the player's. The Extras tab's box also grew so its receptor fields fit inside it.
 - Note skins made for Psych Engine Extra Keys, whose arrows are named by letter ("A", "A hold", "A tail", "A press", "A confirm" and splashes "note splash A 1"), now work. Each column gets its own arrow and colors, long notes show their body and end instead of repeating an arrow, and the receptors play their press animation when hit with no note there.
-
-## v1.8.1
-
-### Custom menus
-
-- Menu scripts can build standalone screens with create, update and destroy, open them by name and import Flixel abstracts such as FlxAxes. State helpers and shared data are available during script initialization.
-- The main menu's buttons can be reached by their names in its scripts: `freeplay.x = 100;`, `story_mode.y = 20;`, `credits.visible = false;`. A button moved this way stays where it was put. Before, the list put it back in the middle on the next frame.
-- A main menu button can be just a picture (`images/mainmenu/menu_freeplay.png` with no `.xml`). When it's selected, it gets a white outline, or shows `menu_freeplay-selected.png` if there's one.
-
-### Widescreen
-
-- With Widescreen on, the song's HUD also fills screens wider than 16:9. The opponent's notes move to the left edge, as they do in V-Slice. HUD coordinates remain 1280×720 for scripts, and `defaultOpponentStrumX` reports the new position. The notes do not move with Middlescroll or the phone touch layout.
-- The sticker transition covers the whole screen when Widescreen is on.
-- The results screen fills screens wider than 16:9 when Widescreen is on, laid out as in V-Slice. Before, it stayed at 1280×720 in the middle, as if the window had changed size.
-- Menus whose background is bigger than the game (the menus' pictures, 1674×730) show the rest of it on the sides of a wider screen, with transitions and dark backdrops reaching the sides too. Before, the sides showed a blurred copy of the screen on PC, which took several extra passes of the graphics card, and stayed black on phones.
-
-### Chart Editor
-
-- Every section on the screen is shown with the current section's colors and can be edited: notes can be added, removed, selected and moved on any of them without going to that section first. A line marks where each section starts, with its number on the side. The current section's lines are pink. View's buttons now hide the previous or next sections.
-- The chart view can be zoomed with Ctrl + mouse wheel, toward the mouse, and moved with the middle mouse button: sideways it moves the view, up and down it moves through the song. Only the grid, its notes and the characters' icons above it change size. The background and the panels stay the same. Ctrl + 0 or View → Reset Chart View returns to the normal view. Z/X still change the length of the sections, as before.
-- Choosing an Extra Section of a player-side or opponent-side extra character sets Must Hit Sec. to that side. Before, a player-side extra chosen on an opponent section sang the opponent's notes.
-- Extra characters' own strumlines with no X position of their own now go side by side with the main ones: the opponent's on the left, then the extra ones, then the player's, each in its part of the screen, with every arrow made smaller when they don't fit. With three strumlines of 4 arrows the arrows are at 90%. Before, they all went to the middle of the screen, over the other two. Strumlines placed by the chart keep their position. With Middlescroll, the strumlines are laid out as if it were off: the main strumline the computer plays is hidden along with its notes, and the extra ones take its place. With one extra strumline, for example, 8 arrows are shown at their usual size. The phone's touch layout is unchanged.
-- New Extras tab option: "Player controls all strumlines", on by default. The player's keys play the extra characters' own strumlines on their side together with the main one. With it off, the computer plays them.
-
-### Character Editor
-
-- ESC works again after changing something: the question about unsaved changes opened out of sight, and the editor looked frozen. ESC also lets go of a selected text field, on every editor, and changing tabs does too.
-- Moving an animation's offset and adding or removing an animation count as unsaved changes, so leaving asks first. Saving the character clears that.
-- A tab on the left edge of the screen (or Ctrl + F) opens the list of characters, which goes from the top of the screen to the bottom. A field at its top searches by name while you type: UP/DOWN go through what was found and ENTER opens it. The list scrolls with the mouse wheel or by dragging it with the mouse. A drag never picks a character, and a click that stops the list while it is still sliding only stops it. The animation list moved a little to the right to make room for the tab.
-- The lists of characters only show characters that can be opened. The game's list had "pico-player", which has no file, so picking it did nothing.
-
-### VS Code extension
-
-- New VS Code extension for modders, Vortex Engine Script AutoComplete, on the VS Code extension store: it suggests what Vortex Engine adds while a script is written, with what each function does and its arguments on hover and as you type. In `.lua` it lists the Lua functions, callbacks and variables, and the properties inside `setProperty`. In `.hx` song scripts it lists `game.` and `FlxColor`. In the `states` folder each screen gets its own callbacks, functions and main menu buttons. In `.hxc` it covers the V-Slice classes, their imports and the functions to `override`. It only lists what Vortex adds, so it works next to a Psych Engine autocomplete extension, such as Funkin Script AutoComplete, without showing anything twice. A setting turns it off.
-- The Lua page now documents `on3DAnimationFinished` and `on3DAnimationLoop`, and the types of every 3D function's arguments and results.
-
-### Fixes
-- When a V-Slice script changes the health bar (its colors, for example), the colored part now sits 4 pixels inside the frame and is 8 pixels smaller, as in V-Slice. Before, it used Psych's 3 pixels while being drawn over the frame, so it covered most of the frame's border and looked out of place.
-- A camera a script turns on its side (a camera of its own for the opponent's notes, for example) with shaders over it no longer cuts off what it shows near one side of the screen: long notes ended in the middle of nowhere. Turned sideways, a camera taller than it is wide also shows its whole width again, as in Psych.
-- The hold covers of receptors a Psych script puts on a camera of its own now follow them there instead of staying in the middle of the screen. When a script gives the receptors a picture of its own, such as pixel arrows scaled 6 times on a song that isn't pixel, the covers keep the size of the receptors instead of growing huge.
-
-- The Standard Freeplay only shows the songs of the character picked with Q and E, and the list changes as soon as you switch characters. For V-Slice songs, only that character's difficulties are offered. Psych songs follow the same rule as the V-Slice Freeplay: a song made for Boyfriend appears only for him. Before, every song was listed for everyone. With Boyfriend, for example, Guns and Stress appeared in Pico's version, and picking Hard on a remix played Pico's mix. With Pico, every Boyfriend song was listed too, as if it had a Pico version.
-- A note on the player's receptors and one on a player-side extra character's own receptors at the same time are now two notes, and one key press hits both. Before, the song merged them into one note on the extra's receptors.
-- Freeplay's modifiers menu (CTRL) keeps every row on the screen in any language. A row whose name and value don't fit gets smaller, the value first. In Portuguese, the Scroll Type and Scroll Speed values went past the right edge. The modifiers renamed earlier also have their Portuguese names again.
-- Two mods with an image of the same name now each show their own. Before, both showed the image of the mod loaded first. In Freeplay, for example, songs with the same name in two mods showed one mod's pixel icon.
-- Android checks packaged file sizes and CRCs during updates, preserves existing mod files and retries incomplete copies on the next launch.
-- Holding a touch button near its edge now keeps the note pressed while the button shrinks.
-- Cancelled audio previews release their tracking entries. The 3D scene graph rejects circular parenting.
-- The online lobby consumes song requests under the same lock as the receiving thread and ignores requests from older sessions.
-- Fixed a crash when a script removes and destroys its own sprite in an animation's `finishCallback`.
-- V-Slice stage scripts that center the player's strumline with `screenCenter()` work. Before, the error stopped the rest of their countdown, so the camera, the hidden opponent receptors and the opening cutscene were missing.
-- V-Slice scripts can change a health icon with `loadCharacter()`. Before, it caused an error on every frame.
-- A group added by a V-Slice stage script without a `zIndex` now goes behind the characters, like in V-Slice. Before, it covered them.
-- The countdown of a V-Slice song with no camera event at the start keeps the camera where the stage script placed it. Before, it moved to the opponent.
-- When two V-Slice mods have a module with the same name, the song's module now learns that the screen changed when you leave the song for a menu. Before, the next song could use objects that had already been removed, such as a black screen or the lyrics text, which caused script errors.
-- V-Slice animated health icons (spritesheets with `idle`, `winning`, `losing` and the transition animations) are animated like in V-Slice and keep its size. Before, the whole spritesheet was shown in place of the icon.
-- With Widescreen on, the options menu opened from the main menu stays in the middle of the screen. Before, on screens wider than 16:9 (most phones) it was drawn against the left edge and cut on the right, while taps still went where it would be in the middle.
-
-### Performance
-
-- Freeplay no longer reads every V-Slice mod's songs, levels and characters again each time it opens. They're kept while their files stay the same, and a mod is read again when one of them changes (an edited metadata file shows up). With 17 V-Slice mods, reopening Freeplay (after a song, for example) went from 375 to 198 ms on a computer. The first opening also got a bit faster: the base game's weeks are read once instead of once per mod.
-- Game Over prepares eligible character images in the background during countdown. The character and audio load on defeat, with streaming for compatible OGG loops.
-- Song loading avoids repeated section searches. Notes reuse receptor direction calculations, and script callbacks and beat timing create fewer temporary objects during play.
-- Song loading skips decoding the full pause track. The pause menu streams compatible OGG music when opened, including when switching to Options.
-- The built-in V-Slice asset pack indexes its library folders so missing sprites and sounds no longer trigger a search through every week.
-- Mobile song preloading downsamples large even-sized RGBA8 PNGs a pair of rows at a time with Half texture quality. Sprites and atlas frames retain their original coordinates.
-- Camera blending avoids temporary CPU copies of render targets and releases unused texture pairs during a song.
-- Freeplay shares atlas data while building its letter filter and groups the letters' animation timers.
-- Touch input reuses frame buffers. Song loading reuses the list of future stage and character images. Menu script logging reuses the file handle during transitions.
-- Chart Editor box selection tracks selected notes by identity and avoids copying the entire chart.
-- Images of 4096×4096 or larger release their RAM copy once they are on the graphics card, even with GPU Caching off. Scripts that read their colors load them again from the file. A song with several of these images used 1.4 GB of RAM and now uses 320 MB.
-- On PC, the garbage collector runs about half as often during songs, with each pause the same length. It keeps a few tens of MB more free memory to do this.
-- New option, Graphics → Stream Audio, on by default. Songs and the menu music play straight from their files and are no longer loaded whole before starting. In Darnell (3 tracks of 2 minutes), RAM use dropped from 302 to 237 MB, and the loading screen freeze dropped from about 830 to 240 ms. Each sound keeps 2 seconds of audio ready, so freezes shorter than that do not cut the music. Nene's speaker and V-Slice waveforms still read the audio of the song.
-- The game uses hxcpp's generational garbage collector. Most collections check only new objects. Long pauses (about 30 ms with heavy V-Slice mods) now happen about once every 90 seconds instead of every few seconds. The remaining pauses take less than 10 ms.
-- Shaders are compiled while the song loads: the ones of what's on the stage (hidden things too), of the notes and of `initLuaShader`. Before, each one was compiled the first time it was drawn, a freeze in the middle of the song that is long on phones.
-- Images of hidden sprites are sent to the graphics card while the song loads. Before, that happened on the frame they first showed up, which froze the game on phones with big images.
-- A camera with a fully transparent background (the HUD's) no longer draws it: that was a whole screen of nothing for the graphics card each frame.
-- The Hitbox lanes go all the way out after a touch. Before, they stayed almost invisible and were still drawn over the whole screen.
-- A V-Slice song's countdown pictures and sounds load with the song. Before, each step of the countdown loaded its own, and phones stopped for a moment four times in a row.
-- Images a song loads ahead without showing them yet go to the graphics card while the song loads. This covers images loaded by scripts with `precacheImage`, the countdown, the ratings, and the characters and stages the song changes to. Before, phones still stopped for a moment when each one first appeared.
-- Songs start and come back from the pause menu faster. Each track now decodes only its first 0.8 s of audio at that moment, and the rest over the next frames. Before, it decoded 2.2 s per track at once, which took more than a tenth of a second on phones.
-- New option Shader Resolution, in Mobile Options on phones (Half by default) and in Graphics on PC (Full by default, for old or weak graphics cards). Shaders that cover a whole camera or the whole game (a mod's `setFilters`) are drawn at half the screen's size, a quarter of the pixels, and the screen stretches them back, a bit softer. These shaders run on every pixel of the screen, and they were what slowed songs down the most on phones.
-- Dragging through the V-Slice Freeplay list no longer stutters on phones. The glow of each song's name was made by a general filter on the CPU, twice for each song the list showed (2.3 ms each time on a PC, many times that on a phone). It is now made straight on the name's pixels and looks the same, in a fifth of the time. Where each icon is found is also remembered while the menu is open, and the scroll sound is no longer looked up for every song.
 
 ---
 

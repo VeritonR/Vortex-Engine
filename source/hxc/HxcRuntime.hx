@@ -629,8 +629,22 @@ class HxcRuntime
 	}
 	#end
 
+	/**
+	 * The mods with scripts that number the receptors from 0 to 7 like the chart numbers its notes, the opponent's and then
+	 * Boyfriend's (`(i < 4 ? game.opponentStrumline : game.playerStrumline).getByIndex(i % 4)`): ports of Psych's songs do. Those go
+	 * by the sides of the chart all over, so with Play as Opponent they're given them as they are.
+	 */
+	public static final chartLaneMods:Map<String, Bool> = [];
+	static final CHART_LANES:EReg = ~/(<\s*(4|[\w.]*KEY_COUNT)\s*\)?\s*\?\s*[\w.]*opponentStrumline\s*:\s*[\w.]*playerStrumline)|((>=\s*(4|[\w.]*KEY_COUNT)|>\s*3)\s*\)?\s*\?\s*[\w.]*playerStrumline\s*:\s*[\w.]*opponentStrumline)/;
+
 	public static function loadSource(code:String, origin:String):Int
 	{
+		if(code != null && code.indexOf('opponentStrumline') > -1 && CHART_LANES.match(code))
+		{
+			var mod:String = modOfPath(origin);
+			if(mod.length > 0) chartLaneMods.set(mod, true);
+		}
+
 		var parsed = parse(code, origin);
 		if(parsed == null) return 0;
 		#if sys
@@ -1308,9 +1322,13 @@ class HxcModule
 	 */
 	public var world:Map<String, HxcClass>;
 
+	/** The folder of its mod, empty for the game's own. */
+	public var mod(default, null):String;
+
 	public function new(path:String)
 	{
 		this.path = path;
+		mod = HxcRuntime.modOfPath(path);
 		world = HxcRuntime.classes;
 	}
 }

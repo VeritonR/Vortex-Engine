@@ -3,9 +3,10 @@ package funkin.play.event;
 import funkin.data.song.SongData.SongEventData;
 
 /**
- * V-Slice's "ScrollSpeed" event. The engine turns the ones of the charts into Psych's "Change Scroll Speed" when it loads them; this
- * is the class for scripts that extend it, done like V-Slice's: the scroll speed tweened to `scroll` (times the song's own one
- * unless `absolute`) over `duration` steps, on the strumlines it says.
+ * V-Slice's "ScrollSpeed" event: the scroll speed tweened to `scroll` (times the song's own one unless `absolute`) over `duration`
+ * steps, on the strumlines it says. The engine turns the ones of the charts into Psych's "Change Scroll Speed" when it loads them,
+ * which has a single speed for both sides: the ones of a V-Slice chart are done by this when their time comes (see
+ * `backend.VSliceScripts.onChartEvent()`), and scripts can extend it.
  */
 class ScrollSpeedEvent extends SongEvent
 {
@@ -21,7 +22,19 @@ class ScrollSpeedEvent extends SongEvent
 
 		var scroll:Null<Float> = data.getFloat('scroll');
 		if(scroll == null) scroll = 1;
-		if(data.getBool('absolute') != true && states.PlayState.SONG != null) scroll *= states.PlayState.SONG.speed;
+		var start:Null<Float> = null;
+		if(data.getBool('useStart') == true)
+		{
+			start = data.getFloat('startScroll');
+			if(start == null) start = 1;
+		}
+		// (the player's own Scroll Speed counts on it, and the "constant" one isn't changed by anything, like with Psych's event)
+		var played:states.PlayState = states.PlayState.instance;
+		if(played != null && played.songSpeedType == 'constant') return;
+		var times:Float = backend.ClientPrefs.getGameplaySetting('scrollspeed');
+		if(data.getBool('absolute') != true && states.PlayState.SONG != null) times *= states.PlayState.SONG.speed;
+		scroll *= times;
+		if(start != null) start *= times;
 
 		var strumline:String = data.getString('strumline');
 		var strumlines:Array<String> = switch(strumline)
@@ -50,7 +63,7 @@ class ScrollSpeedEvent extends SongEvent
 			trace('Invalid ease function: ' + ease + easeDir);
 			return;
 		}
-		game.tweenScrollSpeed(scroll, duration * backend.Conductor.stepCrochet / 1000, easing, strumlines);
+		game.tweenScrollSpeed(scroll, duration * backend.Conductor.stepCrochet / 1000, easing, strumlines, start);
 	}
 
 	override public function getTitle():String return 'Scroll Speed';

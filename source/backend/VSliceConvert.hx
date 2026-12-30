@@ -283,6 +283,20 @@ class VSliceConvert
 	}
 
 	/**
+	 * Psych's name for the character a "PlayAnimation" event is for, null if it's for something of the stage.
+	 */
+	public static function animationTarget(target:Dynamic):String
+	{
+		return switch(str(target, '').toLowerCase())
+		{
+			case 'bf' | 'boyfriend' | 'player': 'bf';
+			case 'dad' | 'opponent': 'dad';
+			case 'gf' | 'girlfriend': 'gf';
+			default: null;
+		}
+	}
+
+	/**
 	 * Returns `[name, value1, value2]`.
 	 * Events without an equivalent keep their name and get their values as a JSON string on value1,
 	 * they do nothing on their own but scripts can still read them.
@@ -298,13 +312,7 @@ class VSliceConvert
 			case 'PlayAnimation':
 				if(values != null)
 				{
-					var target:String = switch(str(values.target, '').toLowerCase())
-					{
-						case 'bf' | 'boyfriend' | 'player': 'bf';
-						case 'dad' | 'opponent': 'dad';
-						case 'gf' | 'girlfriend': 'gf';
-						default: null; //stage props
-					}
+					var target:String = animationTarget(values.target);
 
 					var anim:String = str(values.anim, '');
 					if(target != null && anim.length > 0)

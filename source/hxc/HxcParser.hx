@@ -323,6 +323,33 @@ class HxcParser extends Parser
 			return result;
 		}
 
+		// `new StringMap<String>()`: the library doesn't read what a type is made of there (V-Slice's Polymod does), and the whole file was
+		// left out. It's only read, nothing in a script checks it
+		if(id == 'new')
+		{
+			var start:Int = #if hscriptPos tokenMin #else 0 #end;
+			var path:Array<String> = [getIdent()];
+			while(true)
+			{
+				var tk = token();
+				switch(tk)
+				{
+					case TDot:
+						path.push(getIdent());
+						continue;
+					case TOp('<'):
+						do parseType() while(maybe(TComma));
+						ensureToken(TOp('>'));
+						ensure(TPOpen);
+					case TPOpen:
+					default:
+						unexpected(tk);
+				}
+				break;
+			}
+			return mk(ENew(path.join('.'), parseExprList(TPClose)), start);
+		}
+
 		// `static var` inside of a function: one variable for every call of it (and every object of the class), see FlowInterp
 		if(id == 'static')
 		{

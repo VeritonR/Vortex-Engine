@@ -185,7 +185,41 @@ class Character extends FlxSprite
 		{
 			trace('Error loading character file of "$character": $e');
 		}
+		setUpAnimations();
+	}
 
+	/**
+	 * Loads the character again out of a file's data, the one of `changeCharacter()` changed: what the Character Editor does, so what it
+	 * shows (the size of the character, the middle the camera looks at) is what the song is going to have.
+	 */
+	public function reloadFile(json:Dynamic):Void
+	{
+		#if flxanimate
+		destroyExtraAtlases();
+		if(atlas != null)
+		{
+			separateAtlas(atlas);
+			atlas.destroy();
+		}
+		atlas = mainAtlas = null;
+		#end
+
+		animOffsets = [];
+		loadCharacterFile(json);
+
+		var debug:Bool = debugMode;
+		debugMode = false; //(or it doesn't dance, and a V-Slice character's size is the one of its idle)
+		setUpAnimations();
+		debugMode = debug;
+	}
+
+	/**
+	 * The data the character was loaded from (its file's, or what a V-Slice one was converted to).
+	 */
+	public var fileData(default, null):Dynamic = null;
+
+	function setUpAnimations():Void
+	{
 		skipDance = false;
 		hasMissAnimations = hasAnimation('singLEFTmiss') || hasAnimation('singDOWNmiss') || hasAnimation('singUPmiss') || hasAnimation('singRIGHTmiss');
 		recalculateDanceIdle();
@@ -219,6 +253,7 @@ class Character extends FlxSprite
 
 	public function loadCharacterFile(json:Dynamic)
 	{
+		fileData = json;
 		#if flxanimate atlasLoads++; #end
 		isAnimateAtlas = false;
 		sheetAnimations = null;
@@ -1921,16 +1956,21 @@ class Character extends FlxSprite
 			{
 				if(extra == null) continue;
 
-				// they were given the character's own points to be drawn with
-				extra.offset = FlxPoint.get();
-				extra.origin = FlxPoint.get();
-				extra.scale = FlxPoint.get(1, 1);
-				extra.scrollFactor = FlxPoint.get(1, 1);
+				separateAtlas(extra);
 				extra.destroy();
 			}
 		}
 		extraAtlases = null;
 		animationAtlases = [];
+	}
+
+	// An atlas is given the character's own points to be drawn with (see `copyAtlasValues()`): they aren't to go away with it
+	static function separateAtlas(which:FlxAnimate):Void
+	{
+		which.offset = FlxPoint.get();
+		which.origin = FlxPoint.get();
+		which.scale = FlxPoint.get(1, 1);
+		which.scrollFactor = FlxPoint.get(1, 1);
 	}
 
 	// (the poses kept of an atlas are of no use once the character has loaded another)

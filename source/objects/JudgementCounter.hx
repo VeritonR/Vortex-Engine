@@ -33,6 +33,13 @@ class JudgementCounter extends FlxText
 		refresh();
 	}
 
+	// (its camera is the game's size, and with the Widescreen option this is past it, on the window's edge)
+	override function draw():Void
+	{
+		backend.GameScaleMode.drawOnSides(camera, drawText);
+	}
+	function drawText():Void super.draw();
+
 	// (a number changed: the text again, and where it goes)
 	function refresh():Void
 	{

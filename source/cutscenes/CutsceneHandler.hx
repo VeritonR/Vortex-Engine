@@ -32,9 +32,20 @@ class CutsceneHandler extends FlxBasic
 	 */
 	public function skipNow():Void
 	{
-		if(_canSkip) skipAsked = true;
+		if(skipReady) skipAsked = true;
 	}
 	var skipAsked:Bool = false;
+
+	/**
+	 * If it can be skipped by now. Not on its first second: one that comes right after a video (Weekend 1's) was skipped along with it
+	 * by a second touch on the same button.
+	 */
+	public var skipReady(get, never):Bool;
+	inline function get_skipReady():Bool return _canSkip && cutsceneTime >= 1;
+
+	// (the same with the key: held down for a bit too long to skip the video, it skipped what comes after it too, which nobody saw.
+	// It has to be let go of first)
+	var heldFromBefore:Bool = false;
 	public var holdingTime:Float = 0;
 	public var skipSprite:FlxPieDial;
 	public var finishCallback:Void->Void = null;
@@ -55,6 +66,7 @@ class CutsceneHandler extends FlxBasic
 		FlxG.state.add(this);
 
 		this._canSkip = canSkip;
+		heldFromBefore = Controls.instance.pressed('accept');
 		if(canSkip)
 		{
 			current = this;
@@ -89,12 +101,13 @@ class CutsceneHandler extends FlxBasic
 		
 		if(_canSkip && cutsceneTime > 0.1)
 		{
+			if(heldFromBefore && !Controls.instance.pressed('accept')) heldFromBefore = false;
 			if(skipAsked)
 			{
 				skipAsked = false;
 				holdingTime = _timeToSkip;
 			}
-			else if(Controls.instance.pressed('accept'))
+			else if(!heldFromBefore && Controls.instance.pressed('accept'))
 				holdingTime = Math.max(0, Math.min(_timeToSkip, holdingTime + elapsed));
 			else if (holdingTime > 0)
 				holdingTime = Math.max(0, FlxMath.lerp(holdingTime, -0.1, FlxMath.bound(elapsed * 3, 0, 1)));
