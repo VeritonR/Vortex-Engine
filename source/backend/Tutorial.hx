@@ -303,6 +303,10 @@ class Tutorial extends Sprite
 		}
 
 		var show:Bool = areaFile != null && ClientPrefs.data.tutorialButton && !OnlineChat.typing;
+		#if FLX_SOUND_TRAY
+		// (the volume comes down over it on the screens that have it in the middle)
+		if(show && FlxG.game.soundTray != null && FlxG.game.soundTray.visible && button.hitTestObject(FlxG.game.soundTray)) show = false;
+		#end
 		button.visible = show;
 		if(show) button.alpha = buttonHover ? 1 : 0.8;
 		if(show && buttonHover != drawnHover) drawButton();

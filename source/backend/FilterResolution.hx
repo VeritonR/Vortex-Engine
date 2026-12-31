@@ -12,7 +12,7 @@ import openfl.geom.Matrix;
  *
  * OpenFL does it by itself with `cacheAsBitmapMatrix` (what a picture with filters is drawn at), set here before each frame on
  * what has filters, and taken away when it has none or the option is "Full". The picture's place on the screen is fixed in
- * "fixes/openfl-9.5.2" (it was off by half the screen at any size but the screen's).
+ * "fixes/openfl-9.5.3" (it was off by half the screen at any size but the screen's).
  *
  * V-Slice mods do the same by themselves (their shaders drawn at 720p on a bigger screen), and move the camera to make up for where
  * OpenFL puts that picture. What a script sets is left alone, and drawn where OpenFL has it: only a `FilterMatrix` is this class's.

@@ -57,17 +57,6 @@ read the videos.
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.
 
-## lime-8.3.2
-
-`lime/_internal/backend/native/NativeAudioSource.hx`, a sound played from its file (the songs and the menus' music, see
-`Paths.songStreamFile`). Each time one started, came back from a pause or jumped to another time, all of its parts
-(`native_audio_buffers`, 8 of 0.27 s) were turned into audio at once, on the frame it happened, for each track of the song: tens of
-milliseconds on a computer and more than a tenth of a second on a phone, right as the song started or came back from the pause.
-Now only the first 3 are, and the others go on the queue one at a time on the next refills (one every 30 ms at most, for all the
-sounds together). The time of the sound is now worked out from the parts on the queue (lime kept the times of the last 8 parts it
-read, which is the same only while all 8 are on it), and a jump takes off the queue only the parts on it (lime took off 8, with an
-OpenAL error when there were fewer).
-
 ## flxanimate-768740a
 
 `flxanimate/animate/FlxLayer.hx`, a layer of a texture atlas' symbol (the library is installed from git, at commit `768740a`).
@@ -114,7 +103,7 @@ the screen to stay hidden. The rest of the time it's one check too.
 And in `draw()`: a sprite whose alpha can't change a pixel (0.00001, how mods and Psych load an image before it's needed) is drawn only
 the first times, until its alpha goes up (`backend.FaintSprites`, which has the rules).
 
-## openfl-9.5.2
+## openfl-9.5.3
 
 `openfl/display/Shader.hx`, where every shader is compiled. Phones compile shaders by the rules of GLSL ES 1.00, which are stricter
 than a computer's (NVIDIA's above all, which most mods were made on), and a shader that didn't compile left what had it invisible:
@@ -140,3 +129,8 @@ option), with OpenFL's own `cacheAsBitmapMatrix`. One change, marked `VORTEX ENG
 on the screen in its own pixels, which are the screen's only when both have the same size. At half, a camera was shown half the
 screen to the right and down. That's only for the size the option sets (`FilterMatrix`): when a script sets `cacheAsBitmapMatrix`, the place is OpenFL's own,
 because V-Slice mods move the camera to make up for it.
+
+`openfl/filters/GlowFilter.hx` and `DropShadowFilter.hx`, drawn without the graphics card (a text's own filters). OpenFL gives their
+`strength` to lime, which did nothing with it until 8.4 and now multiplies the glow by it. V-Slice's own lime doesn't use it either, so
+its glows and its mods' were made by how they look without it (the names of Freeplay ask for 210: a solid border with it). One change
+on each: the strength isn't given.

@@ -6,6 +6,7 @@
 
 - **Shaders** is one option with Off, Half and Full. Half is what Shader Resolution did, which is gone from Graphics and from Mobile Options. What you had picked is kept.
 - The keys of songs with 1 to 9 arrows are set in **Controls**, together with the usual ones: the first line picks how many arrows, and each note shows its arrow. The Extra Keys menu is gone. Each note takes two keys now, and gets the warning when another action uses the same key.
+- The volume can be any number from 0 to 100: a tap on **+** or **-** changes 5%, and holding the key moves it until you let go. The new bar has 20 blocks and shows the number.
 - **Cross-Engine Scripts** joins V-Slice Scripts on Psych Songs and Psych Scripts on V-Slice Songs: Off, one way, the other, or Both.
 
 ### Performance
@@ -27,11 +28,15 @@
 - Playable characters of V-Slice mods that come with `"unlocked": false` and no way to unlock them show up on Character Select, with their songs, as on V-Slice.
 - Texture atlases made with other exporters load: some characters of V-Slice mods weren't there on Character Select.
 - V-Slice characters whose script says how they dance (`shouldAlternate`) follow it: one that should only have its idle mixed it with another dance.
+- The sound goes on after the headphones are taken off, plugged back in, or another output is picked on Windows (the game was left with no sound until it was opened again).
+- The songs keep playing when the game stops for a moment for longer than two seconds, like while a mod loads something big.
+- Updated to Lime 8.4.0 and OpenFL 9.5.3.
 - The flashing lights' warning is shown the first time the game is opened, after the language and in that language (it never was), and it can be answered with the mouse or a touch.
 - A save cut in the middle of being written no longer keeps the game from opening (or loses everything on phones): the last good one is used, and the broken file is kept beside it.
 - `modsList.txt`: a file that can't be written no longer keeps the game from opening, and one saved by Notepad or a folder with only its capital letters changed no longer turn a mod back on or list it twice.
 - What was changed on the Mods and Options menus is saved when the game is closed there.
 - Looking at songs that were never played no longer writes the whole save each time (Psych Freeplay and Story Mode).
+- The title screen's random phrases are Psych Engine's original ones again.
 - The title screen's texts come with a mod whose `gfDanceTitle.json` has no `bpm`.
 - A character that a V-Slice song moves to another layer while hidden is on it when shown: a webcam over the game was behind the player.
 - V-Slice modules that go through the open screens in a loop (to find the results screen, for one) froze Freeplay for 5 seconds on every frame. Character Select had the same problem.

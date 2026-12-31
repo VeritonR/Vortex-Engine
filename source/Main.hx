@@ -302,6 +302,14 @@ class Main extends Sprite
  */
 class VortexGame extends FlxGame
 {
+	public function new(width:Int, height:Int, state:Class<FlxState>, updateFramerate:Int, drawFramerate:Int, skipSplash:Bool, fullscreen:Bool)
+	{
+		super(width, height, state, updateFramerate, drawFramerate, skipSplash, fullscreen);
+		// (the volume: keys that reach any of them, and the bar that shows it. Before the game starts, which makes the bar)
+		backend.VolumeKeys.install();
+		_customSoundTray = objects.VolumeBar;
+	}
+
 	override public function setFilters(filters:Array<BitmapFilter>):Void
 	{
 		super.setFilters(options.GraphicsSettingsSubState.withEngineFilters(filters));

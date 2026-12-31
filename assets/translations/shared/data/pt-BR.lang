@@ -221,6 +221,7 @@ switch_on_start: "(Pressione Start para Trocar)"
 keygroup_notes: "NOTAS"
 keygroup_ui: "MENUS"
 keygroup_volume: "VOLUME"
+volume_muted: "MUDO"
 keygroup_debug: "DEBUG"
 
 key_note_count: "Setas"

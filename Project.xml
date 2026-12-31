@@ -46,6 +46,8 @@
 
 	<!--Desktop-specific-->
 	<window if="desktop" orientation="landscape" fullscreen="false" resizable="true" vsync="false"/>
+	<!-- (the window follows the scale of Windows by backend/Native.hx: lime 8.4 does it too with this on, and it would be done twice) -->
+	<window if="windows" allow-high-dpi="false" />
 
 	<!--Mobile-specific-->
 	<window if="mobile" orientation="landscape" fullscreen="true" width="0" height="0" resizable="false"/>
@@ -153,10 +155,8 @@
 	<source path="fixes/hxvlc-2.3.5" if="VIDEOS_ALLOWED" />
 	<!-- The same for Haxe 4.3.7 itself: the numbers shared between threads (the video player has them) were given back to the memory while in use -->
 	<source path="fixes/haxe-4.3.7" />
-	<!-- The same for OpenFL 9.5.2: shaders that don't compile on phones are tried again written by their rules -->
-	<source path="fixes/openfl-9.5.2" />
-	<!-- The same for lime 8.3.2: a sound played from its file turns only its first parts into audio when it starts or comes back from a pause, the rest a little at a time -->
-	<source path="fixes/lime-8.3.2" />
+	<!-- The same for OpenFL 9.5.3: shaders that don't compile on phones are tried again written by their rules -->
+	<source path="fixes/openfl-9.5.3" />
 	<!-- The same for flixel 6.1.2: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->
 	<source path="fixes/flixel-6.1.2" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
@@ -204,12 +204,6 @@
 	<!--Disable the Flixel core focus lost screen-->
 	<haxedef name="FLX_NO_FOCUS_LOST_SCREEN" />
 
-	<!-- Sounds played straight from their files (songs and the menus' music, see Paths.songStreamFile) keep 8 parts of 0.27 s
-	     ready instead of lime's 3: a freeze of the game shorter than 2 seconds (a mod loading a big character mid-song) doesn't leave
-	     the music without audio, as it did with 0.8 s. All of them are turned into audio each time a sound starts or jumps, so more
-	     parts make that longer (12 were 8 ms more for each track, on a strong processor): only the first 3 are, the rest on the next
-	     frames (see "fixes/lime-8.3.2") -->
-	<haxedef name="native_audio_buffers" value="8" />
 	
 	<!-- Show debug traces for hxCodec -->
 	<haxedef name="HXC_DEBUG_TRACE" if="debug" />
@@ -241,6 +235,10 @@
 	<!-- pretty (haxeflixel default), indent, classic (haxe compiler default) -->
 	<haxedef name="message.reporting" value="pretty" />
 
+	<!-- What lime 8.4 has that the game doesn't use: pages of the web in a window, and Vulkan (OpenFL draws with OpenGL only) -->
+	<define name="no-webview" />
+	<define name="no-vulkan" />
+
 	<!--Macro fixes-->
 	<haxedef name="scriptable" if="cpp MODS_ALLOWED" />
 	<haxeflag name="--macro" value="allowPackage('flash')" />
@@ -255,8 +253,10 @@
 		<haxeflag name="-dce" value="no" />
 		<haxeflag name="--macro" value="hxc.ScriptTypesMacro.init()" />
 		<haxeflag name="--macro" value="include('flixel', true, ['flixel.addons.editors.spine.*', 'flixel.addons.nape.*', 'flixel.system.macros.*', 'flixel.addons.tile.FlxRayCastTilemap'])" />
-		<haxeflag name="--macro" value="include('openfl', true, ['openfl._internal.*'])" />
-		<haxeflag name="--macro" value="include('lime', true, ['lime.tools.*', 'lime._internal.*'])" />
+		<haxeflag name="--macro" value="include('openfl', true, ['openfl._internal.*', 'openfl.media.StageWebView', 'openfl.events.LocationChangeEvent', 'openfl.events.WebViewDrawEvent'])" />
+		<!-- (not lime 8.4's web pages, cameras, microphones, local connections and the like: V-Slice's scripts don't have them, nothing here uses
+			them, and they make the game bigger) -->
+		<haxeflag name="--macro" value="include('lime', true, ['lime.tools.*', 'lime._internal.*', 'lime.graphics.vulkan.*', 'lime.graphics.VulkanRenderContext', 'lime.media.AudioInput*', 'lime.media.Camera*', 'lime.media.Video*', 'lime.net.IPVersion', 'lime.net.InterfaceAddress', 'lime.net.Local*', 'lime.net.NetworkInterface', 'lime.net.WebSocket*', 'lime.system.ClipboardFormat', 'lime.system.Geolocation*', 'lime.system.PermissionStatus', 'lime.system.SecureStorage', 'lime.system.StorageVolume', 'lime.ui.DockIcon', 'lime.ui.Drag*', 'lime.ui.Drop*', 'lime.ui.Menu*', 'lime.ui.TrayIcon', 'lime.ui.WebView*'])" />
 		<haxeflag name="--macro" value="include('funkin', true)" />
 		<haxeflag name="--macro" value="include('polymod.hscript', true)" if="cpp"/>
 	</section>

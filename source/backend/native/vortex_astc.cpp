@@ -45,11 +45,10 @@ namespace vortex_astc
 						}
 						else
 						{
-							// about color * alpha / 255, with lime's own numbers (`RGBA.h`, `__alpha16`)
-							const unsigned int scale = (a + 1) * 257;
-							to[0] = (unsigned char)((from[2] * scale) >> 16);
-							to[1] = (unsigned char)((from[1] * scale) >> 16);
-							to[2] = (unsigned char)((from[0] * scale) >> 16);
+							// about color * alpha / 255, with lime's own numbers (`RGBA.h`, `MultiplyAlpha`)
+							to[0] = (unsigned char)((from[2] * a + 127) / 255);
+							to[1] = (unsigned char)((from[1] * a + 127) / 255);
+							to[2] = (unsigned char)((from[0] * a + 127) / 255);
 						}
 						to[3] = (unsigned char)a;
 						from += 4;

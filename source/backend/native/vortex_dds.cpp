@@ -21,8 +21,8 @@ namespace vortex_dds
 
 	static inline unsigned char premultiply(unsigned int color, unsigned int alpha)
 	{
-		// about color * alpha / 255, with lime's own numbers (`RGBA.h`, `__alpha16`), like vortex_astc.cpp
-		return (unsigned char)((color * ((alpha + 1) * 257)) >> 16);
+		// about color * alpha / 255, with lime's own numbers (`RGBA.h`, `MultiplyAlpha`), like vortex_astc.cpp
+		return (unsigned char)((color * alpha + 127) / 255);
 	}
 
 	// A pixel of red, green, blue and alpha written as the game keeps it

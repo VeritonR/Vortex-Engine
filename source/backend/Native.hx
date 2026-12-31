@@ -163,8 +163,8 @@ class Native
 	static var fullscreenTries:Int = 0;
 
 	// Going fullscreen from a maximized window can queue a restore event.
-	// Lime 8.3.2 clears __fullscreen on that event even though the native
-	// window is still fullscreen. Correct the flag before OpenFL reads it.
+	// Lime 8.3.2 cleared __fullscreen on that event even though the native
+	// window was still fullscreen. Correct the flag before OpenFL reads it.
 	public static function syncFullscreenOnRestore():Void
 	{
 		#if (cpp && windows)

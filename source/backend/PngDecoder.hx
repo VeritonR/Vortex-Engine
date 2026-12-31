@@ -443,7 +443,7 @@ class PngDecoder
 		var table:Bytes = Bytes.alloc(65536);
 		for (a in 0...256)
 			for (c in 0...256)
-				table.set((a << 8) | c, (c * ((a + 1) * 257)) >> 16); //(lime's own numbers: `RGBA.h`, `__alpha16`)
+				table.set((a << 8) | c, Std.int((c * a + 127) / 255)); //(lime's own numbers, rounded to the nearest: `RGBA.h`, `MultiplyAlpha`)
 		multipliedTable = table.getData();
 		return multipliedTable;
 	}

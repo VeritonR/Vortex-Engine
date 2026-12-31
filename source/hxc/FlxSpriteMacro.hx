@@ -53,7 +53,7 @@ class FlxSpriteMacro
 				fn.expr = once(fn.expr);
 			default:
 		}
-		// The same as OpenFL's own, which reads each code once (see "fixes/openfl-9.5.2")
+		// The same as OpenFL's own, which reads each code once (see "fixes/openfl-9.5.3")
 		fields = [for (field in fields) if (field.name != '__processGLData') field];
 		var aliases = macro class Aliases {
 			@:keep public function getBitmapData(name:String):openfl.display.BitmapData return getSampler2D(name);

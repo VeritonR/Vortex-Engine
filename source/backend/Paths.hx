@@ -1032,7 +1032,7 @@ class Paths
 	 *
 	 * A song's tracks were turned into raw audio before it started: a good fraction of a second on the loading screen (seconds on a weak
 	 * processor), and 10 MB of RAM for each minute of each track (the 3 of Darnell, of 2 minutes, were 63 MB). Played from the file they're
-	 * turned into audio a bit at a time as they play (see `native_audio_buffers` on Project.xml).
+	 * turned into audio a bit at a time as they play (lime does it on a thread of its own).
 	 */
 	public static function songStreamFile(key:String, modsAllowed:Bool = true):String
 	{

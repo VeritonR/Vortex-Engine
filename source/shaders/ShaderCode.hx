@@ -14,7 +14,7 @@ import openfl.display3D.Program3D;
  *
  * Only what can't change is here: each shader still has its own parameters, with its own values and images.
  *
- * Used by OpenFL's Shader (see "fixes/openfl-9.5.2") and, for `ready`, by FlxRuntimeShader (`hxc.FlxSpriteMacro.buildRuntimeShader`).
+ * Used by OpenFL's Shader (see "fixes/openfl-9.5.3") and, for `ready`, by FlxRuntimeShader (`hxc.FlxSpriteMacro.buildRuntimeShader`).
  * What's kept is only touched on the game's own thread: a shader made on another one has a ShaderCode of its own.
  */
 @:access(openfl.display3D.Context3D)

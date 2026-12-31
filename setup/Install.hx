@@ -35,9 +35,11 @@ class Install
 		}
 		// Pin transitive dependencies too. Resolving them automatically can switch Lime or OpenFL.
 		var releases = [
-			'hxcpp 4.3.2', 'lime 8.3.2', 'openfl 9.5.2', 'flixel 6.1.2', 'flixel-addons 4.0.1',
+			'hxcpp 4.3.2', 'lime 8.4.0', 'openfl 9.5.3', 'flixel 6.1.2', 'flixel-addons 4.0.1',
 			'flixel-tools 1.5.1', 'hscript-iris 1.1.3', 'tjson 1.4.0', 'hxdiscord_rpc 1.2.4',
-			'hxvlc 2.3.5', 'extension-androidtools 2.2.2', 'hxcpp-debug-server 1.2.4', 'tink_core 1.26.0'
+			'hxvlc 2.3.5', 'extension-androidtools 2.2.2', 'hxcpp-debug-server 1.2.4', 'tink_core 1.26.0',
+			// (what lime 8.4 is made with)
+			'native-desktop 1.2.2', 'native-ipc 1.0.0', 'StageWebView 1.1.2', 'wsproto 1.2.0'
 		];
 		var repos = [
 			'flxanimate https://github.com/Dot-Stuff/flxanimate 768740a56b26aa0c072720e0d1236b94afe68e3e',
