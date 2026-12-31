@@ -234,29 +234,21 @@ class Highscore
 	{
 		song = readName(song, (name) -> songScores.exists(formatSong(name, diff)));
 		var daSong:String = formatSong(song, diff);
-		if (!songScores.exists(daSong))
-			setScore(daSong, 0);
-
-		return songScores.get(daSong);
+		// (only read: a 0 was written for each song looked at for the first time, the whole save to the disk each one)
+		return songScores.exists(daSong) ? songScores.get(daSong) : 0;
 	}
 
 	public static function getRating(song:String, diff:Int):Float
 	{
 		song = readName(song, (name) -> songScores.exists(formatSong(name, diff)));
 		var daSong:String = formatSong(song, diff);
-		if (!songRating.exists(daSong))
-			setRating(daSong, 0);
-
-		return songRating.get(daSong);
+		return songRating.exists(daSong) ? songRating.get(daSong) : 0;
 	}
 
 	public static function getWeekScore(week:String, diff:Int):Int
 	{
 		var daWeek:String = formatSong(week, diff);
-		if (!weekScores.exists(daWeek))
-			setWeekScore(daWeek, 0);
-
-		return weekScores.get(daWeek);
+		return weekScores.exists(daWeek) ? weekScores.get(daWeek) : 0;
 	}
 
 	public static function load():Void

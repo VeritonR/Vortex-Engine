@@ -300,7 +300,9 @@ class TitleState extends MusicBeatState
 					gfPosition.set(titleJSON.gfx, titleJSON.gfy);
 					logoPosition.set(titleJSON.titlex, titleJSON.titley);
 					enterPosition.set(titleJSON.startx, titleJSON.starty);
-					musicBPM = titleJSON.bpm;
+					// (with none the music had no beats: the texts never came and the screen stayed black)
+					var bpm:Null<Float> = Reflect.field(titleJSON, 'bpm');
+					if(bpm != null && bpm > 0) musicBPM = bpm;
 					
 					if(titleJSON.animation != null && titleJSON.animation.length > 0) animationName = titleJSON.animation;
 					if(titleJSON.dance_left != null && titleJSON.dance_left.length > 0) danceLeftFrames = titleJSON.dance_left;
@@ -617,7 +619,7 @@ class TitleState extends MusicBeatState
 				case 10:
 					createCoolText([curWacky[0]]);
 				case 12:
-					addMoreText(curWacky[1]);
+					if(curWacky[1] != null) addMoreText(curWacky[1]); //(a mod's line with no "--")
 				case 13:
 					deleteCoolText();
 				case 14:

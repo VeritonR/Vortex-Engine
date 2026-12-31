@@ -96,6 +96,7 @@ reset_score: "Resetar Pontuação de"
 reset_achievement: "Resetar Conquista:"
 yes: "Sim"
 no: "Não"
+flashing_warning: "Ei, cuidado!\n\nEste jogo tem luzes que piscam!\n\nQuer desativá-las?"
 
 // Achievements
 achievement_friday_night_play: "Sextou"

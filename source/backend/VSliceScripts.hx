@@ -2129,7 +2129,9 @@ class VSliceScripts
 	{
 		callEvent(script, new ScriptEvent(ScriptEventType.CREATE));
 		var char:Character = Std.downcast(script.base, Character);
-		if(char != null && char.exists && char.isAnimationNull()) char.dance();
+		if(char == null || !char.exists) return;
+		// (nor on the first pose of the other dance until the first beat, when its script has just turned `shouldAlternate` off)
+		if(char.isAnimationNull() || (!char.danceIdle && char.shouldAlternate == false && char.getAnimationName() == 'danceRight' + char.idleSuffix)) char.dance();
 	}
 
 	/**
@@ -2393,8 +2395,12 @@ class VSliceScripts
 		if(!active || char == null) return;
 
 		var script:HxcInstance = HxcRuntime.getInstance(char);
-		if(script != null) offStageCharacters.remove(script); //(it's one of the stage's characters now, it gets the song's events)
-		if(script != null && characterScripts.contains(script)) callEvent(script, new ScriptEvent(ScriptEventType.ADDED));
+		if(script == null) return;
+		offStageCharacters.remove(script); //(it's one of the stage's characters now, it gets the song's events)
+		// (one that left the song and comes back, see `characterRemoved()`: V-Slice tells whoever is on the stage. A song that changes the
+		// opponent and later brings the first one back had them stand still for the rest of it: their script never heard of a note)
+		if(!characterScripts.contains(script)) characterScripts.push(script);
+		callEvent(script, new ScriptEvent(ScriptEventType.ADDED));
 	}
 
 	// On V-Slice a character's script can say how its texture atlas is loaded (`getAtlasSettings()`). Here the atlas is already there
@@ -5478,7 +5484,8 @@ class VSliceScripts
 		var unlocks:Map<String, Bool> = [];
 		for (id => script in listScriptedPlayers())
 		{
-			if(PlayableCharacters.get(id) == null) continue;
+			// (one with nothing to say about it leaves it to the file, see `PlayableCharacters.comesUnlocked()`)
+			if(PlayableCharacters.get(id) == null || !script.hasOwn('isUnlocked')) continue;
 
 			var unlocked:Dynamic = inScriptMod(script, function() return script.call('isUnlocked'));
 			if(Std.isOfType(unlocked, Bool)) unlocks.set(id, unlocked);

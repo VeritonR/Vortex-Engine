@@ -118,7 +118,7 @@ class ExtraFunctions
 			{
 				var save:FlxSave = new FlxSave();
 				// folder goes unused for flixel 5 users. @BeastlyGhost
-				save.bind(name, CoolUtil.getSavePath() + '/' + folder);
+				backend.SaveFiles.bind(save, name, CoolUtil.getSavePath() + '/' + folder);
 				variables.set('save_$name', save);
 				return;
 			}

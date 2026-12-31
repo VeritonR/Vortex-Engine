@@ -1167,6 +1167,10 @@ class Stage extends funkin.modding.ScriptedBase
 				var character:objects.Character = Std.downcast(member, objects.Character);
 				if(character != null && character.visible && character.zIndex != 0) return character.zIndex;
 			}
+			// (no one's shown: the song's own, that a script can move to another layer while it's hidden and show after. A webcam that
+			// comes in front of the player stayed behind them)
+			for (character in [game.gf, game.dad, game.boyfriend])
+				if(character != null && character.zIndex != 0 && group.members.contains(character)) return character.zIndex;
 			return known;
 		}
 

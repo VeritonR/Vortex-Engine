@@ -124,7 +124,7 @@ class Main extends Sprite
 		Mods.pushGlobalMods();
 		#end
 		#if sys backend.ModInstall.recover(); #end //(a mod whose files were being changed when the game closed)
-		FlxG.save.bind('funkin', CoolUtil.getSavePath());
+		backend.SaveFiles.bind(FlxG.save, 'funkin');
 		// (the options are read by the title screen, which can be a mod's own: whose, it has to be known before)
 		var menusFrom:Dynamic = Reflect.field(FlxG.save.data, 'menusFrom');
 		if(Std.isOfType(menusFrom, String)) ClientPrefs.data.menusFrom = menusFrom;

@@ -151,7 +151,7 @@ class LateImages
 		songs = new Map();
 		order = [];
 		save = new FlxSave();
-		save.bind('song_images', CoolUtil.getSavePath());
+		SaveFiles.bind(save, 'song_images');
 		try
 		{
 			var kept:Array<Dynamic> = save.data.songs;

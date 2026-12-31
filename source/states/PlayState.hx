@@ -2034,12 +2034,16 @@ public var cameraSpeed:Float = 1;
 		inCutscene = false;
 		//startSongCredits();
 
+		if (skipCountdown || startOnTime > 0) skipArrowStartTween = true;
+		// (V-Slice: they're already showing up when the scripts are told about the countdown, and one that hides them stops that)
+		if(strumsMadeEarly) showStaticArrows();
+
 		var ret:Dynamic = startingByScript ? LuaUtils.Function_Continue : callOnScripts('onStartCountdown', null, true);
 		if(ret != LuaUtils.Function_Stop) {
 			if (skipCountdown || startOnTime > 0) skipArrowStartTween = true;
 
 			canPause = true;
-			if(strumsMadeEarly) showStaticArrows();
+			if(strumsMadeEarly) hurryStaticArrows();
 			else
 			{
 				generateStaticArrows(0);
@@ -2938,7 +2942,7 @@ public var cameraSpeed:Float = 1;
 	/**
 	 * Makes the receptors right away, hidden, instead of when the countdown starts. On V-Slice they're there when the song's
 	 * scripts are told the song was made, and those move them around then (to make room for a lane of their own...).
-	 * They show up with the countdown, like always.
+	 * They show up when the countdown is about to start (see `showStaticArrows()`).
 	 */
 	public function makeStrumsEarly():Void
 	{
@@ -2950,34 +2954,56 @@ public var cameraSpeed:Float = 1;
 		strumsMadeEarly = true;
 	}
 
-	// The receptors made by `makeStrumsEarly()` showing up, the way they do when they're made with the countdown
+	// The tween of each receptor made by `makeStrumsEarly()` that is showing up, null before they start
+	var strumFades:Array<{strum:StrumNote, alpha:Float, tween:FlxTween}> = null;
+
+	/**
+	 * The receptors made by `makeStrumsEarly()` showing up, the way they do when they're made with the countdown. It's done once, right
+	 * before the scripts are told about the countdown: V-Slice's strumlines fade in since the song was made, and a script that hides one
+	 * on `onCountdownStart` (`FlxTween.cancelTweensOf(arrow); arrow.alpha = 0;`) has a tween to stop. Started after it, the receptors
+	 * came back.
+	 */
 	function showStaticArrows():Void
 	{
+		if(strumFades != null) return;
+		strumFades = [];
+
+		function show(strum:StrumNote, i:Int, target:Float)
+		{
+			if(isStoryMode || skipArrowStartTween)
+			{
+				strum.alpha = target;
+				return;
+			}
+			strum.alpha = 0;
+			strumFades.push({strum: strum, alpha: target, tween: FlxTween.tween(strum, {alpha: target}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)})});
+		}
+
 		for (extra in extraCharacters)
 			if(extra.strums != null)
 				for (i => strum in extra.strums)
-				{
-					var target:Float = extra.strumVisible ? strumAlphaFor(extra.side == 'player' ? 1 : 0, true) : 0;
-					if(!isStoryMode && !skipArrowStartTween) FlxTween.tween(strum, {alpha: target}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)});
-					else strum.alpha = target;
-				}
+					show(strum, i, extra.strumVisible ? strumAlphaFor(extra.side == 'player' ? 1 : 0, true) : 0);
 		for (player in 0...2)
 		{
 			var group:FlxTypedGroup<StrumNote> = (player == 1) ? playerStrums : opponentStrums;
 			for (i in 0...group.length)
 			{
-				var babyArrow:StrumNote = group.members[i];
-				if(babyArrow == null) continue;
-
-				var targetAlpha:Float = strumAlphaFor(player);
-				if (!isStoryMode && !skipArrowStartTween)
-				{
-					babyArrow.alpha = 0;
-					FlxTween.tween(babyArrow, {alpha: targetAlpha}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + (0.2 * i)});
-				}
-				else babyArrow.alpha = targetAlpha;
+				if(group.members[i] != null) show(group.members[i], i, strumAlphaFor(player));
 			}
 		}
+	}
+
+	// `skipArrowStartTween` turned on after they started to show up: the ones no script stopped are shown at once
+	function hurryStaticArrows():Void
+	{
+		if(!skipArrowStartTween || strumFades == null) return;
+		for (fade in strumFades)
+		{
+			if(!fade.tween.active) continue;
+			fade.tween.cancel();
+			fade.strum.alpha = fade.alpha;
+		}
+		strumFades = [];
 	}
 
 	// How visible one side's receptors are meant to be

@@ -257,6 +257,7 @@ class Character extends FlxSprite
 		#if flxanimate atlasLoads++; #end
 		isAnimateAtlas = false;
 		sheetAnimations = null;
+		alternates = null;
 		placedByCorner = false;
 		hitboxOffsetX = 0;
 		hitboxOffsetY = 0;
@@ -1038,9 +1039,17 @@ class Character extends FlxSprite
 	function get_dropNoteCounts():Array<Int> return findCountAnimations('drop');
 
 	// If the character dances between "danceLeft" and "danceRight" (V-Slice's name for it; scripts turn it on for another dance)
-	public var shouldAlternate(get, set):Bool;
-	function get_shouldAlternate():Bool return danceIdle;
-	function set_shouldAlternate(value:Bool):Bool return danceIdle = value;
+	public var shouldAlternate(get, set):Null<Bool>;
+	function get_shouldAlternate():Null<Bool> return (alternates != null) ? alternates : danceIdle;
+	function set_shouldAlternate(value:Null<Bool>):Null<Bool>
+	{
+		alternates = value;
+		if(value != null) danceIdle = value;
+		else recalculateDanceIdle(); //(V-Slice's: by its animations)
+		return value;
+	}
+	// What a script said about it, which is what goes from then on whatever animations it has. Null without any
+	var alternates:Null<Bool> = null;
 
 	public function getHealthIconId():String
 	{
@@ -1448,7 +1457,7 @@ class Character extends FlxSprite
 				else
 					playAnim('danceLeft' + idleSuffix, force);
 			}
-			else if(isVSlice && hasAnimation('danceLeft' + idleSuffix))
+			else if(isVSlice && alternates == null && hasAnimation('danceLeft' + idleSuffix))
 			{
 				// (V-Slice's rule: "danceLeft" alone is enough to dance with it, every other time. One with no "idle" either stayed on the
 				// pose of its last note)
@@ -1590,7 +1599,7 @@ class Character extends FlxSprite
 	private var settingCharacterUp:Bool = true;
 	public function recalculateDanceIdle() {
 		var lastDanceIdle:Bool = danceIdle;
-		danceIdle = (hasAnimation('danceLeft' + idleSuffix) && hasAnimation('danceRight' + idleSuffix));
+		danceIdle = (alternates != null) ? alternates : (hasAnimation('danceLeft' + idleSuffix) && hasAnimation('danceRight' + idleSuffix));
 
 		// (V-Slice characters have theirs from their file, whatever animations they have)
 		if(danceRateFromFile)

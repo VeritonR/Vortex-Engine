@@ -91,7 +91,7 @@ class PlayableCharacters
 	public static function isNew(player:PlayableCharacter):Bool
 	{
 		if(player == null || !player.unlocked || player.id == getCurrent().id) return false;
-		if(fileUnlocks.get(player.id) == true && !funkin.save.Save.instance.wasCharacterLocked(player.id)) return false;
+		if(comesUnlocked(player) && !funkin.save.Save.instance.wasCharacterLocked(player.id)) return false;
 		return !funkin.data.freeplay.player.PlayerRegistry.instance.isCharacterSeen(player.id);
 	}
 
@@ -105,7 +105,22 @@ class PlayableCharacters
 
 	static function applyUnlock(player:PlayableCharacter):Void
 	{
-		player.unlocked = scriptUnlocks.exists(player.id) ? scriptUnlocks.get(player.id) : fileUnlocks.get(player.id);
+		player.unlocked = scriptUnlocks.exists(player.id) ? scriptUnlocks.get(player.id) : comesUnlocked(player);
+	}
+
+	/**
+	 * If a player can be picked with nothing to do for it. V-Slice's releases are made with `UNLOCK_EVERYTHING`, which shows every player
+	 * whatever `"unlocked"` its file has: mods come out with a `false` nobody noticed, and theirs could never be picked here. It counts
+	 * when a script of the player says when it opens, and on the engine's own mods.
+	 */
+	static function comesUnlocked(player:PlayableCharacter):Bool
+	{
+		if(fileUnlocks.get(player.id) == true) return true;
+		#if MODS_ALLOWED
+		return !scriptUnlocks.exists(player.id) && PolymodCompat.isPolymod(player.mod);
+		#else
+		return false;
+		#end
 	}
 
 	/**

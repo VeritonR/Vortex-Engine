@@ -25,21 +25,20 @@ class FlashingState extends MusicBeatState
 		add(texts);
 
 		var warnText:FlxText = new FlxText(0, 0, FlxG.width,
-			"Hey, watch out!\n
-			This Mod contains some flashing lights!\n
-			Do you wish to disable them?");
+			Language.getPhrase('flashing_warning', "Hey, watch out!\n\nThis game has some flashing lights!\n\nDo you wish to disable them?"));
 		warnText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 		warnText.screenCenter(Y);
 		texts.add(warnText);
 
-		final keys = ["Yes", "No"];
+		final keys = [Language.getPhrase('yes', 'Yes'), Language.getPhrase('no', 'No')];
 		for (i in 0...keys.length) {
-			final button = new FlxText(0, 0, FlxG.width, keys[i]);
+			final button = new FlxText(0, 0, 0, keys[i]);
 			button.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 			button.y = (warnText.y + warnText.height) + 24;
-			button.x += (128 * i) - 80;
+			button.x = FlxG.width / 2 + (i == 0 ? -80 : 80) - button.width / 2;
 			texts.add(button);
 		}
+		FlxG.mouse.visible = true;
 
 		FlxTween.tween(texts, {alpha: 1.0}, 0.5, {
 			onComplete: (_) -> updateItems()
@@ -58,8 +57,21 @@ class FlashingState extends MusicBeatState
 			isYes = !isYes;
 			updateItems();
 		}
-		if (controls.ACCEPT || back) {
+		// (the mouse too, which a finger is on a phone: touching "No" was the same as ENTER on "Yes")
+		var clicked:Bool = false;
+		if (FlxG.mouse.justMoved || FlxG.mouse.justPressed)
+			for (i in 1...3) {
+				if (!FlxG.mouse.overlaps(texts.members[i])) continue;
+				if (isYes != (i == 1)) {
+					FlxG.sound.play(Paths.sound("scrollMenu"), 0.7);
+					isYes = i == 1;
+					updateItems();
+				}
+				clicked = FlxG.mouse.justPressed;
+			}
+		if (controls.ACCEPT || back || clicked) {
 			leftState = true;
+			FlxG.mouse.visible = false;
 			FlxTransitionableState.skipNextTransIn = true;
 			FlxTransitionableState.skipNextTransOut = true;
 			if(!back) {

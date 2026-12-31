@@ -319,7 +319,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		FlxG.cameras.add(camUI, false);
 
 		chartEditorSave = new FlxSave();
-		chartEditorSave.bind('chart_editor_data', CoolUtil.getSavePath());
+		backend.SaveFiles.bind(chartEditorSave, 'chart_editor_data');
 
 		bg = new backend.MenuPicture();
 		bg.antialiasing = ClientPrefs.data.antialiasing;

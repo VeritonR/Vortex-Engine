@@ -178,7 +178,14 @@ class OptionsMenu extends MusicBeatSubstate
 		ClientPrefs.saveSettings();
 
 		super.create();
+
+		lime.app.Application.current.onExit.add(saveOnExit);
+		#if mobile FlxG.signals.focusLost.add(ClientPrefs.saveSettings); #end //(a phone closes a game that's behind without telling it)
 	}
+
+	// The game closed with this menu open: what was changed was lost, it's only saved on the way out of the menu
+	function saveOnExit(_):Void
+		ClientPrefs.saveSettings();
 
 	// ------------------------------------------------------------------------------------------
 	// The panel
@@ -879,6 +886,8 @@ class OptionsMenu extends MusicBeatSubstate
 
 	override function destroy()
 	{
+		lime.app.Application.current.onExit.remove(saveOnExit);
+		#if mobile FlxG.signals.focusLost.remove(ClientPrefs.saveSettings); #end
 		if(current == this) current = null;
 		lastRows[curTab] = (openList != null) ? openListRow : curRow;
 		// (the preview is the Visuals menu's own: it goes with it)

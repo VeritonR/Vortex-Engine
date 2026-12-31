@@ -317,6 +317,22 @@ class ModsMenuState extends MusicBeatState
 
 		changeSelectedMod();
 		super.create();
+		lime.app.Application.current.onExit.add(saveOnExit);
+		#if mobile FlxG.signals.focusLost.add(saveList); #end //(a phone closes a game that's behind without telling it)
+	}
+
+	// The game closed with this menu open: what was changed on it was lost, it's only saved on the way out of the menu
+	function saveOnExit(_):Void
+		saveList();
+
+	function saveList():Void
+		if(modsList != null && modsList.all.length > 0) Mods.saveList(listText());
+
+	override function destroy()
+	{
+		lime.app.Application.current.onExit.remove(saveOnExit);
+		#if mobile FlxG.signals.focusLost.remove(saveList); #end
+		super.destroy();
 	}
 	
 	var nextAttempt:Float = 1;
@@ -800,7 +816,7 @@ class ModsMenuState extends MusicBeatState
 		MusicBeatState.switchState(new ModsMenuState(curMod != null ? curMod.folder : null));
 	}
 	
-	function saveTxt(forceReload:Bool = false)
+	function listText():String
 	{
 		var fileStr:String = '';
 		for (mod in modsList.all)
@@ -813,13 +829,17 @@ class ModsMenuState extends MusicBeatState
 			if(modsList.disabled.contains(mod)) on = '0';
 			fileStr += '$mod|$on';
 		}
+		return fileStr;
+	}
 
-		var path:String = 'modsList.txt';
+	function saveTxt(forceReload:Bool = false)
+	{
+		var fileStr:String = listText();
 		#if HSCRIPT_ALLOWED
-		if(forceReload || !FileSystem.exists(path) || File.getContent(path) != fileStr)
+		if(forceReload || Mods.readList() != fileStr)
 			backend.VSliceScripts.clearModuleCache();
 		#end
-		File.saveContent(path, fileStr);
+		Mods.saveList(fileStr);
 		Mods.parseList();
 		Mods.loadTopMod();
 	}

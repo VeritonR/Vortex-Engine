@@ -386,17 +386,17 @@ class ModTransfer
 	 */
 	public static function enable(folder:String):Void
 	{
-		var previous = FileSystem.exists('modsList.txt') ? File.getContent('modsList.txt') : null;
+		var previous = FileSystem.exists('modsList.txt') ? Mods.readList() : null;
 		var lines:Array<String> = previous != null ? previous.replace('\r', '').split('\n') : [];
 		var kept:Array<String> = [for (line in lines) if(line.trim().length > 0 && line.split('|')[0] != folder) line];
 		kept.unshift('$folder|1');
 		try {
-			File.saveContent('modsList.txt', kept.join('\n'));
+			if (!Mods.saveList(kept.join('\n'))) throw 'modsList.txt can\'t be written';
 			Mods.parseList();
 			Mods.loadTopMod();
 			WeekData.reloadWeekFiles(false);
 		} catch (e:Dynamic) {
-			if (previous != null) File.saveContent('modsList.txt', previous);
+			if (previous != null) Mods.saveList(previous);
 			else if (FileSystem.exists('modsList.txt')) FileSystem.deleteFile('modsList.txt');
 			throw e;
 		}

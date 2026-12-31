@@ -23,7 +23,19 @@
 
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
 - V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
+- V-Slice songs that change a character and bring the first one back later: that one sings again. A character with a script of their own stood still for the rest of the song.
+- Playable characters of V-Slice mods that come with `"unlocked": false` and no way to unlock them show up on Character Select, with their songs, as on V-Slice.
+- Texture atlases made with other exporters load: some characters of V-Slice mods weren't there on Character Select.
+- V-Slice characters whose script says how they dance (`shouldAlternate`) follow it: one that should only have its idle mixed it with another dance.
+- The flashing lights' warning is shown the first time the game is opened, after the language and in that language (it never was), and it can be answered with the mouse or a touch.
+- A save cut in the middle of being written no longer keeps the game from opening (or loses everything on phones): the last good one is used, and the broken file is kept beside it.
+- `modsList.txt`: a file that can't be written no longer keeps the game from opening, and one saved by Notepad or a folder with only its capital letters changed no longer turn a mod back on or list it twice.
+- What was changed on the Mods and Options menus is saved when the game is closed there.
+- Looking at songs that were never played no longer writes the whole save each time (Psych Freeplay and Story Mode).
+- The title screen's texts come with a mod whose `gfDanceTitle.json` has no `bpm`.
+- A character that a V-Slice song moves to another layer while hidden is on it when shown: a webcam over the game was behind the player.
 - V-Slice modules that go through the open screens in a loop (to find the results screen, for one) froze Freeplay for 5 seconds on every frame. Character Select had the same problem.
+- V-Slice mods that hide a side's receptors when the countdown starts, for a middlescroll of their own, keep them hidden. The opponent's faded back in and stayed on the screen.
 - With the ratings on the game's camera, the ones still on the screen when you died stayed over the game over.
 - Chart Editor, notes that were lost:
   - A chart whose audio wasn't found, or was shorter than it, lost every note and event after the audio as soon as it was opened, and saving wrote it that way. They are kept now, and the editor tells you.

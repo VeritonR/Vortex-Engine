@@ -142,7 +142,14 @@ class LanguageSelectState extends MusicBeatState
 		var option = OPTIONS[curSelected];
 		FlxG.save.data.languageChosen = true;
 		ClientPrefs.data.language = option.id;
+		// (that saves every option: the warning of the flashing lights is shown while its own isn't in the save, and it never was)
+		var warned:Bool = FlxG.save.data.flashing != null;
 		ClientPrefs.saveSettings();
+		if(!warned)
+		{
+			Reflect.deleteField(FlxG.save.data, 'flashing');
+			FlxG.save.flush();
+		}
 		Language.reloadPhrases();
 
 		// the picked one goes to the middle, a little bigger, and the other fades out to make room for it

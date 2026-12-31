@@ -170,7 +170,7 @@ class Mods
 
 		#if MODS_ALLOWED
 		try {
-			for (mod in CoolUtil.coolTextFile('modsList.txt'))
+			for (mod in CoolUtil.listFromString(readList()))
 			{
 				//trace('Mod: $mod');
 				if(mod.trim().length < 1) continue;
@@ -189,6 +189,40 @@ class Mods
 		return list;
 	}
 	
+	// The list, when it couldn't be written to the file (one that can only be read, a folder with no permission): the game didn't open
+	static var unsavedList:String = null;
+
+	/** What's in modsList.txt, '' with none. */
+	public static function readList():String
+	{
+		#if MODS_ALLOWED
+		if(unsavedList != null) return unsavedList;
+		if(!FileSystem.exists('modsList.txt')) return '';
+		var text:String = File.getContent('modsList.txt');
+		// (Windows' Notepad can leave a mark at the start of the file: the first mod was taken for one that isn't there, and it went
+		// to the end of the list, turned on)
+		return (text.length > 0 && text.charCodeAt(0) == 0xFEFF) ? text.substr(1) : text;
+		#else
+		return '';
+		#end
+	}
+
+	/** Writes modsList.txt. If it can't be, false, and the game goes on with that list until it's closed. */
+	public static function saveList(text:String):Bool
+	{
+		#if MODS_ALLOWED
+		try
+		{
+			File.saveContent('modsList.txt', text);
+			unsavedList = null;
+			return true;
+		}
+		catch(e:Dynamic) trace('Could not save modsList.txt: $e');
+		unsavedList = text;
+		#end
+		return false;
+	}
+
 	private static function updateModList()
 	{
 		#if MODS_ALLOWED
@@ -198,12 +232,21 @@ class Mods
 		var list:Array<Array<Dynamic>> = [];
 		var added:Array<String> = [];
 		var previous:String = null;
+		var folders:Array<String> = getModDirectories();
 		try {
-			if(FileSystem.exists('modsList.txt')) previous = File.getContent('modsList.txt');
-			for (mod in (previous == null ? [] : CoolUtil.listFromString(previous)))
+			previous = readList();
+			for (mod in CoolUtil.listFromString(previous))
 			{
 				var dat:Array<String> = mod.split("|");
 				var folder:String = dat[0];
+				// (a folder that only changed from "mymod" to "MyMod" is the same one: it was on the list twice)
+				if(!folders.contains(folder))
+					for (real in folders)
+						if(real.toLowerCase() == folder.toLowerCase())
+						{
+							folder = real;
+							break;
+						}
 				if(folder.trim().length > 0 && FileSystem.exists(Paths.mods(folder)) && FileSystem.isDirectory(Paths.mods(folder)) && !added.contains(folder))
 				{
 					added.push(folder);
@@ -215,7 +258,7 @@ class Mods
 		}
 		
 		// Scan for folders that aren't on modsList.txt yet
-		for (folder in getModDirectories())
+		for (folder in folders)
 		{
 			if(folder.trim().length > 0 && FileSystem.exists(Paths.mods(folder)) && FileSystem.isDirectory(Paths.mods(folder)) &&
 			!ignoreModFolders.contains(folder.toLowerCase()) && !added.contains(folder))
@@ -234,7 +277,9 @@ class Mods
 			fileStr += values[0] + '|' + (values[1] ? '1' : '0');
 		}
 
-		if(fileStr != previous) File.saveContent('modsList.txt', fileStr);
+		// (a list that couldn't be read isn't written over)
+		if(previous == null) unsavedList = fileStr;
+		else if(fileStr != previous) saveList(fileStr);
 		updatedOnState = true;
 		//trace('Saved modsList.txt');
 		#end

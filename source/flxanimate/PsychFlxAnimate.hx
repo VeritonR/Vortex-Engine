@@ -199,6 +199,10 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		var animation:Dynamic = _field(atlas, 'AN', 'ANIMATION');
 		if(animation != null)
 		{
+			// (some exporters only write where it's put, which is all V-Slice reads of it: the library wants everything, and the atlas
+			// didn't load at all)
+			var stage:Dynamic = _field(_field(animation, 'STI', 'StageInstance'), 'SI', 'SYMBOL_Instance');
+			if(stage != null && _field(stage, 'SN', 'SYMBOL_name') == null) Reflect.setField(stage, 'SN', _field(animation, 'SN', 'SYMBOL_name'));
 			_normalizeElement(_field(animation, 'STI', 'StageInstance'));
 			_normalizeTimeline(_field(animation, 'TL', 'TIMELINE'));
 		}
@@ -260,6 +264,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if(symbol == null) return;
 
 		_normalizeMatrix(symbol);
+		if(_field(symbol, 'TRP', 'transformationPoint') == null) Reflect.setField(symbol, 'TRP', {x: 0, y: 0});
 
 		var hasLongNames:Bool = Reflect.hasField(symbol, 'SYMBOL_name');
 		var instanceField:String = hasLongNames ? 'Instance_Name' : 'IN';
