@@ -476,6 +476,10 @@ class HxcInterp extends FlowInterp
 				var full:Expr = withDefaults(args, body);
 				return protect(withRest(args, super.expr((full == body) ? e : makeExpr(EFunction(args, full, name, ret), e))));
 
+			// (a new variable with the name of the one that was going through the substates)
+			case EVar(name, _, _, _) if(walkedMenu != null && walkedMenu == name):
+				walkedMenu = null;
+
 			case EConst(c):
 				#if hscriptPos curExpr = e; #end
 				return switch(c)
@@ -495,6 +499,7 @@ class HxcInterp extends FlowInterp
 						if(known != null)
 						{
 							#if hscriptPos curExpr = e; #end
+							if(walkedMenu != null && field == 'subState' && walkedMenu == id && isOwnSubState(known)) return (cast known:flixel.FlxState).subState;
 							return get(known, field);
 						}
 					default:
@@ -555,6 +560,8 @@ class HxcInterp extends FlowInterp
 	override function whileLoop(econd:Expr, e:Expr)
 	{
 		var guarded:Expr = guardedCondition(econd);
+		var walkedBefore:String = walkedMenu;
+		walkedMenu = null;
 		try
 		{
 			super.whileLoop(guarded, e);
@@ -563,14 +570,18 @@ class HxcInterp extends FlowInterp
 		{
 			noteOrigin(err);
 			loopGuards.pop();
+			walkedMenu = walkedBefore;
 			throw err;
 		}
 		loopGuards.pop();
+		walkedMenu = walkedBefore;
 	}
 
 	override function doWhileLoop(econd:Expr, e:Expr)
 	{
 		var guarded:Expr = guardedCondition(econd);
+		var walkedBefore:String = walkedMenu;
+		walkedMenu = null;
 		try
 		{
 			super.doWhileLoop(guarded, e);
@@ -579,10 +590,20 @@ class HxcInterp extends FlowInterp
 		{
 			noteOrigin(err);
 			loopGuards.pop();
+			walkedMenu = walkedBefore;
 			throw err;
 		}
 		loopGuards.pop();
+		walkedMenu = walkedBefore;
 	}
+
+	// Freeplay and Character Select are their own `subState` to scripts (see `scriptSubState()`), so a loop that goes through what's open
+	// (`while (sub != null) sub = sub.subState;`) would never get to the end. Once `sub = sub.subState` has given the menu itself,
+	// the next one of that variable, until the loop ends, is what's really open over the menu
+	var walkedMenu:String = null;
+
+	static inline function isOwnSubState(o:Dynamic):Bool
+		return Std.isOfType(o, states.FreeplayStateVslice) || Std.isOfType(o, states.CharacterSelectState);
 
 	// A local variable's value or a plain variable's of the object, null for everything else (or when there's nothing on it)
 	inline function quick(id:String):Dynamic
@@ -708,8 +729,8 @@ class HxcInterp extends FlowInterp
 				var target:Dynamic = readFields(object);
 				if(safe && target == null) return null;
 				// (Freeplay is its own `subState` to scripts, see `scriptSubState()`: the one of that is what's open over it)
-				if(field == 'subState' && Tools.expr(object).match(EField(_, 'subState', _)) && Std.isOfType(target, states.FreeplayStateVslice))
-					return (cast target:states.FreeplayStateVslice).subState;
+				if(field == 'subState' && Tools.expr(object).match(EField(_, 'subState', _)) && isOwnSubState(target))
+					return (cast target:flixel.FlxState).subState;
 				return get(target, field);
 			case EIdent(id):
 				#if hscriptPos curExpr = e; #end
@@ -834,6 +855,28 @@ class HxcInterp extends FlowInterp
 	// The three ways of changing a variable, when it isn't a local one it goes to the scope instead of to HScript's globals
 
 	override function assign(e1:Expr, e2:Expr):Dynamic
+	{
+		// (see `walkedMenu`)
+		if(loopGuards.length > 0) switch(Tools.expr(e1))
+		{
+			case EIdent(id):
+				switch(Tools.expr(e2))
+				{
+					case EField(object, 'subState', _) if(walkedMenu != id && Tools.expr(object).match(EIdent(_ == id => true))):
+						var value:Dynamic = assignValue(e1, e2);
+						if(value != null && isOwnSubState(value)) walkedMenu = id;
+						return value;
+					default:
+				}
+				var value:Dynamic = assignValue(e1, e2);
+				if(walkedMenu == id) walkedMenu = null;
+				return value;
+			default:
+		}
+		return assignValue(e1, e2);
+	}
+
+	function assignValue(e1:Expr, e2:Expr):Dynamic
 	{
 		switch(Tools.expr(e1))
 		{

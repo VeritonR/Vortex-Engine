@@ -62,6 +62,7 @@ class HxcRuntime
 	public static var customImports:Map<String, Dynamic> = [
 		'flixel.math.FlxPoint' => 'flixel.math.FlxBasePoint',
 		'haxe.Json' => 'hxc.HxcJson',
+		'haxe.Reflect' => 'Reflect', //(it has no such place in Haxe, but scripts import it from there)
 		'flixel.system.FlxAssets.FlxShader' => 'flixel.graphics.tile.FlxGraphicsShader'
 	];
 

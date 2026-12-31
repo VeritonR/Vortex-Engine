@@ -28,6 +28,8 @@ Compiled object comparisons use the same character identity for native sprites i
 
 When a compiled call to `funkin.Paths.image` needs a string, the interpreter and JIT use `imagePath` to return the file path. Calls that expect a graphic still use the original loader. Normal builds skip the full class dumps for named field lookups. Link errors still go to the script log.
 
+On a Mac, its zlib (1.2.11) turns `fdopen` into `NULL`, taking every Mac for the old Mac OS, and the current Xcode stops at its own `stdio.h`. There is no file for this one: `source/Main.hx` gives zlib the option `-Dfdopen=fdopen` on that system, which leaves the function alone. It can go when hxcpp comes with zlib 1.3.1 or newer.
+
 ## hxvlc-2.3.5
 
 `hxvlc/openfl/Video.hx`, the video player, and `hxvlc/impl/output/VideoOutput.hx`, where LibVLC leaves its pictures. Two changes.

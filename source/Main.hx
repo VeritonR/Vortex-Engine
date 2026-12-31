@@ -43,6 +43,12 @@ import backend.Highscore;
 @:cppFileCode('#define GAMEMODE_AUTO')
 #end
 
+#if mac
+// hxcpp 4.3.2's zlib takes every Mac for the old Mac OS and turns fdopen into NULL, which breaks the system's own stdio.h in the
+// current Xcode. With fdopen already defined (as itself) it is left alone. The official file goes first, so that its group exists.
+@:buildXml('<include name="${HXCPP}/src/hx/libs/zlib/Build.xml" /><files id="hxcpp_zlib"><compilerflag value="-Dfdopen=fdopen" if="macos" /></files>')
+#end
+
 // Android: the game's library is made for phones with 16 KB memory pages too (some new ones, Android 15 and newer), which only
 // load a library whose parts are aligned to 16 KB: it was aligned to 4 KB and those phones didn't start the game ("program
 // alignment (4096) cannot be smaller than system page size"). Added to hxcpp's linker of the library; it costs nothing on the

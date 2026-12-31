@@ -901,12 +901,15 @@ class Character extends FlxSprite
 	/**
 	 * The stage the character is on, as V-Slice scripts know it. Null outside of the songs of V-Slice mods.
 	 */
-	public var currentStage(get, never):funkin.play.stage.Stage;
+	public var currentStage(get, set):funkin.play.stage.Stage;
+	var givenStage:funkin.play.stage.Stage = null; //(by a script that puts the character on the stage by itself)
 	function get_currentStage():funkin.play.stage.Stage
 	{
+		if(givenStage != null) return givenStage;
 		var game:funkin.play.PlayState = funkin.play.PlayState.instance;
 		return (game != null) ? game.currentStage : null;
 	}
+	function set_currentStage(value:funkin.play.stage.Stage):funkin.play.stage.Stage return givenStage = value;
 
 	/**
 	 * Who the character is on a V-Slice stage: "bf", "dad" or "gf", given by the stage when it gets them. Null for the others.

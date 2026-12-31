@@ -22,6 +22,8 @@
 - Resetting the keys to the default ones works on a first run too: keys changed before the first save became the default ones.
 
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
+- V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
+- V-Slice modules that go through the open screens in a loop (to find the results screen, for one) froze Freeplay for 5 seconds on every frame. Character Select had the same problem.
 - With the ratings on the game's camera, the ones still on the screen when you died stayed over the game over.
 - Chart Editor, notes that were lost:
   - A chart whose audio wasn't found, or was shorter than it, lost every note and event after the audio as soon as it was opened, and saving wrote it that way. They are kept now, and the editor tells you.
