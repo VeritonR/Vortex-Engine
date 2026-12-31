@@ -2,6 +2,7 @@ package objects;
 
 import flixel.math.FlxPoint.FlxCallbackPoint;
 import flixel.math.FlxRect;
+import shaders.RoundBarShader;
 
 class Bar extends FlxSpriteGroup
 {
@@ -43,6 +44,93 @@ class Bar extends FlxSpriteGroup
 		add(rightBar);
 		add(bg);
 		regenerateClips();
+	}
+
+	/**
+	 * How round the ends are: 0 are the usual square ones, 1 half a circle. For the bars of mods that go under a round frame of their
+	 * own (a sprite over the bar), whose corners showed past it: `setProperty('healthBar.roundness', 1)`. The engine's plain frame is
+	 * made round too, a mod's own picture is left as it is.
+	 *
+	 * A round frame that's the bar's picture itself ("healthBar.png") needs nothing: the colors never go past it.
+	 */
+	public var roundness(default, set):Float = 0;
+
+	function set_roundness(value:Float):Float
+		return roundness = Math.isNaN(value) ? 0 : FlxMath.bound(value, 0, 1);
+
+	// What the frame's picture was when its shape was read, and what for
+	var shape:BarFrameShape = null;
+	var shapeGraphic:flixel.graphics.FlxGraphic = null;
+	var shapeBox:Array<Int> = [0, 0, 0, 0];
+
+	function updateShape():Void
+	{
+		if(bg == null || leftBar == null || rightBar == null) return;
+
+		var boxX:Int = Std.int(barOffset.x), boxY:Int = Std.int(barOffset.y);
+		if(shapeGraphic != bg.graphic || shapeBox[0] != boxX || shapeBox[1] != boxY || shapeBox[2] != barWidth || shapeBox[3] != barHeight)
+		{
+			shapeGraphic = bg.graphic;
+			shapeBox = [boxX, boxY, barWidth, barHeight];
+			if(shape != null) shape.destroy();
+			// (one that's animated has no single shape)
+			shape = (bg.graphic != null && bg.frames != null && bg.frames.frames.length == 1) ? new BarFrameShape(bg.graphic, boxX, boxY, barWidth, barHeight) : null;
+		}
+
+		for (part in [leftBar, rightBar])
+		{
+			if(part.frame == null) continue;
+			var mask = (shape != null && !bgApart && isOverFrame(part)) ? shape.mask : null;
+			var own:RoundBarShader = Std.isOfType(part.shader, RoundBarShader) ? cast part.shader : null;
+			if(mask == null && roundness <= 0)
+			{
+				if(own != null) part.shader = null;
+				continue;
+			}
+			if(own == null)
+			{
+				if(part.shader != null) continue; //(a script's)
+				part.shader = own = new RoundBarShader();
+			}
+			own.setMask(mask);
+			own.setBox(part, barOffset.x, barOffset.y, barWidth, barHeight, radiusOf(part));
+		}
+
+		var ownFrame:RoundFrameShader = Std.isOfType(bg.shader, RoundFrameShader) ? cast bg.shader : null;
+		if(roundness <= 0 || bgApart || shape == null || !shape.plain || bg.frame == null)
+		{
+			if(ownFrame != null) bg.shader = null;
+			return;
+		}
+		if(ownFrame == null)
+		{
+			if(bg.shader != null) return;
+			bg.shader = ownFrame = new RoundFrameShader();
+		}
+		var hole:Array<Int> = shape.hole;
+		ownFrame.setBox(bg, hole[0], hole[1], hole[2], hole[3], roundness * Math.min(hole[2] * Math.abs(bg.scale.x), hole[3] * Math.abs(bg.scale.y)) / 2);
+	}
+
+	inline function radiusOf(part:FlxSprite):Float
+		return roundness * Math.min(barWidth * Math.abs(part.scale.x), barHeight * Math.abs(part.scale.y)) / 2;
+
+	// If a part's picture is right over the frame's: scripts move, size and turn them apart
+	function isOverFrame(part:FlxSprite):Bool
+		return part.frameWidth == bg.frameWidth && part.frameHeight == bg.frameHeight && part.scale.equals(bg.scale) && part.angle == bg.angle
+			&& Math.abs(part.x - part.offset.x - bg.x + bg.offset.x) < 1 && Math.abs(part.y - part.offset.y - bg.y + bg.offset.y) < 1;
+
+	override public function draw():Void
+	{
+		updateShape();
+		super.draw();
+	}
+
+	override public function destroy():Void
+	{
+		if(shape != null) shape.destroy();
+		shape = null;
+		shapeGraphic = null;
+		super.destroy();
 	}
 
 	public var enabled:Bool = true;

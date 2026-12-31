@@ -141,6 +141,7 @@ class PolymodCompat
 		mods = found;
 		modIds = ids;
 		modNeeds = needs;
+		reskinsReady = false;
 		PolymodMerge.clearCache();
 		#if sys MobileStorage.forgetFolders(); #end
 		#if HSCRIPT_ALLOWED funkin.data.song.SongRegistry.forgetFiles(); #end
@@ -202,7 +203,12 @@ class PolymodCompat
 		#if HSCRIPT_ALLOWED funkin.data.story.level.LevelRegistry.instance.clearCache(); #end
 		contextNow = null;
 		baseWeekSongs = null;
-		if(!keepUnchanged) baseLibraries = null; // Full lookup until the next refresh after a hot reload.
+		if(!keepUnchanged)
+		{
+			baseLibraries = null; // Full lookup until the next refresh after a hot reload.
+			reskinsReady = false;
+			reskinnedBy = null;
+		}
 		var kept:Map<String, PolymodData> = [];
 		if(keepUnchanged)
 		{
@@ -358,11 +364,140 @@ class PolymodCompat
 	 */
 	public static function findFile(mod:String, key:String):String
 	{
+		if(mod == BASE_MOD)
+		{
+			var changed:String = findInReskins(key);
+			if(changed != null) return changed;
+		}
 		var path:String = Paths.mods('$mod/$key');
 		var found:String = MobileStorage.exists(path) ? path : findInLibraries(mod, key);
 		if(found == null) found = Paths.inNewLayout(mod, key);
 		if(Paths.recordedFiles != null && found != null) Paths.recordedFiles.push(found);
 		return found;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Mods that change the base game
+	// ------------------------------------------------------------------------------------------
+
+	// The files of the enabled V-Slice mods without songs, by where they're asked for (in lowercase, without their library) -> the mods
+	// that have each one, in the order of the list. Null when there's no mod like that.
+	// Listed once: asking for a picture only looks for its name here, it doesn't go through the mods' folders
+	static var reskins:Map<String, Array<String>> = null;
+	static var reskinsReady:Bool = false;
+	static var reskinnedBy:String = null;
+
+	// (scripts are loaded on their own, and what changes a file of the game is PolymodMerge's. Levels are weeks of their own here)
+	static final NOT_RESKINS:Array<String> = ['scripts', '_merge', '_append', 'songs', 'data/songs', 'gameplay/songs', 'data/levels', 'ui/story-mode/levels'];
+	// What's only of the menus, for the "Menus From" option
+	static final MENU_PICTURES:Array<String> = ['images/gfdancetitle', 'images/logobumpin', 'images/titleenter', 'images/menubg', 'images/menudesat',
+		'images/mainmenu/', 'images/storymenu/', 'images/freeplay/', 'images/charselect/', 'music/freakymenu'];
+
+	static function readReskins():Map<String, Array<String>>
+	{
+		if(mods == null) refresh();
+		if(reskinsReady) return reskins;
+
+		var enabled:Array<String> = [for (mod in Mods.parseList().enabled) if(mod != BASE_MOD && isPolymod(mod)) mod];
+		var now:String = enabled.join('|');
+		if(now != reskinnedBy)
+		{
+			var found:Map<String, Array<String>> = [];
+			for (mod in enabled)
+				if(!modHasSongs(mod)) listReskin(found, mod, Paths.mods(mod), '');
+			reskins = found.keys().hasNext() ? found : null; //(only put in place once it's whole: the loading threads read it too)
+			reskinnedBy = now;
+		}
+		reskinsReady = true;
+		return reskins;
+	}
+
+	static function listReskin(found:Map<String, Array<String>>, mod:String, folder:String, key:String):Void
+	{
+		for (file in FileSystem.readDirectory(folder))
+		{
+			var path:String = '$folder/$file';
+			var place:String = (key + file).toLowerCase();
+			if(FileSystem.isDirectory(path))
+			{
+				if(!NOT_RESKINS.contains(place)) listReskin(found, mod, path, place + '/');
+				continue;
+			}
+			if(key.length < 1) continue; //(the mod's own metadata and icon)
+
+			var places:Array<String> = [place];
+			var slash:Int = place.indexOf('/');
+			if(libraryFolders.contains(place.substr(0, slash))) places.push(place.substr(slash + 1));
+			for (name in places)
+			{
+				if(!found.exists(name)) found.set(name, []);
+				if(!found.get(name).contains(mod)) found.get(name).push(mod);
+			}
+		}
+	}
+
+	/** If a V-Slice mod has songs of its own, on any of its libraries. */
+	static function modHasSongs(mod:String):Bool
+	{
+		if(VSliceLayout.hasSongs(Paths.mods(mod))) return true;
+		for (library in mods.get(mod))
+			if(FileSystem.exists(Paths.mods('$mod/$library/data/songs'))) return true;
+		return false;
+	}
+
+	/**
+	 * A file of the base game that an enabled V-Slice mod without songs has another version of: what a reskin is. On V-Slice a mod's
+	 * file takes the place of the game's on every song and menu. Here each song looks for files on its own mod, so nobody ever looked
+	 * at a mod like that. It goes after the song's mod and before the base game. Null when no mod has it.
+	 */
+	public static function findInReskins(key:String):String
+	{
+		var files:Map<String, Array<String>> = readReskins();
+		if(files == null || key == null) return null;
+
+		var place:String = key.toLowerCase();
+		var owners:Array<String> = files.get(place);
+		if(owners == null)
+			for (newKey in VSliceLayout.newKeys(key))
+			{
+				owners = files.get(newKey.toLowerCase());
+				if(owners != null) break;
+			}
+		if(owners == null) return null;
+
+		// ("Menus From: None" is for the menus to be the engine's)
+		if(ClientPrefs.data.menusFrom == Mods.NO_MOD)
+			for (menu in MENU_PICTURES) if(place.startsWith(menu)) return null;
+
+		for (owner in owners)
+		{
+			var found:String = findFile(owner, key);
+			if(found != null) return found;
+		}
+		return null;
+	}
+
+	/**
+	 * The base game's character of a reskin (see `findInReskins()`), for the songs that aren't V-Slice's. `psychPath` is the
+	 * engine's own file of it: when the song's mod has another picture for that one, the mod's is the one that's used.
+	 */
+	static function getReskinCharacterFile(char:String, isPlayer:Bool, psychPath:String):Dynamic
+	{
+		var path:String = findInReskins('data/characters/$char.json');
+		if(path == null) return null;
+
+		if(psychPath != null)
+		{
+			var owners:Array<String> = Mods.getGlobalMods().copy();
+			if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) owners.push(Mods.currentModDirectory);
+			var psych:Dynamic = (owners.length > 0) ? parseFile(psychPath) : null;
+			if(psych != null && psych.image != null)
+				for (image in Std.string(psych.image).split(','))
+					for (owner in owners)
+						if(FileSystem.exists(Paths.mods('$owner/images/${image.trim()}.png')) || FileSystem.exists(Paths.mods('$owner/images/${image.trim()}/Animation.json')))
+							return null;
+		}
+		return VSliceConvert.convertCharacter(parseFile(path), char, isPlayer);
 	}
 
 	/**
@@ -417,9 +552,7 @@ class PolymodCompat
 		{
 			if(mod == current || mod == BASE_MOD || !isPolymod(mod)) continue;
 
-			var hasSongs:Bool = VSliceLayout.hasSongs(Paths.mods(mod));
-			for (library in mods.get(mod))
-				if(FileSystem.exists(Paths.mods('$mod/$library/data/songs'))) hasSongs = true;
+			var hasSongs:Bool = modHasSongs(mod);
 			// (a mod made for 0.9 keeps its scripts anywhere: "gameplay/scripts", "ui/scripts")
 			var hasScripts:Bool = FileSystem.exists(Paths.mods('$mod/scripts')) || FileSystem.exists(Paths.mods('$mod/gameplay/scripts'))
 				|| FileSystem.exists(Paths.mods('$mod/ui/scripts'));
@@ -1086,13 +1219,11 @@ class PolymodCompat
 		song.song = songData.name;
 		Reflect.setField(song, 'displayName', VSliceConvert.str(metadata.songName, songData.name)); //the one that's shown
 
-		// stages the mod doesn't have come from the base game: V-Slice's own when the engine's V-Slice content has it (the Erect ones,
-		// with the names their scripts look for), the engine's version of it otherwise, which goes by another name
-		// (the base game's stages the engine has its own version of are in the V-Slice content too, but only for scripts that change
-		// to one of them in the middle of a song: see `isEngineOwnStage()`)
+		// stages the mod doesn't have come from the base game: V-Slice's own, with the places, layers and names of things its scripts
+		// and characters are made for. The engine's version of it, which goes by another name, when the V-Slice content doesn't have it
 		var stageFile:String = 'data/stages/${song.stage}.json';
 		var modHasIt:Bool = (mod != BASE_MOD && findFile(mod, stageFile) != null);
-		var baseHasIt:Bool = (!isEngineOwnStage(song.stage) && findFile(BASE_MOD, stageFile) != null);
+		var baseHasIt:Bool = (findFile(BASE_MOD, stageFile) != null);
 		// A stage that's nowhere: V-Slice says so and leaves the characters and the background out. The mod's stage with the song's own
 		// name is the one that was meant (`missingStage`: the one the file asks for, see VSliceScripts.load())
 		var missingStage:String = null;
@@ -1557,15 +1688,36 @@ class PolymodCompat
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * The base game's stages that songs play on with the engine's own version of them (Psych's "stage", "spooky", "tank"...), which
-	 * are made in code and have the effects of the engine's base weeks. The engine's V-Slice content has V-Slice's own files and scripts
-	 * of these too, only for scripts that change the stage in the middle of a song (`StageRegistry.instance.fetchEntry('spookyMansion')`):
-	 * on V-Slice every stage of the base game is there for them.
+	 * The base game's stages the engine also has its own version of (Psych's "stage", "spooky", "tank"...), made in code, with the
+	 * effects of the engine's base weeks: Psych's songs play on those. V-Slice's songs play on V-Slice's, from the engine's V-Slice
+	 * content. They played on the engine's before, where Girlfriend was in front of week 4's car and the characters were out of place.
 	 */
 	public static final ENGINE_OWN_STAGES:Array<String> = ['mainStage', 'spookyMansion', 'phillyTrain', 'limoRide', 'mallXmas', 'mallEvil',
 		'school', 'schoolEvil', 'tankmanBattlefield', 'phillyStreets', 'phillyBlazin'];
 
 	public static inline function isEngineOwnStage(stage:String):Bool return ENGINE_OWN_STAGES.contains(stage);
+
+	static var stagePlaces:Map<String, Dynamic> = [];
+
+	/**
+	 * Where V-Slice has the characters of one of those stages: `boyfriend`, `opponent` and `girlfriend`, the bottom center of each
+	 * one. The engine's versions only say where a top left corner goes, and each of Psych's characters has the rest in its own file:
+	 * it's where a V-Slice character stands on them. Null for the others, for a mod's own version of one, and for Blazin's, where
+	 * V-Slice makes the characters bigger.
+	 */
+	public static function placesOnEngineStage(stage:String):Dynamic
+	{
+		var id:String = VSliceConvert.vsliceStageName(stage);
+		if(!isEngineOwnStage(id) || id == 'phillyBlazin') return null;
+		if(!Paths.getPath('stages/$stage.json', TEXT).replace('\\', '/').startsWith('assets/')) return null;
+
+		if(!stagePlaces.exists(id))
+		{
+			var path:String = findFile(BASE_MOD, 'data/stages/$id.json');
+			stagePlaces.set(id, (path != null) ? VSliceConvert.convertStage(parseFile(path)) : null);
+		}
+		return stagePlaces.get(id);
+	}
 
 	/** The named things with an image of a base game's stage, from V-Slice's file of it (see `Stage.getNamedProp()`). */
 	public static function baseStageProps(stage:String):Array<{name:String, image:String}>
@@ -1587,16 +1739,15 @@ class PolymodCompat
 
 	/**
 	 * Loads a V-Slice stage of the current mod as a Psych one, returns null if there's none with that name.
-	 * `midSong` is for a stage a script puts in place of the song's one, which can be any of the base game's (see `isEngineOwnStage()`).
 	 */
-	public static function getStageFile(stage:String, ?midSong:Bool = false):StageFile
+	public static function getStageFile(stage:String):StageFile
 	{
 		var mod:String = Mods.currentModDirectory;
 		if(!isPolymod(mod) || stage == null) return null;
 
 		var path:String = (mod != BASE_MOD) ? findFile(mod, 'data/stages/$stage.json') : null;
 		var own:Bool = (path == null); //(not one of a mod's, with other things in it)
-		if(path == null && (midSong || !isEngineOwnStage(stage))) path = findFile(BASE_MOD, 'data/stages/$stage.json'); //(one of the base game's)
+		if(path == null) path = findFile(BASE_MOD, 'data/stages/$stage.json'); //(one of the base game's)
 		if(path == null) return null;
 
 		// the UI style and the girlfriend being there or not depend on the song on V-Slice, not on the stage
@@ -1712,7 +1863,6 @@ class PolymodCompat
 		if(char == null || char.length < 1) return null;
 		var helper = Paths.scriptModDirectory;
 		var ownVSlice = isPolymod(Mods.currentModDirectory);
-		if(!ownVSlice && helper == null) return null;
 
 		var psychExists:Bool = (psychPath != null && FileSystem.exists(psychPath));
 		if(psychExists && !psychPath.replace('\\', '/').startsWith('assets/')) return null;
@@ -1723,7 +1873,7 @@ class PolymodCompat
 			file = getCharacterFile(char, isPlayer, helper);
 			if(file != null) return file;
 		}
-		if(!ownVSlice) return null;
+		if(!ownVSlice) return getReskinCharacterFile(char, isPlayer, psychExists ? psychPath : null);
 		file = getBaseCharacterFile(char, isPlayer);
 		if(file != null) return file;
 		return psychExists ? null : getOtherModCharacterFile(char, isPlayer);

@@ -85,6 +85,7 @@
 				<li><strong>Scripts:</strong> <code>.hxc</code> song, stage, character, module, dialogue, Freeplay and results scripts.</li>
 				<li><strong>Content:</strong> charts (<code>-chart.json</code> / <code>-metadata.json</code>, every difficulty and variation), stages, characters (Sparrow, Packer, multi-sparrow and Adobe Animate atlases), song events, note kinds and dialogue conversations.</li>
 				<li><strong>Utility mods:</strong> a mod with scripts and no songs of its own (a pause menu, a HUD, a camera module) runs on the V-Slice songs of every mod.</li>
+				<li><strong>Reskin mods:</strong> a mod with no songs whose files have the names of the base game's (<code>data/characters/bf.json</code>, <code>images/icons/icon-bf.png</code>, <code>images/freeplay/freeplay-boyfriend</code>) takes their place on every song and menu. A song's own mod goes first.</li>
 				<li><strong>Playable characters</strong> appear in Character Select and bring their own Freeplay DJ and results animations.</li>
 				<li><strong>Changing other scripts (V-Slice 0.9):</strong> a <code>_merge/gameplay/characters/bf/bf.hxc</code> adds to the script of that file, of the game or of another mod. The class has <code>@:merge_combine</code>, and each of its functions says what it does: <code>@:merge_insert(0)</code> (runs inside of the one that's there, before that line), <code>@:merge_add</code> or <code>@:merge_override</code>.</li>
 				<li><strong>Freeplay and pause menu (V-Slice):</strong> a script can move songs by changing the order of <code>grpCapsules</code>, and add options of its own to <code>currentMenuEntries</code> on the pause menu. <code>PlayState.instance.currentInstrumental</code> followed by <code>needsReset = true</code> starts the song over with another instrumental.</li>
@@ -159,7 +160,7 @@
 				<li><strong>In the chart:</strong> <code>"keyCount": 6</code>. A chart's <code>"mania"</code> works too: Psych Engine Extra Keys' (its number plus one) and the older one of Shaggy's mod and Kade forks (0 is 4 arrows, 1 is 6, 2 is 7, 3 is 9), told apart by the columns the notes use. The notes are <code>0</code> to <code>keyCount - 1</code> on one side and <code>keyCount</code> to <code>keyCount * 2 - 1</code> on the other.</li>
 				<li><strong>In the chart editor:</strong> "Arrows per side" in the Song tab. Changing it keeps each note on its side and in its column.</li>
 				<li><strong>The arrows:</strong> each column uses one of the 4 arrows or the middle one (the "space" key), with the color of its direction. They get smaller the more there are.</li>
-				<li><strong>Keys:</strong> Options → More → Extra Keys. Characters sing the animation of the arrow's direction (the middle one sings up).</li>
+				<li><strong>Keys:</strong> Options → More → Controls, picking how many arrows on its first line. Characters sing the animation of the arrow's direction (the middle one sings up).</li>
 			</ul>
 		</section>
 
@@ -331,6 +332,7 @@ mods/My Mod/ui/loading/characters/              ← V-Slice 0.9 mods
 					</ol>
 				</li>
 				<li><strong>In Freeplay:</strong> an animated icon plays its <code>normal</code> animation there too, with the icon the week's file gives the song. On the V-Slice style, the pixel icon of the song's opponent (<code>images/freeplay/icons/NAMEpixel.png</code>) comes first when there is one.</li>
+				<li><strong>Round health bar:</strong> draw the frame as <code>images/healthBar.png</code> with round ends, and the colors stay inside of it. If your frame is a sprite over the bar instead, use <code>setProperty('healthBar.roundness', 1)</code> in a script's <code>onCreatePost</code>: 0 is square, 1 is half a circle. It works on <code>timeBar</code> too.</li>
 				<li><strong>Winning icons:</strong> an icon image with 3 frames side by side (normal, losing, winning) instead of 2. It shows the third one when that side has more than 80% of the health bar, and the second one under 20%.</li>
 			</ul>
 		</section>

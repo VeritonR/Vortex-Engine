@@ -131,6 +131,31 @@ class StoryMenuState extends MusicBeatState
 		#end
 	}
 
+	/**
+	 * If a mod changes the characters of the base game's weeks: their level's file ("_append", "_merge") or the pictures V-Slice
+	 * has them on, which aren't the ones of the Psych look.
+	 */
+	function hasReskinnedLevels():Bool
+	{
+		#if MODS_ALLOWED
+		if(ClientPrefs.data.menusFrom == Mods.NO_MOD) return false;
+		for (week in loadedWeeks)
+		{
+			if(week.folder != null && week.folder.length > 0) continue;
+			if(backend.PolymodMerge.has('data/levels/${week.fileName}.json')) return true;
+			var data:Dynamic = nativeLevelData(week);
+			var props:Array<Dynamic> = (data != null && Std.isOfType(data.props, Array)) ? data.props : [];
+			for (prop in props)
+			{
+				if(prop == null || prop.assetPath == null) continue;
+				var image:String = 'images/' + prop.assetPath;
+				if(backend.PolymodCompat.findInReskins('$image.png') != null || backend.PolymodCompat.findInReskins('$image/Animation.json') != null) return true;
+			}
+		}
+		#end
+		return false;
+	}
+
 	// V-Slice's level of one of the base game's weeks (the engine's own, not a mod's week of the same name), null if it has none.
 	// The base game's file itself, with what mods add to it ("_merge"): a mod's level of the same id is a week of its own here
 	function nativeLevelData(week:WeekData):Dynamic
@@ -293,6 +318,9 @@ class StoryMenuState extends MusicBeatState
 			weekCharacterThing.y += 70;
 			grpWeekCharacters.add(weekCharacterThing);
 		}
+
+		// (the weeks' look is V-Slice's when a mod changes it: the characters it has are V-Slice's, see useVSliceLook())
+		if(hasReskinnedLevels()) vsliceLook = true;
 
 		difficultySelectors = new FlxGroup();
 		add(difficultySelectors);

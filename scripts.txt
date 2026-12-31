@@ -201,6 +201,12 @@ Health icons ('iconP1' / 'iconP2'):
 'hasWinningIcon'       // Bool - (read) the icon has a winning look
     HScript: game.iconP1.autoUpdate = false; game.iconP1.playAnimation('winning'); // "idle", "losing", "winning"
 
+Health bar and time bar ('healthBar' / 'timeBar'):
+'roundness'            // Float - how round their ends are, from 0 (square, the usual) to 1 (half a circle). For a round frame of
+                       //         your own put over the bar, whose corners show past it:
+                       //             setProperty('healthBar.roundness', 1)
+                       //         A round "images/healthBar.png" needs nothing, the colors stay inside of it by themselves.
+
 Player's options (read only): getPropertyFromClass('backend.ClientPrefs', 'data.NAME')
     ghostNotes, breakTimer, iconBop, sustainWiggle, laneUnderlay, holdCovers, scoreCamera ("HUD"/"Game"),
     smoothHealthBar, songCredits, resultsScreen, stickerTransition, freeplayStyle ("Standard"/"V-Slice"),

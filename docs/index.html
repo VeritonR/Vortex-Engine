@@ -112,6 +112,7 @@
 						<li><strong>Scripts:</strong> <code>.hxc</code> song, stage, character, module, dialogue, Freeplay and results scripts run through Vortex's own interpreter.</li>
 						<li><strong>Content:</strong> V-Slice charts (every difficulty and variation), stages, characters (Sparrow, Packer, multi-sparrow and Adobe Animate atlases), song events, note kinds and dialogue.</li>
 						<li><strong>Utility mods:</strong> a mod with scripts and no songs (a pause menu, a HUD, a camera module) runs on the songs of every mod.</li>
+						<li><strong>Reskin mods:</strong> a mod with no songs that only redraws the base game (Boyfriend, Girlfriend, their icons, the Freeplay DJ, Story Mode) changes every song and menu that uses them.</li>
 						<li><strong>Playable characters</strong> appear in Character Select with their own Freeplay DJ and results animations. Mods can react when you highlight a character, confirm or cancel. Songs with V-Slice 2.0 and 2.1 metadata can load their original characters and note styles.</li>
 						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
 						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory. Images in <code>.dds</code> files (DXT1, DXT3, DXT5) open too.</li>
@@ -147,8 +148,7 @@
 						<li>On the <strong>pause screen</strong>, V-Slice mods can customize the song details, death count and practice mode label. The artist appears when the song includes a credit.</li>
 						<li><strong>Sticker transition</strong> between Freeplay and the songs.</li>
 						<li>Turn on <strong>Limit V-Slice Modules</strong> in Options → V-Slice if several mods draw their HUDs on the same V-Slice song. It applies the next time you open a song. The song's mod, declared dependencies, add-ons targeting that mod and patches to the current chart or metadata keep their modules. Mods that only share a library stay separate. This also affects global mechanics and custom pause screens. Leave it off for add-ons that rely on undeclared global modules.</li>
-						<li><strong>V-Slice Scripts on Psych Songs</strong> lets you turn off global mod effects such as custom HUDs on Psych songs. Find it in Options → V-Slice. It is on by default.</li>
-						<li><strong>Psych Scripts on V-Slice Songs</strong> controls the reverse direction independently. Both switches start on. Larger setting rows and up/down arrows help you browse long tabs.</li>
+						<li><strong>Cross-Engine Scripts</strong> in Options → V-Slice decides if V-Slice mods' scripts (such as custom HUDs) run on Psych songs, Psych mods' on V-Slice songs, both (the default) or none. Larger setting rows and up/down arrows help you browse long tabs.</li>
 					</ul>
 				</div>
 				<div>
@@ -252,7 +252,7 @@
 						<li><strong>Supersampling</strong> for smoother edges, <strong>Window Mode</strong> and <strong>Sharpness</strong>.</li>
 						<li><strong>Widescreen</strong> extends songs and menus to fill screens wider than 16:9. Both Freeplay layouts, Character Select and Options use the full width from the first frame, including the transitions back to the main menu. The opponent's notes sit at the left edge as in V-Slice. Vignettes, flashes and black bars made by mods cover the sides too, and the song credit cards come out of the window's edge. Sticker transitions also fill the screen.</li>
 						<li><strong>Stream Audio:</strong> songs and the menu music play straight from their files instead of being loaded whole first, for less memory and shorter loading.</li>
-						<li><strong>Subtitles</strong> of V-Slice songs and cutscenes, <strong>Texture Quality</strong> to halve big images, and <strong>Shader Resolution</strong> to draw mods' screen shaders at half size on old or weak graphics cards.</li>
+						<li><strong>Subtitles</strong> of V-Slice songs and cutscenes, <strong>Texture Quality</strong> to halve big images, and <strong>Shaders</strong> on Off, Half (mods' screen shaders drawn at half size, for old or weak graphics cards) or Full.</li>
 						<li><strong>VSync</strong> (Windows) for even movement with no lines cutting the image, and <strong>Low Quality</strong> to take crowds, lights and smoke out of the stages.</li>
 						<li><strong>Mods tab:</strong> opens V-Slice's own options menu, with the settings, pages and keys that V-Slice mods add (Psych mods keep theirs on the mods menu).</li>
 						<li><strong>MS Offset Display:</strong> how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early").</li>
@@ -264,7 +264,7 @@
 						<li><strong>Classic BF Skin:</strong> Boyfriend with his white shirt and red cap everywhere in the game. With the menu styles, it's in Options &gt; More &gt; Themes.</li>
 						<li><strong>Menu Music:</strong> the mods' (as always), off, the game's own, or the one of any mod you have, on every menu.</li>
 						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
-						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning. On phones, Options hides Controls, Extra Keys and Disable Reset Button. If a mod opens the key bindings directly, tap Back to leave.</li>
+						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning. The first line picks how many arrows the note keys are for, from 1 to 9. On phones, Options hides Controls and Disable Reset Button. If a mod opens the key bindings directly, tap Back to leave.</li>
 						<li><strong>Crash screen:</strong> an error doesn't close the game: it shows what happened and where, with a way back to the menus, and saves a report in <code>crash/</code>.</li>
 					</ul>
 				</div>
@@ -328,7 +328,7 @@
 					<ul class="feature-list">
 						<li>Mods go in <code>Android/media/com.team.vortexengine/mods</code> on the phone's storage, no permissions needed.</li>
 						<li>Mods made for computers mostly work as they are: images too big for the phone are made smaller, and file names don't care about capital letters.</li>
-						<li><strong>Render Resolution</strong> (720p by default), <strong>Texture Quality</strong> and <strong>Shader Resolution</strong> (mods' screen shaders drawn at half size) for weaker phones.</li>
+						<li><strong>Render Resolution</strong> (720p by default), <strong>Texture Quality</strong> and <strong>Shaders</strong> on Half (mods' screen shaders drawn at half size) for weaker phones.</li>
 						<li><strong>Hardware Videos</strong>: the phone's video chip reads the cutscenes, for less heat and battery.</li>
 						<li>An FPS counter with the lowest, average and highest FPS, the CPU the game uses, and the time the logic and the drawing take.</li>
 					</ul>
@@ -343,7 +343,7 @@
 			<span class="eyebrow">Extra keys</span>
 			<h2>1 to 9 arrows per side</h2>
 			<p>On charts with five or more arrows, note splashes shrink with the receptors and follow their position.</p>
-			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). Note skins made for Psych Engine Extra Keys, with their arrows named by letter, work too. The chart editor's "Arrows per side" changes it, and Options → More → Extra Keys sets the keys of each arrow. The middle arrow is a diamond of its own. In Options → More → Note Colors, the second row lets you recolor the middle note and each repeated direction. Regular and pixel notes have separate colors.</p>
+			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). Note skins made for Psych Engine Extra Keys, with their arrows named by letter, work too. The chart editor's "Arrows per side" changes it, and Options → More → Controls sets the keys of each arrow: pick how many arrows on its first line. The middle arrow is a diamond of its own. In Options → More → Note Colors, the second row lets you recolor the middle note and each repeated direction. Regular and pixel notes have separate colors.</p>
 			<div class="table-wrap" style="margin-top:22px">
 				<table>
 					<thead><tr><th>Arrows</th><th>Columns</th><th>Default keys</th></tr></thead>

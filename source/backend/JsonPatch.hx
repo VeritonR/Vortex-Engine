@@ -100,8 +100,8 @@ class JsonPatch
 	}
 
 	/**
-	 * Adds the values of an "_append" file to some data: lists get the new values at their end, values with a name are replaced,
-	 * and what has values of its own (an object inside of another) goes through the same thing.
+	 * Puts the values of an "_append" file on some data, like Polymod (`JSONParseFormat.append()`, an "add" for each of the file's
+	 * fields): the ones it has take the place of the data's, lists too. A file that is a list gets the new values at its end.
 	 */
 	public static function append(data:Dynamic, extra:Dynamic):Dynamic
 	{
@@ -119,13 +119,7 @@ class JsonPatch
 
 		if(isObject(data) && isObject(extra))
 		{
-			for (field in Reflect.fields(extra))
-			{
-				var value:Dynamic = Reflect.field(extra, field);
-				var old:Dynamic = Reflect.field(data, field);
-				var bothLists:Bool = Std.isOfType(old, Array) && Std.isOfType(value, Array);
-				Reflect.setField(data, field, (bothLists || (isObject(old) && isObject(value))) ? append(old, value) : value);
-			}
+			for (field in Reflect.fields(extra)) Reflect.setField(data, field, Reflect.field(extra, field));
 			return data;
 		}
 		return extra;

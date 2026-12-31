@@ -1558,6 +1558,7 @@ public var cameraSpeed:Float = 1;
 
 		var feetX:Float = 0;
 		var feetY:Float = 0;
+		var places:Dynamic = null;
 		if(!isVSliceStage)
 		{
 			// V-Slice character on a Psych stage, which only says where a top left corner goes:
@@ -1572,13 +1573,23 @@ public var cameraSpeed:Float = 1;
 				feetX = char.isPlayer ? 220 : 235;
 				feetY = 785;
 			}
+			// (the engine's version of one of V-Slice's stages: where V-Slice has it, from the corner this one gives)
+			places = (char.isVSlice) ? backend.PolymodCompat.placesOnEngineStage(curStage) : null;
+			if(places != null)
+			{
+				var isGirlfriend:Bool = (char == gf || gfMap.get(char.curCharacter) == char);
+				var spot:Array<Float> = isGirlfriend ? places.girlfriend : (char.isPlayer ? places.boyfriend : places.opponent);
+				feetX = spot[0] - (isGirlfriend ? GF_X : (char.isPlayer ? BF_X : DAD_X));
+				feetY = spot[1] - (isGirlfriend ? GF_Y : (char.isPlayer ? BF_Y : DAD_Y));
+			}
 		}
 
 		// V-Slice's characters, the same way its own code does it (`Stage.addCharacter()` and `BaseCharacter.setScale()` there):
 		// the bottom center of their box goes on the stage's spot. For a texture atlas that's the area of the whole timeline its idle is on
 		// and not the feet of its pose, which can be far from there: a stage of another format has nothing made for that, so there
 		// the atlases are still placed by their pose, below. See `Character.placedByCorner`
-		if(char.placedByCorner && (isVSliceStage || !char.isAnimateAtlas))
+		// (not on the engine's version of one of V-Slice's stages, where the spots are V-Slice's)
+		if(char.placedByCorner && (isVSliceStage || !char.isAnimateAtlas || places != null))
 		{
 			// what the stage gives to who's on that place
 			var given:Dynamic = null;
@@ -4147,6 +4158,18 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 		videoCover.end();
 		if (hud != null) hud.drawInto = null;
+
+		// (the wiggle is a pass over the whole screen each frame, even with no long note on it: a lot for a phone's graphics card)
+		if (camSus != null && camSus.flashSprite != null) camSus.flashSprite.visible = camSus.visible && !sustainCameraEmpty();
+	}
+
+	// If there's nothing to see on the long notes' camera. Not with the HUD's shaders on it too: one can draw over nothing
+	@:access(flixel.FlxCamera)
+	function sustainCameraEmpty():Bool
+	{
+		return camSus._headOfDrawStack == null && camSus.bgColor.alpha == 0 && camSus.canvas.numChildren == 0 && camSus.flashSprite.numChildren <= 1
+			&& camSus._fxFlashAlpha <= 0 && camSus._fxFadeAlpha <= 0
+			&& camSus.filters != null && camSus.filters.length == 1 && camSus.filters[0] == susWiggleFilter;
 	}
 
 	// The long notes (and the lanes under them) are on cameras of their own, under the HUD's: they're made to look at the same place

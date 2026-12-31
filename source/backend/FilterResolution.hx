@@ -4,8 +4,7 @@ import openfl.display.DisplayObject;
 import openfl.geom.Matrix;
 
 /**
- * The "Shader Resolution" option (Mobile Options on phones, where it's Half by default, and Graphics on computers, for old or weak
- * graphics cards): the shaders a mod puts over a whole camera or the whole game (`setFilters`, a ShaderFilter) drawn at half of the
+ * The "Half" of the Shaders option (the default one on phones, and for old or weak graphics cards): the shaders a mod puts over a whole camera or the whole game (`setFilters`, a ShaderFilter) drawn at half of the
  * screen's size, a quarter of its pixels. Those are drawn on every pixel of the camera, and a mod's are made on good computers:
  * on a phone they're what slows a song down the most (8 layers of particles worked out on each
  * pixel of the stage, a blur that reads 33 of them for each one). The camera's picture is drawn at that size too, the shaders
@@ -23,8 +22,8 @@ class FilterResolution
 {
 	static var listening:Bool = false;
 
-	/** The option's choices: the screen's size, or half of it. */
-	public static final CHOICES:Array<String> = ['Full', 'Half'];
+	/** The option's choices besides Off: half of the screen's size, or all of it. */
+	public static final CHOICES:Array<String> = ['Half', 'Full'];
 
 	public static function listen():Void
 	{
@@ -103,5 +102,5 @@ class FilterResolution
 	}
 }
 
-/** The size the Shader Resolution option draws something at, to tell it from one a script set. */
+/** The size the "Half" of the Shaders option draws something at, to tell it from one a script set. */
 class FilterMatrix extends Matrix {}

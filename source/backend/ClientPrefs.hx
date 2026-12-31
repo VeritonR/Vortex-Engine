@@ -228,8 +228,9 @@ class ClientPrefs {
 	public static function loadDefaultKeys()
 	{
 		ExtraKeys.addDefaultBinds(keyBinds); //(the keys of songs with more or fewer than 4 arrows)
-		defaultKeys = keyBinds.copy();
-		defaultButtons = gamepadBinds.copy();
+		// (each list copied too: the menu changes them in place, and with nothing saved yet the default ones changed along)
+		defaultKeys = [for (key => binds in keyBinds) key => binds.copy()];
+		defaultButtons = [for (key => binds in gamepadBinds) key => binds.copy()];
 	}
 
 	public static function saveSettings() {

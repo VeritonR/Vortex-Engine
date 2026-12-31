@@ -2,8 +2,27 @@
 
 ## v1.9.1 (Unreleased)
 
+### Options
+
+- **Shaders** is one option with Off, Half and Full. Half is what Shader Resolution did, which is gone from Graphics and from Mobile Options. What you had picked is kept.
+- The keys of songs with 1 to 9 arrows are set in **Controls**, together with the usual ones: the first line picks how many arrows, and each note shows its arrow. The Extra Keys menu is gone. Each note takes two keys now, and gets the warning when another action uses the same key.
+- **Cross-Engine Scripts** joins V-Slice Scripts on Psych Songs and Psych Scripts on V-Slice Songs: Off, one way, the other, or Both.
+
+### Performance
+
+- Songs with several overlay-like blends at once (overlay, hard light, difference, darken...) draw faster, most of all on phones: each blend goes on from the last one instead of drawing the whole scene again. They look the same. After a big effect, a small one no longer goes on using textures the size of the screen.
+- Sustain Wiggle no longer puts the whole screen through its effect while there are no long notes to be seen.
+
+### Modding
+
+- Health bars with round ends. A mod's own round `healthBar.png` no longer shows the square corners of the colors past it, with nothing to do. For a round frame put over the bar by a script, `setProperty('healthBar.roundness', 1)` makes the bar itself round (0 is square, as always). It works on `timeBar` too.
+
 ### Fixes
 
+- Resetting the keys to the default ones works on a first run too: keys changed before the first save became the default ones.
+
+- V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
+- V-Slice mods' `_append` files change a list instead of making it longer, like V-Slice does: a week had its characters twice.
 - Windows: the game keeps going while its window is moved or resized, and fills the window as it grows, at the FPS limit you picked. It stood still with the music playing, and the new part of the window stayed black.
 - Windows: the title bar takes its color every time the game opens. Now and then a hidden window of Windows itself got it instead.
 - V-Slice songs that make their own camera bops no longer leave the HUD bigger on each one, until only giant notes could be seen. It goes back to its size, as on V-Slice 0.9.
@@ -26,6 +45,8 @@
 - Character Editor: "Add/Update" keeps the animation's place on the list, with everything else it has, and a comma at the end of the indices isn't one more frame. An animation or an image that isn't found is said on the screen, instead of closing the game or taking the character away. Removing every animation closed the game too.
 - Character Editor: picking another character, or going back to the song, with unsaved changes asks first. Ctrl + Z no longer puts one character's offsets on another.
 - Character Editor: saving with a new name goes on with that character, and keeps the fields of the file the editor doesn't know. Ghosts line up on scaled characters and work on every texture atlas.
+- V-Slice mods: songs on the base game's common stages (Weeks 1 to 7 and Weekend 1) play on V-Slice's version of them, with the characters, the camera and the layers where the mod expects. They used the engine's version, where Boyfriend was too low and to the right on Week 4.
+- Week 4: the car is in front of Girlfriend and her speakers, like on the original game.
 - Editors: with the camera zoomed out or in, dragging with the middle mouse button moves the scene along with the mouse. Number fields accept a comma ("1,15" was read as 115).
 
 ## v1.9

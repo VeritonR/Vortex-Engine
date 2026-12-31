@@ -34,12 +34,24 @@ class InterfaceSettingsSubState extends BaseOptionsMenu
 		addOption(new Option('Limit V-Slice Modules',
 			"Keep unrelated HUDs and mechanics out of V-Slice songs. Declared dependencies and chart add-ons still run.\nTurn this off if an add-on stops working. Applies to the next song.",
 			'limitVSliceModules', BOOL));
-		addOption(new Option('V-Slice Scripts on Psych Songs',
-			"Allow V-Slice mods to run scripts on Psych songs, including custom HUDs.\nThis takes effect the next time you open a song.",
-			'vSliceScriptsOnPsychSongs', BOOL));
-		addOption(new Option('Psych Scripts on V-Slice Songs',
-			"Allow other Psych mods to run gameplay scripts on V-Slice songs.\nThis takes effect the next time you open a song.",
-			'psychScriptsOnVSliceSongs', BOOL));
+
+		// (two settings in one, one for each way)
+		var option:Option = new Option('Cross-Engine Scripts',
+			"If the scripts of a kind of mod (its HUDs and mechanics) also run on the songs of the other kind.\nThis takes effect the next time you open a song.",
+			'vSliceScriptsOnPsychSongs',
+			STRING,
+			['Off', 'V-Slice on Psych', 'Psych on V-Slice', 'Both']);
+		option.getValue = function():Dynamic
+			return option.options[(ClientPrefs.data.vSliceScriptsOnPsychSongs ? 1 : 0) + (ClientPrefs.data.psychScriptsOnVSliceSongs ? 2 : 0)];
+		option.setValue = function(value:Dynamic):Dynamic
+		{
+			ClientPrefs.data.vSliceScriptsOnPsychSongs = (value == 'V-Slice on Psych' || value == 'Both');
+			ClientPrefs.data.psychScriptsOnVSliceSongs = (value == 'Psych on V-Slice' || value == 'Both');
+			return value;
+		};
+		option.defaultValue = 'Both';
+		option.curOption = option.options.indexOf(option.getValue());
+		addOption(option);
 
 		super();
 	}

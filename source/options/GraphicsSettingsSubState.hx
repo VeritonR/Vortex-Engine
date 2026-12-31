@@ -75,21 +75,23 @@ edge, like on V-Slice. Some stages weren't made to be seen past 16:9 and may loo
 		addOption(option);
 		antialiasingOption = optionsArray.length-1;
 
+		// (two settings in one: `shaders`, which scripts read as on or off, and `shaderResolution`)
 		var option:Option = new Option('Shaders', //Name
-			"If unchecked, disables shaders.\nIt's used for some visual effects, and also CPU intensive for weaker PCs.", //Description
+			"The visual effects of songs and mods. Off: none. Full: as they were made.
+Half: the ones over the whole screen are drawn at half its size. A bit softer and much faster on phones and weak graphics cards.", //Description
 			'shaders',
-			BOOL);
-		addOption(option);
-
-		#if !mobile //(on phones it's in the Mobile Options)
-		var option:Option = new Option('Shader Resolution',
-			"The size the shaders over the whole screen are drawn at (the ones of a mod, on its stage or on the game).
-Half is much faster, a bit softer: they're drawn on every pixel, and they slow phones and weak graphics cards down the most.",
-			'shaderResolution',
 			STRING,
-			backend.FilterResolution.CHOICES);
+			['Off'].concat(backend.FilterResolution.CHOICES));
+		option.getValue = function():Dynamic return ClientPrefs.data.shaders ? ClientPrefs.data.shaderResolution : 'Off';
+		option.setValue = function(value:Dynamic):Dynamic
+		{
+			ClientPrefs.data.shaders = (value != 'Off');
+			if(value != 'Off') ClientPrefs.data.shaderResolution = value;
+			return value;
+		};
+		option.defaultValue = ClientPrefs.defaultData.shaderResolution;
+		option.curOption = option.options.indexOf(option.getValue());
 		addOption(option);
-		#end
 
 		var option:Option = new Option('Texture Quality',
 			"Half: big images (characters, stages) are drawn from textures of half their size.

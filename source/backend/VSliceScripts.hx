@@ -1991,9 +1991,8 @@ class VSliceScripts
 	static function loadStageScript():Void
 	{
 		var stageId:String = states.PlayState.curStage;
-		// (the base game's V-Slice scripts of the stages the engine plays with its own version are only for changing to them in the
-		// middle of a song: "school" here is Psych's school, which has its own code)
-		var engineOwn:Bool = PolymodCompat.isEngineOwnStage(stageId);
+		// (not the base game's scripts on the engine's own version of a stage: "school" can be Psych's school, which has its own code)
+		var engineOwn:Bool = PolymodCompat.isEngineOwnStage(stageId) && !states.PlayState.instance.isVSliceStage;
 		for (cls in modFirst(HxcRuntime.listSubclasses(Stage)))
 		{
 			if(engineOwn && getScriptMod(cls) == PolymodCompat.BASE_MOD) continue;

@@ -835,7 +835,7 @@ class Paths
 			if (FileSystem.exists(mods(Mods.currentModDirectory + '/' + modKey)) || FileSystem.exists(mods(modKey)))
 				return true;
 
-			if (PolymodCompat.findInLibraries(Mods.currentModDirectory, modKey) != null)
+			if (PolymodCompat.findInLibraries(Mods.currentModDirectory, modKey) != null || findInReskins(modKey) != null)
 				return true;
 
 			if (astcInMod(Mods.currentModDirectory, modKey) != null) //(an image of a mod made for phones, see AstcDecoder)
@@ -1217,8 +1217,30 @@ class Paths
 		return path;
 	}
 
+	// (see `PolymodCompat.findInReskins()`: its pictures, sounds and videos, whichever way they're compressed)
+	static function findInReskins(key:String):String
+	{
+		if(!isMediaKey(key) && !key.startsWith('videos/')) return null;
+		var found:String = PolymodCompat.findInReskins(key);
+		if(found == null)
+			for (compressed in compressedVersions(key))
+			{
+				found = PolymodCompat.findInReskins(compressed);
+				if(found != null) break;
+			}
+		return found;
+	}
+
 	static function searchMods(key:String)
 	{
+		// (on the V-Slice content that comes with the engine, the song's mod is the base game itself: what changes it goes first)
+		var ofBase:Bool = (Mods.currentModDirectory == PolymodCompat.BASE_MOD);
+		if(ofBase)
+		{
+			var changed:String = findInReskins(key);
+			if(changed != null) return changed;
+		}
+
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{
 			var fileToCheck:String = MobileStorage.realPath(mods(Mods.currentModDirectory + '/' + key)); //(on phones, whatever its capital letters)
@@ -1268,6 +1290,10 @@ class Paths
 			if(fileToCheck != null)
 				return fileToCheck;
 		}
+
+		// The base game's files another V-Slice mod changes for every song and menu, a reskin
+		var reskinned:String = ofBase ? null : findInReskins(key);
+		if(reskinned != null) return reskinned;
 
 		// A V-Slice mod is made on top of the base game: the images and sounds it uses and doesn't have are the base game's
 		// (a character with the base game's death animations, for one), which is the V-Slice content that comes with the engine.

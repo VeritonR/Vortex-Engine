@@ -3,6 +3,7 @@ package backend;
 import flixel.FlxCamera;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxFrame;
+import flixel.graphics.tile.FlxDrawBaseItem;
 import openfl.Lib;
 import openfl.display.BitmapData;
 import openfl.display.OpenGLRenderer;
@@ -92,6 +93,7 @@ class CameraBlend
 		for (copy in copies) copy.destroy();
 		for (set in textures) if(set != null) set.dispose();
 		textures.resize(0);
+		lastBlends = new haxe.ds.ObjectMap();
 		idleFrames = 0;
 		keepCount = 0;
 		texturesUsed = 0;
@@ -109,33 +111,63 @@ class CameraBlend
 	static var texturesUsed:Int = 0;
 	static var idleFrames:Int = 0;
 
-	// A brief full-screen effect can otherwise keep several large pairs until the song ends.
-	// Trim only the tail that has stayed unused across consecutive completed frames.
+	// A brief full-screen effect can otherwise keep several large pairs until the song ends, and small ones after it would go on
+	// clearing whole-screen textures (slow on a phone). Every so many frames the ones past what was used are freed, and the ones that
+	// were much bigger than needed too: they're made again at the right size.
+	static inline final WATCHED_FRAMES:Int = 180;
 	static var keepCount:Int = 0;
 	static function beginFrame():Void
 	{
-		if(texturesUsed >= textures.length)
+		frameNumber++;
+		if(texturesUsed > keepCount) keepCount = texturesUsed;
+		if(textures.length > 0 && ++idleFrames >= WATCHED_FRAMES)
 		{
+			while(textures.length > keepCount)
+			{
+				var unused = textures.pop();
+				if(unused != null) unused.dispose();
+			}
+			for (i in 0...textures.length)
+			{
+				var set:BlendTextures = textures[i];
+				if(set == null) continue;
+				if(roundUp(set.neededWidth) * roundUp(set.neededHeight) * 2 < set.width * set.height)
+				{
+					set.dispose();
+					textures[i] = null;
+				}
+				set.neededWidth = set.neededHeight = 0;
+			}
 			idleFrames = 0;
 			keepCount = 0;
 		}
-		else
-		{
-			if(texturesUsed > keepCount) keepCount = texturesUsed;
-			if(++idleFrames >= 180)
-			{
-				while(textures.length > keepCount)
-				{
-					var unused = textures.pop();
-					if(unused != null) unused.dispose();
-				}
-				idleFrames = 0;
-				keepCount = 0;
-			}
-		}
 		texturesUsed = 0;
 	}
+	static inline function roundUp(size:Int):Int return Math.ceil(size / 128) * 128;
+
 	static var countingFrames:Bool = false;
+	static var frameNumber:Int = 0;
+
+	// The last thing blended on each camera: its texture has the camera as it was then, so the next one only adds what came after.
+	// Without it each blend drew the whole camera again: three of them over a stage were most of what a song's frame took.
+	static var lastBlends:haxe.ds.ObjectMap<FlxCamera, LastBlend> = new haxe.ds.ObjectMap();
+
+	// If the last blend's picture of the camera is from this frame and has all of that area of it
+	static function isReusable(last:LastBlend, camera:FlxCamera, left:Int, top:Int, width:Int, height:Int):Bool
+	{
+		if(last.frame != frameNumber || last.item == null) return false;
+		if(left < last.left || top < last.top || left + width > last.left + last.width || top + height > last.top + last.height) return false;
+		if(last.scaleX != camera.scaleX * FlxG.scaleMode.scale.x || last.scaleY != camera.scaleY * FlxG.scaleMode.scale.y) return false;
+
+		// (what was drawn is still there: nothing emptied the camera in the middle of the frame)
+		var item = camera._headOfDrawStack;
+		for (i in 1...last.items)
+		{
+			if(item == null) return false;
+			item = item.next;
+		}
+		return item == last.item;
+	}
 
 	/**
 	 * Puts what was drawn on `layer` on `camera`, blended with what's on it so far.
@@ -176,14 +208,37 @@ class CameraBlend
 			return;
 		}
 
+		// What's put on the textures can be more than that: all that was blended on this camera on the last frame, for the ones that come
+		// after this one to go on from its picture
+		var last:LastBlend = lastBlends.get(camera);
+		if(last == null) lastBlends.set(camera, last = new LastBlend());
+		var ownLeft:Int = left, ownTop:Int = top, ownWidth:Int = width, ownHeight:Int = height;
+		last.count(frameNumber, left, top, right, bottom);
+		if(last.blends < last.blendsBefore && last.worthSharing)
+		{
+			left = Std.int(Math.min(left, Math.max(0, last.areaBefore[0])));
+			top = Std.int(Math.min(top, Math.max(0, last.areaBefore[1])));
+			width = Std.int(Math.max(right, Math.min(Math.ceil(cameraWidth), last.areaBefore[2]))) - left;
+			height = Std.int(Math.max(bottom, Math.min(Math.ceil(cameraHeight), last.areaBefore[3]))) - top;
+		}
+		var reused:Bool = isReusable(last, camera, left, top, width, height);
+		if(!reused && isReusable(last, camera, ownLeft, ownTop, ownWidth, ownHeight))
+		{
+			left = ownLeft;
+			top = ownTop;
+			width = ownWidth;
+			height = ownHeight;
+			reused = true;
+		}
+
 		var set:BlendTextures = textures[texturesUsed];
 		if(set == null || set.width < width || set.height < height)
 		{
 			if(set != null) set.dispose();
 			// (a bit bigger than needed, not to make them again each time what's blended grows a little)
 			// No need to round beyond the viewport, even for a full-screen blend.
-			set = new BlendTextures(Std.int(Math.min(Math.ceil(width / 128) * 128, Math.ceil(cameraWidth))),
-				Std.int(Math.min(Math.ceil(height / 128) * 128, Math.ceil(cameraHeight))));
+			set = new BlendTextures(Std.int(Math.min(roundUp(width), Math.ceil(cameraWidth))),
+				Std.int(Math.min(roundUp(height), Math.ceil(cameraHeight))));
 			if(set.background == null || set.source == null)
 			{
 				set.dispose();
@@ -192,10 +247,14 @@ class CameraBlend
 			}
 			textures[texturesUsed] = set;
 		}
+		if(width > set.neededWidth) set.neededWidth = width;
+		if(height > set.neededHeight) set.neededHeight = height;
 		texturesUsed++;
 
 		// What the camera has so far, drawn again on a camera of its own (the camera's own drawing is left alone, it's done at the end of
 		// the frame like always, with the blend going over that area after it)
+		var lastItem:FlxDrawBaseItem<Dynamic> = null;
+		var items:Int = 0;
 		if(camera._headOfDrawStack == null && camera.bgColor.alpha == 0)
 		{
 			// This slot can stay transparent across frames until a camera actually draws into it.
@@ -206,14 +265,27 @@ class CameraBlend
 		{
 			set.emptyBackground = false;
 			var copy:FlxCamera = mirror(camera, copies);
-			copy.fill(camera.bgColor.to24Bit(), camera.useBgAlphaBlending, camera.bgColor.alphaFloat);
-			var item = camera._headOfDrawStack;
+			var item:FlxDrawBaseItem<Dynamic> = camera._headOfDrawStack;
+			if(reused)
+			{
+				// (pixel by pixel, over nothing: it's the same picture)
+				copy.drawPixels(partOf(last.set.backgroundGraphic, left - last.left, top - last.top, width, height), null,
+					viewMatrix(set.matrix, camera, left, top), null, null, false, null);
+				copy._headOfDrawStack.render(copy);
+				lastItem = last.item;
+				items = last.items;
+				item = lastItem.next;
+			}
+			else copy.fill(camera.bgColor.to24Bit(), camera.useBgAlphaBlending, camera.bgColor.alphaFloat);
 			while(item != null)
 			{
 				item.render(copy);
+				lastItem = item;
+				items++;
 				item = item.next;
 			}
 			capture(copy, set.background, left, top);
+			copy.clearDrawStack();
 			copy.canvas.graphics.clear();
 		}
 		capture(layer, set.source, left, top, false, true);
@@ -226,20 +298,43 @@ class CameraBlend
 			set.mode = mode;
 		}
 
-		var frame:FlxFrame = set.graphic.imageFrame.frame;
-		if(frame.frame.width != width || frame.frame.height != height)
+		last.frame = frameNumber;
+		last.continued = reused;
+		last.set = set;
+		last.item = lastItem;
+		last.items = items;
+		last.left = left;
+		last.top = top;
+		last.width = width;
+		last.height = height;
+		last.scaleX = camera.scaleX * scaleX;
+		last.scaleY = camera.scaleY * scaleY;
+
+		camera.drawPixels(partOf(set.graphic, ownLeft - left, ownTop - top, ownWidth, ownHeight), null, viewMatrix(set.matrix, camera, ownLeft, ownTop), null, null, camera.antialiasing, set.shader);
+	}
+
+	static function partOf(graphic:FlxGraphic, x:Int, y:Int, width:Int, height:Int):FlxFrame
+	{
+		var frame:FlxFrame = graphic.imageFrame.frame;
+		var part = frame.frame;
+		if(part.x != x || part.y != y || part.width != width || part.height != height)
 		{
-			frame.frame = frame.frame.set(0, 0, width, height);
+			frame.frame = part.set(x, y, width, height);
 			frame.sourceSize.set(width, height);
 		}
+		return frame;
+	}
 
-		// from the texture's pixels to the camera's view: the window's scale and the zoom undone, from where the view starts
-		var matrix = set.matrix;
+	// From a texture's pixels to the camera's view: the window's scale and the zoom undone, from where the view starts
+	static function viewMatrix(matrix:flixel.math.FlxMatrix, camera:FlxCamera, left:Int, top:Int):flixel.math.FlxMatrix
+	{
+		var scaleX:Float = camera.scaleX * FlxG.scaleMode.scale.x;
+		var scaleY:Float = camera.scaleY * FlxG.scaleMode.scale.y;
 		matrix.identity();
-		matrix.scale(1 / (camera.scaleX * scaleX), 1 / (camera.scaleY * scaleY));
-		matrix.translate(0.5 * camera.width * (1 - camera.initialZoom / camera.scaleX) + left / (camera.scaleX * scaleX),
-			0.5 * camera.height * (1 - camera.initialZoom / camera.scaleY) + top / (camera.scaleY * scaleY));
-		camera.drawPixels(frame, null, matrix, null, null, camera.antialiasing, set.shader);
+		matrix.scale(1 / scaleX, 1 / scaleY);
+		matrix.translate(0.5 * camera.width * (1 - camera.initialZoom / camera.scaleX) + left / scaleX,
+			0.5 * camera.height * (1 - camera.initialZoom / camera.scaleY) + top / scaleY);
+		return matrix;
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -333,6 +428,61 @@ class CameraBlend
 	}
 }
 
+private class LastBlend
+{
+	public var frame:Int = -1;
+	/** If it went on from the one before it. */
+	public var continued:Bool = false;
+	public var set:BlendTextures;
+	/** The last thing of the camera that's on it, and how many there are. */
+	public var item:FlxDrawBaseItem<Dynamic>;
+	public var items:Int = 0;
+	public var left:Int = 0;
+	public var top:Int = 0;
+	public var width:Int = 0;
+	public var height:Int = 0;
+	public var scaleX:Float = 1;
+	public var scaleY:Float = 1;
+
+	/** How many were blended on the camera so far on this frame and on the last one, and the area all of those of the last one took. */
+	public var blends:Int = 0;
+	public var blendsBefore:Int = 0;
+	public var areaBefore:Array<Int> = [0, 0, 0, 0]; //(left, top, right, bottom)
+	var area:Array<Int> = [0, 0, 0, 0];
+	var countedFrame:Int = -1;
+	var pixels:Float = 0;
+
+	/** If drawing the camera once on that whole area is less than on each one's own: two small ones on opposite corners aren't. */
+	public var worthSharing:Bool = false;
+
+	public function new() {}
+
+	public function count(frameNumber:Int, left:Int, top:Int, right:Int, bottom:Int):Void
+	{
+		if(frameNumber != countedFrame)
+		{
+			blendsBefore = (countedFrame == frameNumber - 1) ? blends : 0;
+			var old:Array<Int> = areaBefore;
+			areaBefore = area;
+			worthSharing = (area[2] - area[0]) * (area[3] - area[1]) < pixels;
+			pixels = 0;
+			area = old;
+			area[0] = left;
+			area[1] = top;
+			area[2] = right;
+			area[3] = bottom;
+			blends = 0;
+			countedFrame = frameNumber;
+		}
+		blends++;
+		pixels += (right - left) * (bottom - top);
+		if(left < area[0]) area[0] = left;
+		if(top < area[1]) area[1] = top;
+		if(right > area[2]) area[2] = right;
+		if(bottom > area[3]) area[3] = bottom;
+	}
+}
+
 /**
  * The two textures a blend is made with: what the camera had, and what's blended on it (also as a graphic, to be drawn).
  */
@@ -340,9 +490,13 @@ private class BlendTextures
 {
 	public var width:Int;
 	public var height:Int;
+	/** The most that was used of it lately. */
+	public var neededWidth:Int = 0;
+	public var neededHeight:Int = 0;
 	public var background:BitmapData;
 	public var source:BitmapData;
 	public var graphic:FlxGraphic;
+	public var backgroundGraphic:FlxGraphic; //(for the next blend, see CameraBlend.reusable())
 	public var emptyBackground:Bool = false;
 	public var mode:Int = -1;
 	public final matrix = new flixel.math.FlxMatrix();
@@ -357,13 +511,20 @@ private class BlendTextures
 		source = GpuBitmap.create(width, height);
 		if(source == null) return;
 
-		graphic = FlxGraphic.fromBitmapData(source, false, null, false);
-		graphic.persist = true;
-		graphic.destroyOnNoUse = false;
+		graphic = makeGraphic(source);
+		backgroundGraphic = makeGraphic(background);
 		shader = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader('customBlend', CameraBlend.shaderCode());
 		// OpenFL needs both samplers bound. Each belongs to this slot for its entire lifetime.
 		shader.setSampler2D('sourceSwag', source);
 		shader.setSampler2D('backgroundSwag', background);
+	}
+
+	static function makeGraphic(bitmap:BitmapData):FlxGraphic
+	{
+		var made:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, null, false);
+		made.persist = true;
+		made.destroyOnNoUse = false;
+		return made;
 	}
 
 	@:access(openfl.display.BitmapData)
@@ -372,12 +533,13 @@ private class BlendTextures
 		// These render targets are owned here. BitmapData.dispose() only drops its texture reference.
 		for (bitmap in [background, source])
 			if(bitmap != null && bitmap.__texture != null) bitmap.__texture.dispose();
-		if(graphic != null)
+		for (made in [graphic, backgroundGraphic])
 		{
-			graphic.persist = false;
-			graphic.destroy();
-			graphic = null;
+			if(made == null) continue;
+			made.persist = false;
+			made.destroy();
 		}
+		graphic = backgroundGraphic = null;
 		for (texture in [background, source])
 			if(texture != null) texture.dispose();
 		background = source = null;

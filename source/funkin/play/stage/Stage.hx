@@ -217,14 +217,13 @@ class Stage extends funkin.modding.ScriptedBase
 		return names;
 	}
 
-	// The stage's file as the engine reads it. One put in place of the song's can be any of the base game's in V-Slice's own format,
-	// even one the songs play with the engine's version of (see `PolymodCompat.isEngineOwnStage()`)
+	// The stage's file as the engine reads it. One put in place of the song's can be any of the base game's in V-Slice's own format
 	function stageFile():Dynamic
 	{
 		#if MODS_ALLOWED
 		if(!madeForSong)
 		{
-			var file:Dynamic = backend.PolymodCompat.getStageFile(id, true);
+			var file:Dynamic = backend.PolymodCompat.getStageFile(id);
 			if(file != null) return file;
 		}
 		#end

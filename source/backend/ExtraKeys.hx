@@ -11,7 +11,7 @@ import flixel.input.keyboard.FlxKey;
  * Each column is drawn with one of the 4 arrows or the middle one (its own picture with the engine's note skin, `noteSkins/middleNote_assets`,
  * and the up arrow with any other skin), colored as the arrow of its place:
  * a second arrow of the same direction gets another color (6 keys: purple, green, red, yellow, blue, dark blue). The arrows get
- * smaller the more there are, and the keys are set in Options > More > Extra Keys (S D F J K L for 6 keys...).
+ * smaller the more there are, and the keys are set in Options > More > Controls (S D F J K L for 6 keys...).
  */
 class ExtraKeys
 {

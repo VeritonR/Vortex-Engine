@@ -81,7 +81,7 @@ class Limo extends BaseStage
 		addBehindGF(fastCar);
 		
 		var limo:BGSprite = new BGSprite('limo/limoDrive', -120, 550, 1, 1, ['Limo stage'], true);
-		addBehindGF(limo); //Shitty layering but whatev it works LOL
+		addBehindDad(limo); //in front of Girlfriend and her speakers, which are behind the car on the base game
 	}
 
 	var limoSpeed:Float = 0;
