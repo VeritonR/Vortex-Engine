@@ -1,0 +1,176 @@
+# Compiles the game on GitHub's computers, to see that it builds from a fresh copy of the repository.
+# It only runs by hand: Actions tab, "Build the game", "Run workflow", and choose the system.
+# It says if the game compiled. With "Keep the build" on, the game also stays at the end of the run's page ("Artifacts") for two
+# weeks, where anyone signed in to GitHub can download it. The libraries come from setup/Install.hx.
+
+name: Build the game
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: System to build for
+        type: choice
+        default: Windows
+        options:
+          - Windows
+          - Android
+          - Linux
+          - Mac
+          - All
+      keep:
+        description: Keep the build (anyone signed in to GitHub can download it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # builds of this repository are official ones (see source/backend/macro/OfficialBuild.hx), a fork's aren't
+  OFFICIAL: ${{ github.repository == 'VeritonR/Vortex-Engine' }}
+
+jobs:
+  windows:
+    name: Windows
+    if: inputs.system == 'Windows' || inputs.system == 'All'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install the libraries
+        shell: cmd
+        run: call setup\windows.bat
+      - name: Mark the official build
+        if: env.OFFICIAL == 'true'
+        run: echo "official build" > source/backend/macro/OFFICIAL
+      - name: Compile
+        run: haxelib run lime build windows ${OFFICIAL_FLAG}
+        env:
+          OFFICIAL_FLAG: ${{ env.OFFICIAL == 'true' && '-DofficialBuild' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: VortexEngine-windows
+          path: export/release/windows/bin
+          if-no-files-found: error
+          retention-days: 14
+
+  # The APK is signed with a test key (the official one is never here): to install it, a phone with the released APK has to
+  # uninstall that one first.
+  android:
+    name: Android
+    if: inputs.system == 'Android' || inputs.system == 'All'
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install the Android SDK and NDK
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_HOME
+          $manager = Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat'
+          1..20 | ForEach-Object { 'y' } | & $manager --licenses | Out-Null
+          & $manager 'platform-tools' 'platforms;android-33' 'build-tools;34.0.0' 'ndk;21.4.7075529'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ANDROID_SDK=$sdk" >> $env:GITHUB_ENV
+          "ANDROID_NDK_ROOT=$sdk\ndk\21.4.7075529" >> $env:GITHUB_ENV
+          # (what "lime setup android" would write)
+          'ANDROID_SETUP=true' >> $env:GITHUB_ENV
+      - name: Install the libraries
+        shell: cmd
+        run: call setup\windows.bat
+      - name: Mark the official build
+        if: env.OFFICIAL == 'true'
+        shell: bash
+        run: echo "official build" > source/backend/macro/OFFICIAL
+      - name: Compile
+        shell: cmd
+        run: call art\buildScripts\build_android.bat
+        env:
+          VORTEX_BUILD_NO_PAUSE: 1
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: VortexEngine-android
+          path: export/VortexEngine-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux
+    if: inputs.system == 'Linux' || inputs.system == 'All'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install the libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git vlc libvlc-dev libvlccore-dev
+          sh setup/unix.sh
+      - name: Mark the official build
+        if: env.OFFICIAL == 'true'
+        run: echo "official build" > source/backend/macro/OFFICIAL
+      - name: Compile
+        run: haxelib run lime build linux ${OFFICIAL_FLAG}
+        env:
+          OFFICIAL_FLAG: ${{ env.OFFICIAL == 'true' && '-DofficialBuild' || '' }}
+      # (a .zip from GitHub loses which file is the program: a .tar.gz keeps it)
+      - name: Pack
+        if: inputs.keep
+        run: tar -czf VortexEngine-linux.tar.gz -C export/release/linux/bin .
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: VortexEngine-linux
+          path: VortexEngine-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # For Macs with Apple's own processors (M1 and newer).
+  mac:
+    name: Mac
+    if: inputs.system == 'Mac' || inputs.system == 'All'
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install the libraries
+        run: sh setup/unix.sh
+      - name: Mark the official build
+        if: env.OFFICIAL == 'true'
+        run: echo "official build" > source/backend/macro/OFFICIAL
+      - name: Compile
+        run: haxelib run lime build mac ${OFFICIAL_FLAG}
+        env:
+          OFFICIAL_FLAG: ${{ env.OFFICIAL == 'true' && '-DofficialBuild' || '' }}
+      - name: Pack
+        if: inputs.keep
+        run: tar -czf VortexEngine-mac.tar.gz -C export/release/macos/bin .
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: VortexEngine-mac
+          path: VortexEngine-mac.tar.gz
+          if-no-files-found: error
+          retention-days: 14

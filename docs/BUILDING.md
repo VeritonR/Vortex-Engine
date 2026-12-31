@@ -30,6 +30,10 @@ Both installers use [setup/Install.hx](../setup/Install.hx) and a [local Haxelib
 
 The files under `fixes/` depend on specific releases. Run `haxelib list` from the checkout to check the selected versions. The build launchers can be called from a different directory. For a manual build, run `haxelib run lime build windows`, `haxelib run lime build linux` or `haxelib run lime build mac` from the root on the corresponding OS. The output goes to `export/release/<platform>/bin` (`macos` on Mac). Debug builds use `export/debug`. For 32-bit Windows (no video support, in `export/32bit`), run `haxelib run lime build windows -32 -release -D 32bits -D HXCPP_M32`.
 
+### On GitHub
+
+[`.github/workflows/main.yml`](../.github/workflows/main.yml) compiles the game on GitHub's computers, with nothing to install on yours. It only runs by hand: **Actions** tab, **Build the game**, **Run workflow**, and choose the system. In a fork, turn Actions on in that tab first. The run says if the game compiled. To download it too, turn **Keep the build** on: it stays at the end of the run's page for two weeks, for anyone signed in to GitHub. Its APK is signed with a test key, so it can't be installed over the released one.
+
 ### Android
 
 Install a JDK 17 and Android SDK with Platform 33, Build Tools (tested with 34.0.0) and NDK **21.4.7075529** (r21e). Install Platform Tools to use `-Install`. The build checks the native libraries for 16 KB page alignment.

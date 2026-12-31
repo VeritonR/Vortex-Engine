@@ -9,9 +9,10 @@ source_backup/*
 backup before this  work/*
 .vscode/*
 .haxelib/
-# (only the issue templates go to GitHub: the workflow would build the game on every push)
+# (the workflow only builds the game when someone runs it by hand, on the Actions tab)
 .github/*
 !.github/ISSUE_TEMPLATE/
+!.github/workflows/
 *.code-workspace
 vs_Community.exe
 # Local history which shouldn't be shared.
