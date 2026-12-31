@@ -5,23 +5,22 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Lua API · Vortex Engine</title>
 	<meta name="description" content="The Lua functions, variables, callbacks and properties Vortex Engine adds on top of Psych Engine 1.0.4's Lua API, with examples.">
-	<meta name="theme-color" content="#0d0d0e">
+	<meta name="theme-color" content="#0a0a0b">
 	<link rel="icon" href="img/vortex/logo.png">
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="assets/style.css?v=4">
+	<link rel="preload" href="assets/fonts/vcr.woff" as="font" type="font/woff" crossorigin>
+	<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 
 <header class="site-header">
 	<div class="header-inner">
-		<a class="brand" href="index.html"><span class="brand-mark"></span><span>Vortex <em>Engine</em></span></a>
+		<a class="brand" href="index.html"><img src="img/logo.webp" alt="Vortex Engine" width="640" height="348"></a>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-label="Menu">Menu</button>
 		<nav class="nav">
 			<a href="index.html">Home</a>
-			<a href="lua.html" class="active">Lua API</a>
+			<a href="online.html">Online</a>
 			<a href="modding.html">Modding</a>
+			<a href="lua.html" class="active">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -32,7 +31,7 @@
 <div class="docs">
 
 	<aside class="sidebar">
-		<button class="sidebar-toggle" type="button">☰ Sections</button>
+		<button class="sidebar-toggle" type="button">Sections</button>
 		<div class="sidebar-links">
 			<input class="search" type="search" placeholder="Search functions..." aria-label="Search functions">
 			<h4>Start</h4>
@@ -63,7 +62,7 @@
 	<div class="docs-content">
 		<header>
 			<span class="eyebrow">Scripting</span>
-			<h1>Vortex Engine Lua API</h1>
+			<h1 class="abc">Lua API</h1>
 			<p class="lead">What Vortex Engine adds to Psych Engine's Lua, with an example for every function. In HScript, <code>game</code> is the PlayState:
 			every <code>setProperty('name', value)</code> here is <code>game.name = value;</code> there.</p>
 			<p class="fn-group-intro">How to read the entries: <code>?name</code> is an optional argument, <code>= value</code> is what it is when left out, and what comes after the last <code>:</code> is what the function returns (<code>Void</code>: nothing).</p>
@@ -1086,18 +1085,21 @@ game.getExtraCharacter('pico2').char;</code></pre>
 <footer class="site-footer">
 	<div class="container footer-inner">
 		<div>
-			<strong style="color:var(--text)">Vortex Engine</strong> by VeritonR · Psych Engine by ShadowMario · Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew<br>
-			Psych Engine's Lua API: <a href="https://shadowmario.github.io/psychengine.lua/">shadowmario.github.io/psychengine.lua</a>
+			<strong>Vortex Engine</strong> by VeritonR<br>
+			Psych Engine by ShadowMario<br>
+			Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew
 		</div>
 		<div class="footer-links">
 			<a href="index.html">Home</a>
+			<a href="online.html">Online</a>
 			<a href="modding.html">Modding</a>
+			<a href="lua.html">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>
 	</div>
 </footer>
 
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>

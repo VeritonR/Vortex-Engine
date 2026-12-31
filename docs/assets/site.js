@@ -22,6 +22,85 @@
 		});
 	}
 
+	// ------------------------------------------------------------------ titles in the game's bold letters (img/alphabet.webp: 64x88 each)
+	var LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789&-+/()'!?.,:";
+	var WIDTHS = [55, 46, 55, 54, 43, 44, 54, 45, 44, 54, 44, 41, 57, 45, 51, 46, 52, 47, 49, 45, 45, 54, 58, 55, 55, 52, 45, 32, 47, 42, 43, 52, 51, 51, 42, 46, 47, 48, 51, 56, 38, 38, 28, 24, 45, 18, 30, 23];
+	document.querySelectorAll('.abc').forEach(function (title) {
+		var text = title.textContent;
+		var said = document.createElement('span'); // what a screen reader, a search and a copy get
+		said.className = 'sr';
+		said.textContent = text;
+		title.textContent = '';
+		text.toLowerCase().split(' ').forEach(function (word) {
+			var box = document.createElement('span');
+			box.className = 'word';
+			box.setAttribute('aria-hidden', 'true');
+			word.split('').forEach(function (letter) {
+				var index = LETTERS.indexOf(letter);
+				if (index < 0) return;
+				var picture = document.createElement('i');
+				picture.style.setProperty('--n', index);
+				picture.style.setProperty('--w', WIDTHS[index]);
+				box.appendChild(picture);
+			});
+			title.appendChild(box);
+		});
+		title.appendChild(said);
+		title.classList.add('ready');
+	});
+
+	// ------------------------------------------------------------------ the features, one tab each like the options menu
+	var options = document.querySelector('.options');
+	if (options) {
+		var panels = Array.prototype.slice.call(options.querySelectorAll('.panel'));
+		var tabs = document.createElement('div');
+		tabs.className = 'tabs';
+		tabs.setAttribute('role', 'tablist');
+		var show = function (index, focus) {
+			panels.forEach(function (panel, i) {
+				var tab = tabs.children[i];
+				panel.hidden = i !== index;
+				tab.setAttribute('aria-selected', i === index ? 'true' : 'false');
+				tab.tabIndex = i === index ? 0 : -1;
+				if (i !== index) return;
+				if (focus) tab.focus({preventScroll: true});
+				tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
+			});
+		};
+		panels.forEach(function (panel, i) {
+			var tab = document.createElement('button');
+			tab.type = 'button';
+			tab.id = 'tab-' + panel.id;
+			tab.textContent = panel.getAttribute('data-tab');
+			tab.setAttribute('role', 'tab');
+			tab.setAttribute('aria-controls', panel.id);
+			tab.addEventListener('click', function () { show(i); });
+			panel.setAttribute('role', 'tabpanel');
+			panel.setAttribute('aria-labelledby', tab.id);
+			tabs.appendChild(tab);
+		});
+		tabs.addEventListener('keydown', function (event) {
+			var step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+			if (!step) return;
+			event.preventDefault();
+			show((panels.findIndex(function (panel) { return !panel.hidden; }) + step + panels.length) % panels.length, true);
+		});
+		options.insertBefore(tabs, panels[0]);
+		options.classList.add('ready');
+
+		// a link to one of them (index.html#android, index.html#extra-keys) opens its tab
+		var fromAddress = function () {
+			var target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+			var index = panels.findIndex(function (panel) { return target && panel.contains(target); });
+			if (index < 0) return false;
+			show(index);
+			target.scrollIntoView();
+			return true;
+		};
+		window.addEventListener('hashchange', fromAddress);
+		if (!fromAddress()) show(0);
+	}
+
 	// ------------------------------------------------------------------ code: colors and a copy button
 	var KEYWORDS = {
 		lua: 'function end if then else elseif for in do while repeat until return local and or not nil true false break',
@@ -70,6 +149,10 @@
 			if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
 		});
 		block.parentNode.appendChild(button);
+	});
+
+	window.addEventListener('load', function () {
+		setTimeout(function () { document.documentElement.classList.add('smooth'); }, 300);
 	});
 
 	// ------------------------------------------------------------------ search (the Lua API page)

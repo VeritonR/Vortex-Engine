@@ -131,13 +131,13 @@ class VSlice
 		var sectionMustHits:Array<Bool> = [];
 
 		var focusCameraEvents:Array<Dynamic> = [];
-		var allEvents:Array<Dynamic> = chart.events;
-		if(allEvents != null && allEvents.length > 0)
+		var allEvents:Array<Dynamic> = (chart.events != null) ? chart.events : [];
+		if(allEvents.length > 0)
 		{
 			var time:Float = 0;
 			allEvents.sort(sortByTime);
 
-			focusCameraEvents = allEvents.filter((event:Dynamic) -> event.e == 'FocusCamera' && (event.v == 0 || event.v == 1 || event.v.char != null));
+			focusCameraEvents = allEvents.filter((event:Dynamic) -> event.e == 'FocusCamera' && event.v != null && (event.v == 0 || event.v == 1 || event.v.char != null));
 			if(focusCameraEvents.length > 0)
 			{
 				var focusEventNum:Int = 0;
@@ -186,7 +186,7 @@ class VSlice
 		var bpm:Float = songBpm;
 		var lastBpm:Float = songBpm;
 		var time:Float = 0;
-		while (time < lastNoteTime)
+		while (time <= lastNoteTime) //(a song with a single note at the start has a section too)
 		{
 			var sectionTime:Float = 0;
 			if(timeChanges.length > 0)
@@ -383,7 +383,7 @@ class VSlice
 		else if(Reflect.hasField(songData, 'composer')) composer = Reflect.field(songData, 'composer');
 		
 		var charter:String = 'Unknown';
-		if(Reflect.hasField(songData, 'charter')) composer = Reflect.field(songData, 'charter');
+		if(Reflect.hasField(songData, 'charter')) charter = Reflect.field(songData, 'charter');
 
 		// Has to add all difficulties or it might crash on V-Slice's Freeplay
 		var diffs:Array<String> = null;
@@ -392,7 +392,7 @@ class VSlice
 		var notesMap:Map<String, Array<VSliceNote>> = [];
 		if(difficultyName == null) //Fill all difficulties to attempt to prevent the song from not showing up on Base Game
 		{
-			var diffs:Array<String> = Difficulty.list.copy();
+			diffs = Difficulty.list.copy();
 			for (num => diff in diffs)
 			{
 				diffs[num] = diff = Paths.formatToSongPath(diff);
@@ -405,6 +405,7 @@ class VSlice
 			var diff:String = Difficulty.getString(false);
 			if(diff == null) diff = Difficulty.getDefault();
 			diff = Paths.formatToSongPath(diff);
+			diffs = [diff];
 			
 			scrollSpeed.set(diff, songData.speed);
 			notesMap.set(diff, notes);

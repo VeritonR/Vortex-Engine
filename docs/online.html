@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Playing online - Vortex Engine</title>
+	<meta name="description" content="How to play Vortex Engine online with a friend: hosting, joining by IP, tunnels without a VPN, and what is sent between the players.">
+	<meta name="theme-color" content="#0a0a0b">
+	<link rel="icon" href="img/vortex/logo.png">
+	<link rel="preload" href="assets/fonts/vcr.woff" as="font" type="font/woff" crossorigin>
+	<link rel="stylesheet" href="assets/style.css?v=11">
+</head>
+<body>
+
+<header class="site-header">
+	<div class="header-inner">
+		<a class="brand" href="index.html"><img src="img/logo.webp" alt="Vortex Engine" width="640" height="348"></a>
+		<button class="menu-toggle" type="button" aria-expanded="false" aria-label="Menu">Menu</button>
+		<nav class="nav">
+			<a href="index.html">Home</a>
+			<a href="online.html" class="active">Online</a>
+			<a href="modding.html">Modding</a>
+			<a href="lua.html">Lua API</a>
+			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
+			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
+			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
+		</nav>
+	</div>
+</header>
+
+<div class="docs">
+
+	<aside class="sidebar">
+		<button class="sidebar-toggle" type="button">Sections</button>
+		<div class="sidebar-links">
+			<h4>Connecting</h4>
+			<a href="#start">Host and join</a>
+			<a href="#direct">Which IP to send</a>
+			<a href="#tunnels">Without a VPN: tunnels</a>
+			<a href="#problems">It doesn't connect</a>
+			<h4>Playing</h4>
+			<a href="#room">The room</a>
+			<a href="#mods">Mods and skins</a>
+			<a href="#fair">Fair for both</a>
+			<a href="#safety">Safety</a>
+		</div>
+	</aside>
+
+	<div class="docs-content">
+		<header>
+			<h1 class="abc">Online</h1>
+			<p class="lead">Two players, one song. One of you hosts, the other joins with the host's address.</p>
+		</header>
+
+		<section class="docs-section" id="start">
+			<h2>Host and join</h2>
+			<ol class="feature-list">
+				<li><strong>Host:</strong> main menu, Online, Host Game. The game tries to open port <code>8888</code> on your router and shows the IP to send. <kbd>C</kbd> copies the IPv4 one, <kbd>V</kbd> the IPv6 one.</li>
+				<li><strong>Join:</strong> Join Game, then type the address or paste it with <kbd>CTRL</kbd> + <kbd>V</kbd>.</li>
+			</ol>
+			<p>If the port can't be opened, the screen says why. Then use a <a href="#tunnels">tunnel</a>, or a VPN both of you have (Radmin, Hamachi, ZeroTier).
+			<kbd>TAB</kbd>, or a tap on your nickname, changes it.</p>
+		</section>
+
+		<section class="docs-section" id="direct">
+			<h2>Which IP to send</h2>
+			<p>The host's <strong>public IP</strong>, the one the game shows. <a href="https://test-ipv6.com/">test-ipv6.com</a> shows it too. The one that starts with <code>192.168</code> only works inside your home.</p>
+			<ul class="feature-list">
+				<li><strong>IPv4:</strong> needs port <code>8888</code> open and an IP that isn't shared by your provider (CGNAT). The game says when it is.</li>
+				<li><strong>IPv6:</strong> works even with a shared IPv4, if <strong>both</strong> of you have IPv6 and the host's router lets port <code>8888</code> in. On test-ipv6.com, 10/10 means you have it. With another port, write <code>[address]:port</code>.</li>
+			</ul>
+		</section>
+
+		<section class="docs-section" id="tunnels">
+			<h2>Without a VPN: tunnels</h2>
+			<p>Only the host needs one. Host the game, start the tunnel, and send the address it gives (<code>name:port</code>). Pick one close to both of you: everything goes through its server.</p>
+			<div class="table-wrap">
+				<table>
+					<thead><tr><th>Where you are</th><th>Tunnel</th><th>What the host runs</th><th>Free plan</th></tr></thead>
+					<tbody>
+						<tr><td>Brazil, Europe, Asia, Australia</td><td><a href="https://pinggy.io/">Pinggy</a></td><td><code>ssh -p 443 -R0:127.0.0.1:8888 tcp@free.pinggy.io</code></td><td>No account and nothing to download (<code>ssh</code> comes with Windows 10 and 11). 60 minutes per tunnel.</td></tr>
+						<tr><td>United States</td><td><a href="https://github.com/ekzhang/bore">bore</a></td><td><code>bore local 8888 --to bore.pub</code></td><td>No account, no time limit. A small program from its GitHub.</td></tr>
+						<tr><td>Anywhere, you choose the server</td><td><a href="https://localtonet.com/">Localtonet</a></td><td>Its program, TCP to port 8888</td><td>Needs an account. 30 minutes per tunnel, 1 GB a month.</td></tr>
+						<tr><td>Anywhere</td><td><a href="https://ngrok.com/">ngrok</a></td><td><code>ngrok tcp 8888</code></td><td>Needs an account with a card added (it isn't charged).</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p>With Pinggy, answer <code>yes</code> the first time, and press Enter if it asks for a password. Free plans change: check each one's page.</p>
+		</section>
+
+		<section class="docs-section" id="problems">
+			<h2>It doesn't connect</h2>
+			<ul class="feature-list">
+				<li><strong>"The address answered, but the host's game didn't":</strong> the tunnel is on, but the host isn't hosting in the game, or the tunnel goes to another port.</li>
+				<li><strong>The tunnel's port</strong> goes in the address. The game itself always uses <code>8888</code>.</li>
+				<li><strong>playit.gg</strong> won't work on its free plan: it only has UDP for other programs, and the game uses TCP.</li>
+				<li><strong>Use the same version</strong> of the engine. Different ones can connect, but something may not work, and the game warns you.</li>
+			</ul>
+		</section>
+
+		<section class="docs-section" id="room">
+			<h2>The room</h2>
+			<ul class="feature-list">
+				<li><strong>The song:</strong> each of you has a minute to pick one, and one of them is drawn.</li>
+				<li><strong>Your side:</strong> <kbd>SHIFT</kbd>. If you both want the same one, it's drawn too.</li>
+				<li><strong>How it's won:</strong> the host picks score, misses or accuracy with <kbd>C</kbd>. Getting knocked out loses.</li>
+				<li><strong>Ready:</strong> <kbd>SPACE</kbd>. The song starts when both are.</li>
+				<li><strong>Chat:</strong> <kbd>T</kbd>, during the song too. <strong>The other player's settings:</strong> <kbd>P</kbd>.</li>
+			</ul>
+		</section>
+
+		<section class="docs-section" id="mods">
+			<h2>Mods and skins</h2>
+			<ul class="feature-list">
+				<li><strong>A mod only one of you has</strong> can be sent to the other. The offer says how many files and scripts come. Take it, refuse it, or take it <strong>without its scripts</strong>.</li>
+				<li><strong>Different copies of a mod</strong> are compared before the song, and only the files that changed are sent. The old ones stay in <code>mods_backup</code>.</li>
+				<li><strong>Skins:</strong> <kbd>TAB</kbd> in the room. Play as any character you have: its images are sent, so the other player sees it too.</li>
+			</ul>
+		</section>
+
+		<section class="docs-section" id="fair">
+			<h2>Fair for both</h2>
+			<p>Botplay, Practice Mode, a different song speed and misses hidden by a script are put back, and both of you are told. Scripts can check <code>onlinePlay</code> and <code>onlineHost</code>.</p>
+		</section>
+
+		<section class="docs-section" id="safety">
+			<h2>Safety</h2>
+			<ul class="feature-list">
+				<li><strong>Your IP</strong> shows your provider and roughly your city, not your address. Send it to friends, not on public channels. A tunnel hides it.</li>
+				<li><strong>Scripts</strong> of a mod run on your device: only accept them from people you trust. Programs such as <code>.exe</code> are never sent.</li>
+				<li><strong>Forks:</strong> I only test online for the official builds. The game tells you when the other player's isn't one, and then it's at your own risk.</li>
+			</ul>
+		</section>
+	</div>
+</div>
+
+<footer class="site-footer">
+	<div class="container footer-inner">
+		<div>
+			<strong>Vortex Engine</strong> by VeritonR<br>
+			Psych Engine by ShadowMario<br>
+			Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew
+		</div>
+		<div class="footer-links">
+			<a href="index.html">Home</a>
+			<a href="online.html">Online</a>
+			<a href="modding.html">Modding</a>
+			<a href="lua.html">Lua API</a>
+			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
+			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
+		</div>
+	</div>
+</footer>
+
+<script src="assets/site.js?v=7"></script>
+</body>
+</html>

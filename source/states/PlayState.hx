@@ -4144,8 +4144,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					camera.flashSprite.y = camHUD.flashSprite.y;
 				}
 
-		// (the ratings and combo numbers on the game's camera go over everything on it, whatever the song puts there after them)
-		var ratingsOnTop:Bool = scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
+		// (the ratings and combo numbers on the game's camera go over everything on it, whatever the song puts there after them.
+		// Not when the song isn't drawn: the ones left when the player dies were seen over the game over)
+		var ratingsOnTop:Bool = (persistentDraw || subState == null) && scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
 		if (ratingsOnTop) comboGroup.visible = false;
 		// (a video over the whole screen: what's behind it isn't drawn)
 		videoCover.begin(this, inCutscene && videoCutscene != null);

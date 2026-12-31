@@ -4,27 +4,26 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Vortex Engine</title>
-	<meta name="description" content="Vortex Engine: a Psych Engine 1.0.4 fork for Friday Night Funkin' that also runs V-Slice mods, with online multiplayer, extra keys, 3D, tutorials and the new Funkin' menus for every mod.">
+	<meta name="description" content="Vortex Engine: a Psych Engine fork for Friday Night Funkin' that also runs V-Slice mods, with online multiplayer, extra keys, 3D and an Android version.">
 	<meta property="og:title" content="Vortex Engine">
-	<meta property="og:description" content="A Psych Engine 1.0.4 fork that also runs V-Slice mods, with online multiplayer and the new Funkin' menus for every mod.">
-	<meta property="og:image" content="img/vortex/logo.png">
-	<meta name="theme-color" content="#0d0d0e">
+	<meta property="og:description" content="A Psych Engine fork that also runs V-Slice mods, with online multiplayer.">
+	<meta property="og:image" content="https://veritonr.github.io/Vortex-Engine/img/social-preview.png">
+	<meta name="theme-color" content="#0a0a0b">
 	<link rel="icon" href="img/vortex/logo.png">
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="assets/style.css?v=4">
+	<link rel="preload" href="assets/fonts/vcr.woff" as="font" type="font/woff" crossorigin>
+	<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 
 <header class="site-header">
 	<div class="header-inner">
-		<a class="brand" href="index.html"><span class="brand-mark"></span><span>Vortex <em>Engine</em></span></a>
+		<a class="brand" href="index.html"><img src="img/logo.webp" alt="Vortex Engine" width="640" height="348"></a>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-label="Menu">Menu</button>
 		<nav class="nav">
 			<a href="index.html" class="active">Home</a>
-			<a href="lua.html">Lua API</a>
+			<a href="online.html">Online</a>
 			<a href="modding.html">Modding</a>
+			<a href="lua.html">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -34,450 +33,197 @@
 
 <main>
 
-	<!-- ============================================================ hero -->
-	<section class="hero">
+	<!-- ============================================================ the game's main menu -->
+	<section class="title-menu">
+		<img class="disc" src="img/disc.webp" alt="" width="820" height="820">
+		<ul class="menu-items">
+			<li><a class="abc" href="#features">Features</a></li>
+			<li><a class="abc" href="online.html">Online</a></li>
+			<li><a class="abc selected" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a><img class="hint" src="img/click-here.webp" alt="" width="336" height="245"></li>
+			<li><a class="abc" href="modding.html">Modding</a></li>
+			<li><a class="abc" href="lua.html">Lua API</a></li>
+		</ul>
+	</section>
+	<div class="help-bar"><h1>Vortex Engine: a Psych Engine fork that also plays V-Slice mods, with online multiplayer.</h1></div>
+
+	<!-- ============================================================ what it runs -->
+	<section class="block" id="works-with">
 		<div class="container">
-			<img class="hero-logo" src="img/vortex/logo.png" alt="Friday Night Funkin': Vortex Engine" width="640" height="360">
-			<h1>A Psych Engine 1.0.4 fork that also runs V-Slice mods, adds online multiplayer, and brings the new Funkin' menus to every mod.</h1>
-			<div class="buttons">
-				<a class="button primary" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
-				<a class="button" href="lua.html">Lua API</a>
-				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
-			</div>
-			<div class="own-engine" id="own-engine">
-				<h2>Making your own engine? Get inspired, but make it yours</h2>
-				<p>You're welcome to learn from Vortex Engine, and to use a piece of its code when it really helps you. I just ask you
-				<strong>not to bring most of it into your own engine</strong>. I've put a lot of time and care into this project, and what makes
-				this community fun is each engine having its own ideas and identity.</p>
-				<p>If you do use something, please <strong>credit me (VeritonR)</strong> and keep the license notices. Not sure about something?
-				Ask on the engine's server or message me on Discord, I'm happy to help!</p>
-				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Ask on the server</a>
-			</div>
-			<div class="hero-shots">
-				<div class="shot"><img src="img/vortex/title.png" alt="Vortex Engine's title screen" width="960" height="540" loading="lazy"></div>
-				<div class="shot"><img src="img/vortex/mainmenu.png" alt="Vortex Engine's main menu" width="960" height="540" loading="lazy"></div>
+			<div class="hinted"><h2 class="abc">Works with</h2><img class="hint" src="img/click-here.webp" alt="" width="336" height="245"></div>
+			<div class="capsules">
+				<a class="capsule" href="https://shadowmario.github.io/psychengine.lua/"><strong>Psych Engine</strong><span class="versions">0.4 to 1.0.4</span><small>All of its Lua API included</small></a>
+				<a class="capsule" href="modding.html#vslice-mods"><strong>V-Slice</strong><span class="versions">0.8.0 to 0.9 Preview 5</span><small>The official game's mods</small></a>
+				<a class="capsule" href="modding.html#codename-charts"><strong>Codename Engine</strong><span class="versions">Charts only</span><small>Turned into Psych ones</small></a>
 			</div>
 		</div>
 	</section>
 
-	<!-- ============================================================ Psych Lua notice -->
-	<section class="container" id="psych-lua">
-		<div class="notice">
-			<div class="notice-icon" aria-hidden="true">Lua</div>
-			<div>
-				<h2>Supports everything on the Psych Engine Lua Script API page</h2>
-				<p>Vortex Engine runs Psych Engine 1.0.4's Lua in full: every function, callback and variable documented on ShadowMario's
-				Psych Engine Lua Script API page works here the same way. Your Psych scripts run as they are, and Vortex adds more on top of them.</p>
-				<div class="buttons" style="justify-content:flex-start">
-					<a class="button primary" href="https://shadowmario.github.io/psychengine.lua/">Open the Psych Engine Lua API</a>
-					<a class="button" href="lua.html">What Vortex adds</a>
-				</div>
-				<span class="link-note">https://shadowmario.github.io/psychengine.lua/</span>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ highlights -->
-	<section class="block" id="highlights" style="border-top:0">
+	<!-- ============================================================ like the options menu: one tab each (site.js) -->
+	<section class="block" id="features">
 		<div class="container">
-			<span class="eyebrow">Highlights</span>
-			<h2>What's inside</h2>
-			<p class="lead">I kept everything Psych Engine has, and added V-Slice mods, multiplayer, and a lot of new options and tools for players and modders.</p>
-			<div class="grid three" style="margin-top:28px">
-				<div class="card"><h3>V-Slice mod support</h3><p>Play mods made for the official game (Polymod, <code>.hxc</code> scripts) next to your Psych mods, with no porting.</p></div>
-				<div class="card"><h3>Online multiplayer</h3><p>Play a song against a friend by IP. The port opens by itself, there's a chat, and a missing mod can be sent to the other player.</p></div>
-				<div class="card"><h3>V-Slice menus for everyone</h3><p>Freeplay with the DJ, Character Select, the Results screen and the sticker transition, for Psych songs too. Psych mods can give their songs album covers and difficulty stars with one file (<a href="modding.html#freeplay-albums">how</a>).</p></div>
-				<div class="card"><h3>Extra keys</h3><p>Songs with 1 to 9 arrows per side, for mods like Shaggy's 6 and 9 key songs, with their own keys.</p></div>
-				<div class="card"><h3>Extra characters</h3><p>Choose extra singers for individual notes or whole sections. Set where they stand, their camera and who is in front in the stage editor, one click away from the chart editor. An extra character can have a strumline of its own: they all line up across the screen, the arrows smaller when they don't fit. Each one can have vocals of its own (<code>Voices-Extra1.ogg</code>), with their waveform on the chart editor. <a href="modding.html#extra-characters">See the guide</a>.</p></div>
-				<div class="card"><h3>3D</h3><p>Full 3D scenes with glTF models, skeletal animations, lights and shadows, the song's characters standing in them, and sprites, notes and cameras turned in 3D.</p></div>
-				<div class="card"><h3>Tutorials</h3><p>A Tutorial button on the menus and editors: Boyfriend zooms into each part of the screen and explains it.</p></div>
-				<div class="card"><h3>Better editors</h3><p>Box selection in the chart editor, mouse tools and undo in the others, and a Character Select / Results editor. Testing a chart shows the time, BPM, section, beat, step and next event on the side (F1 hides it).</p></div>
-				<div class="card"><h3>Android</h3><p>The whole engine on phones, with mods, Lua, HScript, V-Slice scripts and videos. Phone menus hide keyboard bindings. Use the arrows or swipe to move through menus, including custom pause screens that use note directions. In Mobile Options, turn off Menu Touch Pad to hide the arrows and A/B.</p></div>
-				<div class="card"><h3>Codename Engine charts</h3><p>Codename charts play like Psych ones (strumlines, events, BPM changes), and the chart editor converts them.</p></div>
-				<div class="card"><h3>Widescreen, subtitles, screenshots</h3><p>Songs and menus fill wide screens, V-Slice subtitles, <kbd>F3</kbd> screenshots with a Gallery, and a crash screen instead of closing.</p></div>
-				<div class="card"><h3>More scripting</h3><p>Lua functions, callbacks and properties, plus <a href="modding.html#state-scripts">state scripts</a> that can change existing menus or build new screens. The Menu Layout editor moves menu buttons with the mouse, with no script.</p></div>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ V-Slice -->
-	<section class="block" id="vslice">
-		<div class="container">
-			<div class="split">
-				<div>
-					<span class="eyebrow">V-Slice (Polymod) mods</span>
-					<h2>Mods for the official game, as they are</h2>
-					<p class="lead">Put a V-Slice mod in the <code>mods</code> folder and it shows up in the game like any other mod.</p>
-					<ul class="feature-list">
-						<li><strong>Scripts:</strong> <code>.hxc</code> song, stage, character, module, dialogue, Freeplay and results scripts run through Vortex's own interpreter.</li>
-						<li><strong>Content:</strong> V-Slice charts (every difficulty and variation), stages, characters (Sparrow, Packer, multi-sparrow and Adobe Animate atlases), song events, note kinds and dialogue.</li>
-						<li><strong>Utility mods:</strong> a mod with scripts and no songs (a pause menu, a HUD, a camera module) runs on the songs of every mod.</li>
-						<li><strong>Reskin mods:</strong> a mod with no songs that only redraws the base game (Boyfriend, Girlfriend, their icons, the Freeplay DJ, Story Mode) changes every song and menu that uses them.</li>
-						<li><strong>Playable characters</strong> appear in Character Select with their own Freeplay DJ and results animations. Mods can react when you highlight a character, confirm or cancel. Songs with V-Slice 2.0 and 2.1 metadata can load their original characters and note styles.</li>
-						<li><strong>Base game content built in:</strong> the V-Slice weeks, stages and characters come with the engine.</li>
-						<li><strong>Mods made for phones:</strong> their <code>.astc</code> images open on computers and phones alike, and on phones they can go to the graphics card as they are, using a fraction of its memory. Images in <code>.dds</code> files (DXT1, DXT3, DXT5) open too.</li>
-						<li>Made for mods targeting the V-Slice 0.8.x API (0.8.0 up to 0.8.7). Mods made for older versions work too: their note styles are sized the way they were, and their scripts' hxCodec videos play.</li>
-						<li>V-Slice 0.9 support has started (Preview 5): mods made for 0.9 are found in its new folders, and their scripts can use what 0.9 added to the script language and its new classes, custom events included, with 0.9's data, its new song events (notes that slow down, stop and catch up with <code>ScrollVelocity</code>), the new Character Select format, its cutscenes before and after a song (with <strong>Skip Cutscene</strong> and <strong>Restart Cutscene</strong> on the pause menu), note styles with animated receptors and 0.9's Freeplay DJs. Mods can also change the scripts of the game and of other mods (<code>_merge</code> and <code>@patch</code>). Mods can load compiled <code>.cppia</code> classes when their game and library APIs match this build. A compiled mod can also extend classes exported by another active compiled mod. Compiled menus can use older sound calls and share sprite layers with HXC scripts. If a module fails to link, the game logs the problem and keeps its unfinished classes out of the game.</li>
-						<li>Faster startup with large mod folders. Compiled scripts can now load the color maps used for character lighting.</li>
+			<div class="hinted"><h2 class="abc">Features</h2><img class="hint change" src="img/click-to-change.webp" alt="" width="526" height="245"></div>
+			<div class="options">
+			<section class="panel" id="vslice" data-tab="Mods">
+				<h3>Mods</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Drop and play</strong><span>Psych and V-Slice mods go in the same <code>mods</code> folder, with no porting.</span></li>
+						<li><strong>Scripts</strong><span>Lua, HScript and V-Slice's <code>.hxc</code>.</span></li>
+						<li><strong>Reskins</strong><span>A mod that only redraws the base game changes every song and menu.</span></li>
+						<li><strong>Playable characters</strong><span>They show up on Character Select with their DJ and results.</span></li>
+						<li><strong>Mod menus</strong><span>Pick which mod's menus you see, or the engine's own.</span></li>
 					</ul>
+					<figure class="shot"><img src="img/vortex/freeplay.webp" alt="The V-Slice Freeplay" width="1280" height="720" loading="lazy"><figcaption>Songs of every mod on the same Freeplay.</figcaption></figure>
 				</div>
-				<figure class="shot"><img src="img/vortex/freeplay.png" alt="The V-Slice Freeplay menu in Vortex Engine" width="1920" height="1080" loading="lazy"><figcaption>The V-Slice Freeplay, for Psych mods too.</figcaption></figure>
-			</div>
-			<div class="shots-row">
-				<figure class="shot"><img src="img/vortex/mod_mcm.jpg" alt="A V-Slice mod running in Vortex Engine" width="960" height="540" loading="lazy"></figure>
-				<figure class="shot"><img src="img/vortex/mod_exe.png" alt="A V-Slice mod running in Vortex Engine" width="1920" height="1080" loading="lazy"></figure>
-				<figure class="shot"><img src="img/vortex/mod_digital.png" alt="A V-Slice mod running in Vortex Engine" width="1920" height="1080" loading="lazy"></figure>
-			</div>
-			<p style="font-size:0.85rem;color:var(--text-faint);margin-top:10px">Community V-Slice mods running as they are. The mods belong to their creators.</p>
-		</div>
-	</section>
-
-	<!-- ============================================================ menus -->
-	<section class="block" id="menus">
-		<div class="container">
-			<div class="split reverse">
-				<div>
-					<span class="eyebrow">V-Slice menus, for every mod</span>
-					<h2>The new Funkin' menus, as options</h2>
-					<ul class="feature-list">
-						<li><strong>Freeplay style:</strong> the classic Psych Freeplay or the V-Slice one, with the DJ, capsules, the "NEW" badge, favorites and sorting. On base songs with Erect mixes, the dots show both sets of difficulties. Switch between Hard and Erect to stay on the same song.</li>
-						<li><strong>Freeplay search:</strong> press <kbd>G</kbd> (or the Search button) in either Freeplay, type part of a song's name and pick it with any of its difficulties. Filters for the engine (Psych or V-Slice), difficulty, length, mod and played songs, sorting by name, length, BPM or best score, and each difficulty's best score at a glance.</li>
-						<li><strong>Character Select</strong> — Press <kbd>TAB</kbd> in Freeplay to switch characters, with the keys, the mouse (point at an icon and click it) or by touching the icons on a phone. With more than nine, the grid scrolls to more pages. A white outline and black shadow highlight the selected pixel icon. With shaders enabled, the name card briefly pixelates as you switch. When a V-Slice mod unlocks someone new, Freeplay tells you and the padlock opens in front of you.</li>
-						<li><strong>Results screen:</strong> the ratings tally and the rank animations (Perfect, Excellent, Great, Good, Loss) after each song.</li>
-						<li>V-Slice scripts can give an extra singer a separate row of arrows with its own notes and holds.</li>
-						<li>On the <strong>pause screen</strong>, V-Slice mods can customize the song details, death count and practice mode label. The artist appears when the song includes a credit.</li>
-						<li><strong>Sticker transition</strong> between Freeplay and the songs.</li>
-						<li>Turn on <strong>Limit V-Slice Modules</strong> in Options → V-Slice if several mods draw their HUDs on the same V-Slice song. It applies the next time you open a song. The song's mod, declared dependencies, add-ons targeting that mod and patches to the current chart or metadata keep their modules. Mods that only share a library stay separate. This also affects global mechanics and custom pause screens. Leave it off for add-ons that rely on undeclared global modules.</li>
-						<li><strong>Cross-Engine Scripts</strong> in Options → V-Slice decides if V-Slice mods' scripts (such as custom HUDs) run on Psych songs, Psych mods' on V-Slice songs, both (the default) or none. Larger setting rows and up/down arrows help you browse long tabs.</li>
+				<p class="panel-foot"><a href="modding.html">Open the modding guide</a></p>
+			</section>
+			<section class="panel" id="menus" data-tab="Menus">
+				<h3>Menus</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Freeplay</strong><span>V-Slice's, with the DJ, or the classic Psych one. <kbd>G</kbd> searches by name, mod or difficulty.</span></li>
+						<li><strong>Character Select</strong><span><kbd>TAB</kbd> on Freeplay. Keyboard, mouse or touch.</span></li>
+						<li><strong>Results</strong><span>The tally and the rank animations, for Psych songs too.</span></li>
+						<li><strong>Main menu</strong><span>Around the disc, or the classic list.</span></li>
+						<li><strong>Widescreen</strong><span>Songs and menus fill screens wider than 16:9.</span></li>
+						<li><strong>Tutorials</strong><span>Boyfriend explains each screen (<kbd>F6</kbd>).</span></li>
 					</ul>
+					<figure class="shot"><img src="img/vortex/charselect.webp" alt="Character Select" width="1280" height="720" loading="lazy"><figcaption>Character Select.</figcaption></figure>
 				</div>
-				<div>
-					<figure class="shot" style="margin-bottom:24px"><img src="img/vortex/charselect.jpg" alt="Character Select" width="960" height="540" loading="lazy"><figcaption>Character Select.</figcaption></figure>
-					<figure class="shot"><img src="img/vortex/results.jpg" alt="The results screen" width="960" height="540" loading="lazy"><figcaption>The Results screen after a song.</figcaption></figure>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ online -->
-	<section class="block" id="online">
-		<div class="container">
-			<div class="split">
-				<div>
-					<span class="eyebrow">Online multiplayer</span>
-					<h2>Play a song against a friend</h2>
-					<ul class="feature-list">
-						<li><strong>Host or join by IP</strong> (port <code>8888</code>), IPv4 or IPv6 (<a href="#direct">see below</a>). <kbd>CTRL</kbd>+<kbd>V</kbd> pastes the IP.</li>
-						<li><strong>Tunnels:</strong> no VPN on either PC. Only the host opens a TCP tunnel to port <code>8888</code> (see below); the other player joins with its address (<code>name:port</code>).</li>
-						<li><strong>No Radmin or Hamachi needed</strong> when the router allows it: hosting opens the port by itself (UPnP) and shows the IP to send. If it can't, the screen says why, and a VPN still works.</li>
-						<li><strong>Nickname:</strong> press <kbd>TAB</kbd> or tap your nickname on the connection screen. On phones, use Clear to replace it, then Save or Cancel. The address field also has touch buttons.</li>
-						<li><strong>The room:</strong> once both are connected, the screen goes dark, the stage lights turn on and the Character Select stage comes in. Each player has a minute to pick a song from the list in the middle; one of the songs picked is drawn (if nobody picked one, any song on any difficulty). Each one marks the side they want (<kbd>SHIFT</kbd>, drawn if both want the same one), the host picks how it's won (<kbd>C</kbd>), and the match starts as soon as both are ready (<kbd>SPACE</kbd>).</li>
-						<li><strong>Skins:</strong> <kbd>TAB</kbd> in the room (or <strong>Skin</strong> before connecting) opens a grid with every character of the game and of the mods turned on, Psych or V-Slice, with a search. The skin is remembered for the next matches. When the match starts, its images and <code>.json</code> files are sent to the other player (never scripts), so both see it. "Default" plays with the song's own character.</li>
-						<li><strong>Chat:</strong> <kbd>T</kbd> opens it in the lobby, during the song and on the results (its key can be changed in Controls).</li>
-						<li><strong>The other player's preferences</strong> (<kbd>P</kbd> in the lobby): downscroll, middlescroll, lane underlay, ghost tapping, note skin, offset and FPS. With <strong>Online: Opponent's View</strong>, you see their notes the way they do.</li>
-						<li><strong>Sending a mod:</strong> the song drawn, if it's from a mod the other player doesn't have, can be sent to them (from either player) and installed, after they accept. One they have but turned off is only turned on.</li>
-						<li><strong>How it's won:</strong> Score, Misses or Accuracy, with the other player's numbers live in a corner. Getting knocked out loses; a results screen shows both players.</li>
-						<li><strong>Matching songs</strong> show their mod folders when titles repeat. Charts with extra keys show hits on all lanes for both players.</li>
-						<li><strong>You choose what you take:</strong> the offer says how many files are new, replaced or taken out, and how many are scripts, with a list of them. Decline, accept, or take the mod <strong>without its scripts</strong> (they run on your device: only accept them from people you trust). Programs such as <code>.exe</code> are never sent. The game checks the free space first, and if an update fails or the game is closed in the middle of it, the previous files are put back.</li>
-						<li><strong>Same files for both:</strong> before a song of a mod, both games compare the mod's charts, scripts and data (by MD5). A different copy can take only the changed files of the one whose song it is (the old ones are kept in <code>mods_backup</code>); the match only starts once they are taken (the scripts can be left out, and the other player is told). The song's chart is compared again when it loads, and both see scripts only one of them has.</li>
-						<li><strong>Fair for both:</strong> Botplay, Practice Mode, a song speed only one player has and misses taken away by a script are put back, and both players are told. Health drain a mod adds to the opponent's notes is blocked online, and scripts can check <code>onlinePlay</code> / <code>onlineHost</code>.</li>
+				<p class="panel-foot">Every menu style is an option.</p>
+			</section>
+			<section class="panel" id="online" data-tab="Online">
+				<h3>Online</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Two players</strong><span>Host or join by IP. The port opens by itself when your router allows it.</span></li>
+						<li><strong>The room</strong><span>Both pick a song and a side, and one of the songs is drawn.</span></li>
+						<li><strong>How it's won</strong><span>Score, misses or accuracy.</span></li>
+						<li><strong>Missing mod?</strong><span>The other player can send it to you, and you choose if its scripts come too.</span></li>
+						<li><strong>Skins and chat</strong><span>Play as any character you have, and talk with <kbd>T</kbd>.</span></li>
 					</ul>
+					<figure class="shot"><img src="img/vortex/online.webp" alt="The online menu" width="1280" height="720" loading="lazy"><figcaption>Host a game or join a friend's.</figcaption></figure>
 				</div>
-				<figure class="shot"><img src="img/vortex/online.png" alt="The online lobby" width="960" height="540" loading="lazy"><figcaption>The online lobby.</figcaption></figure>
-			</div>
-
-			<h3 id="direct" style="margin-top:34px">Connecting directly: the host's IP is the code</h3>
-			<p>When the two games can connect straight to each other, with no tunnel or VPN, what the other player types on <strong>Join</strong> is the host's <strong>public IP</strong>. The game shows it while hosting (<kbd>C</kbd> copies the IPv4 address once the port is open, <kbd>V</kbd> copies the IPv6 one). It can also be seen on <a href="https://test-ipv6.com/">test-ipv6.com</a>, which shows both. The IP from <code>ipconfig</code> (<code>192.168...</code>) is the one inside your home and doesn't work from outside.</p>
-			<ul class="feature-list">
-				<li><strong>IPv4:</strong> the host's router needs an IP of its own (not shared by the provider, called CGNAT) and port <code>8888</code> open. Hosting tries to open it by itself (UPnP) and says when the provider shares the IP.</li>
-				<li><strong>IPv6:</strong> connects directly even when the provider shares the IPv4 address, as long as <strong>both players have IPv6 turned on</strong> and port <code>8888</code> is open for IPv6 on the host's router (many routers block connections coming from outside on IPv6: it's in the router's firewall settings). To check, open <a href="https://test-ipv6.com/">test-ipv6.com</a>: 10/10 means IPv6 works on that PC. Type the address as the game shows it (with another port: <code>[address]:port</code>).</li>
-				<li><strong>Is it safe to send my IP?</strong> An IP shows your internet provider and roughly your city, not your address. Send it to friends, not on public channels: someone who has it could flood your connection. A tunnel hides it (the other player only sees the tunnel's address).</li>
-				<li><strong>Forks:</strong> I make and test online for the official builds (my releases on GitHub). Playing online with a fork or a modified copy, or using its features, is at your own risk: the game says when the other player's isn't official or is another version, and a copy that isn't official says so in its online menu. Mods sent online can have scripts: only accept them from people you trust.</li>
-			</ul>
-
-			<h3 id="tunnels" style="margin-top:34px">Playing without a VPN: TCP tunnels</h3>
-			<p>When the router can't open the port, the host can use a tunnel: it gives an address like <code>name:12345</code> that leads to the host's port <code>8888</code>. The host creates the room in the game, starts the tunnel and sends its address; the other player types or pastes it on <strong>Join</strong> and needs nothing installed. Every message goes through the tunnel's server, so pick one close to <em>both</em> players: the ping is the way to that server and back, for each of them.</p>
-			<div class="table-wrap" style="margin-top:16px">
-				<table>
-					<thead><tr><th>Where the players are</th><th>Tunnel</th><th>What the host runs</th><th>Free plan</th></tr></thead>
-					<tbody>
-						<tr><td>Brazil / South America</td><td><a href="https://pinggy.io/">Pinggy</a> (has a server in Brazil, picked by itself)</td><td><code>ssh -p 443 -R0:127.0.0.1:8888 tcp@free.pinggy.io</code><br>(<code>ssh</code> comes with Windows 10 and 11)</td><td>No account, nothing to download. The tunnel ends after 60 minutes and a new one gets a new address.</td></tr>
-						<tr><td>United States</td><td><a href="https://github.com/ekzhang/bore">bore</a></td><td><code>bore local 8888 --to bore.pub</code></td><td>No account, no time limit. A small program from its GitHub releases. A free server kept by its author, with no promise it stays up.</td></tr>
-						<tr><td>Europe, UK, Asia (Singapore), Australia</td><td><a href="https://pinggy.io/">Pinggy</a> (picks the closest server by itself)</td><td><code>ssh -p 443 -R0:127.0.0.1:8888 tcp@free.pinggy.io</code></td><td>Like above: 60 minutes per tunnel.</td></tr>
-						<tr><td>Any region (choose the server)</td><td><a href="https://localtonet.com/">Localtonet</a></td><td>Its program, with a TCP tunnel to port 8888 on the server you choose</td><td>Needs an account. TCP tunnels stop after 30 minutes (they can be started again), 1 GB a month.</td></tr>
-						<tr><td>Any region</td><td><a href="https://ngrok.com/">ngrok</a> (servers in the US, Europe, São Paulo, India, Japan, Singapore, Australia)</td><td><code>ngrok tcp 8888</code></td><td>Its TCP tunnels need an account with a credit or debit card added (it isn't charged).</td></tr>
-						<tr><td>Any region (both PCs)</td><td>Radmin VPN, Hamachi, ZeroTier</td><td>Both players install it and join the same network</td><td>Free; the host's address is the VPN's IP, and the game talks straight between the two PCs.</td></tr>
-					</tbody>
-				</table>
-			</div>
-			<p style="margin-top:12px">With Pinggy, the first time <code>ssh</code> asks if the server can be trusted: type <code>yes</code> (and if it asks for a password, just press Enter). playit.gg's free plan only has UDP tunnels for other programs, and the game's online uses TCP. Free plans change: check the tunnel's own page. The address shown in the tunnel's window (with its port) is what the other player types; the game always listens on <code>8888</code>. Pinggy shows it as <code>tcp://name.run.pinggy-free.link:12345</code>: send it <strong>without</strong> the <code>tcp://</code> (the game also takes it out when it's pasted or typed). If the other player sees "the address answered, but the host's game didn't", the tunnel is up but the host isn't hosting in the game, or the tunnel goes to another port.</p>
-		</div>
-	</section>
-
-	<!-- ============================================================ gameplay -->
-	<section class="block" id="gameplay">
-		<div class="container">
-			<span class="eyebrow">Gameplay</span>
-			<h2>New gameplay changers and options</h2>
-			<figure class="shot" style="margin:22px 0 28px"><img src="img/vortex/gameplay.png" alt="A song with Lane Underlay, the Break Timer and the Song Credits Card" width="1920" height="1080" loading="lazy"><figcaption>Lane Underlay, the Break Timer ("10s") and the Song Credits Card.</figcaption></figure>
-			<div class="grid two">
-				<div>
-					<h3>Gameplay changers</h3>
-					<ul class="feature-list">
-						<li><strong>Play as Opponent:</strong> play the opponent's notes while the computer plays Boyfriend's.</li>
-						<li><strong>Health Drain:</strong> every note the opponent hits takes a little health (it never kills).</li>
-						<li><strong>Speed Up on Miss:</strong> every miss makes the song 5% faster, up to 2x.</li>
-						<li><strong>Ghost Notes:</strong> two notes of the same character close together leave an afterimage.</li>
-						<li><strong>Only Sick:</strong> anything worse than a Sick (and any miss) ends the song.</li>
-						<li><strong>Random Chart:</strong> every note goes to a random column (notes at the same time never land on the same one).</li>
-						<li><strong>Random Scroll Invert:</strong> every 16 beats, the receptors may glide to the other side of the screen, and the notes turn around with them.</li>
-						<li><strong>Fade In / Fade Out:</strong> the notes appear only near the receptors, or disappear before reaching them.</li>
-						<li><strong>Random Note Speed:</strong> each note comes at its own speed.</li>
+				<p class="panel-foot"><a href="online.html">How to connect, with or without a VPN</a></p>
+			</section>
+			<section class="panel" id="gameplay" data-tab="Gameplay">
+				<h3>Gameplay</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li id="extra-keys"><strong>Extra keys</strong><span>1 to 9 arrows per side, each count with its own keys.</span></li>
+						<li><strong>Changers</strong><span>Play as Opponent, Health Drain, Random Chart, Only Sick, Ghost Notes and more.</span></li>
+						<li><strong>Keystrokes</strong><span>Your keys and keys per second on the screen, where you want them.</span></li>
+						<li><strong>Click Between Frames</strong><span>Each press counts from the moment it was made (Windows).</span></li>
+						<li><strong>Break Timer</strong><span>A countdown when there are no notes for a while.</span></li>
+						<li><strong>Extra characters</strong><span>More singers in a song, with their own arrows and vocals.</span></li>
 					</ul>
+					<figure class="shot"><img src="img/vortex/gameplay.webp" alt="A song with Lane Underlay, the Break Timer and the Song Credits Card" width="1280" height="720" loading="lazy"><figcaption>Lane Underlay, Break Timer and the Song Credits Card.</figcaption></figure>
 				</div>
-				<div>
-					<h3>Options</h3>
-					<ul class="feature-list">
-						<li>Choose <strong>Notes Direction</strong> under Gameplay to preview Upscroll and Downscroll with your note skin, colors and receptor animations.</li>
-						<li><strong>Break Timer:</strong> a countdown when there are 3 seconds or more without notes.</li>
-						<li><strong>Simulate Scripts:</strong> when testing a chart, Skip Time can play the song hidden up to the time you pick, so what its scripts and events did on the way is there.</li>
-						<li><strong>Resume Countdown:</strong> "3, 2, 1, GO!" before the song goes on after a pause, to get your fingers ready.</li>
-						<li><strong>Click Between Frames</strong> (Windows): each key press counts from the moment it was made, like the Geometry Dash mod.</li>
-						<li><strong>Keystrokes:</strong> the keys you press on the screen with keys per second: WASD, DFJK, or <strong>Custom</strong>, with an editor to place each key for each number of arrows (1K to 9K).</li>
-						<li><strong>FPS Counter:</strong> Off, Simple or Detailed, with the lowest, average and highest FPS and the CPU, GPU and VRAM used by the game itself.</li>
-						<li><strong>Lane Underlay</strong> (with its opacity), <strong>Hold Note Covers</strong>, <strong>Sustain Wiggle</strong>, <strong>Sustains as One Note</strong>, <strong>Icon Bop</strong> and <strong>Smooth Health Bar</strong>.</li>
-						<li><strong>Score Camera:</strong> ratings and combo pop up on the HUD or in the stage.</li>
-						<li><strong>Song Credits Card:</strong> the song's name, composer and charter slide in when it starts (the composer's and charter's only when the song says who they are).</li>
-						<li><strong>Animated and winning health icons</strong> (see the <a href="modding.html#icons">modding guide</a>).</li>
-						<li><strong>Supersampling</strong> for smoother edges, <strong>Window Mode</strong> and <strong>Sharpness</strong>.</li>
-						<li><strong>Widescreen</strong> extends songs and menus to fill screens wider than 16:9. Both Freeplay layouts, Character Select and Options use the full width from the first frame, including the transitions back to the main menu. The opponent's notes sit at the left edge as in V-Slice. Vignettes, flashes and black bars made by mods cover the sides too, and the song credit cards come out of the window's edge. Sticker transitions also fill the screen.</li>
-						<li><strong>Stream Audio:</strong> songs and the menu music play straight from their files instead of being loaded whole first, for less memory and shorter loading.</li>
-						<li><strong>Subtitles</strong> of V-Slice songs and cutscenes, <strong>Texture Quality</strong> to halve big images, and <strong>Shaders</strong> on Off, Half (mods' screen shaders drawn at half size, for old or weak graphics cards) or Full.</li>
-						<li><strong>VSync</strong> (Windows) for even movement with no lines cutting the image, and <strong>Low Quality</strong> to take crowds, lights and smoke out of the stages.</li>
-						<li><strong>Mods tab:</strong> opens V-Slice's own options menu, with the settings, pages and keys that V-Slice mods add (Psych mods keep theirs on the mods menu).</li>
-						<li><strong>MS Offset Display:</strong> how early or late each note was hit, under its rating ("+12ms Late", "-5ms Early").</li>
-						<li><strong>Judgement Counter:</strong> how many Sicks, Goods, Bads and Shits you got so far, and your misses, on the left or the right of the screen during songs.</li>
-						<li><strong>Check for Updates:</strong> the main menu tells you when a new version of the engine is out.</li>
-						<li><strong>Main Menu Style:</strong> the buttons around a disc that turns with the music, or the classic list in the middle.</li>
-						<li><strong>Menus From:</strong> pick which mod's menus you see, wherever it is on the list, or the engine's own.</li>
-						<li><strong>Window Color</strong> (Windows): a dark title bar, or one of nine colors on Windows 11.</li>
-						<li><strong>Classic BF Skin:</strong> Boyfriend with his white shirt and red cap everywhere in the game. With the menu styles, it's in Options &gt; More &gt; Themes.</li>
-						<li><strong>Menu Music:</strong> the mods' (as always), off, the game's own, or the one of any mod you have, on every menu.</li>
-						<li><strong>Show Locked Songs:</strong> Freeplay also lists the songs of weeks that are still locked.</li>
-						<li><strong>Controls:</strong> two actions on the same key that work during a song get a warning. The first line picks how many arrows the note keys are for, from 1 to 9. On phones, Options hides Controls and Disable Reset Button. If a mod opens the key bindings directly, tap Back to leave.</li>
-						<li><strong>Crash screen:</strong> an error doesn't close the game: it shows what happened and where, with a way back to the menus, and saves a report in <code>crash/</code>.</li>
+				<p class="panel-foot"><a href="modding.html#extra-characters">Extra characters and keys in your charts</a></p>
+			</section>
+			<section class="panel" id="editors" data-tab="Editors">
+				<h3>Editors</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Chart</strong><span>Box selection, every section on the screen, a music player bar and preview from both sides.</span></li>
+						<li><strong>Stage and character</strong><span>Move things with the mouse, with undo.</span></li>
+						<li><strong>Week</strong><span>Songs, icons and colors, seen as the menus show them.</span></li>
+						<li><strong>Character Select</strong><span>Make a playable character, its DJ and its results.</span></li>
+						<li><strong>Menu Layout</strong><span>Move the menus' buttons with the mouse, with no script.</span></li>
+						<li><strong>Dialogue and splashes</strong><span>Made and played right there.</span></li>
 					</ul>
+					<figure class="shot"><img src="img/vortex/chart_select.webp" alt="The chart editor" width="1280" height="720" loading="lazy"><figcaption>The chart editor.</figcaption></figure>
 				</div>
-			</div>
-			<div class="grid two" style="margin-top:28px">
-				<figure class="shot"><img src="img/vortex/options.jpg" alt="The options menu" width="960" height="540" loading="lazy"><figcaption>The options menu: one panel with tabs, for the keyboard or the mouse.</figcaption></figure>
-				<figure class="shot"><img src="img/vortex/vortex_settings.jpg" alt="The Vortex Engine tab of the options" width="960" height="540" loading="lazy"><figcaption>The Vortex Engine tab has all of Vortex's own options.</figcaption></figure>
+				<p class="panel-foot">They save straight into your mod.</p>
+			</section>
+			<section class="panel" id="scenes3d" data-tab="3D">
+				<h3>3D</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Models</strong><span>glTF / GLB, straight from Blender, and OBJ.</span></li>
+						<li><strong>Animations</strong><span>They fade from one to another, and things can be attached to bones.</span></li>
+						<li><strong>Light</strong><span>Shadows, sky and fog.</span></li>
+						<li><strong>Characters</strong><span>The song's own ones stand and sing inside of the scene.</span></li>
+						<li><strong>Modcharts</strong><span>Notes, sprites and cameras turn in 3D.</span></li>
+					</ul>
+					<figure class="shot"><img src="img/vortex/scene3d.webp" alt="A 3D stage made with Lua" width="1280" height="720" loading="lazy"><figcaption>A 3D stage made with Lua.</figcaption></figure>
+				</div>
+				<p class="panel-foot"><a href="lua.html#scenes3d">3D scenes on the Lua API</a></p>
+			</section>
+			<section class="panel" id="android" data-tab="Android">
+				<h3>Android</h3>
+				<div class="panel-body">
+					<ul class="rows">
+						<li><strong>Android 7 or newer</strong><span>32 and 64-bit, with mods, scripts and videos.</span></li>
+						<li><strong>Touch</strong><span>Arrows, Hitbox or Buttons.</span></li>
+						<li><strong>Where mods go</strong><span><code>Android/media/com.team.vortexengine/mods</code></span></li>
+						<li><strong>For weaker phones</strong><span>Lower Render Resolution, Texture Quality and Shaders in the options.</span></li>
+						<li><strong>Videos</strong><span>Cutscenes can play on the phone's video chip.</span></li>
+					</ul>
+					<figure class="shot"><img src="img/vortex/options.webp" alt="The options menu" width="1280" height="720" loading="lazy"><figcaption>The same options as on the computer.</figcaption></figure>
+				</div>
+				<p class="panel-foot"><a href="https://github.com/VeritonR/Vortex-Engine/releases">Get the APK on GitHub</a></p>
+			</section>
 			</div>
 		</div>
 	</section>
 
-	<!-- ============================================================ 3d -->
-	<section class="block" id="scenes3d">
-		<div class="container">
-			<span class="eyebrow">3D</span>
-			<h2>3D scenes, drawn by the graphics card</h2>
-			<figure class="shot" style="margin:22px 0 28px"><img src="img/vortex/scene3d.jpg" alt="A 3D stage made with Lua, with the song's characters standing in it" width="960" height="540" loading="lazy"><figcaption>A 3D stage made with Lua: the floor, the stage and the lights are made by the engine, and the song's characters stand in it, casting shadows.</figcaption></figure>
-			<div class="grid two">
-				<div>
-					<h3>What's in a scene</h3>
-					<ul class="feature-list">
-						<li><strong>Models:</strong> glTF / GLB (what Blender exports) with all of their materials' textures, morph targets and lights, OBJ, and shapes made by the engine.</li>
-						<li><strong>Animations</strong> from the file, fading from one to another, with layers on some bones only, and things attached to bones.</li>
-						<li><strong>Lights</strong> with shadows, a sky (colors or a 360 picture), fog, and a camera that can follow a model.</li>
-						<li><strong>The song's characters</strong> standing in 3D, singing as usual, texture atlases too.</li>
-					</ul>
-				</div>
-				<div>
-					<h3>For scripts</h3>
-					<ul class="feature-list">
-						<li>A scene is a sprite: on the stage or the HUD, behind or in front of the characters, see-through unless it has a sky.</li>
-						<li>Models, lights and sprites by their tag, like Lua sprites: <code>setProperty</code>, <code>startTween</code>.</li>
-						<li>From HScript too: <code>render3d.Scene3D</code>, <code>render3d.Model3D</code>...</li>
-						<li>Lighter on phones and with Low Quality. See the <a href="lua.html#scenes3d">Lua API</a>.</li>
-					</ul>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ android -->
-	<section class="block" id="android">
-		<div class="container">
-			<span class="eyebrow">Android</span>
-			<h2>The engine on your phone</h2>
-			<p class="lead">Android 7 and newer, 32 and 64-bit, with mods, Lua, HScript, V-Slice scripts and videos.</p>
-			<div class="grid two">
-				<div>
-					<h3>Touch controls</h3>
-					<ul class="feature-list">
-						<li><strong>Arrows:</strong> touch your own arrows, laid out like V-Slice on phones. One finger between two arrows presses both.</li>
-						<li><strong>Hitbox:</strong> the screen split in one lane per arrow, each with a frame of its color. <strong>Buttons:</strong> a button per arrow at the sides, which you can move and resize.</li>
-						<li>In Options → More → <strong>Mobile Options</strong>: a pause button, their opacity, the arrows' size and upscroll, and extra keys songs with any of them.</li>
-						<li>Keys a mod's script asks for (a dodge on <kbd>SPACE</kbd>) get a button while it uses them.</li>
-						<li><strong>Vibrations:</strong> the phone vibrates when a V-Slice mod asks for it: off, the notes only, or everything.</li>
-						<li><strong>Menus:</strong> drag to scroll, tap to pick, a back button and an on-screen pad. Dialogues go on with a tap, with a Skip button.</li>
-					</ul>
-				</div>
-				<div>
-					<h3>Mods and performance</h3>
-					<ul class="feature-list">
-						<li>Mods go in <code>Android/media/com.team.vortexengine/mods</code> on the phone's storage, no permissions needed.</li>
-						<li>Mods made for computers mostly work as they are: images too big for the phone are made smaller, and file names don't care about capital letters.</li>
-						<li><strong>Render Resolution</strong> (720p by default), <strong>Texture Quality</strong> and <strong>Shaders</strong> on Half (mods' screen shaders drawn at half size) for weaker phones.</li>
-						<li><strong>Hardware Videos</strong>: the phone's video chip reads the cutscenes, for less heat and battery.</li>
-						<li>An FPS counter with the lowest, average and highest FPS, the CPU the game uses, and the time the logic and the drawing take.</li>
-					</ul>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ extra keys -->
-	<section class="block" id="extra-keys">
-		<div class="container">
-			<span class="eyebrow">Extra keys</span>
-			<h2>1 to 9 arrows per side</h2>
-			<p>On charts with five or more arrows, note splashes shrink with the receptors and follow their position.</p>
-			<p class="lead">A chart with <code>"keyCount": 6</code> plays with 6 arrows (a <code>"mania"</code> works too: Psych Engine Extra Keys' or the older one of Shaggy's mod, told apart by the notes). Note skins made for Psych Engine Extra Keys, with their arrows named by letter, work too. The chart editor's "Arrows per side" changes it, and Options → More → Controls sets the keys of each arrow: pick how many arrows on its first line. The middle arrow is a diamond of its own. In Options → More → Note Colors, the second row lets you recolor the middle note and each repeated direction. Regular and pixel notes have separate colors.</p>
-			<div class="table-wrap" style="margin-top:22px">
-				<table>
-					<thead><tr><th>Arrows</th><th>Columns</th><th>Default keys</th></tr></thead>
-					<tbody>
-						<tr><td>1</td><td>middle</td><td>Space</td></tr>
-						<tr><td>2</td><td>← →</td><td>F J</td></tr>
-						<tr><td>3</td><td>← middle →</td><td>F Space J</td></tr>
-						<tr><td>5</td><td>← ↓ middle ↑ →</td><td>D F Space J K</td></tr>
-						<tr><td>6</td><td>← ↑ → ← ↓ →</td><td>S D F J K L</td></tr>
-						<tr><td>7</td><td>← ↑ → middle ← ↓ →</td><td>S D F Space J K L</td></tr>
-						<tr><td>8</td><td>← ↓ ↑ → ← ↓ ↑ →</td><td>A S D F H J K L</td></tr>
-						<tr><td>9</td><td>← ↓ ↑ → middle ← ↓ ↑ →</td><td>A S D F Space H J K L</td></tr>
-					</tbody>
-				</table>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ editors and tutorials -->
-	<section class="block" id="editors">
-		<div class="container">
-			<span class="eyebrow">Editors and tutorials</span>
-			<h2>Better tools, and a guide on every screen</h2>
-			<div class="grid two" style="margin-top:22px">
-				<figure class="shot"><img src="img/vortex/chart_select.png" alt="The chart editor" width="960" height="540" loading="lazy"><figcaption>The chart editor in its own look, with a music player bar and box selection.</figcaption></figure>
-				<figure class="shot"><img src="img/vortex/charselect_editor.jpg" alt="The Character Select and Results editor" width="960" height="540" loading="lazy"><figcaption>The Character Select and Results editor.</figcaption></figure>
-				<figure class="shot"><img src="img/vortex/stage_editor.jpg" alt="The stage editor" width="960" height="540" loading="lazy"><figcaption>The stage editor.</figcaption></figure>
-				<figure class="shot"><img src="img/vortex/editors.png" alt="The editors menu" width="960" height="540" loading="lazy"><figcaption>The editors menu.</figcaption></figure>
-			</div>
-			<div class="grid three" style="margin-top:22px">
-				<div class="card"><h3>Chart Editor</h3><p>A look of its own, dark and monochrome like the engine's (each character's field marked with its health bar color, V-Slice characters included, and long notes drawn with the skin's own tails; Light and Custom are still in View → Theme), a music player bar (drag it to go anywhere in the song; time left, beat, step, BPM and snap), box selection, cut / copy / paste and undo, every section on the screen at once (each with a line and its number, notes go on any of them without going to it first), a view that zooms in and out with Ctrl + mouse wheel and moves with the middle mouse button, a preview from the opponent's side (<kbd>Shift</kbd> + <kbd>F12</kbd>) for charts meant to be played from either side, a help screen (<kbd>F1</kbd>) with the shortcuts by what they're for, extra characters' fields, music when it's left idle (<kbd>M</kbd> turns it off), and <a href="modding.html#events">chart events</a> with no script needed, like <strong>Play Video</strong> for a cutscene at its place in the song.</p></div>
-				<div class="card"><h3>Stage, Character and more</h3><p>Move things with the mouse, with undo, in the Stage, Character, Dialogue Portrait and Menu Character editors. The Character editor has a list of every character on the side of the screen (the tab on the left, or <kbd>Ctrl</kbd> + <kbd>F</kbd>), with a search field, that scrolls by dragging it.</p></div>
-				<div class="card"><h3>Week editor</h3><p>Pick a mod and a week from the lists, change its songs, icons and colors and see them as Story Mode and Freeplay show them. It saves straight into the mod, everything can be undone, and the Check tab says what is missing.</p></div>
-				<div class="card"><h3>Dialogue &amp; Note Splash editors</h3><p>Write dialogues and play them right there, make the characters that talk in them, and place note splashes with the mouse. Images and animations come from lists, and it all saves straight into the mod.</p></div>
-				<div class="card"><h3>Character Select &amp; Results editor</h3><p>Make a playable character from scratch or from a Psych character, place its art, DJ and results animations with a live preview, and save everything into your mod. Spritesheets with their .xml work too, in V-Slice 0.9's format, and the Merge tab gives Boyfriend or Pico new characters. A Check tab shows what works on Vortex, V-Slice 0.8 and 0.9 (<a href="modding.html#playable-characters">how</a>).</p></div>
-				<div class="card"><h3>Tutorials</h3><p>The <strong>Tutorial</strong> button (or <kbd>F6</kbd>): Boyfriend explains each part of the screen. Mods can <a href="modding.html#tutorials">add their own</a> with a JSON file. It can be hidden in Options → Vortex Engine.</p></div>
-				<div class="card"><h3>Screenshots and the Gallery</h3><p><kbd>F3</kbd> saves a PNG in <code>captures</code> beside the executable, or in the game’s data folder on mobile. Click the preview to open the folder on desktop. The Gallery displays the full capture name alongside older gallery pictures. Press <kbd>S</kbd> to save a copy.</p></div>
-				<div class="card"><h3>Achievements</h3><p>A menu of their own with each one's icon, what to do for it and how far you are, and 13 new ones for Vortex: only Sicks, a 500 combo, finishing with almost no health, playing as the opponent, 7 keys or more, V-Slice and mod songs, online matches, 10,000 notes, 50 Game Overs, opening the Gallery, and a secret one.</p></div>
-			</div>
-		</div>
-	</section>
-
-	<!-- ============================================================ scripting -->
+	<!-- ============================================================ scripts -->
 	<section class="block" id="scripting">
-		<div class="container">
-			<div class="split">
-				<div>
-					<span class="eyebrow">Scripting</span>
-					<h2>Psych's Lua and HScript, and more</h2>
-					<p class="lead">Every Psych Engine Lua and HScript script works, and so do V-Slice's <code>.hxc</code> scripts. On top of them:</p>
-					<ul class="feature-list">
-						<li><strong>Cameras of your own</strong> and <strong>shaders on whole cameras</strong>.</li>
-						<li><strong>3D:</strong> <code>angleX</code>, <code>angleY</code> and <code>z</code> on sprites and notes, tilted cameras, <code>.obj</code> models, and 3D scenes with glTF models, animations, lights and shadows (<code>makeScene3D</code>).</li>
-						<li><strong>Mods for older Psych Engine</strong> (0.4 to 0.7.3): their old class names, options and video players work as they did.</li>
-						<li><strong>Notes and extra characters</strong> added during the song.</li>
-						<li><strong>The game's window:</strong> title, position, size and message boxes.</li>
-						<li><strong>State scripts:</strong> change the menus and make your own loading screen.</li>
-						<li><strong>Hitboxes in the shape of sprites:</strong> buttons that aren't rectangles are only clicked where they're seen (<a href="lua.html#useDynamicHitbox"><code>useDynamicHitbox</code></a>).</li>
-						<li><strong>Blend modes</strong> that really work on Lua sprites (overlay, hardlight, difference, invert), and cameras that turn without empty corners.</li>
-					</ul>
-					<div class="buttons" style="justify-content:flex-start;margin-top:22px">
-						<a class="button primary" href="lua.html">Vortex Lua API</a>
-						<a class="button" href="modding.html">Modding guide</a>
-					</div>
+		<div class="container split">
+			<div>
+				<h2 class="abc">Scripts</h2>
+				<p>Your Psych scripts run as they are. Vortex adds cameras, shaders on cameras, 3D, extra characters and scripts for the menus.</p>
+				<div class="buttons">
+					<a class="button primary" href="lua.html">Lua API</a>
+					<a class="button" href="modding.html">Modding guide</a>
 				</div>
+				<p class="small">A mod that uses what only Vortex has won't work right on other engines. <strong>CHECK MOD</strong>, on the mods menu, lists what it uses.</p>
+			</div>
 <pre><code class="language-lua">function onCreatePost()
     if VortexEngine then
-        -- a camera of the script's own, over the HUD
         makeLuaCamera('fx', 'hud')
         addCameraShader('fx', 'chromatic', 'chroma')
-
-        -- a spinning 3D model on the stage
-        makeLuaModel('ring', 'ring', 'ringTexture', 640, 300)
-        addLuaSprite('ring', false)
     end
 end
 
 function onBeatHit()
     if curBeat == 64 then
-        -- the HUD leans back like a 3D modchart
-        tweenCamera3D('lean', 'hud', 30, 0, 0, 1, 'quadOut')
+        -- the HUD leans back in 3D
+        tweenCamera3D('lean', 'hud', 30, 0, 0, 1)
     end
 end</code></pre>
-			</div>
-			<div class="callout" style="margin-top:28px">
-				<strong>I don't recommend using mods made with Vortex Engine on other engines.</strong>
-				A mod that uses what only Vortex has (the functions on the Lua API page, the extra blend modes, the gameplay changers, extra characters...)
-				will break or behave differently on Psych Engine, V-Slice or other forks. Check for Vortex with the <code>VortexEngine</code> variable before using them,
-				and use the <strong>CHECK MOD</strong> button in the mods menu: it lists everything a mod uses that only Vortex has, with the file and line.
-			</div>
 		</div>
 	</section>
 
-		<!-- ============================================================ notices -->
+	<!-- ============================================================ notices -->
 	<section class="block" id="notices">
 		<div class="container">
-			<span class="eyebrow">Notices</span>
-			<h2>Before you use or share Vortex Engine</h2>
-			<div class="callout" style="margin-top:22px">
-				<strong>I only publish Vortex Engine on its GitHub page</strong>
-				(<a href="https://github.com/VeritonR/Vortex-Engine/releases">Releases</a>). Copies from other websites, video descriptions or file hosts may have viruses or other malicious changes.
+			<h2 class="abc">Before you use it</h2>
+			<div class="own-engine" id="own-engine">
+				<h3>Making your own engine? Get inspired, but make it yours</h3>
+				<p>You can learn from Vortex Engine, and use a piece of its code when it really helps you. I just ask you
+				<strong>not to bring most of it into your own engine</strong>: what makes this community fun is each engine having its own ideas.</p>
+				<p>If you use something, <strong>credit me (VeritonR)</strong> and keep the license notices. Not sure? <a href="https://discord.gg/V6Qc84zYku">Ask on Discord</a>, I'm happy to help!</p>
 			</div>
-			<div class="grid two" style="margin-top:22px">
-				<div class="card">
-					<h3>Using Vortex Engine in your own project</h3>
-					<ul class="feature-list">
-						<li><strong>Give me credit.</strong> If you fork Vortex Engine, or your project takes any of its code, you must credit me, <strong>VeritonR</strong>, as the creator of Vortex Engine. Its license (Apache 2.0) also asks for its notices to be kept.</li>
-						<li><strong>No viruses or malware.</strong> Don't use Vortex Engine to make or share mods, builds or files with viruses, malware or anything meant to harm the people who play them.</li>
-						<li><strong>Don't say you created it.</strong> Please don't present Vortex Engine, or a copy of it with a new name, as something you made.</li>
-						<li><strong>My downloads are only on GitHub.</strong> Other places may have viruses or something malicious.</li>
-					</ul>
-				</div>
-				<div class="card">
-					<h3>About Vortex Engine</h3>
-					<ul class="feature-list">
-						<li>I did <strong>not make Vortex Engine to compete with other engines</strong>.</li>
-						<li>I built it on <strong>Psych Engine 1.0.4</strong>. Everything Vortex adds on top of it was written for Vortex: <strong>no code was copied from other engines or forks</strong>. The only other code it follows is the base game's (<strong>V-Slice</strong>), which is needed so its mods run the way they do there.</li>
-						<li>The libraries it uses belong to their authors and are credited on the <a href="https://github.com/VeritonR/Vortex-Engine#credits">GitHub page</a>.</li>
-					</ul>
-				</div>
-			</div>
+			<ul class="rows notices">
+				<li><strong>Only on GitHub</strong><span>I only publish Vortex Engine on its <a href="https://github.com/VeritonR/Vortex-Engine/releases">GitHub page</a>. Copies from other places may have viruses.</span></li>
+				<li><strong>No malware</strong><span>Don't use it to make or share anything meant to harm who plays it.</span></li>
+				<li><strong>Don't claim it</strong><span>Please don't present it, or a renamed copy, as something you made.</span></li>
+				<li><strong>Not a competition</strong><span>It's built on Psych Engine 1.0.4 and follows V-Slice's code to run its mods. No code was copied from other engines or forks. <a href="https://github.com/VeritonR/Vortex-Engine#credits">Credits</a>.</span></li>
+			</ul>
 		</div>
 	</section>
 
 	<!-- ============================================================ community -->
-	<section class="block" id="community">
-		<div class="container" style="text-align:center">
-			<span class="eyebrow">Community</span>
-			<h2>Questions, bugs, mods, or someone to play online with</h2>
-			<p class="lead" style="margin:0 auto 24px">Come to the engine's Discord server and talk to me and to everyone who plays and mods with it.</p>
+	<section class="join" id="community">
+		<div class="container">
+			<h2 class="abc">Come play</h2>
+			<p>Questions, bugs, mods, or someone to play online with.</p>
 			<div class="buttons">
-				<a class="button discord" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
+				<a class="button primary" href="https://discord.gg/V6Qc84zYku">Join the Discord</a>
 				<a class="button" href="https://github.com/VeritonR/Vortex-Engine">Source on GitHub</a>
-				<a class="button" href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/BUILDING.md">Build instructions</a>
+				<a class="button" href="https://github.com/VeritonR/Vortex-Engine/blob/main/docs/BUILDING.md">Build it yourself</a>
 			</div>
 		</div>
 	</section>
@@ -487,18 +233,21 @@ end</code></pre>
 <footer class="site-footer">
 	<div class="container footer-inner">
 		<div>
-			<strong style="color:var(--text)">Vortex Engine</strong> by VeritonR · Psych Engine by ShadowMario · Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew<br>
-			Psych Engine's Lua API: <a href="https://shadowmario.github.io/psychengine.lua/">shadowmario.github.io/psychengine.lua</a>
+			<strong>Vortex Engine</strong> by VeritonR<br>
+			Psych Engine by ShadowMario<br>
+			Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew
 		</div>
 		<div class="footer-links">
-			<a href="lua.html">Lua API</a>
+			<a href="index.html">Home</a>
+			<a href="online.html">Online</a>
 			<a href="modding.html">Modding</a>
+			<a href="lua.html">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 		</div>
 	</div>
 </footer>
 
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>

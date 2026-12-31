@@ -16,19 +16,16 @@ class MetaNote extends Note
 	var holdFailed:Bool = false;
 	var holdLength:Float = 0;
 	public var chartY:Float = 0;
-	public var chartNoteData:Int = 0;
 
 	public function new(time:Float, data:Int, songData:Array<Dynamic>)
 	{
 		super(time, data, null, false, true);
 		this.songData = songData;
 		this.strumTime = time;
-		this.chartNoteData = data;
 	}
 
 	public function changeNoteData(v:Int)
 	{
-		this.chartNoteData = v; //despite being so arbitrary its sadly needed to fix a bug on moving notes
 		this.songData[1] = v;
 		this.noteData = v % ChartingState.GRID_COLUMNS_PER_PLAYER;
 		this.mustPress = (v < ChartingState.GRID_COLUMNS_PER_PLAYER);
@@ -59,11 +56,13 @@ class MetaNote extends Note
 	}
 
 	var _lastZoom:Float = -1;
-	public function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1)
+	// (`exact`: as long as the chart has it. A chart that was only opened keeps its holds, the half steps are for the ones changed here)
+	public function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1, exact:Bool = false)
 	{
 		_lastZoom = zoom;
-		v = Math.round(v / (stepCrochet / 2)) * (stepCrochet / 2);
-		songData[2] = sustainLength = Math.max(Math.min(v, stepCrochet * 128), 0);
+		if(Math.isNaN(v)) v = 0;
+		if(!exact) v = Math.min(Math.round(v / (stepCrochet / 2)) * (stepCrochet / 2), stepCrochet * 128);
+		songData[2] = sustainLength = Math.max(v, 0);
 
 		if(sustainLength > 0)
 		{
@@ -161,13 +160,14 @@ class MetaNote extends Note
 	public function updateSustainToZoom(stepCrochet:Float, zoom:Float = 1)
 	{
 		if(_lastZoom == zoom) return;
-		setSustainLength(sustainLength, stepCrochet, zoom);
+		setSustainLength(sustainLength, stepCrochet, zoom, true);
 	}
 
-	public function updateSustainToStepCrochet(stepCrochet:Float)
+	// Another BPM: the hold keeps the steps it had
+	public function updateSustainToStepCrochet(stepCrochet:Float, oldStepCrochet:Float)
 	{
 		if(_lastZoom < 0) return;
-		setSustainLength(sustainLength, stepCrochet, _lastZoom);
+		setSustainLength((oldStepCrochet > 0) ? sustainLength * stepCrochet / oldStepCrochet : sustainLength, stepCrochet, _lastZoom, true);
 	}
 	
 	var _noteTypeText:FlxText;
@@ -285,7 +285,7 @@ class EventMetaNote extends MetaNote
 		super.draw();
 	}
 
-	override function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1) {}
+	override function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1, exact:Bool = false) {}
 
 	public var events:Array<Array<String>>;
 	public function updateEventText()

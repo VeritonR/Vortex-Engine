@@ -1025,6 +1025,8 @@ keystrokes_editor_down: "Rolagem: Baixo"
 keystrokes_editor_hint: "Arrastar: mover | CTRL + clique: vários | Arrastar no vazio: escolher área | CTRL + A: todos\nSetas: mover (SHIFT: mais) | 1 a 9 ou Q/E: quantidade de setas | G: grade | D: rolagem\nCTRL + Z / Y: desfazer, refazer | R: resetar | H: esconder o painel | ESC: salvar e sair"
 
 editor_no_extra: "Nenhum"
+editor_chart_no_audio: "O áudio de "{1}" não foi encontrado: as notas foram mantidas, mas as que ficam depois dele não podem ser alcançadas."
+editor_chart_after_audio: "Este chart tem notas depois do fim do áudio: elas foram mantidas, mas não podem ser alcançadas."
 editor_extra_section: "Seção extra"
 editor_extra_voice: "Vocais próprios:\n{1}"
 editor_extra_no_voice: "Sem vocais próprios.\nO arquivo seria:\n{1}"

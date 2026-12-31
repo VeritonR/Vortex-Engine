@@ -5,23 +5,22 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Modding Guide · Vortex Engine</title>
 	<meta name="description" content="Making mods with Vortex Engine: V-Slice mods, extra characters, extra keys, chart events, tutorials, state scripts and more.">
-	<meta name="theme-color" content="#0d0d0e">
+	<meta name="theme-color" content="#0a0a0b">
 	<link rel="icon" href="img/vortex/logo.png">
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="assets/style.css?v=5">
+	<link rel="preload" href="assets/fonts/vcr.woff" as="font" type="font/woff" crossorigin>
+	<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 
 <header class="site-header">
 	<div class="header-inner">
-		<a class="brand" href="index.html"><span class="brand-mark"></span><span>Vortex <em>Engine</em></span></a>
+		<a class="brand" href="index.html"><img src="img/logo.webp" alt="Vortex Engine" width="640" height="348"></a>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-label="Menu">Menu</button>
 		<nav class="nav">
 			<a href="index.html">Home</a>
-			<a href="lua.html">Lua API</a>
+			<a href="online.html">Online</a>
 			<a href="modding.html" class="active">Modding</a>
+			<a href="lua.html">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
 			<a class="nav-cta" href="https://github.com/VeritonR/Vortex-Engine/releases">Download</a>
@@ -32,7 +31,7 @@
 <div class="docs">
 
 	<aside class="sidebar">
-		<button class="sidebar-toggle" type="button">☰ Sections</button>
+		<button class="sidebar-toggle" type="button">Sections</button>
 		<div class="sidebar-links">
 			<h4>Mods</h4>
 			<a href="#psych-mods">Psych mods</a>
@@ -63,7 +62,7 @@
 	<div class="docs-content">
 		<header>
 			<span class="eyebrow">Modding</span>
-			<h1>Modding guide</h1>
+			<h1 class="abc">Modding</h1>
 			<p class="lead">How mods work in Vortex Engine, and the things it adds that need no script: extra characters, extra keys, new chart events, tutorials and more.
 			For scripts, see the <a href="lua.html">Lua API</a>.</p>
 		</header>
@@ -86,6 +85,7 @@
 				<li><strong>Content:</strong> charts (<code>-chart.json</code> / <code>-metadata.json</code>, every difficulty and variation), stages, characters (Sparrow, Packer, multi-sparrow and Adobe Animate atlases), song events, note kinds and dialogue conversations.</li>
 				<li><strong>Utility mods:</strong> a mod with scripts and no songs of its own (a pause menu, a HUD, a camera module) runs on the V-Slice songs of every mod.</li>
 				<li><strong>Reskin mods:</strong> a mod with no songs whose files have the names of the base game's (<code>data/characters/bf.json</code>, <code>images/icons/icon-bf.png</code>, <code>images/freeplay/freeplay-boyfriend</code>) takes their place on every song and menu. A song's own mod goes first.</li>
+				<li><strong>Several mods with a HUD at once?</strong> <strong>Limit V-Slice Modules</strong> (Options → V-Slice) keeps the ones of the song's mod, and <strong>Cross-Engine Scripts</strong> picks if V-Slice scripts run on Psych songs and the other way around.</li>
 				<li><strong>Playable characters</strong> appear in Character Select and bring their own Freeplay DJ and results animations.</li>
 				<li><strong>Changing other scripts (V-Slice 0.9):</strong> a <code>_merge/gameplay/characters/bf/bf.hxc</code> adds to the script of that file, of the game or of another mod. The class has <code>@:merge_combine</code>, and each of its functions says what it does: <code>@:merge_insert(0)</code> (runs inside of the one that's there, before that line), <code>@:merge_add</code> or <code>@:merge_override</code>.</li>
 				<li><strong>Freeplay and pause menu (V-Slice):</strong> a script can move songs by changing the order of <code>grpCapsules</code>, and add options of its own to <code>currentMenuEntries</code> on the pause menu. <code>PlayState.instance.currentInstrumental</code> followed by <code>needsReset = true</code> starts the song over with another instrumental.</li>
@@ -162,6 +162,21 @@
 				<li><strong>The arrows:</strong> each column uses one of the 4 arrows or the middle one (the "space" key), with the color of its direction. They get smaller the more there are.</li>
 				<li><strong>Keys:</strong> Options → More → Controls, picking how many arrows on its first line. Characters sing the animation of the arrow's direction (the middle one sings up).</li>
 			</ul>
+			<div class="table-wrap">
+				<table>
+					<thead><tr><th>Arrows</th><th>Columns</th><th>Default keys</th></tr></thead>
+					<tbody>
+						<tr><td>1</td><td>middle</td><td>Space</td></tr>
+						<tr><td>2</td><td>← →</td><td>F J</td></tr>
+						<tr><td>3</td><td>← middle →</td><td>F Space J</td></tr>
+						<tr><td>5</td><td>← ↓ middle ↑ →</td><td>D F Space J K</td></tr>
+						<tr><td>6</td><td>← ↑ → ← ↓ →</td><td>S D F J K L</td></tr>
+						<tr><td>7</td><td>← ↑ → middle ← ↓ →</td><td>S D F Space J K L</td></tr>
+						<tr><td>8</td><td>← ↓ ↑ → ← ↓ ↑ →</td><td>A S D F H J K L</td></tr>
+						<tr><td>9</td><td>← ↓ ↑ → middle ← ↓ ↑ →</td><td>A S D F Space H J K L</td></tr>
+					</tbody>
+				</table>
+			</div>
 		</section>
 
 		<!-- ======================================================== codename charts -->
@@ -489,11 +504,14 @@ haxe art/buildScripts/export_clean_build.hxml --zip    (also makes export/clean.
 <footer class="site-footer">
 	<div class="container footer-inner">
 		<div>
-			<strong style="color:var(--text)">Vortex Engine</strong> by VeritonR · Psych Engine by ShadowMario · Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew<br>
-			Psych Engine's Lua API: <a href="https://shadowmario.github.io/psychengine.lua/">shadowmario.github.io/psychengine.lua</a>
+			<strong>Vortex Engine</strong> by VeritonR<br>
+			Psych Engine by ShadowMario<br>
+			Friday Night Funkin' by ninjamuffin99 and The Funkin' Crew
 		</div>
 		<div class="footer-links">
 			<a href="index.html">Home</a>
+			<a href="online.html">Online</a>
+			<a href="modding.html">Modding</a>
 			<a href="lua.html">Lua API</a>
 			<a href="https://github.com/VeritonR/Vortex-Engine">GitHub</a>
 			<a href="https://discord.gg/V6Qc84zYku">Discord</a>
@@ -501,6 +519,6 @@ haxe art/buildScripts/export_clean_build.hxml --zip    (also makes export/clean.
 	</div>
 </footer>
 
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>

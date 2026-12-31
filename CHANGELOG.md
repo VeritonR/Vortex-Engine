@@ -22,6 +22,15 @@
 - Resetting the keys to the default ones works on a first run too: keys changed before the first save became the default ones.
 
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
+- With the ratings on the game's camera, the ones still on the screen when you died stayed over the game over.
+- Chart Editor, notes that were lost:
+  - A chart whose audio wasn't found, or was shorter than it, lost every note and event after the audio as soon as it was opened, and saving wrote it that way. They are kept now, and the editor tells you.
+  - Deleting a note and undoing it could give it to the other character. Undoing a move gives back who sings it and its hold too.
+  - Notes just pasted, or still being moved, were left out of the autosave, the playtest and the preview.
+  - Changing the player, the opponent or the vocals moved the notes you had taken to another section.
+  - Opening and saving a chart changed the length of some holds and the time of the notes that were on the wrong section.
+- Chart Editor, crashes: a note past the end of the song, redoing after another BPM or another chart, opening the autosave of a chart that was never saved or of a V-Slice song, and a file that isn't a chart given to the V-Slice conversions.
+- Chart Editor, the rest: Ctrl+A no longer goes to the previous section, a paste goes under the mouse and is undone once, "Clear" can be undone, a new BPM keeps the holds' steps, going through a BPM field no longer clears the undo history, locked events can't be selected, "Save as..." suggests the chart's name, `notetypes.txt` next to the chart is found on Windows, and exporting to V-Slice writes the difficulties and the charter.
 - V-Slice mods' `_append` files change a list instead of making it longer, like V-Slice does: a week had its characters twice.
 - Windows: the game keeps going while its window is moved or resized, and fills the window as it grows, at the FPS limit you picked. It stood still with the music playing, and the new part of the window stayed black.
 - Windows: the title bar takes its color every time the game opens. Now and then a hidden window of Windows itself got it instead.
