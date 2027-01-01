@@ -32,6 +32,16 @@
   - Objects HScript gives to Lua with `setOnLuas` or `callOnLuas` arrive as `nil` instead of mixing up the other values or closing the game.
   - A texture atlas that isn't there is said in red instead of stopping the script.
   - Playing as the opponent, a tween of the health goes to the right side of the bar.
+- HScript (`.hx` files and `runHaxeCode`):
+  - An error in a function with a name given to the game (`{onComplete: done}` in a tween, a timer, a signal) no longer closes the game: it's said in red, like in functions without a name. So are a tween on something without that property, an error of the game at the top of a file and one in a script that closes itself.
+  - `runHaxeCode` can call a Lua function of the same script that uses `runHaxeCode` too. The first code lost its variables and stopped in the middle.
+  - A name used by a loop or a block before (`for (i in 0...4)` at the top of the file) can be used again for something else. It gave "Null Object Reference".
+  - Parameters get their default value (`function move(x, speed = 2)`).
+  - `using Lambda` no longer takes the place of a map's own `exists`, and a `find` that finds nothing gives `null`. `thing?.doIt()` does nothing when there's no `thing`. `1e3` is 1000. Two classes with the same name can be imported with `as`.
+  - `import openfl.display.BlendMode` works, `anyGamepadPressed` answers, and `debugPrint` takes anything.
+  - Errors of a file that couldn't be read say the line.
+  - `cameraX` and `cameraY` are there, like on Psych 0.7.3.
+  - Scripts find the things of the game by their names faster.
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
 - V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
 - V-Slice songs that change a character and bring the first one back later: that one sings again. A character with a script of their own stood still for the rest of the song.

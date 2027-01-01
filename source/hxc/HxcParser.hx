@@ -3,13 +3,14 @@ package hxc;
 #if HSCRIPT_ALLOWED
 import crowplexus.hscript.Expr;
 import crowplexus.hscript.Parser;
+import hxc.ScriptParser;
 import crowplexus.hscript.Tools;
 
 /**
  * Parser for V-Slice script files (.hxc), which are whole Haxe modules instead of loose statements.
  * The library already reads classes, imports and typedefs, this adds what else can be at the top of a file.
  */
-class HxcParser extends Parser
+class HxcParser extends ScriptParser
 {
 	public var usings:Array<String> = [];
 
@@ -52,9 +53,6 @@ class HxcParser extends Parser
 	public function new()
 	{
 		super();
-		allowTypes = true;
-		allowJSON = true;
-		allowMetadata = true;
 		for (flag in currentDefines()) preprocesorValues.set(flag, true);
 	}
 

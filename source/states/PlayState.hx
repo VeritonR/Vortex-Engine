@@ -3966,6 +3966,13 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			setOnLuas('ghostMisses', songMisses);
 		}
 		#end
+		#if HSCRIPT_ALLOWED
+		if(hscriptArray.length > 0 && camFollow != null)
+		{
+			setOnHScript('cameraX', camFollow.x);
+			setOnHScript('cameraY', camFollow.y);
+		}
+		#end
 		backend.FrameProfile.mark('notes');
 		callOnScripts('onUpdatePost', [elapsed]);
 		backend.FrameProfile.mark('onUpdatePost');
@@ -8675,13 +8682,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			trace('initialized hscript interp successfully: $file');
 			hscriptArray.push(newScript);
 		}
-		catch(e:IrisError)
+		catch(e:Dynamic)
 		{
-			var pos:HScriptInfos = cast {fileName: file, showLine: false};
-			Iris.error(Printer.errorToString(e, false), pos);
-			var newScript:HScript = cast (Iris.instances.get(file), HScript);
-			if(newScript != null)
-				newScript.destroy();
+			// (one that failed on the way is gone already. Another that's running from the same file was closed in its place)
+			HScript.tellBrokenFile(file, e);
+			if(newScript != null) newScript.destroy();
 		}
 	}
 	#end

@@ -354,8 +354,9 @@ class HxcInterp extends FlowInterp
 	 * about the ones written as "?force", asking for all of the others, and never gives any of them its value.
 	 * This marks those parameters as optional and returns what the function does with their values being set first.
 	 */
-	static function withDefaults(args:Array<Argument>, body:Expr):Expr
+	static function withDefaults(args:Array<Argument>, body:Expr, ?made:haxe.ds.ObjectMap<Dynamic, Expr>):Expr
 	{
+		if(made == null) made = defaultsDone; //(another list for the scripts that keep their own, see HScript.CustomInterp)
 		var hasDefaults:Bool = false;
 		for (arg in args)
 		{
@@ -367,7 +368,7 @@ class HxcInterp extends FlowInterp
 		}
 		if(!hasDefaults) return body;
 
-		var done:Expr = defaultsDone.get(args);
+		var done:Expr = made.get(args);
 		if(done != null) return done;
 
 		var steps:Array<Expr> = [];
@@ -384,7 +385,7 @@ class HxcInterp extends FlowInterp
 		steps.push(body);
 
 		done = makeExpr(EBlock(steps), body);
-		defaultsDone.set(args, done);
+		made.set(args, done);
 		return done;
 	}
 

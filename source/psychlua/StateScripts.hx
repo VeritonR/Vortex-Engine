@@ -250,9 +250,13 @@ class StateScripts
 		}
 		catch(e:Dynamic)
 		{
-			if(script != null) script.destroy();
-			var pos:HScriptInfos = cast {fileName: path, showLine: false};
-			Iris.error(Std.isOfType(e, IrisError) ? Printer.errorToString(e, false) : Std.string(e), pos);
+			var line:Int = 0;
+			if(script != null)
+			{
+				@:privateAccess line = script.interp.posInfos().lineNumber;
+				script.destroy();
+			}
+			HScript.tellBrokenFile(path, e, line);
 		}
 		return null;
 	}
@@ -524,8 +528,7 @@ class StateScripts
 		try
 		{
 			// Parse declarations without running any code on the outgoing screen.
-			var parser = new crowplexus.hscript.Parser();
-			parser.allowTypes = parser.allowMetadata = parser.allowJSON = true;
+			var parser = new hxc.ScriptParser();
 			var expr = parser.parseString(File.getContent(path), path);
 			var entries = switch(expr.e) { case EBlock(block): block; default: [expr]; };
 			var creates = false;

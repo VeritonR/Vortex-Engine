@@ -14,8 +14,9 @@ import crowplexus.iris.Iris;
 import crowplexus.iris.IrisConfig;
 import crowplexus.hscript.Expr.Error as IrisError;
 import crowplexus.hscript.Printer;
+import crowplexus.hscript.Tools;
+import crowplexus.hscript.Expr;
 
-import haxe.ValueException;
 import flixel.util.FlxSignal.IFlxSignal;
 
 typedef HScriptInfos = {
@@ -111,6 +112,7 @@ class HScript extends Iris
 	#end
 
 	public var origin:String;
+	var custom:CustomInterp;
 	override public function new(?parent:Dynamic, ?file:String, ?varsToBring:Any = null, ?manualRun:Bool = false)
 	{
 		if (file == null)
@@ -142,7 +144,9 @@ class HScript extends Iris
 		#end
 		LegacyCompat.addHScriptImports(); //(the classes of older Psych versions by their old names)
 		super(scriptThing, new IrisConfig(scriptName, false, false));
+		this.parser = new hxc.ScriptParser();
 		var customInterp:CustomInterp = new CustomInterp();
+		custom = customInterp;
 		customInterp.parentInstance = FlxG.state;
 		customInterp.showPosOnLog = false;
 		this.interp = customInterp;
@@ -160,12 +164,27 @@ class HScript extends Iris
 			try {
 				var ret:Dynamic = execute();
 				returnValue = ret;
-			} catch(e:IrisError) {
+			} catch(e:Dynamic) {
 				returnValue = null;
+				var line:Int = customInterp.posInfos().lineNumber;
 				this.destroy();
-				throw e;
+				// (an error of the game, in the code at the top of the file, is told like the script's own: it closed the game)
+				if(Std.isOfType(e, IrisError)) throw e;
+				throw new IrisError(ECustom(errorText(e)), 0, 0, scriptName, line);
 			}
 		}
+	}
+
+	/** What an error says, of the script or of the game. */
+	public static function errorText(e:Dynamic):String
+		return Std.isOfType(e, IrisError) ? Printer.errorToString(e, false) : (Std.isOfType(e, haxe.Exception) ? (e:haxe.Exception).message : Std.string(e));
+
+	/** Says that a file couldn't be run, with the line of the error: a letter missing somewhere in the file is hard to find without it. */
+	public static function tellBrokenFile(file:String, e:Dynamic, line:Int = 0):Void
+	{
+		if(Std.isOfType(e, IrisError)) line = (e:IrisError).line;
+		var pos:HScriptInfos = cast {fileName: file, lineNumber: line, showLine: line > 0};
+		Iris.error(errorText(e), pos);
 	}
 
 	var varsToBring(default, set):Any = null;
@@ -226,7 +245,8 @@ class HScript extends Iris
 		{
 			return MusicBeatState.removeVariable(name);
 		});
-		set('debugPrint', function(text:String, ?color:FlxColor = null) {
+		set('debugPrint', function(value:Dynamic, ?color:FlxColor = null) {
+			var text:String = Std.string(value); //(nothing at all, `null`, can't be a text)
 			if(color == null) color = FlxColor.WHITE;
 			// (out of a song, like the scripts of the menus: see psychlua.StateScripts)
 			if(PlayState.instance != null && FlxG.state == PlayState.instance) PlayState.instance.addTextToDebug(text, color);
@@ -251,7 +271,7 @@ class HScript extends Iris
 		set('keyboardReleased', function(name:String) return Reflect.getProperty(FlxG.keys.justReleased, name));
 
 		set('anyGamepadJustPressed', function(name:String) return FlxG.gamepads.anyJustPressed(name));
-		set('anyGamepadPressed', function(name:String) FlxG.gamepads.anyPressed(name));
+		set('anyGamepadPressed', function(name:String) return FlxG.gamepads.anyPressed(name));
 		set('anyGamepadReleased', function(name:String) return FlxG.gamepads.anyJustReleased(name));
 
 		set('gamepadAnalogX', function(id:Int, ?leftStick:Bool = true)
@@ -329,7 +349,7 @@ class HScript extends Iris
 		#if LUA_ALLOWED
 		set('createGlobalCallback', function(name:String, func:Dynamic)
 		{
-			for (script in PlayState.instance.luaArray)
+			if(PlayState.instance != null && PlayState.instance.luaArray != null) for (script in PlayState.instance.luaArray)
 				if(script != null && script.lua != null && !script.closed)
 					Lua_helper.add_callback(script.lua, name, func);
 
@@ -382,24 +402,30 @@ class HScript extends Iris
 	}
 
 	#if LUA_ALLOWED
+	static function runCode(funk:FunkinLua, code:String, varsToBring:Any, funcToRun:String, funcArgs:Array<Dynamic>):Dynamic
+	{
+		initHaxeModuleCode(funk, code, varsToBring);
+		if (funk.hscript == null) return null;
+
+		final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
+		final value:Dynamic = (retVal != null) ? retVal.returnValue : funk.hscript.returnValue;
+		return LuaUtils.isLuaReadable(value) ? value : null;
+	}
+
 	public static function implement(funk:FunkinLua) {
 		funk.addLocalCallback("runHaxeCode", function(codeToRun:String, ?varsToBring:Any = null, ?funcToRun:String = null, ?funcArgs:Array<Dynamic> = null):Dynamic {
-			initHaxeModuleCode(funk, codeToRun, varsToBring);
-			if (funk.hscript != null)
+			// (code that calls something of the same script that runs code too: what the first one was given is still its own after)
+			var outer:HScript = (funk.hscript != null && funk.hscript.custom != null && funk.hscript.custom.running > 0) ? funk.hscript : null;
+			if (outer != null)
 			{
-				final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
-				if (retVal != null)
-				{
-					return (LuaUtils.isLuaReadable(retVal.returnValue)) ? retVal.returnValue : null;
-				}
-				else if (funk.hscript.returnValue != null)
-				{
-					return LuaUtils.isLuaReadable(funk.hscript.returnValue) ? funk.hscript.returnValue : null;
-				}
+				var given:Any = outer.varsToBring;
+				var value:Dynamic = runCode(funk, codeToRun, varsToBring, funcToRun, funcArgs);
+				if (funk.hscript == outer) outer.varsToBring = given;
+				return value;
 			}
-			return null;
+			return runCode(funk, codeToRun, varsToBring, funcToRun, funcArgs);
 		});
-		
+
 		funk.addLocalCallback("runHaxeFunction", function(funcToRun:String, ?funcArgs:Array<Dynamic> = null) {
 			if (funk.hscript != null)
 			{
@@ -457,8 +483,12 @@ class HScript extends Iris
 	override function call(funcToRun:String, ?args:Array<Dynamic>):IrisCall {
 		if (funcToRun == null || interp == null) return null;
 
+		// (kept apart: a script that closes itself has no `interp` anymore when the function it did it on fails)
+		final interp:CustomInterp = custom;
+		final origin:String = this.origin;
+		#if LUA_ALLOWED final parentLua:FunkinLua = this.parentLua; #end
 		if (!exists(funcToRun)) {
-			Iris.error('No function named: $funcToRun', this.interp.posInfos());
+			Iris.error('No function named: $funcToRun', interp.posInfos());
 			return null;
 		}
 		#if mobile
@@ -468,15 +498,15 @@ class HScript extends Iris
 		try {
 			var func:Dynamic = interp.variables.get(funcToRun); // function signature
 			final began:Float = backend.FrameProfile.enabled ? haxe.Timer.stamp() : 0;
-			final ret = Reflect.callMethod(null, func, args ?? []);
+			final ret = interp.run(func, args ?? []);
 			if (backend.FrameProfile.enabled) backend.FrameProfile.since('      ' + origin + ': ' + funcToRun, began); //(which script costs)
 			#if mobile
 			if (failingFunctions != null && failingFunctions.exists(funcToRun)) failingFunctions.remove(funcToRun); //(only the ones that fail every time in a row)
 			#end
 			return {funName: funcToRun, signature: func, returnValue: ret};
 		}
-		catch(e:IrisError) {
-			var pos:HScriptInfos = cast this.interp.posInfos();
+		catch(e:Dynamic) {
+			var pos:HScriptInfos = cast interp.posInfos();
 			pos.funcName = funcToRun;
 			#if LUA_ALLOWED
 			if (parentLua != null)
@@ -485,19 +515,7 @@ class HScript extends Iris
 				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
 			}
 			#end
-			Iris.error(Printer.errorToString(e, false), pos);
-		}
-		catch (e:ValueException) {
-			var pos:HScriptInfos = cast this.interp.posInfos();
-			pos.funcName = funcToRun;
-			#if LUA_ALLOWED
-			if (parentLua != null)
-			{
-				pos.isLua = true;
-				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
-			}
-			#end
-			Iris.error('$e', pos);
+			Iris.error(errorText(e), pos);
 		}
 		backend.FrameProfile.count('hscript error in ' + funcToRun + ' (' + origin + ')');
 		#if mobile
@@ -521,7 +539,7 @@ class HScript extends Iris
 		var times:Int = (failingFunctions.exists(func) ? failingFunctions.get(func) : 0) + 1;
 		failingFunctions.set(func, times);
 		if (times == FAIL_LIMIT)
-			Iris.warn('$origin: $func() failed every time it was called, it was stopped for the rest of the song (on phones each error is slow)', this.interp.posInfos());
+			Iris.warn('$origin: $func() failed every time it was called, it was stopped for the rest of the song (on phones each error is slow)', custom.posInfos());
 	}
 	#end
 
@@ -689,9 +707,9 @@ class CustomInterp extends hxc.FlowInterp
 	override public function getOrImportClass(name:String):Dynamic
 	{
 		var value = super.getOrImportClass(name);
-		// Flixel abstracts such as FlxAxes have no runtime class. The engine
+		// Flixel abstracts such as FlxAxes (and OpenFL's BlendMode) have no runtime class. The engine
 		// already generates their script equivalents for the HXC interpreter.
-		if(value == null && name.startsWith('flixel.'))
+		if(value == null && (name.startsWith('flixel.') || name.startsWith('openfl.')))
 		{
 			var type = @:privateAccess hxc.HxcRuntime.builtType(name);
 			if(type != hxc.ScriptStandIns.TypeOnly) value = type;
@@ -700,16 +718,25 @@ class CustomInterp extends hxc.FlowInterp
 	}
 
 	public var parentInstance(default, set):Dynamic = [];
-	private var _instanceFields:Array<String>;
+	private var _instanceFields:Map<String, Bool>;
+	// (the same for every script: a list of hundreds of names was gone through for each thing of the game a script names, on every frame)
+	static var fieldsOf:Map<String, Map<String, Bool>> = [];
 	function set_parentInstance(inst:Dynamic):Dynamic
 	{
 		parentInstance = inst;
 		if(parentInstance == null)
 		{
-			_instanceFields = [];
+			_instanceFields = new Map<String, Bool>();
 			return inst;
 		}
-		_instanceFields = Type.getInstanceFields(Type.getClass(inst));
+		var type:Class<Dynamic> = Type.getClass(inst);
+		var name:String = Type.getClassName(type);
+		_instanceFields = fieldsOf.get(name);
+		if(_instanceFields == null)
+		{
+			_instanceFields = [for (field in Type.getInstanceFields(type)) field => true];
+			fieldsOf.set(name, _instanceFields);
+		}
 		return inst;
 	}
 
@@ -725,18 +752,72 @@ class CustomInterp extends hxc.FlowInterp
 	public var topLocals(default, null):Map<String, {r:Dynamic}> = [];
 	var executing:Bool = false;
 
-	override public function execute(e:crowplexus.hscript.Expr):Dynamic
+	/** How many of the script's functions are running, one inside of the other. 0: the game is on its own. */
+	public var running(default, null):Int = 0;
+
+	override public function execute(e:Expr):Dynamic
 	{
+		// (code run by something the code of the same script called, `runHaxeCode` in a Lua function: the library starts the variables
+		// over, and the first one lost the ones it had)
+		var oldLocals = locals;
+		var oldDepth:Int = depth;
+		var oldDeclared = declared;
+		var oldLength:Int = declared.length;
+		var oldExecuting:Bool = executing;
+		var nested:Bool = running > 0;
+
 		executing = true;
+		running++;
+		var failed:Bool = false;
+		var problem:Dynamic = null;
+		var result:Dynamic = null;
+		try result = super.execute(e)
+		catch(error:Dynamic)
+		{
+			failed = true;
+			problem = error;
+		}
+		running--;
+		executing = oldExecuting;
+		if(nested)
+		{
+			locals = oldLocals;
+			depth = oldDepth;
+			declared = oldDeclared;
+			while(declared.length > oldLength) declared.pop();
+		}
+		if(failed)
+		{
+			flow = 0;
+			throw problem;
+		}
+		return result;
+	}
+
+	/**
+	 * Runs a function of the script. If an error comes out of it, the script's variables are left the way they were before.
+	 */
+	public function run(f:Dynamic, args:Array<Dynamic>):Dynamic
+	{
+		var oldLocals = locals;
+		var oldDepth:Int = depth;
+		var oldDeclared = declared;
+		var oldLength:Int = declared.length;
+		running++;
 		try
 		{
-			var result:Dynamic = super.execute(e);
-			executing = false;
+			var result:Dynamic = Reflect.callMethod(null, f, args);
+			running--;
 			return result;
 		}
 		catch(error:Dynamic)
 		{
-			executing = false;
+			running--;
+			flow = 0;
+			declared = oldDeclared;
+			while(declared.length > oldLength) declared.pop();
+			locals = oldLocals;
+			depth = oldDepth;
 			throw error;
 		}
 	}
@@ -750,20 +831,71 @@ class CustomInterp extends hxc.FlowInterp
 	}
 
 	/**
-	 * A function a script makes without a name and gives to the game (`animation.finishCallback = function(name) {...}`, a tween's
-	 * or a timer's end) is called by the game later, outside of the script: an error in it went up to the game and closed it. It's
-	 * told like the script's other errors instead, and the script goes on.
+	 * A function a script makes and gives to the game (`animation.finishCallback = function(name) {...}`, a tween's or a timer's end)
+	 * is called by the game later, outside of the script: an error in it went up to the game and closed it. It's told like the
+	 * script's other errors instead, and the script goes on.
 	 */
-	override public function expr(e:crowplexus.hscript.Expr):Dynamic
+	override public function expr(e:Expr):Dynamic
 	{
-		var result:Dynamic = super.expr(e);
-		switch(e.e)
+		switch(Tools.expr(e))
 		{
-			case EFunction(_, _, name, _) if(name == null && result != null && Reflect.isFunction(result)):
-				return guarded(result);
+			case EFunction(params, body, name, ret):
+				// (`function move(x, speed = 2)`: the library read the value and never gave it)
+				var full:Expr = @:privateAccess hxc.HxcInterp.withDefaults(params, body, defaults);
+				var made:Dynamic = super.expr((full == body) ? e : @:privateAccess hxc.HxcInterp.makeExpr(EFunction(params, full, name, ret), e));
+				if(name == null) return guarded(made);
+
+				// (one with a name can be given to the game too: `{onComplete: done}`)
+				var safe:Dynamic = guardedByName(made);
+				var local = locals.get(name);
+				if(local != null && local.r == made) local.r = safe;
+				else if(variables.get(name) == made) variables.set(name, safe);
+				return safe;
+
+			// `thing?.doIt()` with nothing on the thing: the library went on and tried to call it
+			case ECall(target, params):
+				switch(Tools.expr(target))
+				{
+					case EField(object, field, true):
+						#if hscriptPos curExpr = e; #end
+						var owner:Dynamic = expr(object);
+						if(owner == null) return null;
+						return fcall(owner, field, [for (param in params) expr(param)]);
+					default:
+				}
+
+			// `import a.Thing; import b.Thing as Other;`: the library left `Other` out, for having a "Thing" already
+			case EImport(path, as):
+				var name:String = Tools.last(path.split('.'));
+				if(imports.exists(name) && (as != null ? !imports.exists(as) : aliased.exists(name)) && !Iris.blocklistImports.contains(path))
+				{
+					var type:Dynamic = getOrImportClass(path);
+					if(type == null) return warn(ECustom('Import of class $path could not be added'));
+					imports.set((as != null) ? as : name, type);
+					if(as == null) aliased.remove(name);
+					return null;
+				}
+				else if(as != null && !imports.exists(name)) aliased.set(name, true);
+
 			default:
 		}
-		return result;
+		return super.expr(e);
+	}
+
+	// The functions with values of their own for what they aren't given, and the classes that were only asked for by another name
+	var defaults:haxe.ds.ObjectMap<Dynamic, Expr> = new haxe.ds.ObjectMap();
+	var aliased:Map<String, Bool> = [];
+
+	function guardedByName(f:Dynamic):Dynamic
+	{
+		var me = this;
+		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic {
+			if(me.running > 0) return Reflect.callMethod(null, f, args); //(called by the script: whoever called it is told)
+			if(me.disposed) return null;
+			try return me.run(f, args)
+			catch(error:Dynamic) Iris.error(HScript.errorText(error), me.posInfos());
+			return null;
+		});
 	}
 
 	function guarded(f:Dynamic):Dynamic
@@ -771,22 +903,11 @@ class CustomInterp extends hxc.FlowInterp
 		var me = this;
 		return Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic {
 			if(me.disposed) return null;
-			var oldLocals = me.locals;
-			var oldDepth:Int = me.depth;
-			var oldDeclared:Int = me.declared.length;
-			try
-			{
-				return Reflect.callMethod(null, f, args);
-			}
+			try return me.run(f, args)
 			catch(error:Dynamic)
 			{
 				if(me.inTry) throw error; //(called in a "try" of the script's own: the script catches it)
-				// (put back as it was before the call: the function's own variables are left there when it fails)
-				while(me.declared.length > oldDeclared) me.declared.pop();
-				me.locals = oldLocals;
-				me.depth = oldDepth;
-				var message:String = Std.isOfType(error, IrisError) ? Printer.errorToString(error, false) : Std.string(error);
-				Iris.error(message, posInfos());
+				Iris.error(HScript.errorText(error), me.posInfos());
 			}
 			return null;
 		});
@@ -806,13 +927,31 @@ class CustomInterp extends hxc.FlowInterp
 	override function fcall(o:Dynamic, funcToRun:String, args:Array<Dynamic>):Dynamic {
 		if(backend.TouchControls.watchingKeys && o != null && args != null && args.length > 0 && Std.isOfType(o, flixel.input.keyboard.FlxKeyboard) && Std.isOfType(args[0], Array))
 			for (key in (args[0]:Array<Dynamic>)) backend.TouchControls.askedKey(key);
-		for (_using in usings) {
-			var v = _using.call(o, funcToRun, args);
-			if (v != null)
-				return v;
+		// FlxTween.tween(...) of something without that property, or that's gone, closed the game when the tween began
+		if(o == FlxTween && args != null && args.length > 1 && (funcToRun == 'tween' || (funcToRun == 'color' && args.length > 3)))
+		{
+			var pos = posInfos();
+			var given:Dynamic = args[(funcToRun == 'color') ? 1 : 2];
+			var duration:Float = (given != null) ? given : 1.0;
+			if(funcToRun == 'color') return LuaTween.color(args[0], duration, args[2], args[3], args[4]);
+			return LuaTween.tween(null, args[0], args[1], duration, args[3], function(message:String) Iris.error(message, pos));
 		}
 
 		var f = get(o, funcToRun);
+
+		// (what the object has comes before what "using" adds to it, like on Haxe: with `using Lambda;`, a map's `exists(key)` looked for
+		// the key with Lambda's, which takes a function)
+		if(usings.length > 0 && !Reflect.isFunction(f))
+		{
+			var called:Bool = false;
+			for (_using in usings) {
+				var v = _using.call(o, funcToRun, args);
+				if (v != null)
+					return v;
+				if(f == null && answered(_using.name, o, funcToRun)) called = true;
+			}
+			if(called) return null; //(`list.find(...)` that found nothing)
+		}
 
 		if (f == null) {
 			Iris.error('Tried to call null function $funcToRun', posInfos());
@@ -873,11 +1012,19 @@ class CustomInterp extends hxc.FlowInterp
 		return Reflect.callMethod(o, f, args);
 	}
 
+	// If a "using" has that function, so what it gave back (nothing) is the answer
+	static function answered(name:String, o:Dynamic, field:String):Bool
+	{
+		if(name == 'Lambda') return Reflect.hasField(Lambda, field) && Tools.isIterable(o);
+		var type:Class<Dynamic> = Type.resolveClass(name);
+		if(type == null || name == 'StringTools' || Reflect.hasField(type, '__irisUsing_' + name.replace('.', '_'))) return false;
+		return Reflect.isFunction(Reflect.field(type, field));
+	}
+
 	override function resolve(id: String): Dynamic {
-		if (locals.exists(id)) {
-			var l = locals.get(id);
-			return l.r;
-		}
+		// (a name that was a variable of a block or a loop before is still there with nothing: it's not a variable anymore)
+		var local = locals.get(id);
+		if (local != null) return local.r;
 
 		if (variables.exists(id)) {
 			var v = variables.get(id);
@@ -889,7 +1036,7 @@ class CustomInterp extends hxc.FlowInterp
 			return v;
 		}
 
-		if(parentInstance != null && _instanceFields.contains(id)) {
+		if(parentInstance != null && _instanceFields.exists(id)) {
 			var v = Reflect.getProperty(parentInstance, id);
 			return v;
 		}

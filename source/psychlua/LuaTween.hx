@@ -6,7 +6,7 @@ import flixel.tweens.misc.ColorTween;
 import flixel.tweens.misc.VarTween;
 
 /**
- * The tweens of Lua scripts. Flixel's stop the game when they start on something that doesn't have that property (`doTweenAlpha` on a
+ * The tweens of Lua scripts, and of HScript's (`FlxTween.tween` in a script, see HScript.CustomInterp). Flixel's stop the game when they start on something that doesn't have that property (`doTweenAlpha` on a
  * group, a name with a typo), or when a sprite is removed with one still going: that happens out of the script's call, so its error
  * isn't the script's anymore. These say what's wrong like the other Lua errors, and go on as if there was nothing to move: what the
  * script waits for at the end of the tween still happens.
@@ -15,13 +15,15 @@ class LuaTween
 {
 	/**
 	 * Like `FlxTween.tween`. `owner` is the object it belongs to, when `object` is something of it (`sprite.scale`).
+	 * `say` is what tells what's wrong, for a script that isn't Lua: its `health` is the game's own, too.
 	 */
-	public static function tween(owner:Dynamic, object:Dynamic, values:Dynamic, duration:Float, ?options:TweenOptions):FlxTween
+	public static function tween(owner:Dynamic, object:Dynamic, values:Dynamic, duration:Float, ?options:TweenOptions, ?say:String->Void):FlxTween
 	{
 		@:privateAccess
 		{
 			var made:LuaVarTween = new LuaVarTween(options, FlxTween.globalManager);
 			made.owner = owner;
+			made.say = say;
 			made.tween(object, values, duration);
 			return FlxTween.globalManager.add(made);
 		}
@@ -55,6 +57,7 @@ class LuaTween
 private class LuaVarTween extends VarTween
 {
 	public var owner:Dynamic;
+	public var say:String->Void;
 
 	override function initializeVars():Void
 	{
@@ -78,7 +81,7 @@ private class LuaVarTween extends VarTween
 				continue;
 			}
 			// (the health as scripts see it: Boyfriend's, see LuaUtils.flipsHealth())
-			if(field == 'health' && target == PlayState.instance) target = new ScriptHealth();
+			if(field == 'health' && target == PlayState.instance && say == null) target = new ScriptHealth();
 			_propertyInfos.push({object: target, field: field, startValue: Math.NaN, range: Reflect.field(_properties, fieldPath)});
 		}
 		keepGoing();
@@ -119,6 +122,7 @@ private class LuaVarTween extends VarTween
 	{
 		super.destroy();
 		owner = null;
+		say = null;
 	}
 
 	// (with nothing to move it only counts the time)
@@ -128,7 +132,11 @@ private class LuaVarTween extends VarTween
 	}
 
 	function report(field:String):Void
-		FunkinLua.luaTrace('Tween: the object has no number called "$field"', false, false, FlxColor.RED);
+	{
+		var message:String = 'Tween: the object has no number called "$field"';
+		if(say != null) say(message);
+		else FunkinLua.luaTrace(message, false, false, FlxColor.RED);
+	}
 }
 
 private class LuaColorTween extends ColorTween

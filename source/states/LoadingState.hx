@@ -146,12 +146,7 @@ class LoadingState extends MusicBeatState
 						trace('"$scriptPath" contains no \"onCreate" function, stopping script.');
 					}
 				}
-				catch(e:IrisError)
-				{
-					var pos:HScriptInfos = cast {fileName: scriptPath, showLine: false};
-					Iris.error(Printer.errorToString(e, false), pos);
-					var hscript:HScript = cast (Iris.instances.get(scriptPath), HScript);
-				}
+				catch(e:Dynamic) HScript.tellBrokenFile(scriptPath, e);
 				if(hscript != null) hscript.destroy();
 				hscript = null;
 			}
