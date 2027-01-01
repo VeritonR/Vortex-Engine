@@ -122,6 +122,10 @@
 - V-Slice mods: songs on the base game's common stages (Weeks 1 to 7 and Weekend 1) play on V-Slice's version of them, with the characters, the camera and the layers where the mod expects. They used the engine's version, where Boyfriend was too low and to the right on Week 4.
 - Week 4: the car is in front of Girlfriend and her speakers, like on the original game.
 - Editors: with the camera zoomed out or in, dragging with the middle mouse button moves the scene along with the mouse. Number fields accept a comma ("1,15" was read as 115).
+- V-Slice mods: a cutscene's video plays from any folder of the mod (0.9 mods keep them in "ui"). It said "Video not found" and skipped it.
+- V-Slice mods: the accuracy and the rank their scripts show during a song work. They were always 0% or the lowest rank. The song's total of notes is the whole song's from the start, like on V-Slice, so an accuracy made with it goes up as the notes are hit.
+- V-Slice mods: scripts know a video in the middle of the song is playing (`isInCutscene`).
+- V-Slice mods: songs start with the camera already on the opponent, and it stays still until the song's first camera event, like on V-Slice. It was seen going there from Girlfriend during the countdown.
 
 ## v1.9
 

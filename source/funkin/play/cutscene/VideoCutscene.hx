@@ -22,12 +22,17 @@ class VideoCutscene
 	static var game(get, never):states.PlayState;
 	static inline function get_game():states.PlayState return states.PlayState.instance;
 
-	// "mods/(mod)/videos/name.mp4" -> "name", the engine finds the file by its name
+	// What the engine finds the video by: where it is, or its name ("videos/name.mp4" -> "name") when it isn't there as it's written
 	static function getKey(filePath:Dynamic):String
 	{
 		// (0.9's paths as objects, see funkin.assets.Paths: where it is from the videos folder, or its 0.9 place)
-		if(Std.isOfType(filePath, funkin.assets.Paths.AssetPath)) return cast(filePath, funkin.assets.Paths.AssetPath).keyIn('videos/');
-		var key:String = Std.string(filePath).replace('\\', '/');
+		var asset:funkin.assets.Paths.AssetPath = Std.isOfType(filePath, funkin.assets.Paths.AssetPath) ? cast filePath : null;
+		var key:String = ((asset != null) ? asset.path : Std.string(filePath)).replace('\\', '/');
+		#if sys
+		// (a file that is there is the one to play, whichever folder it's in: 0.9's mods have videos outside of "videos/")
+		if(backend.Paths.isWholeVideoPath(key)) return key;
+		#end
+		if(asset != null) return asset.keyIn('videos/');
 		var folder:Int = key.lastIndexOf('videos/');
 		if(folder > -1) key = key.substr(folder + 'videos/'.length);
 

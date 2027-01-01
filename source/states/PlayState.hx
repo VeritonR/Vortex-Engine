@@ -513,6 +513,12 @@ public var cameraSpeed:Float = 1;
 	public var songScore:Int = 0;
 	public var songHits:Int = 0;
 	public var songMisses:Int = 0;
+	/**
+	 * How many notes the whole song has for the player, V-Slice's `Highscore.tallies.totalNotes`: the ones that don't count for the
+	 * score aren't there. `scriptedTotalNotes` is if a script changed it (to take from or give to the rank of the song).
+	 */
+	public var totalPlayerNotes:Int = 0;
+	public var scriptedTotalNotes:Bool = false;
 	public var scoreTxt:FlxText;
 	var timeTxt:FlxText;
 	var cachedTimeSeconds:Int = -1;
@@ -1114,7 +1120,14 @@ public var cameraSpeed:Float = 1;
 		FlxG.camera.snapToTarget();
 
 		FlxG.worldBounds.set(0, 0, FlxG.width, FlxG.height);
-		moveCameraSection();
+		if(SONG.vslice != null && dad != null)
+		{
+			// (V-Slice's songs start with the camera already on the opponent, whoever sings first: it isn't seen going there)
+			moveCamera(true);
+			callOnScripts('onMoveCamera', ['dad']);
+			FlxG.camera.snapToTarget();
+		}
+		else moveCameraSection();
 
 		//healthBar = new Bar(0, FlxG.height * (!ClientPrefs.data.downScroll ? 0.89 : 0.11), 'healthBar', function() return health, 0, 2);
 		healthBar = new Bar(0, FlxG.height * (!ClientPrefs.data.downScroll ? 0.89 : 0.11), 'healthBar', function() return playAsOpponent ? 2 - visualHealth : visualHealth, 0, 2);
@@ -2097,13 +2110,11 @@ public var cameraSpeed:Float = 1;
 				if(!startingByScript) countdownSkipped();
 				return true;
 			}
-			// (V-Slice's countdown doesn't move the camera: one a script already put somewhere stays there, Fruit Ninja's Versus has it on BF.
-			// A chart that starts with a camera event has it moved when the song starts, the others leave it where it is: a stage script
-			// that puts it on its own spot when the countdown starts had it taken to the opponent right after)
+			// (V-Slice's countdown doesn't move the camera, the chart's first event does when the song starts: it's on the opponent since
+			// the song was made, or where a script put it, like a stage that has a spot of its own for it)
 			// (Psych songs: a script that holds it somewhere on `onStartCountdown` ("Camera Follow Pos") keeps it there, like on Psych 0.6.
 			// It was taken to whoever sings first, and stayed there the whole song)
-			// (nor is it moved when a script put it somewhere since the song was made: the song's opening scene ended with the camera there)
-			if(!isCameraOnForcedPos && (SONG.vslice == null || (vsliceFocusAtStart() && !followMovedByScript()))) moveCameraSection();
+			if(!isCameraOnForcedPos && SONG.vslice == null) moveCameraSection();
 
 			startTimer = new FlxTimer().start(Conductor.crochet / 1000 / playbackRate, function(tmr:FlxTimer)
 			{
@@ -2854,6 +2865,7 @@ public var cameraSpeed:Float = 1;
 				makeEvent(event, i);
 
 		unspawnNotes.sort(sortByTime);
+		countPlayerNotes();
 		buildVelocityLanes();
 		#if sys
 		if(backend.DirectPlay.has('perf')) trace('Chart duplicate search: $candidateChecks candidates');
@@ -5887,21 +5899,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	
 	// Both explicit FocusCamera events and section-only charts use the
 	// character's live point. A V-Slice stage already applied its offsets.
-	var focusedX:Float = 0;
-	var focusedY:Float = 0;
-
-	// If the camera's point isn't where the last character it was put on had it
-	inline function followMovedByScript():Bool
-		return Math.abs(camFollow.x - focusedX) > 0.01 || Math.abs(camFollow.y - focusedY) > 0.01;
-
 	function focusCharacter(char:Character, offsetX:Float, offsetY:Float):Void
 	{
 		if(SONG != null && SONG.vslice != null)
 		{
 			var focus = char.cameraFocusPoint;
 			camFollow.setPosition(focus.x, focus.y);
-			focusedX = camFollow.x;
-			focusedY = camFollow.y;
 			return;
 		}
 		var center = char.getCameraCenter();
@@ -6261,6 +6264,28 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 				note.visible = !hide;
 	}
 
+	function countPlayerNotes():Void
+	{
+		totalPlayerNotes = 0;
+		var scoreableTypes:Map<String, Bool> = [];
+		for (note in unspawnNotes)
+		{
+			if(note == null || note.isSustainNote || note.mustPress == playAsOpponent || note.strumTime < startOnTime) continue;
+
+			var type:String = (note.noteType != null) ? note.noteType : '';
+			if(!scoreableTypes.exists(type))
+			{
+				var scoreable:Bool = true;
+				#if HSCRIPT_ALLOWED
+				var kind = (type.length > 0) ? backend.VSliceScripts.getNoteKind(type) : null;
+				if(kind != null) scoreable = kind.scoreable;
+				#end
+				scoreableTypes.set(type, scoreable);
+			}
+			if(scoreableTypes.get(type)) totalPlayerNotes++;
+		}
+	}
+
 	/**
 	 * How many notes got each judgement on this song.
 	 */
@@ -6279,6 +6304,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			tallies.totalNotesHit += rating.hits;
 		}
 		tallies.totalNotes = tallies.totalNotesHit + tallies.missed;
+		if(scriptedTotalNotes && totalPlayerNotes > tallies.totalNotes) tallies.totalNotes = totalPlayerNotes;
 		return tallies;
 	}
 

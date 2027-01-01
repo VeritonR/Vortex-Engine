@@ -527,7 +527,8 @@ class PlayState
 	function set_songScore(value:Int):Int return game.songScore = value;
 
 	public var isInCutscene(get, set):Bool;
-	function get_isInCutscene():Bool return game.inCutscene;
+	// (a video in the middle of the song is one too, like on V-Slice: here the song goes on under it, and isn't "in a cutscene")
+	function get_isInCutscene():Bool return game.inCutscene || funkin.play.cutscene.VideoCutscene.isPlaying();
 	function set_isInCutscene(value:Bool):Bool return game.inCutscene = value;
 
 	/** V-Slice 0.9's states of the song (`gameplayState.enterCutscene()` is `isInCutscene = true`), see GameplayStateMachine. */

@@ -429,8 +429,24 @@ class Paths
 	inline static public function lua(key:String, ?folder:String)
 		return getPath('$key.lua', TEXT, folder, true);
 
+	#if sys
+	/**
+	 * If it's where a video already is, not its name: V-Slice 0.9 has them in any folder ("mods/(mod)/ui/(menu)/videos/x.mp4").
+	 */
+	public static function isWholeVideoPath(path:String):Bool
+	{
+		if(path == null || path.indexOf('.') < 0) return false;
+		if(!path.startsWith('assets/') #if MODS_ALLOWED && !path.startsWith(mods()) #end) return false;
+		return FileSystem.exists(path) && !FileSystem.isDirectory(path);
+	}
+	#end
+
 	static public function video(key:String)
 	{
+		#if sys
+		if(isWholeVideoPath(key)) return key;
+		#end
+
 		// The name can come with its extension, and the videos of V-Slice aren't all of the same kind
 		var names:Array<String> = ['$key.$VIDEO_EXT'];
 		var dot:Int = key.lastIndexOf('.');

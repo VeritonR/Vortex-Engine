@@ -80,7 +80,9 @@ class Scoring
 		var tallies:Dynamic = (scoreData != null) ? scoreData.tallies : null;
 		if(tallies == null) return null;
 
-		var rank = backend.FreeplayData.FreeplayRank.fromTallies(number(tallies.sick), number(tallies.good), number(tallies.missed), number(tallies.totalNotes));
+		// (copied: the ones of the song being played are properties, and read straight from a Dynamic those are always null)
+		var counted = backend.Highscore.copyTallies(tallies);
+		var rank = backend.FreeplayData.FreeplayRank.fromTallies(counted.sick, counted.good, counted.missed, counted.totalNotes);
 		if(rank == null) return null;
 
 		return switch(rank)
@@ -100,12 +102,8 @@ class Scoring
 	public static function tallyCompletion(?tallies:Dynamic):Float
 	{
 		if(tallies == null) return 0;
-		return backend.FreeplayData.FreeplayRank.getCompletion(number(tallies.sick), number(tallies.good), number(tallies.missed), number(tallies.totalNotes));
-	}
-
-	static function number(value:Dynamic):Int
-	{
-		return (value != null && Std.isOfType(value, Float)) ? Std.int(value) : 0;
+		var counted = backend.Highscore.copyTallies(tallies); //(see calculateRank())
+		return backend.FreeplayData.FreeplayRank.getCompletion(counted.sick, counted.good, counted.missed, counted.totalNotes);
 	}
 }
 

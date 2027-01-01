@@ -110,9 +110,14 @@ class Tallies
 	function set_score(value:Int):Int return (game != null) ? (game.songScore = value) : (_score = value);
 	function get_totalNotesHit():Int return (game != null) ? game.songHits : _totalNotesHit;
 	function set_totalNotesHit(value:Int):Int return (game != null) ? (game.songHits = value) : (_totalNotesHit = value);
-	// (the game's is the notes hit and missed: the results work it out of those)
-	function get_totalNotes():Int return (game != null) ? game.songHits + game.songMisses : _totalNotes;
-	function set_totalNotes(value:Int):Int return (game != null) ? value : (_totalNotes = value);
+	// (the notes the whole song has for the player, since its start, like on V-Slice)
+	function get_totalNotes():Int return (game != null) ? game.totalPlayerNotes : _totalNotes;
+	function set_totalNotes(value:Int):Int
+	{
+		if(game == null) return _totalNotes = value;
+		game.scriptedTotalNotes = true;
+		return game.totalPlayerNotes = value;
+	}
 
 	// (with the notes being hit for the player nothing is counted, like on V-Slice: Psych still counts the ratings then,
 	// and scripts that work out an accuracy with them would be dividing by the zero notes the rest says were hit)
@@ -148,7 +153,7 @@ class Tallies
 		missed = game.songMisses;
 		score = game.songScore;
 		totalNotesHit = game.songHits;
-		totalNotes = game.songHits + game.songMisses;
+		totalNotes = game.totalPlayerNotes;
 		maxCombo = Std.int(Math.max(game.combo, game.maxCombo));
 
 		// (with the notes being hit for the player nothing is counted, like on V-Slice: Psych still counts the ratings then,
