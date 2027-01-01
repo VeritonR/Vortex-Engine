@@ -7039,7 +7039,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		else
 		{
 			// V-Slice scripts are told of every press with nothing to hit, before it counts (V-Slice always tells them,
-			// `onNoteGhostMiss`): they can call it off or change what it costs. With Ghost Tapping on it costs nothing
+			// `onNoteGhostMiss`): they can call it off or change what it costs. With Ghost Tapping on only the characters' are
 			var calledOff:Bool = false;
 			#if HSCRIPT_ALLOWED
 			var ghostTap:Bool = ClientPrefs.data.ghostTapping;

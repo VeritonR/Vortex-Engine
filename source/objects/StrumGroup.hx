@@ -8,6 +8,10 @@ package objects;
 @:keep
 class StrumGroup extends FlxTypedGroup<StrumNote>
 {
+	/** V-Slice's is a sprite group, which has what's in it here too (`strumline.strumlineNotes.group.members`): this same one. */
+	public var group(get, never):StrumGroup;
+	function get_group():StrumGroup return this;
+
 	/**
 	 * Like on a sprite group, it shows or hides all of a side's receptors (the group itself isn't drawn: the one all of them are drawn
 	 * from is `states.PlayState.strumLineNotes`, which stays flixel's). V-Slice scripts hide a side's receptors with it.

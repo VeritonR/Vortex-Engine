@@ -304,7 +304,13 @@ class MusicBeatState extends FlxState
 		{
 			watchingSwitches = true;
 			// (cleared before the new screen is made: one that sends somewhere else right away when it opens still can)
-			FlxG.signals.preStateCreate.add(function(_) switching = false);
+			FlxG.signals.preStateCreate.add(function(_)
+			{
+				switching = false;
+				// (the fade that was leaving was cut by a script that opened another screen: where it was going to stayed, and the next
+				// fade, even the one of a screen that opens, went there)
+				CustomFadeTransition.finishCallback = null;
+			});
 		}
 		// (one that never opened, its transition cut by something else, doesn't keep every screen out after it)
 		var now:Float = haxe.Timer.stamp();

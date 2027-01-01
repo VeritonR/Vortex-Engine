@@ -49,6 +49,19 @@
   - The first key pressed after using a controller counts. It was lost.
   - The Chart Editor's test judges presses like the song.
   - V-Slice scripts are told how late a note was hit (`hitDiff`) with a positive number, as on V-Slice. It was the other way around.
+- V-Slice scripts:
+  - A script that imports two things with the same name (the game's `Stage` and OpenFL's) is read like on the V-Slice version its mod was made for. A whole song could be left with only Boyfriend on a black screen: no opponent, video, effects or events.
+  - Long notes can be given a shape of their own (`customVertexData`, `setVertices()`, `setUVTData()`, `setIndices()`...), which is how mods curve them, and take `setColorTransform()`, `noteDirection`, `flipY`, `camera`, `draw()` and the rest of what V-Slice's have.
+  - `strumline.strumlineNotes.group` is there.
+  - Restarting a song whose stage makes its characters and videos when the countdown starts no longer stops with an error, and a stage's cutscene isn't played again on the third try.
+  - Going from fullscreen to a window in the middle of a song no longer moves the stage of mods that draw their shaders at 720p.
+  - With Ghost Tapping on, pressing a key with no note no longer counts as a mistake for the songs and stages of V-Slice mods (`onNoteGhostMiss`): each press added to their punishments, like a screen full of pixels that never went away.
+- A video stopped right when it starts no longer freezes the game.
+- Menus of V-Slice mods:
+  - With `Menus From` on another mod or None, a mod that hides the menu to open its own no longer leaves the main menu all black. Story Mode, Freeplay, Options and Credits follow `Menus From` too, and more mods with menus of their own are on its list.
+  - A menu no longer goes to another screen by itself. It happened after a script opened a screen while the game was still fading to a different one.
+  - Spritesheets a script reads with `Paths.xml()` next to their picture load, as on V-Slice 0.9, and Flixel's own functions read a mod's `.xml`, `.json` and `.txt` files. A mod's Story Mode was left without its characters.
+  - A script that plays a sound its mod doesn't have goes on, with nothing heard. It stopped there, and the back button of a menu did nothing.
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
 - V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
 - V-Slice songs that change a character and bring the first one back later: that one sings again. A character with a script of their own stood still for the rest of the song.

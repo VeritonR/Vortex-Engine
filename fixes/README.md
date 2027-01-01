@@ -32,7 +32,7 @@ On a Mac, its zlib (1.2.11) turns `fdopen` into `NULL`, taking every Mac for the
 
 ## hxvlc-2.3.5
 
-`hxvlc/openfl/Video.hx`, the video player, and `hxvlc/impl/output/VideoOutput.hx`, where LibVLC leaves its pictures. Two changes.
+`hxvlc/openfl/Video.hx`, the video player, and `hxvlc/impl/output/VideoOutput.hx`, where LibVLC leaves its pictures. Three changes.
 
 The first: **the audio goes to OpenAL in pieces of a single size.** LibVLC hands the
 audio over in pieces of whatever size the format uses, and the library gives each one to OpenAL as it comes, on buffers that are
@@ -53,6 +53,10 @@ colors are the same. Videos stored in other ways (4:4:4, full range...) and grap
 also doesn't stand still anymore while LibVLC writes a picture: it takes it on the next frame. `Video.alive` and `shown` are for
 `backend/VideoCover.hx`, which doesn't draw what a video covers. On Android, the "Hardware Videos" option has the phone's video chip
 read the videos.
+
+The third: **a video stopped while it's starting doesn't freeze the game.** When LibVLC tells the size of a video, the library asked it
+back which video track was playing, and that answer waits for the player to be free. `stop()` and `dispose()` keep it until LibVLC's
+threads are done, the one asking included, so each one waited for the other forever. The track is now found without asking.
 
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.

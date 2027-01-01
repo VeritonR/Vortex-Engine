@@ -1,4 +1,5 @@
-// VORTEX ENGINE: copy of hxvlc 2.3.5's "hxvlc/impl/output/VideoOutput.hx" with one change, see "fixes/README.md": LibVLC can hand over a
+// VORTEX ENGINE: copy of hxvlc 2.3.5's "hxvlc/impl/output/VideoOutput.hx" with two changes, see "fixes/README.md": a video stopped
+// while it starts doesn't freeze the game, and LibVLC can hand over a
 // video's pictures the way they're stored (`planar`: I420, its brightness and its two colors apart) instead of turning them into RGB.
 package hxvlc.impl.output;
 
@@ -315,18 +316,42 @@ private class VideoOutputCallbacks
 
 				final count:UInt32 = LibVLC.media_tracks_get(currentMediaItem, RawPointer.addressOf(tracks));
 
+				// VORTEX ENGINE: LibVLC isn't asked which track is playing (`video_get_track()`). It answers once nothing is using the player, and a
+				// `stop()` holds it until the thread this runs on is done: the game froze when a video was stopped while it was starting.
+				// It's the only video track nearly always. With more, the one of the size closest to what LibVLC says it's showing
+				var playing:Int = -1;
+				var closest:Float = 0;
+
 				for (i in 0...count)
 				{
 					final track:RawPointer<LibVLC_Media_Track_T> = tracks[i];
 
-					if (track[0].i_type != LibVLC_Track_Video || LibVLC.video_get_track(mediaPlayer) != track[0].i_id)
+					if (track[0].i_type != LibVLC_Track_Video)
 						continue;
+
+					final away:Float = Math.abs((track[0].video[0].i_width : Int) - (width[0] : Int)) + Math.abs((track[0].video[0].i_height : Int) - (height[0] : Int));
+
+					if (playing < 0 || away < closest)
+					{
+						playing = i;
+						closest = away;
+					}
+				}
+
+				if (playing >= 0)
+				{
+					final track:RawPointer<LibVLC_Media_Track_T> = tracks[playing];
 
 					var trackWidth:UInt32 = track[0].video[0].i_width;
 					var trackHeight:UInt32 = track[0].video[0].i_height;
 
 					if (trackWidth == 0 || trackHeight == 0)
-						break;
+					{
+						LibVLC.media_tracks_release(tracks, count);
+						LibVLC.media_release(currentMediaItem);
+
+						return false;
+					}
 
 					var trackSarNum:UInt32 = track[0].video[0].i_sar_num;
 					var trackSarDen:UInt32 = track[0].video[0].i_sar_den;

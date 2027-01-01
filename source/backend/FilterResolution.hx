@@ -34,6 +34,7 @@ class FilterResolution
 		FlxG.signals.postStateSwitch.add(function()
 		{
 			own.clear();
+			scripted = [];
 			FlxG.signals.preDraw.remove(update);
 			FlxG.signals.preDraw.add(update);
 		});
@@ -46,8 +47,36 @@ class FilterResolution
 	{
 		var size:Float = (ClientPrefs.data.shaderResolution == 'Half') ? 0.5 : 1;
 		for (camera in FlxG.cameras.list)
-			if(camera != null) fit(camera.flashSprite, size);
+			if(camera != null)
+			{
+				fit(camera.flashSprite, size);
+				placeBack(camera);
+			}
 		if(FlxG.game != null) fit(FlxG.game, size);
+	}
+
+	// The cameras a script draws its shaders on at another size
+	static var scripted:Array<flixel.FlxCamera> = [];
+
+	/**
+	 * A script that draws a camera's shaders at another size moves the camera to make up for it, and back when it stops. With the
+	 * window's size changed in between, the camera was already put in its place for the new one, and it was moved once more: a song
+	 * started in fullscreen had its stage a quarter of the screen off after going back to a window. With nothing to make up for
+	 * anymore, the camera goes where it belongs.
+	 */
+	@:access(flixel.FlxCamera)
+	static function placeBack(camera:flixel.FlxCamera):Void
+	{
+		var matrix:Matrix = camera.flashSprite.__cacheAsBitmapMatrix;
+		if(matrix != null && !Std.isOfType(matrix, FilterMatrix))
+		{
+			if(!scripted.contains(camera)) scripted.push(camera);
+		}
+		else if(scripted.remove(camera))
+		{
+			camera.updateFlashOffset();
+			camera.updateFlashSpritePosition();
+		}
 	}
 
 	static function fit(sprite:DisplayObject, size:Float):Void

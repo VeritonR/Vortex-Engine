@@ -48,6 +48,12 @@ class Note extends FlxSprite
 		// V-Slice's mini mode hides the parent group. A script can still set an
 		// individual note's visible/alpha without making it appear on the HUD.
 		if(touchMiniMode) return;
+		// (a V-Slice script draws the whole long note with a shape of its own: see SustainTrail.customVertexData)
+		if(holdMesh != null && holdMesh.customVertexData)
+		{
+			holdMesh.drawFrom(this);
+			return;
+		}
 		if(backend.Perspective3D.isTurned(angleX, angleY, z) && backend.Perspective3D.draw(this, angleX, angleY, z)) return;
 		super.draw();
 	}
@@ -99,6 +105,8 @@ class Note extends FlxSprite
 	public var spawned:Bool = false;
 
 	public var tail:Array<Note> = []; // for sustains
+	/** On the pieces of a long note V-Slice scripts gave their own shape to (curved, for example). */
+	public var holdMesh:funkin.play.notes.SustainTrail = null;
 	public var parent:Note;
 	
 	public var blockHit:Bool = false; // only works for player

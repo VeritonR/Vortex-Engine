@@ -1183,6 +1183,14 @@ class VSliceScripts
 			return target;
 		}));
 		HxcRuntime.memberReplacements.set('stamp', stampAtlas);
+		// `FlxG.sound.load(Paths.sound('thing'))` of a sound that isn't there: on V-Slice it's a sound with nothing in it, here it was null
+		// and a menu stopped at its `play()`
+		HxcRuntime.memberReplacements.set('load', ['flixel.system.frontEnds.SoundFrontEnd' => Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
+		{
+			var sounds = args.shift();
+			var loaded:Dynamic = Reflect.callMethod(sounds, Reflect.field(sounds, 'load'), args);
+			return (loaded != null) ? loaded : new FlxSound();
+		})]);
 		HxcRuntime.memberReplacements.set('loadGraphic', ['flixel.FlxSprite' => Reflect.makeVarArgs(function(args:Array<Dynamic>):Dynamic
 		{
 			var sprite:FlxSprite = args[0];
@@ -1477,7 +1485,10 @@ class VSliceScripts
 			// song starts over. Only that: the rest is about the last try's things (that the opponent's receptors were hidden, Blazin's
 			// camera put in place), which are made again here, and on V-Slice are those same ones
 			if(keptStageFields != null && stageScript != null && stageScript.cls != null && stageScript.cls.name == keptStageFields.cls)
+			{
 				stageScript.restoreFields(keptStageFields.values);
+				for (name in keptStageFields.values.keys()) countdownFields.set(name, true); //(still so on the try after this one)
+			}
 			hxc.HxcRuntime.quietErrors = true;
 			try
 			{
@@ -2918,7 +2929,12 @@ class VSliceScripts
 			if(cutscene != null && cutscene.exists) cutscene.receive(event);
 		}
 
-		// and the characters: the opponent, the player and Girlfriend, then the rest, in V-Slice's order
+		tellCharacters(event);
+	}
+
+	// The characters: the opponent, the player and Girlfriend, then the rest, in V-Slice's order
+	static function tellCharacters(event:ScriptEvent):Void
+	{
 		if(game != null)
 		{
 			callMainCharacter(game.dad, event);
@@ -3370,7 +3386,10 @@ class VSliceScripts
 				}
 				var before:Map<String, Dynamic> = (stageScript != null) ? stageScript.plainFields() : null;
 				var stopped:Bool = cancelable(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_START, 'BEFORE'));
-				if(before != null && stageScript != null)
+				// (only when the script called it off, to play something first: that it did is what has to be remembered. One that just makes
+				// its characters and videos then, and writes down that they're made, has to make them again with the new stage: the
+				// Corruption stages found none of theirs on a retry, and stopped with an error)
+				if(stopped && before != null && stageScript != null)
 					for (name => value in stageScript.plainFields())
 						if(!before.exists(name) || before.get(name) != value) countdownFields.set(name, true);
 				return stopped;
@@ -3490,6 +3509,13 @@ class VSliceScripts
 			}
 
 		var event:GhostMissNoteScriptEvent = new GhostMissNoteScriptEvent(direction, possible, healthChange, scoreChange);
+		// (Ghost Tapping on: it isn't a mistake, and songs, stages and modules only punish it: rings lost, a screen full of pixels... The
+		// characters are still told, which is how the ones of Blazin' throw a punch)
+		if(ClientPrefs.data.ghostTapping)
+		{
+			playerEvent(() -> tellCharacters(event));
+			return false;
+		}
 		playerEvent(() -> dispatch(event));
 		if(event.eventCanceled) return true;
 
@@ -4782,7 +4808,7 @@ class VSliceScripts
 		{
 			var text:String = '';
 			try text = sys.io.File.getContent(path) catch(e:Dynamic) {}
-			if(titleScript(text)) return true;
+			if(titleScript(text) || switchesMenus(text)) return true;
 			if(!text.contains('.cancel()') || !text.contains('switchState')) continue;
 			if(text.contains('onSubStateOpenBegin') && text.contains('FreeplayState')) return true;
 			if(text.contains('onStateChangeEnd') && (text.contains('TitleState') || text.contains('MainMenuState'))) return true;
@@ -4818,15 +4844,19 @@ class VSliceScripts
 		return holding;
 	}
 
-	// With the menus of a mod chosen (or of none), the modules of the others still decorate the engine's title screen and main menu, but
-	// can't open their own in the place of them. The results screen neither, for the mods that have menus of their own: after a song
+	// With the menus of a mod chosen (or of none), the modules of the others still decorate the engine's menus, but can't open their own
+	// in the place of them. The results screen neither, for the mods that have menus of their own: after a song
 	// they'd go to those
+	static final HELD_MENUS:Array<Dynamic> = [states.TitleState, states.MainMenuState, states.StoryMenuState, states.FreeplayState,
+		states.FreeplayStateVslice, states.CreditsState, options.OptionsState];
+
 	static function holdsMenu(module:HxcInstance):Bool
 	{
 		#if MODS_ALLOWED
 		var mod:String = moduleMods.get(module);
 		if(mod == null || !Mods.menusChosen() || mod == Mods.menuMod()) return false;
-		if(Std.isOfType(menuState, states.TitleState) || Std.isOfType(menuState, states.MainMenuState)) return true;
+		for (menu in HELD_MENUS)
+			if(Std.isOfType(menuState, menu)) return true;
 		return Std.isOfType(menuState, states.ResultsState) && (ownMenuMods.exists(mod) || scriptUse(module) & REPLACES_MENUS != 0);
 		#else
 		return false;
@@ -4878,6 +4908,11 @@ class VSliceScripts
 		#end
 	}
 
+	// If a script looks at which menu opened and sends somewhere else
+	static function switchesMenus(text:String):Bool
+		return text.contains('onStateChangeEnd') && (text.contains('switchState') || text.contains('startOutro'))
+			&& ~/(isOfType\(\s*[\w.]+\s*,\s*|[\w.]+\s+is\s+)(TitleState|MainMenuState|StoryMenuState)\b/.match(text);
+
 	// If a script opens a screen of its own in the place of the title screen or the main menu
 	static function ownMenuScript(text:String):Bool
 		return text.contains('switchState') && text.contains('onStateChangeEnd') && (text.contains('TitleState') || text.contains('MainMenuState'))
@@ -4912,14 +4947,41 @@ class VSliceScripts
 		#end
 	}
 
+	// How a thing of a screen looks, and each thing inside of it (what has the others goes first: hiding a group of sprites hides them)
+	static function lookOf(object:flixel.FlxBasic, looks:Array<HeldLook>):Void
+	{
+		if(object == null) return;
+		var sprite:FlxSprite = Std.downcast(object, FlxSprite);
+		looks.push({object: object, visible: object.visible, active: object.active, exists: object.exists, alive: object.alive,
+			alpha: (sprite != null) ? sprite.alpha : 1});
+
+		var group = @:privateAccess FlxTypedGroup.resolveGroup(object);
+		if(group != null)
+			for (member in group.members) lookOf(member, looks);
+	}
+
+	static function giveLookBack(look:HeldLook):Void
+	{
+		var object:flixel.FlxBasic = look.object;
+		if(object.exists != look.exists) object.exists = look.exists;
+		if(object.alive != look.alive) object.alive = look.alive;
+		if(object.active != look.active) object.active = look.active;
+		if(object.visible != look.visible) object.visible = look.visible;
+		var sprite:FlxSprite = Std.downcast(object, FlxSprite);
+		if(sprite != null && sprite.alpha != look.alpha) sprite.alpha = look.alpha;
+	}
+
 	// Tells a module about a menu it can't replace. If it tries to, what it did for that is undone: they stop the music, cover the screen,
-	// and write down that it's done
+	// hide it or what it has, and write down that it's done
 	static function tellHeld(module:HxcInstance, event:ScriptEvent):Void
 	{
 		var base:Module = cast module.base;
 		var screen:flixel.FlxState = Std.downcast(menuState, flixel.FlxState);
 		var fields:Map<String, Dynamic> = module.plainFields();
 		var members:Array<flixel.FlxBasic> = (screen != null) ? screen.members.copy() : [];
+		var looks:Array<HeldLook> = [];
+		lookOf(screen, looks);
+		var cameras = [for (camera in FlxG.cameras.list) {camera: camera, color: camera.bgColor, visible: camera.visible, alpha: camera.alpha}];
 		var music:FlxSound = FlxG.sound.music;
 		var time:Float = (music != null && music.playing) ? music.time : -1;
 		var skipIn:Bool = flixel.addons.transition.FlxTransitionableState.skipNextTransIn;
@@ -4948,6 +5010,17 @@ class VSliceScripts
 		if(screen != null)
 			for (member in screen.members.copy())
 				if(member != null && !members.contains(member)) screen.remove(member, true);
+		if(screen != null)
+			for (i => member in members)
+				if(member != null && !screen.members.contains(member)) screen.insert(i, member);
+		for (look in looks) giveLookBack(look);
+		for (had in cameras)
+		{
+			if(!FlxG.cameras.list.contains(had.camera)) continue;
+			had.camera.bgColor = had.color;
+			had.camera.visible = had.visible;
+			had.camera.alpha = had.alpha;
+		}
 		if(time >= 0 && FlxG.sound.music == music && !music.playing) music.play(true, time);
 		flixel.addons.transition.FlxTransitionableState.skipNextTransIn = skipIn;
 		flixel.addons.transition.FlxTransitionableState.skipNextTransOut = skipOut;
@@ -5747,3 +5820,6 @@ class AtlasLibrary
 	public function existsSymbol(name:String):Bool return getSymbol(name) != null;
 }
 #end
+
+// What a screen and its things look like (see `VSliceScripts.tellHeld()`)
+private typedef HeldLook = {object:flixel.FlxBasic, visible:Bool, active:Bool, exists:Bool, alive:Bool, alpha:Float};

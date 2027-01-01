@@ -72,8 +72,9 @@ class CustomFadeTransition extends MusicBeatSubstate {
 
 		if(finishCallback != null)
 		{
-			finishCallback();
+			var finished:Void->Void = finishCallback;
 			finishCallback = null;
+			finished();
 		}
 	}
 }

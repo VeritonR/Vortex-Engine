@@ -525,6 +525,15 @@ class NoteStyle
 		return frames;
 	}
 
+	/**
+	 * The picture of the style's long notes, V-Slice's: eight columns, two for each direction. Null if it isn't there.
+	 */
+	public function holdPicture():flixel.graphics.FlxGraphic
+	{
+		var frames:FlxAtlasFrames = holdSheet();
+		return (frames != null) ? frames.parent : null;
+	}
+
 	function applyToHoldPiece(note:objects.Note):Bool
 	{
 		var frames:FlxAtlasFrames = holdSheet();

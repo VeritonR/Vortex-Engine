@@ -658,6 +658,11 @@ class HxcRuntime
 		var module:HxcModule = new HxcModule(origin);
 		module.usings = parsed.usings.copy();
 
+		// Two imports that end in the same name (`import funkin.play.stage.Stage;` and `import openfl.display.Stage;`): V-Slice 0.8's Polymod
+		// keeps the first one and leaves the other out, 0.9's goes by the last one. Each mod gets its version's.
+		var firstImportStays:Bool = backend.VSliceScripts.madeBefore09(modOfPath(origin));
+		var importedFrom:Map<String, String> = [];
+
 		for (decl in decls)
 		{
 			switch(decl)
@@ -676,7 +681,12 @@ class HxcRuntime
 					var value:Dynamic = resolveImport(fullPath);
 					if(value == null) value = scriptType(fullPath);
 					if(value == null) value = importField(path);
-					if(value != null) module.imports.set(name, value);
+					if(value != null)
+					{
+						if(firstImportStays && importedFrom.exists(name)) continue;
+						importedFrom.set(name, fullPath);
+						module.imports.set(name, value);
+					}
 					else
 					{
 						if(isNameUsed(code, name)) module.missingImports.push(fullPath);

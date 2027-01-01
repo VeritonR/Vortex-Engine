@@ -48,7 +48,8 @@ class Paths
 
 	public static function xml(key:String, ?library:String):String
 	{
-		return anyModPath('data/${stripLibrary(key)}.xml');
+		var name:String = stripLibrary(key);
+		return firstPath(['data/$name.xml', '$name.xml', 'images/$name.xml']);
 	}
 
 	public static function ui(key:String, ?library:String):String
@@ -373,6 +374,24 @@ class Paths
 	public static function anyModPath(file:String):String
 		return fromItsMod(file, () -> backend.Paths.getPath(file));
 
+	// On 0.8 `xml()`, `json()` and `txt()` are of the "data" folder. On 0.9 they're of any, and what older mods have is looked for where
+	// it was: the .xml of a picture is next to it (`FlxAtlasFrames.fromSparrow(Paths.image(key), Paths.xml(key))`). The first one
+	// there is, or the first one when there's none
+	static function firstPath(files:Array<String>):String
+	{
+		var usual:String = anyModPath(files[0]);
+		if(isThere(usual)) return usual;
+		for (i in 1...files.length)
+		{
+			var path:String = anyModPath(files[i]);
+			if(isThere(path)) return path;
+		}
+		return usual;
+	}
+
+	static function isThere(path:String):Bool
+		return backend.MobileStorage.exists(path) || openfl.utils.Assets.exists(path);
+
 	public static function file(key:String, ?type:Dynamic, ?library:String):String
 	{
 		return anyModPath(stripLibrary(key));
@@ -380,12 +399,14 @@ class Paths
 
 	public static function txt(key:String, ?library:String):String
 	{
-		return anyModPath('data/${stripLibrary(key)}.txt');
+		var name:String = stripLibrary(key);
+		return firstPath(['data/$name.txt', '$name.txt']);
 	}
 
 	public static function json(key:String, ?library:String):String
 	{
-		return anyModPath('data/${stripLibrary(key)}.json');
+		var name:String = stripLibrary(key);
+		return firstPath(['data/$name.json', '$name.json', 'images/$name.json']);
 	}
 
 	// A subtitles file, in "data" unless said otherwise

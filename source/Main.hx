@@ -231,6 +231,9 @@ class Main extends Sprite
 		backend.Screenshots.init(); //(the screenshot key, see the Controls menu)
 		backend.Tutorial.init(); //(the "Tutorial" button of the screens that have one)
 		backend.ExtraKeys.init(); //(songs with more or fewer than 4 arrows)
+		#if sys
+		backend.ModTexts.init(); //(Flixel reads the .xml of a mod)
+		#end
 
 		// (phones too: the FPS Counter option is there for them as well)
 		fpsVar = new FPSCounter(10, 3, 0xFFFFFF);
