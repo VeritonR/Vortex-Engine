@@ -42,6 +42,13 @@
   - Errors of a file that couldn't be read say the line.
   - `cameraX` and `cameraY` are there, like on Psych 0.7.3.
   - Scripts find the things of the game by their names faster.
+- Hitting notes:
+  - Presses are judged by a steadier clock. The sound only says where it is now and then, which made the same press a few milliseconds early or late each time, up to about a frame. Now it's off by 1 or 2 ms. Hits count about 5 ms later than before on average: who uses `Rating Offset` may want to check it.
+  - On songs faster than 2.1, a note could be missed before the time `Safe Frames` gives was over (100 ms instead of 166 at a speed of 3.5), and a late press found nothing to hit.
+  - A Hurt Note right before a normal note of the same arrow no longer takes its place. The normal one is hit, as on V-Slice.
+  - The first key pressed after using a controller counts. It was lost.
+  - The Chart Editor's test judges presses like the song.
+  - V-Slice scripts are told how late a note was hit (`hitDiff`) with a positive number, as on V-Slice. It was the other way around.
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
 - V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
 - V-Slice songs that change a character and bring the first one back later: that one sings again. A character with a script of their own stood still for the rest of the song.

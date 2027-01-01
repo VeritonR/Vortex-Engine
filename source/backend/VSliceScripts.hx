@@ -3635,10 +3635,11 @@ class VSliceScripts
 		var score:Float = 0;
 		if(byPlayer)
 		{
-			var hitDiff:Float = note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset;
+			// (late is positive, like on V-Slice: scripts that show it said "early" for the late ones)
+			var hitDiff:Float = Conductor.songPosition - note.strumTime - ClientPrefs.data.ratingOffset;
 			var rating:Rating = Conductor.judgeNote(game.ratingsData, Math.abs(hitDiff) / game.playbackRate);
 			score = rating.score;
-			event = new HitNoteScriptEvent(sprite, note.hitHealth, score, rating.name, false, game.combo + 1, hitDiff, rating.noteSplash && !note.noteSplashData.disabled);
+			event = new HitNoteScriptEvent(sprite, note.hitHealth, score, rating.name, false, game.combo + 1, Std.int(hitDiff), rating.noteSplash && !note.noteSplashData.disabled);
 		}
 		else event = new HitNoteScriptEvent(sprite, 0, 0, 'perfect', false, 0);
 

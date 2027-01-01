@@ -18,6 +18,7 @@ class EditorPlayState extends MusicBeatSubstate
 	// Borrowed from original PlayState
 	var finishTimer:FlxTimer = null;
 	var noteKillOffset:Float = 350;
+	var songClock:backend.SongClock = new backend.SongClock(); //(presses are judged like on the song)
 	var spawnTime:Float = 2000;
 	var startingSong:Bool = true;
 
@@ -191,8 +192,9 @@ class EditorPlayState extends MusicBeatSubstate
 			Conductor.songPosition += elapsed * 1000 * playbackRate;
 			if (Conductor.songPosition >= 0)
 			{
-				var timeDiff:Float = Math.abs((inst.time + Conductor.offset) - Conductor.songPosition);
-				Conductor.songPosition = FlxMath.lerp(inst.time + Conductor.offset, Conductor.songPosition, Math.exp(-elapsed * 2.5));
+				var heard:Float = songClock.read(inst, playbackRate) + Conductor.offset;
+				var timeDiff:Float = Math.abs(heard - Conductor.songPosition);
+				Conductor.songPosition = FlxMath.lerp(heard, Conductor.songPosition, Math.exp(-elapsed * 2.5));
 				if (timeDiff > 1000 * playbackRate)
 					Conductor.songPosition = Conductor.songPosition + 1000 * FlxMath.signOf(timeDiff);
 			}
@@ -321,7 +323,7 @@ class EditorPlayState extends MusicBeatSubstate
 			case "constant":
 				songSpeed = ClientPrefs.getGameplaySetting('scrollspeed');
 		}
-		noteKillOffset = Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate);
+		noteKillOffset = Math.max(Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate), Conductor.safeZoneOffset);
 
 		var songData = PlayState.SONG;
 		Conductor.bpm = songData.bpm;
@@ -694,7 +696,7 @@ class EditorPlayState extends MusicBeatSubstate
 
 		// more accurate hit time for the ratings?
 		var lastTime:Float = Conductor.songPosition;
-		if(Conductor.songPosition >= 0) Conductor.songPosition = inst.time + Conductor.offset;
+		if(Conductor.songPosition >= 0 && !startingSong) Conductor.songPosition = songClock.read(inst, playbackRate) + Conductor.offset;
 
 		// obtain notes that the player can hit
 		var plrInputNotes:Array<Note> = notes.members.filter(function(n:Note)
@@ -716,7 +718,7 @@ class EditorPlayState extends MusicBeatSubstate
 					// if the note has a 0ms distance (is on top of the current note), kill it
 					if (Math.abs(doubleNote.strumTime - funnyNote.strumTime) < 1.0)
 						invalidateNote(doubleNote);
-					else if (doubleNote.strumTime < funnyNote.strumTime)
+					else if (doubleNote.strumTime < funnyNote.strumTime && doubleNote.lowPriority == funnyNote.lowPriority)
 					{
 						// replace the note if its ahead of time (or at least ensure "doubleNote" is ahead)
 						funnyNote = doubleNote;

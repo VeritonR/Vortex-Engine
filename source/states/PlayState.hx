@@ -1355,7 +1355,7 @@ public var cameraSpeed:Float = 1;
 			}
 		}
 		songSpeed = value;
-		noteKillOffset = Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate);
+		updateKillOffset();
 		// (a side a V-Slice script gave a speed of its own keeps it: see funkin.play.notes.Strumline.scrollSpeed)
 		var facade:funkin.play.PlayState = funkin.play.PlayState.instance;
 		if(generatedMusic && facade != null)
@@ -1365,6 +1365,11 @@ public var cameraSpeed:Float = 1;
 		}
 		return value;
 	}
+
+	// How long after its time a note is missed. Not before the time there is to hit it late is over ("Safe Frames"): on songs faster
+	// than 2.1 it was taken away sooner (100 ms at a speed of 3.5), and a late press that still counted found no note
+	function updateKillOffset():Void
+		noteKillOffset = Math.max(Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate), Conductor.safeZoneOffset);
 
 	function set_playbackRate(value:Float):Float
 	{
@@ -1386,6 +1391,7 @@ public var cameraSpeed:Float = 1;
 		FlxG.animationTimeScale = value;
 		Conductor.offset = Reflect.hasField(PlayState.SONG, 'offset') ? (PlayState.SONG.offset / value) : 0;
 		Conductor.safeZoneOffset = (ClientPrefs.data.safeFrames / 60) * 1000 * value;
+		updateKillOffset();
 		#if VIDEOS_ALLOWED
 		// (a video played over the song is let go when it ends, and hxvlc 2 empties its bitmap then)
 		if(videoCutscene != null && videoCutscene.videoSprite != null && videoCutscene.videoSprite.bitmap != null) videoCutscene.videoSprite.bitmap.rate = value;
@@ -3278,27 +3284,14 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	}
 	#end
 
-	// Where the song really is right now. The music's own time only moves when the sound system takes another block of the song
-	// (every 20 to 100 ms on phones, about 23 ms on a computer), and stays still in between: a press judged by it was off by up to
-	// a whole block, a Bad or a Shit for a press right on time (V-Slice adds the time since it last moved, `getTimeWithDelta()`)
-	var lastMusicTime:Float = -1;
-	var lastMusicStamp:Float = 0;
+	// Where the song really is right now: the music's own time only moves from one block of sound to the next (see backend.SongClock).
+	// A press judged by it was off by up to a whole block, a Bad or a Shit for a press right on time
+	var songClock:backend.SongClock = new backend.SongClock();
 	public function musicTime():Float
 	{
-		var music = FlxG.sound.music;
-		if(music == null) return 0;
+		if(FlxG.sound.music == null) return 0;
 		if(simulation != null) return Conductor.songPosition - Conductor.offset; //(the music isn't heard then)
-
-		var raw:Float = music.time;
-		var now:Float = haxe.Timer.stamp() * 1000;
-		if(raw != lastMusicTime || !music.playing)
-		{
-			lastMusicTime = raw;
-			lastMusicStamp = now;
-			return raw;
-		}
-		// (a block is never this long: past it, the music stopped for some reason, and its own time is the right one)
-		return raw + Math.min(now - lastMusicStamp, 250) * playbackRate;
+		return songClock.read(FlxG.sound.music, playbackRate);
 	}
 
 	function resyncVocals():Void
@@ -3307,6 +3300,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		trace('resynced vocals at ' + Math.floor(Conductor.songPosition));
 
+		songClock.reset(); //(it's moved, or was stopped: what was known about it is from before)
 		FlxG.sound.music.play();
 		#if FLX_PITCH FlxG.sound.music.pitch = playbackRate; #end
 		Conductor.songPosition = FlxG.sound.music.time + Conductor.offset;
@@ -3942,6 +3936,8 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 			checkEventNote();
 		}
+		keyboardPresses.resize(0);
+		keyboardReleases.resize(0);
 
 		#if debug
 		if(!endingSong && !startingSong) {
@@ -6962,7 +6958,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		var eventKey:FlxKey = event.keyCode;
 		var key:Int = getKeyFromEvent(keysArray, eventKey);
 
-		if (!controls.controllerMode)
+		if (key > -1)
 		{
 			#if debug
 			//Prevents crash specifically on debug without needing to try catch shit
@@ -6971,6 +6967,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 			if(FlxG.keys.checkStatus(eventKey, JUST_PRESSED))
 			{
+				// (also right after the controller was used: the first key pressed then was lost. keysCheck() sees it too, with a
+				// controller's button held at the same time: it's not pressed twice)
+				if(!paused) keyboardPresses.push(key);
 				// (how long before this frame the key really went down: "Click Between Frames")
 				pressDelay = backend.ClickBetweenFrames.delayOf(eventKey);
 				keyPressed(key);
@@ -6978,6 +6977,10 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			}
 		}
 	}
+
+	// The lanes the keyboard pressed and let go since the last frame: done already, see keysCheck()
+	var keyboardPresses:Array<Int> = [];
+	var keyboardReleases:Array<Int> = [];
 
 	/** "Click Between Frames": seconds between the key going down and this frame, for the press being handled (0 otherwise). */
 	var pressDelay:Float = 0;
@@ -6991,7 +6994,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 
 		// more accurate hit time for the ratings?
 		var lastTime:Float = Conductor.songPosition;
-		if(Conductor.songPosition >= 0) Conductor.songPosition = musicTime() + Conductor.offset - pressDelay * 1000 * playbackRate;
+		if(Conductor.songPosition >= 0 && !startingSong) Conductor.songPosition = musicTime() + Conductor.offset - pressDelay * 1000 * playbackRate;
 
 		// obtain notes that the player can hit
 		var plrInputNotes:Array<Note> = notes.members.filter(function(n:Note):Bool {
@@ -7023,8 +7026,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 					// if the note has a 0ms distance (is on top of the current note), kill it
 					if (Math.abs(doubleNote.strumTime - funnyNote.strumTime) < 1.0)
 						invalidateNote(doubleNote);
-					else if (doubleNote.strumTime < funnyNote.strumTime)
+					else if (doubleNote.strumTime < funnyNote.strumTime && doubleNote.lowPriority == funnyNote.lowPriority)
 					{
+						// (not one to be hit last, a Hurt Note right before a note: it took the note's place)
 						// replace the note if its ahead of time (or at least ensure "doubleNote" is ahead)
 						funnyNote = doubleNote;
 					}
@@ -7089,7 +7093,11 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 	{
 		var eventKey:FlxKey = event.keyCode;
 		var key:Int = getKeyFromEvent(keysArray, eventKey);
-		if(!controls.controllerMode && key > -1) keyReleased(key);
+		if(key > -1)
+		{
+			if(!paused) keyboardReleases.push(key);
+			keyReleased(key);
+		}
 	}
 
 	private function keyReleased(key:Int)
@@ -7147,6 +7155,9 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			pressArray.push(controls.justPressed(key));
 			releaseArray.push(controls.justReleased(key));
 		}
+		var anyReleased:Bool = releaseArray.contains(true);
+		for (key in keyboardPresses) pressArray[key] = false;
+		for (key in keyboardReleases) releaseArray[key] = false;
 
 		// TO DO: Find a better way to handle controller inputs, this should work for now
 		if(controls.controllerMode && pressArray.contains(true))
@@ -7196,7 +7207,7 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		}
 
 		// TO DO: Find a better way to handle controller inputs, this should work for now
-		if((controls.controllerMode || strumsBlocked.contains(true)) && releaseArray.contains(true))
+		if((controls.controllerMode || strumsBlocked.contains(true)) && anyReleased)
 			for (i in 0...releaseArray.length)
 				if(releaseArray[i] || strumsBlocked[i] == true)
 					keyReleased(i);
