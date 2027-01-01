@@ -174,6 +174,9 @@ class FreeplayStateVslice extends MusicBeatState
 	// Capsules kept above and below the selected song, anything further is off screen
 	static inline final WINDOW_BEFORE:Int = 3;
 	static inline final WINDOW_AFTER:Int = 7;
+	// (a window that's taller than the game shows more of them, see draw())
+	static inline final TALL_ROW:Int = 100;
+	static function windowAfter():Int return WINDOW_AFTER + Math.ceil(2 * backend.GameScaleMode.menuPaddingY / TALL_ROW);
 
 	static inline final PREVIEW_DELAY:Float = 0.4;
 	static inline final PREVIEW_VOLUME:Float = 0.7;
@@ -708,7 +711,7 @@ class FreeplayStateVslice extends MusicBeatState
 		pendingCapsules = [];
 
 		var first:Int = Std.int(Math.max(0, curSelected - WINDOW_BEFORE));
-		var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + WINDOW_AFTER));
+		var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + windowAfter()));
 		for (index in first...last + 1)
 		{
 			var capsule = (index == curSelected && retained != null) ? prepareCapsule(retained, index) : spawnCapsule(index);
@@ -848,7 +851,7 @@ class FreeplayStateVslice extends MusicBeatState
 		{
 			var index:Int = pendingCapsules.shift();
 			var first:Int = Std.int(Math.max(0, curSelected - WINDOW_BEFORE));
-			var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + WINDOW_AFTER));
+			var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + windowAfter()));
 			if(index < first || index > last || capsules.exists(index)) continue; //(the list moved on since)
 
 			var capsule:FreeplayCapsule = spawnCapsule(index);
@@ -1045,7 +1048,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 		// Capsules that went too far give their place to the ones getting close
 		var first:Int = Std.int(Math.max(0, curSelected - WINDOW_BEFORE));
-		var last:Int = Std.int(Math.min(total - 1, curSelected + WINDOW_AFTER));
+		var last:Int = Std.int(Math.min(total - 1, curSelected + windowAfter()));
 		for (index in [for (key in capsules.keys()) key])
 		{
 			if(index >= first && index <= last) continue;
@@ -1067,7 +1070,7 @@ class FreeplayStateVslice extends MusicBeatState
 			// (the ones that come in out of sight are made on the next frames, one each: going through the list fast made a few on one
 			// frame, the menu stuttered. The ones in sight are made now)
 			var relative:Int = index + 1 - curSelected;
-			if(relative < 0 || relative > VISIBLE_AFTER)
+			if(relative < 0 || relative > VISIBLE_AFTER + windowAfter() - WINDOW_AFTER)
 			{
 				if(!pendingCapsules.contains(index)) pendingCapsules.push(index);
 				continue;
@@ -1075,7 +1078,7 @@ class FreeplayStateVslice extends MusicBeatState
 
 			// starts from where it would have been before the list moved, right outside of the screen
 			var capsule:FreeplayCapsule = spawnCapsule(index);
-			var from:FlxPoint = getCapsulePosition(FlxMath.bound(index + 1 - prevSelected, 1 - WINDOW_BEFORE - 1, 1 + WINDOW_AFTER + 1));
+			var from:FlxPoint = getCapsulePosition(FlxMath.bound(index + 1 - prevSelected, 1 - WINDOW_BEFORE - 1, 1 + windowAfter() + 1));
 			capsule.targetPos.set(from.x, from.y);
 			capsule.forcePosition();
 		}
@@ -1195,6 +1198,7 @@ class FreeplayStateVslice extends MusicBeatState
 		backingBaseScale = backingImage.scale.x;
 		backingOverlayBaseScale = blackOverlay.scale.x;
 		fitWideArtwork();
+		backend.GameScaleMode.sidesOnly = !supportsWideArtwork();
 
 		// (made even with the shaders turned off: the cards scripts make give it the image's color without asking)
 		angleMaskShader = new AngleMask();
@@ -2042,7 +2046,50 @@ class FreeplayStateVslice extends MusicBeatState
 	override function draw():Void
 	{
 		if(backingWideRight != FlxG.width + backend.GameScaleMode.menuPadding) fitWideArtwork();
+		if(searchButton == null)
+		{
+			super.draw();
+			return;
+		}
+
+		// On a window that's taller than the game: the top bar, what's under it and the songs from the window's top, the DJ and the keys
+		// by its bottom, and the card and the picture beside it from one to the other
+		var pad:Int = backend.GameScaleMode.menuPaddingY;
+		searchButton.shownLower = pad;
+		if(pad != tallPad)
+		{
+			tallPad = pad;
+			if(menuReady && filteredSongs.length > 0) fillTallList();
+		}
+		if(pad > 0)
+		{
+			for (item in ([grpDifficulties, difficultyDots, fnfHighscoreSpr, fpScoreDisplay, clearBoxSprite, txtCompletion, letterSort, diffSelLeft,
+				diffSelRight, overhangStuff, freeplayTxtBg, topLeftCornerText, ostName, charSelectHint, player] : Array<flixel.FlxBasic>))
+				tallMenu.move(item, -pad);
+			for (capsule in renderedCapsules.members)
+				if(capsule != null && capsule != backend.MenuLayout.free) tallMenu.move(capsule, -pad); //(not the one in the middle, getting its rank)
+			for (item in ([dj, bottomBG, bottomText] : Array<flixel.FlxBasic>)) tallMenu.move(item, pad);
+
+			// (the slanted edge goes on where it was going)
+			var slant:Float = (angleMaskShader != null && backingImage.frameHeight > 0) ? angleMaskShader.endPosition.value[0] / backingImage.frameHeight : 0;
+			tallMenu.stretch(backingImage, pad, true, -slant * pad);
+			tallMenu.stretch(blackOverlay, pad, true, -slant * pad);
+			backingCard.stretchTall(tallMenu, pad);
+			tallMenu.stretch(rankVignette, pad);
+		}
 		super.draw();
+		tallMenu.back();
+	}
+
+	var tallMenu:backend.TallMenu = new backend.TallMenu();
+	var tallPad:Int = 0;
+
+	// (the window got taller: the songs that are seen now)
+	function fillTallList():Void
+	{
+		var last:Int = Std.int(Math.min(filteredSongs.length - 1, curSelected + windowAfter()));
+		for (index in curSelected...last + 1)
+			if(!capsules.exists(index) && !pendingCapsules.contains(index)) pendingCapsules.push(index);
 	}
 
 	override function update(elapsed:Float)
@@ -2817,7 +2864,8 @@ class FreeplayStateVslice extends MusicBeatState
 
 		// (V-Slice's DJ hitbox: the bottom left corner. A mod's layout can move the DJ, or put the songs over that corner)
 		var djX:Float = x - backend.MenuLayout.movedX(this, 'dj');
-		var djY:Float = y - backend.MenuLayout.movedY(this, 'dj');
+		var tall:Float = backend.GameScaleMode.menuPaddingY; //(where they're shown, see draw())
+		var djY:Float = y - backend.MenuLayout.movedY(this, 'dj') - tall;
 		var listMoved:Bool = backend.MenuLayout.movedX(this, 'songList') != 0 || backend.MenuLayout.movedY(this, 'songList') != 0;
 		var onDJ:Bool = djX >= 0 && djX <= 400 && djY >= 320 && djY <= FlxG.height;
 		if(onDJ && !listMoved)
@@ -2829,7 +2877,7 @@ class FreeplayStateVslice extends MusicBeatState
 		for (capsule in renderedCapsules.members)
 		{
 			if(capsule == null || !capsule.exists || !capsule.visible || capsule.songIndex < 0) continue;
-			if(!backend.TouchControls.TouchMenus.under(capsule, x, y)) continue;
+			if(!backend.TouchControls.TouchMenus.under(capsule, x, y + tall)) continue;
 
 			if(capsule.songIndex == curSelected) confirmSong();
 			else changeSelectionByPlayer(capsule.songIndex - curSelected);

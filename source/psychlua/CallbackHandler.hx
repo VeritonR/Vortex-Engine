@@ -47,7 +47,14 @@ class CallbackHandler
 			ret = Reflect.callMethod(null,cbf,args);
 
 			if(ret != null){
-				Convert.toLua(l, ret);
+				if(!Convert.toLua(l, ret))
+				{
+					// An object of the game, which Lua can't have. Scripts ask if there is one (`getProperty('gf') ~= nil`), and got what was
+					// there before it, the last value they gave: still that, or true if it's nothing
+					Lua.pop(l, 1);
+					if(nparams < 1 || !Lua.toboolean(l, nparams)) Lua.pushboolean(l, true);
+					else Lua.pushvalue(l, nparams);
+				}
 				return 1;
 			}
 		}

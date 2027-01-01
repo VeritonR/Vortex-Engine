@@ -394,7 +394,7 @@ class FreeplaySearchSubState extends MusicBeatSubstate
 		findFilterValues();
 
 		// (wide enough for the sides of a wider screen)
-		var back:FlxSprite = new FlxSprite().makeGraphic(1, 1, 0xD8000000);
+		var back:FlxSprite = new backend.MenuSurface().makeGraphic(1, 1, 0xD8000000);
 		back.setGraphicSize(FlxG.width * 3, FlxG.height);
 		back.updateHitbox();
 		back.x = -FlxG.width;
@@ -1482,6 +1482,9 @@ class FreeplaySearchButton extends FlxSpriteGroup
 	var still:Float = 0;
 	var showedMouse:Bool = false;
 
+	/** How much lower it's shown (and clicked) than where it is: a window that's taller than the game, see backend.TallMenu. */
+	public var shownLower:Float = 0;
+
 	public function new(x:Float, y:Float)
 	{
 		super(x, y);
@@ -1518,12 +1521,23 @@ class FreeplaySearchButton extends FlxSpriteGroup
 	 * If a point of the screen (a touch, see backend.TouchControls) is on it.
 	 */
 	public function under(x:Float, y:Float):Bool
-		return visible && backend.TouchControls.TouchMenus.under(back, x, y);
+		return visible && backend.TouchControls.TouchMenus.under(back, x, y - shownLower);
+
+	override public function draw():Void
+	{
+		var oldY:Float = y;
+		y += shownLower;
+		super.draw();
+		y = oldY;
+	}
 
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+		var backY:Float = back.y;
+		back.y += shownLower;
 		hover = visible && FlxG.mouse.overlaps(back, camera);
+		back.y = backY;
 		drawBack();
 
 		// (the menus hide the mouse: it shows up when moved, and goes away when it stays still, like on the main menu)

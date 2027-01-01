@@ -67,6 +67,7 @@ class LuaUtils
 
 			for (i in 1...splitProps.length)
 			{
+				if(target == null) return null; //(nothing there, like the paths without a number)
 				var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
 				if(i >= splitProps.length-1) //Last array
 					target[j] = value;
@@ -109,6 +110,7 @@ class LuaUtils
 
 			for (i in 1...splitProps.length)
 			{
+				if(target == null) return null;
 				var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
 				target = target[j];
 			}
@@ -211,8 +213,31 @@ class LuaUtils
 		}*/
 
 		//trace(variable);
+		if(variable == null) return false;
 		if(variable.exists != null && variable.keyValueIterator != null) return true;
 		return false;
+	}
+
+	/**
+	 * A group or a list by its name: one of the song's, one a script made (`setVar`, `createInstance`) or one inside of something
+	 * (`dadGroup.members`).
+	 */
+	public static function getGroup(name:String, ?allowMaps:Bool = false):Dynamic
+	{
+		if(name == null) return null;
+		var split:Array<String> = name.split('.');
+		if(split.length > 1) return getPropertyLoop(split, false, allowMaps);
+		var found:Dynamic = Reflect.getProperty(getTargetInstance(), name);
+		return (found != null) ? found : getObjectDirectly(name, allowMaps);
+	}
+
+	/**
+	 * What a group has at that place. (Groups of sprites, like the characters', have their members behind a getter.)
+	 */
+	public static function groupMember(group:Dynamic, index:Int):Dynamic
+	{
+		var members:Dynamic = Reflect.getProperty(group, 'members');
+		return (members != null) ? members[index] : null;
 	}
 
 	public static function setGroupStuff(leArray:Dynamic, variable:String, value:Dynamic, ?allowMaps:Bool = false) {
@@ -308,32 +333,20 @@ class LuaUtils
 		return MusicBeatState.getState();
 	}
 
-	public static inline function getLowestCharacterGroup():FlxSpriteGroup
+	public static function getLowestCharacterGroup():FlxSpriteGroup
 	{
 		// (the lowest of the ones that are on the state: Girlfriend's isn't when the stage hides her. Not read from the stage's file
 		// each time anymore, which was the chart's stage even after a "Change Stage")
-		var group:FlxSpriteGroup = PlayState.instance.gfGroup;
-		var pos:Int = PlayState.instance.members.indexOf(group);
-		if(pos < 0)
+		var lowest:FlxSpriteGroup = PlayState.instance.gfGroup;
+		var pos:Int = -1;
+		for (group in [PlayState.instance.gfGroup, PlayState.instance.boyfriendGroup, PlayState.instance.dadGroup])
 		{
-			group = PlayState.instance.boyfriendGroup;
-			pos = PlayState.instance.members.indexOf(group);
+			var groupPos:Int = PlayState.instance.members.indexOf(group);
+			if(groupPos < 0 || (pos >= 0 && groupPos >= pos)) continue;
+			lowest = group;
+			pos = groupPos;
 		}
-
-		var newPos:Int = PlayState.instance.members.indexOf(PlayState.instance.boyfriendGroup);
-		if(newPos < pos)
-		{
-			group = PlayState.instance.boyfriendGroup;
-			pos = newPos;
-		}
-		
-		newPos = PlayState.instance.members.indexOf(PlayState.instance.dadGroup);
-		if(newPos < pos)
-		{
-			group = PlayState.instance.dadGroup;
-			pos = newPos;
-		}
-		return group;
+		return lowest;
 	}
 	
 	public static function addAnimByIndices(obj:String, name:String, prefix:String, indices:Any = null, framerate:Float = 24, loop:Bool = false)
@@ -402,20 +415,36 @@ class LuaUtils
 		variables.remove(tag);
 	}
 
-	public static function cancelTween(tag:String) {
-		if(!tag.startsWith('tween_')) tag = 'tween_' + LuaUtils.formatVariable(tag);
+	// What a tween or a timer is kept under: the tag with "tween_" or "timer_" before. Scripts also give what doTweenX() and the others
+	// returned, which has it already; the script's own tag can start with it too, and that one goes first
+	static function prefixedTag(tag:String, prefix:String, exact:Bool):String
+	{
+		var key:String = formatVariable(prefix + tag);
+		if(!exact && tag.startsWith(prefix) && !MusicBeatState.getVariables().exists(key)) return tag;
+		return key;
+	}
+
+	/**
+	 * `exact`: only the one a script gave that tag to (to start another in its place).
+	 */
+	public static function cancelTween(tag:String, exact:Bool = false) {
+		if(tag == null) return;
+		var givenTag:String = tag;
+		tag = prefixedTag(tag, 'tween_', exact);
 		var variables = MusicBeatState.getVariables();
 		var twn:FlxTween = variables.get(tag);
 		if(twn != null)
 		{
+			if(variables.get(givenTag) == twn) variables.remove(givenTag); //(startTween()'s)
 			twn.cancel();
 			twn.destroy();
 			variables.remove(tag);
 		}
 	}
 
-	public static function cancelTimer(tag:String) {
-		if(!tag.startsWith('timer_')) tag = 'timer_' + LuaUtils.formatVariable(tag);
+	public static function cancelTimer(tag:String, exact:Bool = false) {
+		if(tag == null) return;
+		tag = prefixedTag(tag, 'timer_', exact);
 		var variables = MusicBeatState.getVariables();
 		var tmr:FlxTimer = variables.get(tag);
 		if(tmr != null)
@@ -430,7 +459,7 @@ class LuaUtils
 		return tag.trim().replace(' ', '_').replace('.', '');
 
 	public static function tweenPrepare(tag:String, vars:String) {
-		if(tag != null) cancelTween(tag);
+		if(tag != null) cancelTween(tag, true);
 		var variables:Array<String> = vars.split('.');
 		var sexyProp:Dynamic = LuaUtils.getObjectDirectly(variables[0]);
 		if(variables.length > 1) sexyProp = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(variables), variables[variables.length-1]);

@@ -538,45 +538,42 @@ class FunkinLua {
 				if(values != null)
 				{
 					var myOptions:LuaTweenOptions = LuaUtils.getLuaTween(options);
-					if(tag != null)
+					var owner:Dynamic = LuaUtils.getObjectDirectly(vars.split('.')[0]);
+					var variables = MusicBeatState.getVariables();
+					// (kept like the other tweens, where cancelTween() and the next one with that tag find it. It was under the tag itself, so a
+					// tween called like a sprite took the sprite's place. There too while nothing else has it: scripts could reach it by it)
+					var key:String = (tag != null) ? LuaUtils.formatVariable('tween_$tag') : null;
+					var givenTag:String = (tag != null && comparesTweenPrefix && !tag.startsWith('tween_')) ? key : tag;
+					var made:FlxTween = null;
+					function forget()
 					{
-						var variables = MusicBeatState.getVariables();
-						var originalTag:String = 'tween_' + LuaUtils.formatVariable(tag);
-						variables.set(tag, FlxTween.tween(penisExam, values, duration, myOptions != null ? {
-							type: myOptions.type,
-							ease: myOptions.ease,
-							startDelay: myOptions.startDelay,
-							loopDelay: myOptions.loopDelay,
-	
-							onUpdate: function(twn:FlxTween) {
-								if(myOptions.onUpdate != null) game.callOnLuas(myOptions.onUpdate, [originalTag, vars]);
-							},
-							onStart: function(twn:FlxTween) {
-								if(myOptions.onStart != null) game.callOnLuas(myOptions.onStart, [originalTag, vars]);
-							},
-							onComplete: function(twn:FlxTween) {
-								if(twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) variables.remove(tag);
-								if(myOptions.onComplete != null) game.callOnLuas(myOptions.onComplete, [originalTag, vars]);
-							}
-						} : null));
-						return tag;
+						if(tag == null) return;
+						if(variables.get(key) == made) variables.remove(key);
+						if(variables.get(tag) == made) variables.remove(tag);
 					}
-					else FlxTween.tween(penisExam, values, duration, myOptions != null ? {
-						type: myOptions.type,
-						ease: myOptions.ease,
-						startDelay: myOptions.startDelay,
-						loopDelay: myOptions.loopDelay,
+					made = LuaTween.tween(owner, penisExam, values, duration, {
+						type: myOptions != null ? myOptions.type : FlxTweenType.ONESHOT,
+						ease: myOptions != null ? myOptions.ease : null,
+						startDelay: myOptions != null ? myOptions.startDelay : 0,
+						loopDelay: myOptions != null ? myOptions.loopDelay : 0,
 
 						onUpdate: function(twn:FlxTween) {
-							if(myOptions.onUpdate != null) game.callOnLuas(myOptions.onUpdate, [null, vars]);
+							if(myOptions != null && myOptions.onUpdate != null) game.callOnLuas(myOptions.onUpdate, [givenTag, vars]);
 						},
 						onStart: function(twn:FlxTween) {
-							if(myOptions.onStart != null) game.callOnLuas(myOptions.onStart, [null, vars]);
+							if(myOptions != null && myOptions.onStart != null) game.callOnLuas(myOptions.onStart, [givenTag, vars]);
 						},
 						onComplete: function(twn:FlxTween) {
-							if(myOptions.onComplete != null) game.callOnLuas(myOptions.onComplete, [null, vars]);
+							if(twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) forget();
+							if(myOptions != null && myOptions.onComplete != null) game.callOnLuas(myOptions.onComplete, [givenTag, vars]);
 						}
-					} : null);
+					});
+					if(tag != null)
+					{
+						variables.set(key, made);
+						if(variables.get(tag) == null) variables.set(tag, made);
+						return tag;
+					}
 				}
 				else luaTrace('startTween: No values on 2nd argument!', false, false, FlxColor.RED);
 			}
@@ -618,7 +615,7 @@ class FunkinLua {
 					var originalTag:String = tag;
 					tag = LuaUtils.formatVariable('tween_$tag');
 					var variables = MusicBeatState.getVariables();
-					variables.set(tag, FlxTween.color(penisExam, duration, curColor, CoolUtil.colorFromString(targetColor), {ease: LuaUtils.getTweenEaseByString(ease),
+					variables.set(tag, LuaTween.color(penisExam, duration, curColor, CoolUtil.colorFromString(targetColor), {ease: LuaUtils.getTweenEaseByString(ease),
 						onComplete: function(twn:FlxTween)
 						{
 							variables.remove(tag);
@@ -627,7 +624,7 @@ class FunkinLua {
 					}));
 					return tag;
 				}
-				else FlxTween.color(penisExam, duration, curColor, CoolUtil.colorFromString(targetColor), {ease: LuaUtils.getTweenEaseByString(ease)});
+				else LuaTween.color(penisExam, duration, curColor, CoolUtil.colorFromString(targetColor), {ease: LuaUtils.getTweenEaseByString(ease)});
 			}
 			else luaTrace('doTweenColor: Couldnt find object: ' + vars, false, false, FlxColor.RED);
 			return null;
@@ -686,7 +683,7 @@ class FunkinLua {
 		Lua_helper.add_callback(lua, "cancelTween", function(tag:String) LuaUtils.cancelTween(tag));
 
 		Lua_helper.add_callback(lua, "runTimer", function(tag:String, time:Float = 1, loops:Int = 1) {
-			LuaUtils.cancelTimer(tag);
+			LuaUtils.cancelTimer(tag, true);
 			var variables = MusicBeatState.getVariables();
 			
 			var originalTag:String = tag;
@@ -1579,6 +1576,7 @@ class FunkinLua {
 		});
 		Lua_helper.add_callback(lua, "getSoundPitch", function(tag:String) {
 			#if FLX_PITCH
+			if(tag == null || tag.length < 1) return FlxG.sound.music != null ? FlxG.sound.music.pitch : 1;
 			tag = LuaUtils.formatVariable('sound_$tag');
 			var snd:FlxSound = MusicBeatState.getVariables().get(tag);
 			return snd != null ? snd.pitch : 1;
@@ -1589,16 +1587,6 @@ class FunkinLua {
 		});
 		Lua_helper.add_callback(lua, "setSoundPitch", function(tag:String, value:Float, ?doPause:Bool = false) {
 			#if FLX_PITCH
-			tag = LuaUtils.formatVariable('sound_$tag');
-			var snd:FlxSound = MusicBeatState.getVariables().get(tag);
-			if(snd != null)
-			{
-				var wasResumed:Bool = snd.playing;
-				if (doPause) snd.pause();
-				snd.pitch = value;
-				if (doPause && wasResumed) snd.play();
-			}
-			
 			if(tag == null || tag.length < 1)
 			{
 				if(FlxG.sound.music != null)
@@ -1612,6 +1600,7 @@ class FunkinLua {
 			}
 			else
 			{
+				tag = LuaUtils.formatVariable('sound_$tag');
 				var snd:FlxSound = MusicBeatState.getVariables().get(tag);
 				if(snd != null)
 				{
@@ -1681,11 +1670,15 @@ class FunkinLua {
 		try{
 			var isString:Bool = !FileSystem.exists(scriptName);
 			var result:Dynamic = null;
-			madeForOldPsych = LegacyCompat.isOldLuaScript(isString ? scriptName : File.getContent(scriptName));
+			var code:String = isString ? scriptName : File.getContent(scriptName);
+			madeForOldPsych = LegacyCompat.isOldLuaScript(code);
+			comparesTweenPrefix = ~/[=~]=\s*['"]tween_/.match(code);
+			running++;
 			if(!isString)
 				result = LuaL.dofile(lua, scriptName);
 			else
 				result = LuaL.dostring(lua, scriptName);
+			running--;
 
 			var resultStr:String = Lua.tostring(lua, result);
 			if(resultStr != null && result != 0) {
@@ -1699,7 +1692,13 @@ class FunkinLua {
 				return;
 			}
 			if(isString) scriptName = 'unknown';
+			if(closed) //(by its own code, out of its functions)
+			{
+				stop();
+				return;
+			}
 		} catch(e:Dynamic) {
+			running = 0;
 			trace(e);
 			return;
 		}
@@ -1717,8 +1716,28 @@ class FunkinLua {
 		if(failingFunctions != null && failingFunctions.get(func) == FAIL_LIMIT) return LuaUtils.Function_Continue;
 		#end
 
+		// (a script calls others, or itself, from inside of its functions: it's the one running again after that)
+		var scriptBefore:FunkinLua = lastCalledScript;
+		var functionBefore:String = (scriptBefore != null) ? scriptBefore.lastCalledFunction : '';
+		var result:Dynamic = callFunction(func, args);
+		if(scriptBefore != null && scriptBefore.running > 0)
+		{
+			lastCalledScript = scriptBefore;
+			scriptBefore.lastCalledFunction = functionBefore;
+		}
+		if(closed && running < 1) stop();
+		return result;
+	}
+
+	// How many of its functions are running now, one inside of the other. A script can't be closed while it is (see stop())
+	var running:Int = 0;
+	// (if it asks for a tag starting with "tween_", which is what 1.0 gives to the functions of startTween())
+	var comparesTweenPrefix:Bool = false;
+
+	function callFunction(func:String, args:Array<Dynamic>):Dynamic {
 		lastCalledFunction = func;
 		lastCalledScript = this;
+		final runningBefore:Int = running;
 		try {
 			if(lua == null) return LuaUtils.Function_Continue;
 
@@ -1735,7 +1754,9 @@ class FunkinLua {
 
 			for (arg in args) Convert.toLua(lua, arg);
 			var began:Float = backend.FrameProfile.enabled ? haxe.Timer.stamp() : 0;
+			running++;
 			var status:Int = Lua.pcall(lua, args.length, 1, 0);
+			running--;
 			if (backend.FrameProfile.enabled) backend.FrameProfile.since('      ' + scriptName + ': ' + func, began); //(which script costs)
 
 			// Checks if it's not successful, then show a error.
@@ -1758,10 +1779,10 @@ class FunkinLua {
 			if (result == null) result = LuaUtils.Function_Continue;
 
 			Lua.pop(lua, 1);
-			if(closed) stop();
 			return result;
 		}
 		catch (e:Dynamic) {
+			running = runningBefore;
 			trace(e);
 		}
 		return LuaUtils.Function_Continue;
@@ -1800,7 +1821,9 @@ class FunkinLua {
 	public function stop() {
 		closed = true;
 
-		if(lua == null) {
+		// (a script that removes itself, or is removed by another one it called: closing Lua with its function still running closed the game.
+		// It's done when the function ends)
+		if(lua == null || running > 0) {
 			return;
 		}
 		Lua.close(lua);
@@ -1817,6 +1840,7 @@ class FunkinLua {
 	function oldTweenFunction(tag:String, vars:String, tweenValue:Any, duration:Float, ease:String, funcName:String)
 	{
 		var target:Dynamic = LuaUtils.tweenPrepare(tag, vars);
+		var owner:Dynamic = LuaUtils.getObjectDirectly(vars.split('.')[0]);
 		var variables = MusicBeatState.getVariables();
 		if(target != null)
 		{
@@ -1824,7 +1848,7 @@ class FunkinLua {
 			{
 				var originalTag:String = tag;
 				tag = LuaUtils.formatVariable('tween_$tag');
-				variables.set(tag, FlxTween.tween(target, tweenValue, duration, {ease: LuaUtils.getTweenEaseByString(ease),
+				variables.set(tag, LuaTween.tween(owner, target, tweenValue, duration, {ease: LuaUtils.getTweenEaseByString(ease),
 					onComplete: function(twn:FlxTween)
 					{
 						variables.remove(tag);
@@ -1832,7 +1856,7 @@ class FunkinLua {
 					}
 				}));
 			}
-			else FlxTween.tween(target, tweenValue, duration, {ease: LuaUtils.getTweenEaseByString(ease)});
+			else LuaTween.tween(owner, target, tweenValue, duration, {ease: LuaUtils.getTweenEaseByString(ease)});
 			return tag;
 		}
 		else luaTrace('$funcName: Couldnt find object: $vars', false, false, FlxColor.RED);
@@ -1842,6 +1866,11 @@ class FunkinLua {
 	function noteTweenFunction(tag:String, note:Int, data:Dynamic, duration:Float, ease:String)
 	{
 		if(PlayState.instance == null) return null;
+		if(PlayState.instance.strumLineNotes == null || PlayState.instance.strumLineNotes.length < 1)
+		{
+			luaTrace('noteTween: there are no strums yet, use it from onCreatePost() on', false, false, FlxColor.RED);
+			return null;
+		}
 
 		var strumNote:StrumNote = PlayState.instance.strumLineNotes.members[note % PlayState.instance.strumLineNotes.length];
 		if(strumNote == null) return null;
@@ -1849,11 +1878,11 @@ class FunkinLua {
 		if(tag != null)
 		{
 			var originalTag:String = tag;
+			LuaUtils.cancelTween(tag, true);
 			tag = LuaUtils.formatVariable('tween_$tag');
-			LuaUtils.cancelTween(tag);
 
 			var variables = MusicBeatState.getVariables();
-			variables.set(tag, FlxTween.tween(strumNote, data, duration, {ease: LuaUtils.getTweenEaseByString(ease),
+			variables.set(tag, LuaTween.tween(strumNote, strumNote, data, duration, {ease: LuaUtils.getTweenEaseByString(ease),
 				onComplete: function(twn:FlxTween)
 				{
 					variables.remove(tag);
@@ -1862,7 +1891,7 @@ class FunkinLua {
 			}));
 			return tag;
 		}
-		else FlxTween.tween(strumNote, data, duration, {ease: LuaUtils.getTweenEaseByString(ease)});
+		else LuaTween.tween(strumNote, strumNote, data, duration, {ease: LuaUtils.getTweenEaseByString(ease)});
 		return null;
 	}
 

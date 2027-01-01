@@ -197,7 +197,7 @@ class VortexFunctions
 			var from:Float = (current != null && !Math.isNaN(current)) ? current : 0;
 			var variables = MusicBeatState.getVariables();
 			var originalTag:String = tag;
-			if(tag != null) LuaUtils.cancelTween(tag);
+			if(tag != null) LuaUtils.cancelTween(tag, true);
 			var tween:FlxTween = FlxTween.num(from, value, duration, {ease: LuaUtils.getTweenEaseByString(ease),
 				onComplete: function(twn:FlxTween) {
 					if(originalTag != null)
@@ -391,7 +391,7 @@ class VortexFunctions
 			var from:Array<Float> = backend.Camera3D.get(cam);
 			var variables = MusicBeatState.getVariables();
 			var key:String = (tag != null) ? 'tween_' + LuaUtils.formatVariable(tag) : null;
-			if(tag != null) LuaUtils.cancelTween(tag);
+			if(tag != null) LuaUtils.cancelTween(tag, true);
 			var tween:FlxTween = FlxTween.num(0, 1, duration, {ease: LuaUtils.getTweenEaseByString(ease),
 				onComplete: function(twn:FlxTween) {
 					if(key == null) return;
@@ -605,7 +605,7 @@ class VortexFunctions
 	{
 		var variables = MusicBeatState.getVariables();
 		var originalTag:String = tag;
-		if(tag != null) LuaUtils.cancelTween(tag);
+		if(tag != null) LuaUtils.cancelTween(tag, true);
 		if(duration <= 0)
 		{
 			step(1);

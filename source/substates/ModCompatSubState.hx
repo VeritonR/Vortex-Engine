@@ -36,7 +36,7 @@ class ModCompatSubState extends MusicBeatSubstate
 
 	override function create()
 	{
-		var bg:FlxSprite = new FlxSprite().makeGraphic(1, 1, 0xD0000000);
+		var bg:FlxSprite = new backend.MenuSurface().makeGraphic(1, 1, 0xD0000000);
 		bg.scale.set(FlxG.width, FlxG.height);
 		bg.updateHitbox();
 		add(bg);

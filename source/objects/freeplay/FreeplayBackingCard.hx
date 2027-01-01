@@ -271,6 +271,15 @@ class FreeplayBackingCard extends FlxSpriteGroup
 	}
 
 	/**
+	 * Covers a window that's taller than the game, for as long as it's drawn. The texts and the bar stay where they are.
+	 */
+	public function stretchTall(menu:backend.TallMenu, pad:Float):Void
+	{
+		menu.stretch(pinkBack, pad, hasOwnImage);
+		menu.stretch(cardGlow, pad);
+	}
+
+	/**
 	 * Puts the card where it ends up, used when coming back from Character Select.
 	 */
 	public function skipIntroTween():Void

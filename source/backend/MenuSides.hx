@@ -26,6 +26,9 @@ class MenuSides extends FlxBasic
 	/** If the bars were all covered this frame (with a background, a backdrop...): nothing else has to fill them. */
 	public static var covered(default, null):Bool = false;
 
+	/** A screen that's black at the top and the bottom: what's above and under it on a taller window is black too. */
+	public static var black:Bool = false;
+
 	/**
 	 * Starts it (once the game is running).
 	 */
@@ -72,6 +75,12 @@ class MenuSides extends FlxBasic
 		}
 
 		var horizontal:Bool = area.x < 0;
+		if(black && !horizontal)
+		{
+			covered = true;
+			hideBars();
+			return;
+		}
 		pickSprites(horizontal);
 		if(pickedSprites.length == 0)
 		{
@@ -134,6 +143,7 @@ class MenuSides extends FlxBasic
 					var sprite:FlxSprite = Std.downcast(member, FlxSprite);
 					if(sprite == null || Std.isOfType(sprite, FlxSpriteGroup)) continue;
 					if(!sprite.exists || !sprite.visible || sprite.alpha <= 0) continue;
+					if(Std.isOfType(sprite, MenuPicture)) cast(sprite, MenuPicture).follow();
 					var cameras:Array<FlxCamera> = sprite.getCameras();
 					if(cameras == null || cameras.length != 1 || !isGameSized(cameras[0])) continue;
 					if(!Std.isOfType(sprite, flixel.addons.display.FlxBackdrop))

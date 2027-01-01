@@ -57,6 +57,16 @@ read the videos.
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.
 
+## linc_luajit-1906c4a
+
+`llua/Convert.hx`, what turns values into Lua's and back (the library is installed from git, at commit `1906c4a`).
+
+* A value Lua can't have (an object of the game) pushed nothing, so what came after used whatever was there before it: the values of a
+  call got mixed up, a list with one inside stopped the script, and some of them closed the game. It pushes `nil`, and still returns false.
+* A Lua function given to the game was taken from the top of the stack, which is another value when it isn't the last one. It's copied
+  there first.
+* A structure with itself inside never ended: it stops after 16 levels.
+
 ## flxanimate-768740a
 
 `flxanimate/animate/FlxLayer.hx`, a layer of a texture atlas' symbol (the library is installed from git, at commit `768740a`).

@@ -11,6 +11,8 @@ import flixel.FlxCamera;
 class MenuPicture extends FlxSprite
 {
 	var placedFor:Float = -1;
+	var placedTall:Float = -1;
+	var grown:Float = 1;
 
 	public function new(image:String = 'menuDesat')
 	{
@@ -26,12 +28,23 @@ class MenuPicture extends FlxSprite
 		super.draw();
 	}
 
-	// (only when the window changes: a script can move it)
-	function follow():Void
+	// (only when the window changes: a script can move it. Also asked by backend.MenuSides, which moves it to draw it)
+	public function follow():Void
 	{
-		var shown:Float = GameScaleMode.shownArea().width;
-		if(shown == placedFor) return;
+		var area = GameScaleMode.shownArea();
+		var shown:Float = area.width;
+		if(shown == placedFor && area.height == placedTall) return;
 		placedFor = shown;
+		placedTall = area.height;
+
+		// (a window that's taller than the picture: bigger, to cover it)
+		var wanted:Float = (frameHeight > 0 && area.height > FlxG.height) ? Math.max(1, area.height / frameHeight) : 1;
+		if(wanted != grown)
+		{
+			scale.set(scale.x * wanted / grown, scale.y * wanted / grown);
+			grown = wanted;
+			updateHitbox();
+		}
 		screenCenter();
 		x = placeX(this, FlxG.width / 2, shown);
 	}

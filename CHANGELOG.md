@@ -8,6 +8,7 @@
 - The keys of songs with 1 to 9 arrows are set in **Controls**, together with the usual ones: the first line picks how many arrows, and each note shows its arrow. The Extra Keys menu is gone. Each note takes two keys now, and gets the warning when another action uses the same key.
 - The volume can be any number from 0 to 100: a tap on **+** or **-** changes 5%, and holding the key moves it until you let go. The new bar has 20 blocks and shows the number.
 - **Cross-Engine Scripts** joins V-Slice Scripts on Psych Songs and Psych Scripts on V-Slice Songs: Off, one way, the other, or Both.
+- **Widescreen** fills taller windows too (4:3 and such): the menus go from the top to the bottom of the window instead of having blurred bars above and under them, and Freeplay shows more songs.
 
 ### Performance
 
@@ -22,6 +23,15 @@
 
 - Resetting the keys to the default ones works on a first run too: keys changed before the first save became the default ones.
 
+- Lua scripts:
+  - A tween on something without that property (`doTweenAlpha` on a group, a typo) or one whose sprite is removed before it ends no longer closes the game: it's said in red and the script goes on. So does a script that removes or closes itself.
+  - `startTween` can be stopped with `cancelTween`, a second one with its tag takes its place, and one with the same name as a sprite no longer takes the sprite away. Its functions get the tag as it was given (`onComplete = 'onTweenCompleted'` did nothing on some mods).
+  - Tags that start with `tween_` or `timer_` can be cancelled.
+  - `getPropertyFromGroup` and the others reach the characters' groups, groups inside of something (`playerStrums.members`) and lists and groups a script made. `callMethod` works with no arguments, and `setVar` with texts that have `::`.
+  - `setSoundPitch('', 1.5)` changes the music, and `anyGamepadPressed` answers.
+  - Objects HScript gives to Lua with `setOnLuas` or `callOnLuas` arrive as `nil` instead of mixing up the other values or closing the game.
+  - A texture atlas that isn't there is said in red instead of stopping the script.
+  - Playing as the opponent, a tween of the health goes to the right side of the bar.
 - V-Slice reskin mods work: a mod with no songs that only has new versions of the base game's characters, icons, Freeplay DJ, title and Story Mode characters, sounds or cutscene videos is used on every song and menu, as on V-Slice. It did nothing before. What a song's own mod has still goes first, and `Menus From: None` keeps the engine's menus.
 - V-Slice modules that change the characters by themselves in the middle of a song (`character.currentStage = stage`) no longer stop halfway, with the old character gone and the new one never shown.
 - V-Slice songs that change a character and bring the first one back later: that one sings again. A character with a script of their own stood still for the rest of the song.

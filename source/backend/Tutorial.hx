@@ -302,6 +302,13 @@ class Tutorial extends Sprite
 			placeButton();
 		}
 
+		// (a window that's taller than the game: by its top or its bottom, like what's beside it)
+		if(tallPad != GameScaleMode.menuPaddingY)
+		{
+			tallPad = GameScaleMode.menuPaddingY;
+			placeButton();
+		}
+
 		var show:Bool = areaFile != null && ClientPrefs.data.tutorialButton && !OnlineChat.typing;
 		#if FLX_SOUND_TRAY
 		// (the volume comes down over it on the screens that have it in the middle)
@@ -387,7 +394,15 @@ class Tutorial extends Sprite
 		button.graphics.endFill();
 	}
 
+	var tallPad:Int = 0;
+
 	function placeButton():Void
+	{
+		placeInGame();
+		button.y += (button.y > FlxG.height / 2) ? tallPad : -tallPad;
+	}
+
+	function placeInGame():Void
 	{
 		buttonText.text = '? ' + Language.getPhrase('tutorial_button', 'Tutorial');
 		var width:Float = buttonText.textWidth + 28;

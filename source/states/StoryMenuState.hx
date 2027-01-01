@@ -235,6 +235,7 @@ class StoryMenuState extends MusicBeatState
 
 	override function create()
 	{
+		backend.MenuSides.black = true;
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
 

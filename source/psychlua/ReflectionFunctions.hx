@@ -88,23 +88,16 @@ class ReflectionFunctions
 			return value;
 		});
 		Lua_helper.add_callback(lua, "getPropertyFromGroup", function(group:String, index:Int, variable:Dynamic, ?allowMaps:Bool = false) {
-			var split:Array<String> = group.split('.');
-			var realObject:Dynamic = null;
-			if(split.length > 1)
-				realObject = LuaUtils.getPropertyLoop(split, false, allowMaps);
-			else
-				realObject = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
-
-			var groupOrArray:Dynamic = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
-			if(groupOrArray != null)
+			var realObject:Dynamic = LuaUtils.getGroup(group, allowMaps);
+			if(realObject != null)
 			{
-				switch(Type.typeof(groupOrArray))
+				switch(Type.typeof(realObject))
 				{
 					case TClass(Array): //Is Array
 						var leArray:Dynamic = realObject[index];
 						if(leArray != null) {
 							var result:Dynamic = null;
-							if(Type.typeof(variable) == ValueType.TInt)
+							if(Std.isOfType(variable, Int))
 								result = leArray[variable];
 							else
 								result = LuaUtils.getGroupStuff(leArray, variable, allowMaps);
@@ -113,7 +106,7 @@ class ReflectionFunctions
 						FunkinLua.luaTrace('getPropertyFromGroup: Object #$index from group: $group doesn\'t exist!', false, false, FlxColor.RED);
 
 					default: //Is Group
-						var result:Dynamic = LuaUtils.getGroupStuff(realObject.members[index], variable, allowMaps);
+						var result:Dynamic = LuaUtils.getGroupStuff(LuaUtils.groupMember(realObject, index), variable, allowMaps);
 						return result;
 				}
 			}
@@ -121,12 +114,7 @@ class ReflectionFunctions
 			return null;
 		});
 		Lua_helper.add_callback(lua, "setPropertyFromGroup", function(group:String, index:Int, variable:Dynamic, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false) {
-			var split:Array<String> = group.split('.');
-			var realObject:Dynamic = null;
-			if(split.length > 1)
-				realObject = LuaUtils.getPropertyLoop(split, false, allowMaps);
-			else
-				realObject = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
+			var realObject:Dynamic = LuaUtils.getGroup(group, allowMaps);
 
 			if(realObject != null)
 			{
@@ -136,7 +124,7 @@ class ReflectionFunctions
 						var leArray:Dynamic = realObject[index];
 						if(leArray != null)
 						{
-							if(Type.typeof(variable) == ValueType.TInt)
+							if(Std.isOfType(variable, Int))
 							{
 								leArray[variable] = allowInstances ? parseInstances(value) : value;
 								return value;
@@ -145,7 +133,7 @@ class ReflectionFunctions
 						}
 
 					default: //Is Group
-						LuaUtils.setGroupStuff(realObject.members[index], variable, allowInstances ? parseInstances(value) : value, allowMaps);
+						LuaUtils.setGroupStuff(LuaUtils.groupMember(realObject, index), variable, allowInstances ? parseInstances(value) : value, allowMaps);
 				}
 			}
 			else FunkinLua.luaTrace('setPropertyFromGroup: Group/Array $group doesn\'t exist!', false, false, FlxColor.RED);
@@ -159,7 +147,7 @@ class ReflectionFunctions
 				return;
 			}
 
-			var groupOrArray:Dynamic = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
+			var groupOrArray:Dynamic = LuaUtils.getGroup(group);
 			if(groupOrArray == null)
 			{
 				FunkinLua.luaTrace('addToGroup: Group/Array $group is not valid!', false, false, FlxColor.RED);
@@ -196,7 +184,7 @@ class ReflectionFunctions
 				}
 			}
 
-			var groupOrArray:Dynamic = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
+			var groupOrArray:Dynamic = LuaUtils.getGroup(group);
 			if(groupOrArray == null)
 			{
 				FunkinLua.luaTrace('removeFromGroup: Group/Array $group is not valid!', false, false, FlxColor.RED);
@@ -214,7 +202,12 @@ class ReflectionFunctions
 					else groupOrArray.remove(groupOrArray[index]);
 
 				default: //Is Group
-					if(obj == null) obj = groupOrArray.members[index];
+					if(obj == null) obj = LuaUtils.groupMember(groupOrArray, index);
+					if(obj == null)
+					{
+						FunkinLua.luaTrace('removeFromGroup: There is no object #$index in $group!', false, false, FlxColor.RED);
+						return;
+					}
 					groupOrArray.remove(obj, true);
 					if(destroy) obj.destroy();
 			}
@@ -231,12 +224,12 @@ class ReflectionFunctions
 			}
 			
 			if(funcToRun.length > 0) {
-				return callMethodFromObject(parent, funcToRun, parseInstances(args));
+				return callMethodFromObject(parent, funcToRun, methodArgs(args));
 			}
-			return Reflect.callMethod(null, parent, parseInstances(args));
+			return Reflect.callMethod(null, parent, methodArgs(args));
 		});
 		Lua_helper.add_callback(lua, "callMethodFromClass", function(className:String, funcToRun:String, ?args:Array<Dynamic>) {
-			return callMethodFromObject(LegacyCompat.resolveClass(className), funcToRun, parseInstances(args));
+			return callMethodFromObject(LegacyCompat.resolveClass(className), funcToRun, methodArgs(args));
 		});
 
 		Lua_helper.add_callback(lua, "createInstance", function(variableToSave:String, className:String, ?args:Array<Dynamic>) {
@@ -288,6 +281,10 @@ class ReflectionFunctions
 		});
 	}
 
+	// (no arguments, or an empty table, is none)
+	static function methodArgs(args:Dynamic):Array<Dynamic>
+		return Std.isOfType(args, Array) ? parseInstanceArray(args) : [];
+
 	static function parseInstanceArray(arg:Array<Dynamic>) {
 		var newArray:Array<Dynamic> = [];
 		for (val in arg)
@@ -305,8 +302,9 @@ class ReflectionFunctions
 	}
 	public static function parseSingleInstance(arg:Dynamic)
 	{
-		var argStr:String = cast arg;
-		if(argStr != null && argStr.length > instanceStr.length)
+		// (only what instanceArg() gives: any text with "::" in it was taken as one and became nothing)
+		var argStr:String = Std.isOfType(arg, String) ? arg : null;
+		if(argStr != null && argStr.startsWith(instanceStr))
 		{
 			var index:Int = argStr.indexOf('::');
 			if(index > -1)

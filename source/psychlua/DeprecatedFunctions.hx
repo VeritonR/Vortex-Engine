@@ -195,11 +195,10 @@ class DeprecatedFunctions
 		});
 
 		Lua_helper.add_callback(lua, "updateHitboxFromGroup", function(group:String, index:Int) {
-			if(Std.isOfType(Reflect.getProperty(LuaUtils.getTargetInstance(), group), FlxTypedGroup)) {
-				Reflect.getProperty(LuaUtils.getTargetInstance(), group).members[index].updateHitbox();
-				return;
-			}
-			Reflect.getProperty(LuaUtils.getTargetInstance(), group)[index].updateHitbox();
+			var found:Dynamic = LuaUtils.getGroup(group);
+			if(found == null) return;
+			var object:FlxSprite = Std.isOfType(found, Array) ? found[index] : LuaUtils.groupMember(found, index);
+			if(object != null) object.updateHitbox();
 			FunkinLua.luaTrace('updateHitboxFromGroup is deprecated! Use updateHitbox instead.', false, true);
 		});
 	}

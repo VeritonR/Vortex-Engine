@@ -53,8 +53,8 @@ smoother edges and no shimmering. Heavier on the graphics card.',
 		#end
 
 		var option:Option = new Option('Widescreen',
-			"On screens wider than 16:9 (ultrawide), the stage of a song fills the
-whole screen instead of black bars. So does its HUD: the opponent's notes go to its left
+			"Songs and menus fill the whole screen when it's wider (ultrawide) or taller (4:3)
+than 16:9, instead of having bars. On wide ones the opponent's notes go to the left
 edge, like on V-Slice. Some stages weren't made to be seen past 16:9 and may look cut.",
 			'wideScreen',
 			BOOL);

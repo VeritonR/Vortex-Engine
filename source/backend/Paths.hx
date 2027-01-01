@@ -1475,6 +1475,8 @@ class Paths
 		//trace(folderOrImg);
 		//trace(spriteJson);
 		//trace(animationJson);
+		// (said before the sprite is touched: one left half loaded stopped the game when it was drawn)
+		if(spriteJson == null || animationJson == null) throw 'there is no ' + (spriteJson == null ? 'spritemap' : 'Animation.json') + ' there';
 		spr.loadAtlasEx(folderOrImg, spriteJson, animationJson);
 
 		if(extraPagesFolder != null)

@@ -64,6 +64,7 @@ class FreeplayState extends MusicBeatState
 
 	var player:MusicPlayer;
 	public var searchButton:FreeplaySearchButton;
+	var tallMenu:backend.TallMenu = new backend.TallMenu();
 
 	/** If the V-Slice Freeplay is the one the player picked (then it opens instead of this one, see `create()`). */
 	public static function vsliceInstead():Bool
@@ -187,6 +188,21 @@ class FreeplayState extends MusicBeatState
 		updateTexts();
 		super.create();
 		backend.GameScaleMode.centerMenu(FlxG.camera);
+	}
+
+	// (a window that's taller than the game: the score by its top, the keys by its bottom)
+	override function draw():Void
+	{
+		var pad:Int = backend.GameScaleMode.menuPaddingY;
+		if(searchButton != null) searchButton.shownLower = -pad;
+		if(pad > 0)
+		{
+			for (item in ([scoreBG, scoreText, diffText, charLabel, charText, player] : Array<flixel.FlxBasic>)) tallMenu.move(item, -pad);
+			tallMenu.move(bottomBG, pad);
+			tallMenu.move(bottomText, pad);
+		}
+		super.draw();
+		tallMenu.back();
 	}
 
 	/**

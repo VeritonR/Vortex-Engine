@@ -201,6 +201,12 @@ class CharacterSelectState extends MusicBeatState
 		stageFloor.visible = false;
 		add(stageFloor);
 
+		// (the dark above the stage, on a window that's taller than the game)
+		stageTop = new backend.MenuSurface().makeGraphic(1, 1, FlxColor.BLACK);
+		stageTop.scrollFactor.set();
+		stageTop.visible = false;
+		add(stageTop);
+
 		var bg:FlxSprite = new FlxSprite(cutoutSize - 153, -140).loadGraphic(Paths.image('charSelect/charSelectBG'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.scrollFactor.set(0.1, 0.1);
@@ -1113,13 +1119,24 @@ class CharacterSelectState extends MusicBeatState
 	// ------------------------------------------------------------------------------------------
 
 	var holdTimers:Array<Float> = [0, 0, 0, 0]; //left, down, up, right
+	var stageTall:Int = 0;
+	var stageTop:FlxSprite;
 	override function draw():Void
 	{
 		var pad = backend.GameScaleMode.menuPadding;
-		if(stagePadding != pad)
+		var tall = backend.GameScaleMode.menuPaddingY;
+		if(stagePadding != pad || stageTall != tall)
 		{
 			stagePadding = pad;
-			stageFloor.visible = pad > 0;
+			stageTall = tall;
+			stageFloor.visible = pad > 0 || tall > 0;
+			stageTop.visible = tall > 0;
+			stageTop.scale.set(FlxG.width, tall + FlxG.height / 2);
+			stageTop.updateHitbox();
+			stageTop.y = -tall;
+			// (up from where they end, on the stage. They move a bit more than the camera)
+			curtains.scale.y = (tall > 0) ? 1 + tall / Math.max(1, curtains.frameHeight) : 1;
+			curtains.origin.y = (tall > 0) ? curtains.frameHeight : curtains.frameHeight / 2;
 			// Keep the centre fixed and allow for parallax at both ends of the grid.
 			curtains.scale.x = Math.max(1, (FlxG.width + 2 * pad + 48) / Math.max(1, curtains.frameWidth));
 			barthing.x = -pad;

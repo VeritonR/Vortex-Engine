@@ -34,7 +34,7 @@ class ResetScoreSubState extends MusicBeatSubstate
 		}
 		name += ' (' + Difficulty.getString(difficulty) + ')?';
 
-		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		bg = new backend.MenuSurface().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
 		bg.alpha = 0;
 		bg.scrollFactor.set();
 		add(bg);

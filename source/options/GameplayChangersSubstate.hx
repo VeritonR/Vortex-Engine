@@ -119,11 +119,20 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		return null;
 	}
 
+	// (a window that's taller than the game: the panel from its top to its bottom)
+	var tallMenu:backend.TallMenu = new backend.TallMenu();
+	override function draw():Void
+	{
+		if(backend.GameScaleMode.menuPaddingY > 0) tallMenu.stretch(modifiersBG, backend.GameScaleMode.menuPaddingY);
+		super.draw();
+		tallMenu.back();
+	}
+
 	public function new()
 	{
 		super();
 		
-		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		bg = new backend.MenuSurface().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
 		bg.alpha = 0;
 		add(bg);
 		FlxTween.tween(bg, {alpha: 0.6}, 0.5, {ease: FlxEase.quadInOut});

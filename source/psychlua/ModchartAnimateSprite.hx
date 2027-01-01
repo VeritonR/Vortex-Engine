@@ -12,6 +12,7 @@ class ModchartAnimateSprite extends FlxAnimate
 
 	public function playAnim(name:String, forced:Bool = false, ?reverse:Bool = false, ?startFrame:Int = 0)
 	{
+		if(anim.metadata == null) return; //(its atlas wasn't loaded: it has nothing to play)
 		anim.play(name, forced, reverse, startFrame);
 		
 		var daOffset = animOffsets.get(name);

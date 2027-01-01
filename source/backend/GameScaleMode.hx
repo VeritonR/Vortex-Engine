@@ -37,7 +37,9 @@ class GameScaleMode extends RatioScaleMode
 			menuCameras = [];
 			pausedMenus = [];
 			centeredMenus = [];
-			menuPadding = 0;
+			menuPadding = menuPaddingY = 0;
+			sidesOnly = false;
+			MenuSides.black = false;
 			covered = [];
 			ScreenCover.active = false;
 			if(!Std.isOfType(state, states.PlayState) && Std.isOfType(FlxG.scaleMode, GameScaleMode))
@@ -409,7 +411,7 @@ class GameScaleMode extends RatioScaleMode
 		// (a pixel or two isn't a bar: fullscreen on Windows has the window a pixel past the monitor above and under it, see
 		// Native.keepFullscreenCapturable(), and the game 1 pixel down in it)
 		if(!ClientPrefs.data.wideScreen || game == null || (game.x < 2 && game.y < 2)) return null;
-		if(menuPadding > 0) return null;
+		if(menuPadding > 0 || menuPaddingY > 0) return null;
 		for (menu in menuCameras) if(FlxG.cameras.list.contains(menu.camera)) return null; //(a menu made for wider screens fills them)
 		var camera:FlxCamera = wideCamera;
 		if(camera != null && FlxG.cameras.list.contains(camera) && (padX > 0 || padY > 0)) return null; //(a song's own camera fills them)
@@ -495,6 +497,12 @@ class GameScaleMode extends RatioScaleMode
 	static var centeredMenus:Array<FlxCamera> = [];
 	public static var menuPadding(default, null):Int = 0;
 
+	/** The same above and under it, on a window that's taller than the game (4:3...). See `TallMenu`. */
+	public static var menuPaddingY(default, null):Int = 0;
+
+	/** A menu that can't be drawn on a taller window (its script made its artwork): only its sides are shown. */
+	public static var sidesOnly:Bool = false;
+
 	public static function centerMenu(camera:FlxCamera):Void
 	{
 		if(camera == null || centeredMenus.contains(camera)) return;
@@ -507,14 +515,17 @@ class GameScaleMode extends RatioScaleMode
 		if(centeredMenus.length == 0) return;
 		var scale = FlxG.scaleMode.scale.x;
 		var pad = ClientPrefs.data.wideScreen && FlxG.game.x >= 2 && scale > 0 ? Math.ceil(FlxG.game.x / scale) : 0;
-		if(pad == 0 && menuPadding == 0) return;
-		menuPadding = 0;
+		// (a tutorial zooms in on what it talks about, where the menu says it is)
+		var padY = ClientPrefs.data.wideScreen && !sidesOnly && !Tutorial.running && FlxG.game.y >= 2 && scale > 0 ? Math.ceil(FlxG.game.y / scale) : 0;
+		if(pad == 0 && menuPadding == 0 && padY == 0 && menuPaddingY == 0) return;
+		menuPadding = menuPaddingY = 0;
 		for(camera in centeredMenus)
 		{
 			if(!FlxG.cameras.list.contains(camera) || camera.width != FlxG.width || camera.height != FlxG.height
 				|| camera.scaleX <= 0 || camera.scaleY <= 0) continue;
-			setViewport(camera, pad, 0);
+			setViewport(camera, pad, padY);
 			menuPadding = pad;
+			menuPaddingY = padY;
 		}
 	}
 
@@ -558,7 +569,7 @@ class GameScaleMode extends RatioScaleMode
 		if(centeredMenus.remove(camera))
 		{
 			setViewport(camera, 0, 0);
-			if(centeredMenus.length == 0) menuPadding = 0;
+			if(centeredMenus.length == 0) menuPadding = menuPaddingY = 0;
 		}
 		for (menu in pausedMenus.copy())
 		{

@@ -83,7 +83,9 @@ class GalleryState extends MusicBeatState
         DiscordClient.changePresence(Language.getPhrase('discord_gallery', 'Looking at the Gallery'), null, 'menu');
         #end
 
-        bgWhite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, Style.INK);
+        bgWhite = new FlxSprite().makeGraphic(1, 1, Style.INK);
+        bgWhite.scale.set(FlxG.width, FlxG.height); //(one pixel: it goes on past the screen's edges, see backend.MenuSides)
+        bgWhite.updateHitbox();
         add(bgWhite);
 
         bgImage = new FlxSprite();

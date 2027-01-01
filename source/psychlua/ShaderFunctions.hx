@@ -282,7 +282,7 @@ class ShaderFunctions
 			FunkinLua.luaTrace('Error on getting shader: Object $obj not found', false, false, FlxColor.RED);
 			return null;
 		}
-		return cast (target.shader, FlxRuntimeShader);
+		return Std.downcast(target.shader, FlxRuntimeShader);
 	}
 	#end
 }
