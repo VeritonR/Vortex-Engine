@@ -220,6 +220,9 @@ class HxcRuntime
 	 */
 	public static var memberGetters:Map<String, Map<String, Dynamic>> = [];
 
+	// The ones each class ends up with, by name and class (null for none). To be emptied when one is added later
+	public static var foundGetters:Map<String, Map<String, Dynamic>> = [];
+
 	/**
 	 * Asked for what an object doesn't have before giving up on it, for the things that are somewhere else on the engine's version of a class.
 	 */
@@ -602,17 +605,43 @@ class HxcRuntime
 			var parser:HxcParser = new HxcParser();
 			try
 			{
-				parsed = {code: code, decls: parser.parseModule(HxcParser.expandStrings(code), origin), usings: parser.usings, moduleExprs: parser.moduleExprs, defines: defines};
+				parsed = {code: code, decls: parser.parseModule(HxcParser.expandStrings(code), origin), usings: parser.usings, moduleExprs: parser.moduleExprs, defines: defines,
+					swapped: parser.swappedLines};
 			}
 			catch(e:Dynamic)
 			{
 				parseCache.remove(origin);
-				onError('Could not parse "$origin": ' + describeError(e));
+				if(!unreadable(origin, code, e)) onError('Could not parse "$origin": ' + describeError(e));
 				return null;
 			}
 			parseCache.set(origin, parsed);
 		}
+		if(onSwapped != null && parsed.swapped != null && parsed.swapped.length > 0) onSwapped(origin, code, parsed.swapped);
 		return parsed;
+	}
+
+	/**
+	 * What's told of a file with a mistake that keeps it from being read, before `onError`: its path, its text and the message. True
+	 * if it was dealt with.
+	 */
+	public static var onUnreadable:String->String->String->Bool = null;
+	/**
+	 * What's told of a file that was only read because the engine takes "=<" for "<=": its path, its text and the lines.
+	 */
+	public static var onSwapped:String->String->Array<Int>->Void = null;
+	static function unreadable(origin:String, code:String, error:Dynamic):Bool
+	{
+		if(onUnreadable == null) return false;
+		var message:String = describeError(error);
+		#if hscriptPos
+		// (the line itself, to see the mistake without opening the file)
+		if(Std.isOfType(error, Error))
+		{
+			var line:String = code.split('\n')[cast(error, Error).line - 1];
+			if(line != null && line.trim().length > 0) message += ' -> ' + line.trim().substr(0, 160);
+		}
+		#end
+		return onUnreadable(origin, code, message);
 	}
 
 	#if sys
@@ -1195,16 +1224,27 @@ class HxcRuntime
 		if(byClass != null && object != null && !Std.isOfType(object, String))
 		{
 			var cls:Class<Dynamic> = Type.getClass(object);
-			while(cls != null)
+			if(cls != null)
 			{
-				var getter:Dynamic = byClass.get(Type.getClassName(cls));
+				// (looked for once for each class: `offset` is asked for on every receptor and note of a modchart, all the time)
+				var found:Map<String, Dynamic> = foundGetters.get(name);
+				if(found == null) foundGetters.set(name, found = []);
+				var own:String = Type.getClassName(cls);
+				var getter:Dynamic = found.get(own);
+				if(getter == null && !found.exists(own))
+				{
+					while(getter == null && cls != null)
+					{
+						getter = byClass.get(Type.getClassName(cls));
+						cls = Type.getSuperClass(cls);
+					}
+					found.set(own, getter);
+				}
 				if(getter != null)
 				{
 					var value:Dynamic = getter(object);
 					if(value != null) return value;
-					break;
 				}
-				cls = Type.getSuperClass(cls);
 			}
 		}
 		return Reflect.getProperty(object, name);

@@ -219,7 +219,7 @@ class HxcMerge
 }
 
 /** What a script file was read into. */
-typedef ParsedScript = {code:String, decls:Array<ModuleDecl>, usings:Array<String>, moduleExprs:Array<Expr>, defines:String};
+typedef ParsedScript = {code:String, decls:Array<ModuleDecl>, usings:Array<String>, moduleExprs:Array<Expr>, defines:String, ?swapped:Array<Int>};
 
 /** A file that changes a script, with the places the script can be at ("scripts/characters/bf.hxc"). */
 typedef ScriptChange = {path:String, keys:Array<String>};

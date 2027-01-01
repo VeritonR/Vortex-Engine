@@ -141,6 +141,10 @@ class StateScripts
 		creating = true; //(what's printed now is shown once the screen is made: it starts its cameras over)
 		pending = carried;
 		carried = [];
+		// (a song shows its own)
+		if(Std.isOfType(newState, PlayState)) lasting = [];
+		for (line in lasting)
+			if(!Lambda.exists(pending, other -> other.text == line.text)) pending.push({text: line.text, color: line.color});
 		if(newState == null) return;
 
 		var name:String = nameOf(newState);
@@ -458,6 +462,7 @@ class StateScripts
 		printed = [];
 		printCamera = null;
 		pending = [];
+		lasting = lasting.filter(line -> line.since < 0 || haxe.Timer.stamp() - line.since < READ_TIME);
 		recentErrors = [];
 		creating = false;
 		#end
@@ -737,6 +742,18 @@ class StateScripts
 	static var pending:Array<{text:String, color:FlxColor}> = [];
 	static var recentErrors:Array<{text:String, color:FlxColor}> = [];
 	static var carried:Array<{text:String, color:FlxColor}> = [];
+	// (the ones that go on to the next screen until there was time to read them, with the time each was first seen)
+	static var lasting:Array<{text:String, color:FlxColor, since:Float}> = [];
+	static inline final READ_TIME:Float = 5;
+
+	/**
+	 * `print()` for what's only told once: a screen that's gone right after (the title's, skipped) doesn't take it along.
+	 */
+	public static function printOnce(text:String, color:FlxColor):Void
+	{
+		lasting.push({text: text, color: color, since: -1});
+		print(text, color);
+	}
 
 	/**
 	 * Shows a line on the screen for a few seconds, over everything: debugPrint and the scripts' errors, in menus.
@@ -751,6 +768,8 @@ class StateScripts
 			return;
 		}
 		trace(text);
+		for (line in lasting)
+			if(line.text == text && line.since < 0) line.since = haxe.Timer.stamp();
 
 		if(printCamera == null || !FlxG.cameras.list.contains(printCamera))
 		{
@@ -760,11 +779,12 @@ class StateScripts
 			printed = [];
 		}
 
-		for (line in printed) line.y += 20;
 		var line:FlxText = new FlxText(10, 10, FlxG.width - 20, text, 16);
 		line.setFormat(Paths.font('vcr.ttf'), 16, color, LEFT, OUTLINE, FlxColor.BLACK);
 		line.scrollFactor.set();
 		line.cameras = [printCamera];
+		// (a long one takes more than a line)
+		for (other in printed) other.y += Math.max(20, line.height + 2);
 		current.add(line);
 		printed.push(line);
 		FlxTween.tween(line, {alpha: 0}, 1, {startDelay: 5, onComplete: function(_)

@@ -1114,6 +1114,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		var inner:PsychFlxAnimate = Std.downcast(sprite, PsychFlxAnimate);
 		var wrapper:funkin.graphics.FunkinSprite = Std.downcast(sprite, funkin.graphics.FunkinSprite);
 		if(inner == null && wrapper != null) inner = wrapper.atlas;
+		var character:objects.Character = Std.downcast(sprite, objects.Character);
+		if(character != null && character.isAnimateAtlas) inner = character.atlas; //(one drawn in another's hand)
 		if(inner == this) return;
 
 		var boxX:Float = 0;
@@ -1136,7 +1138,19 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 			pivotX = boxWidth * 0.5;
 			pivotY = boxHeight * 0.5;
-			var first = (inner.frames != null && inner.frames.frames != null) ? inner.frames.frames[0] : null;
+			if(character != null)
+			{
+				// (a character keeps the corner and the origin of its own, see Character.copyAtlasValues())
+				var place = character.placedInAtlas(box);
+				boxX = place.x;
+				boxY = place.y;
+				boxWidth = place.width;
+				boxHeight = place.height;
+				place.put();
+				pivotX = sprite.origin.x;
+				pivotY = sprite.origin.y;
+			}
+			var first = (character == null && inner.frames != null && inner.frames.frames != null) ? inner.frames.frames[0] : null;
 			if(first != null && first.frame != null)
 			{
 				var turned:Bool = (first.angle != flixel.graphics.frames.FlxFrame.FlxFrameAngle.ANGLE_0);
@@ -1166,6 +1180,10 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if(undone.a * undone.d - undone.b * undone.c == 0) return;
 		undone.invert();
 
+		// (a V-Slice character's animations move it without moving it here: the library takes that out of its place, and the scripts that
+		// put one in another's hand make up for it)
+		var moved:flixel.math.FlxPoint = (character != null && character.isVSlice) ? character.vsliceOffset : sprite.offset;
+
 		var local:FlxMatrix = new FlxMatrix();
 		local.translate(-boxX, -boxY);
 		if(sprite.flipX)
@@ -1181,15 +1199,29 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		local.translate(-pivotX, -pivotY);
 		local.scale(sprite.scale.x, sprite.scale.y);
 		local.rotate(sprite.angle * Math.PI / 180 + symbolAngle);
-		local.translate(pivotX - sprite.offset.x, pivotY - sprite.offset.y);
+		local.translate(pivotX - moved.x, pivotY - moved.y);
 		local.concat(undone);
 		local.translate(parent.a * sprite.x + parent.c * sprite.y + parent.tx, parent.b * sprite.x + parent.d * sprite.y + parent.ty);
 
+		// (its own alpha and colors, on top of the atlas')
 		var tinted:ColorTransform = color;
-		if(sprite.alpha < 1)
+		var ownColor:ColorTransform = sprite.colorTransform;
+		if(sprite.alpha < 1 || (ownColor != null && (ownColor.redMultiplier != 1 || ownColor.greenMultiplier != 1 || ownColor.blueMultiplier != 1
+			|| ownColor.redOffset != 0 || ownColor.greenOffset != 0 || ownColor.blueOffset != 0 || ownColor.alphaOffset != 0)))
 		{
-			tinted = new ColorTransform(color.redMultiplier, color.greenMultiplier, color.blueMultiplier, color.alphaMultiplier * sprite.alpha,
-				color.redOffset, color.greenOffset, color.blueOffset, color.alphaOffset);
+			tinted = new ColorTransform();
+			if(ownColor != null)
+			{
+				tinted.redMultiplier = ownColor.redMultiplier;
+				tinted.greenMultiplier = ownColor.greenMultiplier;
+				tinted.blueMultiplier = ownColor.blueMultiplier;
+				tinted.redOffset = ownColor.redOffset;
+				tinted.greenOffset = ownColor.greenOffset;
+				tinted.blueOffset = ownColor.blueOffset;
+				tinted.alphaOffset = ownColor.alphaOffset;
+			}
+			tinted.alphaMultiplier = sprite.alpha;
+			if(color != null) tinted.concat(color);
 		}
 
 		if(inner == null)

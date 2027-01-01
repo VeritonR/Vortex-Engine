@@ -1084,6 +1084,14 @@ class Character extends FlxSprite
 		return list;
 	}
 
+	/** The offsets of the animation that's playing, as V-Slice has them (its `animOffsets`). */
+	public function playingOffsets():Array<Float>
+	{
+		syncGlobalOffsets();
+		var offsets:Array<Dynamic> = (_lastPlayedAnimation != null) ? animOffsets.get(_lastPlayedAnimation) : null;
+		return (offsets != null) ? fromEngineOffset(offsets[0], offsets[1]) : [positionArray[0], positionArray[1]];
+	}
+
 	function fromEngineOffset(offsetX:Float, offsetY:Float):Array<Float>
 	{
 		if(!isVSlice) return [offsetX, offsetY];
@@ -2024,6 +2032,18 @@ class Character extends FlxSprite
 		atlas = shownAtlas;
 		_lastPlayedAnimation = shownAnimation;
 		copyAtlasValues();
+	}
+
+	/**
+	 * The area of its atlas the character counts as its own (`whole`: all the atlas shows), where its corner and what it's mirrored
+	 * in are (see `placedByCorner`).
+	 */
+	public function placedInAtlas(whole:flixel.math.FlxRect):flixel.math.FlxRect
+	{
+		var box:flixel.math.FlxRect = placedByCorner ? getAtlasBox() : null;
+		if(box == null) return flixel.math.FlxRect.get(0, 0, whole.x * 2 + whole.width, whole.y * 2 + whole.height);
+		if(atlasOnDocument) return flixel.math.FlxRect.get(0, 0, box.x * 2 + box.width, box.y * 2 + box.height);
+		return flixel.math.FlxRect.get(box.x, box.y, box.width, box.height);
 	}
 
 	public function copyAtlasValues()

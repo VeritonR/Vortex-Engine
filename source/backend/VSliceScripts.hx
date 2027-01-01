@@ -244,10 +244,67 @@ class VSliceScripts
 		#end
 	}
 
+	// A script with a mistake on its text (V-Slice says it on a window when it opens). The one of another song isn't this song's
+	// problem: it's only told on the menus, which read them all
+	static function onUnreadableScript(path:String, code:String, message:String):Bool
+	{
+		if(ofAnotherSong(path, code))
+		{
+			trace('[HXC] Another song\'s script was left out: $message');
+			return true;
+		}
+		onScriptError('A script of the mod has a mistake and was left out: ' + (message.indexOf(path) > -1 ? message : '$path: $message'));
+		return true;
+	}
+
+	// A script with "=<", read as "<=" (see hxc.HxcParser): it works here only. Whoever makes the mod has to know that V-Slice doesn't
+	// read a file like that at all
+	static function onSwappedOperator(path:String, code:String, lines:Array<Int>):Void
+	{
+		if(ofAnotherSong(path, code)) return;
+		var message:String = Language.getPhrase('hxc_swapped_operator', 'WARNING: "=<" on {1}, line {2}. This script only worked because '
+			+ 'Vortex Engine reads "=<" as "<=". On V-Slice it BREAKS: the whole script is left out. Write "<=" instead.', [path, lines.join(', ')]);
+		if(logWarnings.contains(message)) return;
+		warn(message);
+		#if HSCRIPT_ALLOWED
+		if(states.PlayState.instance == null && !shownOnMenus.exists(message))
+		{
+			shownOnMenus.set(message, true);
+			psychlua.StateScripts.printOnce('[HXC] $message', FlxColor.YELLOW);
+		}
+		#end
+	}
+
+	// If it's the script of a song that isn't the one being played
+	static function ofAnotherSong(path:String, code:String):Bool
+	{
+		if(states.PlayState.instance == null || states.PlayState.SONG == null) return false;
+		if(path.replace('\\', '/').indexOf('/scripts/songs/') < 0) return false;
+		var folder:String = Song.loadedSongName;
+		return !mentions(code, Paths.formatToSongPath(states.PlayState.SONG.song)) && (folder == null || !mentions(code, folder));
+	}
+
+	static function mentions(code:String, song:String):Bool
+	{
+		code = code.toLowerCase();
+		song = song.toLowerCase();
+		return code.indexOf('\'$song\'') > -1 || code.indexOf('"$song"') > -1;
+	}
+
+	// (the menus read the scripts again each time: the same problem is on the screen once)
+	static var shownOnMenus:Map<String, Bool> = [];
+
 	static function onScriptError(message:String):Void
 	{
 		trace('[HXC] $message');
 		if(states.PlayState.instance != null) states.PlayState.instance.addTextToDebug('[HXC] $message', FlxColor.RED);
+		#if HSCRIPT_ALLOWED
+		else if(!shownOnMenus.exists(message))
+		{
+			shownOnMenus.set(message, true);
+			psychlua.StateScripts.printOnce('[HXC] $message', FlxColor.RED);
+		}
+		#end
 
 		logErrors.push(message);
 		writeLog();
@@ -584,6 +641,7 @@ class VSliceScripts
 		{
 			var getters = HxcRuntime.memberGetters.get(field);
 			if(getters == null) HxcRuntime.memberGetters.set(field, getters = new Map());
+			HxcRuntime.foundGetters.remove(field);
 			getters.set(Type.getClassName(objects.freeplay.FreeplayCapsule), function(cap:objects.freeplay.FreeplayCapsule):Dynamic
 			{
 				if(cap.loadDisplay != null) cap.loadDisplay();
@@ -1144,15 +1202,20 @@ class VSliceScripts
 		HxcRuntime.memberGetters.set('_data', characterData);
 
 		// V-Slice's `animOffsets` are the offsets of the animation being played ([x, y]), which it draws the character moved by,
-		// on top of its `offset`: "(animOffsets - globalOffsets) * scale". Here that's already part of `offset` (Psych's way), so
-		// scripts get the ones that leave nothing on top (Vs Impostor's double note trails of sprite characters, on Victory)
+		// on top of its `offset`: "(animOffsets - globalOffsets) * scale". Here that's part of the sprite's own `offset` (Psych's way):
+		// scripts get each of them like there, whoever's they are (a character's own script already did, see BaseCharacter.offset).
+		// A stage that puts `offset` back to 0 on every frame took the animations' offsets away: each pose was in another place
+		// (A Psych character's stay together, and it has nothing on top)
 		var characterAnimOffsets:Map<String, Dynamic> = [];
 		characterAnimOffsets.set('objects.Character', function(char:objects.Character):Dynamic
 		{
+			if(char.isVSlice) return char.playingOffsets();
 			var global:Array<Float> = char.globalOffsets;
 			return (global != null && global.length >= 2) ? [global[0], global[1]] : [0.0, 0.0];
 		});
 		HxcRuntime.memberGetters.set('animOffsets', characterAnimOffsets);
+		HxcRuntime.memberGetters.set('offset', ['objects.Character' => function(char:objects.Character):Dynamic
+			return char.isVSlice ? char.vsliceOffset : char.offset]);
 
 		// `sprite.stamp(character)` with a texture atlas character: what it shows right now, like on V-Slice (Vs Impostor's trails of
 		// double notes). The sprite is made the size of it
@@ -1410,6 +1473,8 @@ class VSliceScripts
 		}
 
 		HxcRuntime.onError = onScriptError;
+		HxcRuntime.onUnreadable = onUnreadableScript;
+		HxcRuntime.onSwapped = onSwappedOperator;
 	}
 
 	/**
@@ -3388,7 +3453,7 @@ class VSliceScripts
 				var stopped:Bool = cancelable(new CountdownScriptEvent(ScriptEventType.COUNTDOWN_START, 'BEFORE'));
 				// (only when the script called it off, to play something first: that it did is what has to be remembered. One that just makes
 				// its characters and videos then, and writes down that they're made, has to make them again with the new stage: the
-				// Corruption stages found none of theirs on a retry, and stopped with an error)
+				// stage found none of its own on a retry, and stopped with an error)
 				if(stopped && before != null && stageScript != null)
 					for (name => value in stageScript.plainFields())
 						if(!before.exists(name) || before.get(name) != value) countdownFields.set(name, true);

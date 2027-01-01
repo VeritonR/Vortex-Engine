@@ -19,6 +19,9 @@ class HxcParser extends ScriptParser
 	 */
 	public var moduleExprs:Array<Expr> = [];
 
+	/** The lines with a "=<" that was read as "<=" (see parseExprNext()). */
+	public var swappedLines:Array<Int> = [];
+
 	/**
 	 * What `#if` sees in scripts: what V-Slice's own release build for computers has (`project.hxp`), so a script takes the same
 	 * branch it takes there. Not the ones for libraries the engine doesn't have (Newgrounds, HaxeUI) nor its debug builds'.
@@ -578,6 +581,20 @@ class HxcParser extends ScriptParser
 				for (index in 1...path.length)
 					type = mk(EField(type, path[index], false), pmin(e1));
 				return parseExprNext(mk(ECall(mk(EIdent(IS_FUNCTION), pmin(e1)), [e1, type]), pmin(e1)));
+
+			// "=<", which is "<=" mistyped: it means nothing on Haxe, so nothing else can be meant by it ("=>" can't be taken for ">="
+			// the same way, it's what maps are written with). V-Slice doesn't read the file, and whoever made it is told so
+			case TOp('=') if(char == '<'.code):
+				var at:Int = line;
+				var next = token();
+				if(next.match(TOp('<')))
+				{
+					if(!swappedLines.contains(at)) swappedLines.push(at);
+					return makeBinop('<=', e1, parseExpr());
+				}
+				push(next);
+				push(tk);
+				return super.parseExprNext(e1);
 
 			default:
 				push(tk);

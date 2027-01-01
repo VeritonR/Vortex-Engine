@@ -4177,6 +4177,12 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		// Not when the song isn't drawn: the ones left when the player dies were seen over the game over)
 		var ratingsOnTop:Bool = (persistentDraw || subState == null) && scoreCamera == 'Game' && comboGroup != null && comboGroup.visible && comboGroup.exists && members.contains(comboGroup);
 		if (ratingsOnTop) comboGroup.visible = false;
+		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+		// (the scripts' messages too: a cutscene's video, put on the same camera after them, hid an error until it was gone)
+		var messagesOnTop:Bool = (persistentDraw || subState == null) && luaDebugGroup != null && luaDebugGroup.visible && luaDebugGroup.exists
+			&& luaDebugGroup.getFirstAlive() != null && members.contains(luaDebugGroup);
+		if (messagesOnTop) luaDebugGroup.visible = false;
+		#end
 		// (a video over the whole screen: what's behind it isn't drawn)
 		videoCover.begin(this, inCutscene && videoCutscene != null);
 		// (with the test tool's --perf: each object timed, see backend.FrameProfile)
@@ -4186,6 +4192,19 @@ stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 			comboGroup.visible = true;
 			comboGroup.draw();
 		}
+		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+		if (messagesOnTop)
+		{
+			luaDebugGroup.visible = true;
+			// (on the camera of the cutscene's video, which can be one over theirs)
+			var theirs = luaDebugGroup.cameras;
+			#if VIDEOS_ALLOWED
+			if (videoCutscene != null && videoCutscene.cameras != null) luaDebugGroup.cameras = videoCutscene.cameras;
+			#end
+			luaDebugGroup.draw();
+			luaDebugGroup.cameras = theirs;
+		}
+		#end
 		videoCover.end();
 		if (hud != null) hud.drawInto = null;
 

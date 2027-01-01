@@ -53,6 +53,12 @@
   - A script that imports two things with the same name (the game's `Stage` and OpenFL's) is read like on the V-Slice version its mod was made for. A whole song could be left with only Boyfriend on a black screen: no opponent, video, effects or events.
   - Long notes can be given a shape of their own (`customVertexData`, `setVertices()`, `setUVTData()`, `setIndices()`...), which is how mods curve them, and take `setColorTransform()`, `noteDirection`, `flipY`, `camera`, `draw()` and the rest of what V-Slice's have.
   - `strumline.strumlineNotes.group` is there.
+  - Characters keep the position of each pose when the stage's script changes their `offset`, and scripts read the right `offset` and `animOffsets` of them.
+  - A cutscene's video stays on the screen when a mod's transition ends over it: only its sound was left.
+  - V-Slice scripts that have `=<` instead of `<=` work, with a yellow warning: it's only Vortex Engine that reads them, on V-Slice the script breaks.
+  - The messages of scripts are seen over a cutscene's video.
+  - A script with a typing mistake is shown in red on the menus too, with the line of the mistake, and no longer on the mod's other songs.
+  - A character made of a texture atlas shows when a script puts it inside another one's (`FlxSpriteElement`), like a player held in the opponent's hand.
   - Restarting a song whose stage makes its characters and videos when the countdown starts no longer stops with an error, and a stage's cutscene isn't played again on the third try.
   - Going from fullscreen to a window in the middle of a song no longer moves the stage of mods that draw their shaders at 720p.
   - With Ghost Tapping on, pressing a key with no note no longer counts as a mistake for the songs and stages of V-Slice mods (`onNoteGhostMiss`): each press added to their punishments, like a screen full of pixels that never went away.

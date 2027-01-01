@@ -67,6 +67,10 @@ class VideoCutscene
 			return;
 		}
 
+		// (V-Slice's own camera for the cutscenes, not the last one there is: a transition's camera, made by a mod's script, took the
+		// picture of the video with it when it was over, and only the sound was left)
+		if(FlxG.cameras.list.contains(game.camOther)) video.cameras = [game.camOther];
+
 		playing = true;
 		video.finishCallback = onVideoEnd;
 		video.onSkip = onVideoEnd;
