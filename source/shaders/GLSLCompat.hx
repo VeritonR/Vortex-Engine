@@ -5,7 +5,7 @@ using StringTools;
 /**
  * Phones compile shaders by the rules of GLSL ES 1.00, which are stricter than what a computer's graphics card takes (NVIDIA's most
  * of all, which is what most mods were made on), so a shader that works on a computer can fail on a phone, and the sprite that has it
- * isn't drawn. When a shader doesn't compile, OpenFL tries again with what `fix` gives (see "fixes/openfl-9.3.3"): the same shader,
+ * isn't drawn. When a shader doesn't compile, OpenFL tries again with what `fix` gives (see "fixes/openfl-9.5.3"): the same shader,
  * with what GLSL ES asks for written the way it wants. First with the small changes only, then with all of them. If it still doesn't
  * compile, the first error is the one shown, as before. What compiles as it is is never changed.
  *

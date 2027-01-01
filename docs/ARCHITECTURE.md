@@ -34,7 +34,7 @@ this one is where you expect it, and forks can still take in Psych's and Vortex'
 | `source/shaders` | The engine's shaders. |
 | `source/flxanimate` | The engine's layer over the flxanimate library (Adobe Animate texture atlases). |
 | `source/flixel` | A few flixel files changed for the engine. |
-| `fixes` | Files of the libraries with a fix, used in place of the originals. Each one is explained in [`fixes/README.md`](../fixes/README.md). |
+| `fixes` | Files of the libraries with a fix, used in place of the originals. The small fixes are made on the library's own code when the game is built (`source/backend/macro/LibraryHooks.hx`). Each one is explained in [`fixes/README.md`](../fixes/README.md). |
 | `assets/base_game/vslice` | The base game's V-Slice content that comes with the engine. **It's generated** by `art/build_vslice_base.hxml`: run it again instead of editing these files. |
 | `assets/translations` | The translations (`.lang` files). |
 | `docs` | The website, and this kind of guide. `scripts.txt` (at the root) lists what scripts can do that only Vortex has. |
@@ -137,7 +137,7 @@ can also change the existing screens with state scripts (`docs/STATE_SCRIPTS.md`
   frame.
 * **Extra keys.** Code that calls `ExtraKeys.setKeyCount` has to put the previous count back when it's done.
 * **Library versions.** The files in `fixes` only fit the versions the setup scripts install. Updating a library means checking (or
-  removing) its fix first.
+  removing) its fix first. The ones of `LibraryHooks` stop the build when the part they change isn't there anymore.
 * `list.txt` is empty, but `Project.xml` needs it.
 
 ## Building and testing

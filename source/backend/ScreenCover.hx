@@ -22,7 +22,7 @@ import openfl.geom.ColorTransform;
  * And what stays on the screen (scroll factor 0) of the stage's camera, which is wider than the game, is drawn where it would be
  * without the option. It was off to the left.
  *
- * Called by flixel's sprites and texts when they're drawn (fixes/flixel-6.1.2).
+ * Called by flixel's sprites and texts when they're drawn (see `backend.macro.LibraryHooks`).
  */
 @:access(flixel.FlxSprite)
 class ScreenCover

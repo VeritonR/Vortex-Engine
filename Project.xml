@@ -157,14 +157,11 @@
 	<source path="fixes/haxe-4.3.7" />
 	<!-- The same for OpenFL 9.5.3: shaders that don't compile on phones are tried again written by their rules -->
 	<source path="fixes/openfl-9.5.3" />
-	<!-- The same for flixel 6.1.2: the mouse and the touches respect the hitboxes in the shape of the sprites that ask for one (backend.DynamicHitbox) -->
-	<source path="fixes/flixel-6.1.2" />
 	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_ALLOWED"/>
 	<haxelib name="flxanimate"/>
 	<!-- The same for flxanimate (the git version, 768740a): destroying a texture atlas went through every image of the game -->
 	<source path="fixes/flxanimate-768740a" />
-	<!-- (see "fixes/README.md") -->
-	<source path="fixes/linc_luajit-1906c4a" if="LUA_ALLOWED" />
+	<!-- (the small fixes, of flixel, linc_luajit and OpenFL, are made when the game is built: see backend.macro.LibraryHooks) -->
 	<haxelib name="extension-androidtools" if="android"/>
 
 	<!-- Disable Discord IO Thread -->

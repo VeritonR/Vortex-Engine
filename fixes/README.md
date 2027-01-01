@@ -7,6 +7,9 @@ came from, and `Project.xml` adds it to the build right after the library, so th
 **When a library is updated, its folder here has to go** (and its line in `Project.xml`): the file would otherwise replace the new
 version's with the old one. Every change is marked with `VORTEX ENGINE` on the file.
 
+Small changes don't need a copy of the file: they're made on the library's own when the game is built, by
+[`backend.macro.LibraryHooks`](../source/backend/macro/LibraryHooks.hx). See [the end of this page](#made-when-the-game-is-built).
+
 ## haxe-4.3.7
 
 `haxe/atomic/AtomicInt.hx`, a number several threads can change at the same time (`AtomicBool` is made of it). It's part of Haxe, not of
@@ -61,16 +64,6 @@ threads are done, the one asking included, so each one waited for the other fore
 The libVLC of 2.3.5 is aligned for phones with 16 KB memory pages (Android 15 and newer), which
 `art/buildScripts/build_android.ps1` checks.
 
-## linc_luajit-1906c4a
-
-`llua/Convert.hx`, what turns values into Lua's and back (the library is installed from git, at commit `1906c4a`).
-
-* A value Lua can't have (an object of the game) pushed nothing, so what came after used whatever was there before it: the values of a
-  call got mixed up, a list with one inside stopped the script, and some of them closed the game. It pushes `nil`, and still returns false.
-* A Lua function given to the game was taken from the top of the stack, which is another value when it isn't the last one. It's copied
-  there first.
-* A structure with itself inside never ended: it stops after 16 levels.
-
 ## flxanimate-768740a
 
 `flxanimate/animate/FlxLayer.hx`, a layer of a texture atlas' symbol (the library is installed from git, at commit `768740a`).
@@ -96,26 +89,6 @@ Filters and colors of symbols are drawn by `flxanimate.PsychFlxAnimate` on the g
 - `FlxElement.hx`: a symbol that isn't kept as a picture isn't marked to be drawn again.
 
 `FlxElement.hx` and `FlxKeyFrame.hx` also read the filters that the "Better Texture Atlas" exporter writes (`FlxElement.readFilters()`): a list, each filter with its name in it. The library only knew one field for each filter and saw none in the list.
-
-## flixel-6.1.2
-
-`flixel/input/FlxPointer.hx`, what the mouse and the touches check sprites with (`FlxG.mouse.overlaps(sprite)`). Two changes. After
-the sprite's rectangle is touched, a sprite that asked for a hitbox in its shape (`backend.DynamicHitbox.useDynamicHitbox()`) is
-only touched where it's seen. Every other sprite is checked like before.
-
-And `screenX`/`screenY`, which flixel 6 keeps only as names that are always 0 (they became `viewX`/`viewY`): they give what they
-gave on flixel 5 again (`getScreenPosition()` on the main camera), because Psych mods' scripts read them.
-
-`flixel/FlxSprite.hx` and `flixel/text/FlxText.hx`: one line each, right before the sprite is given to the camera, that calls
-`backend.ScreenCover` when a song is wider (or taller) than 16:9 with the Widescreen option. What covers the game's 1280x720 is drawn
-covering the window. Without the option, or on a 16:9 window, it's one check and nothing else changes.
-
-`flixel/FlxSprite.hx` also calls `backend.RotatedCameras` while a camera is turned, pushed a bit or shaking, in two places: there, for a
-plain color that reaches the edge of the screen to go on to the corners, and in `isOnScreen()`, for what a script keeps right outside of
-the screen to stay hidden. The rest of the time it's one check too.
-
-And in `draw()`: a sprite whose alpha can't change a pixel (0.00001, how mods and Psych load an image before it's needed) is drawn only
-the first times, until its alpha goes up (`backend.FaintSprites`, which has the rules).
 
 ## openfl-9.5.3
 
@@ -144,7 +117,34 @@ on the screen in its own pixels, which are the screen's only when both have the 
 screen to the right and down. That's only for the size the option sets (`FilterMatrix`): when a script sets `cacheAsBitmapMatrix`, the place is OpenFL's own,
 because V-Slice mods move the camera to make up for it.
 
-`openfl/filters/GlowFilter.hx` and `DropShadowFilter.hx`, drawn without the graphics card (a text's own filters). OpenFL gives their
-`strength` to lime, which did nothing with it until 8.4 and now multiplies the glow by it. V-Slice's own lime doesn't use it either, so
-its glows and its mods' were made by how they look without it (the names of Freeplay ask for 210: a solid border with it). One change
-on each: the strength isn't given.
+## Made when the game is built
+
+`source/backend/macro/LibraryHooks.hx` changes the functions below on the library's own code. There's nothing to take out when the library
+is updated. If the part it changes isn't there anymore, or is there more than once, the build stops with an error that says which one:
+either the library was fixed (take the change out of `LibraryHooks`) or it's written another way (write the change again for it).
+
+**flixel** (6.1.2)
+* `FlxPointer.overlaps()`, what the mouse and the touches check sprites with: a sprite that asked for a hitbox in its shape
+  (`backend.DynamicHitbox.useDynamicHitbox()`) is only touched where it's seen.
+* `FlxPointer.screenX` and `screenY`, which flixel 6 keeps only as names that are always 0, give what they gave on flixel 5, because Psych
+  mods' scripts read them.
+* `FlxSprite.drawFrameComplex()` and `FlxText.drawComplex()`: what covers the game's 1280x720 covers the window with the Widescreen option
+  (`backend.ScreenCover`), and the corners of a camera that is turned, pushed or shaking (`backend.RotatedCameras`).
+* `FlxSprite.isOnScreen()`: what a script keeps right outside of the screen stays hidden while the camera is turned.
+* `FlxSprite.draw()`: a sprite whose alpha can't change a pixel (0.00001, how mods and Psych load an image before it's needed) is drawn
+  only the first times, until its alpha goes up (`backend.FaintSprites`, which has the rules).
+
+**linc_luajit** (git, commit `1906c4a`), `Convert`, what turns values into Lua's and back
+* A value Lua can't have (an object of the game) pushed nothing, so what came after used whatever was there before it: the values of a
+  call got mixed up, a list with one inside stopped the script, and some of them closed the game. It pushes `nil`, and still returns false.
+* A Lua function given to the game was taken from the top of the stack, which is another value when it isn't the last one. It's copied
+  there first.
+* A structure with itself inside never ended: it stops after 16 levels. And `{[0] = 1}` has nowhere to go in a list.
+
+**OpenFL** (9.5.3)
+* `OpenGLRenderer.__setBlendMode()`: `SUBTRACT` takes only the colors away. OpenFL's took the opacity too, so an opaque picture drawn with
+  it left that part of the screen see-through: it was black, and what was there showed up again under anything drawn over it (the long
+  notes, the pause menu's dark background).
+* `GlowFilter` and `DropShadowFilter`, drawn without the graphics card (a text's own filters): OpenFL gives their `strength` to lime, which
+  did nothing with it until 8.4 and now multiplies the glow by it. V-Slice's own lime doesn't use it either, so its glows and its mods'
+  were made by how they look without it (the names of Freeplay ask for 210: a solid border with it). The strength isn't given.

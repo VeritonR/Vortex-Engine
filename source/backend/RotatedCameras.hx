@@ -304,7 +304,7 @@ class RotatedCameras
 	}
 
 	// ------------------------------------------------------------------------------------------
-	// What's drawn on them (called by flixel's sprites, fixes/flixel-6.1.2)
+	// What's drawn on them (called by flixel's sprites, see backend.macro.LibraryHooks)
 	// ------------------------------------------------------------------------------------------
 
 	static var bounds:FlxRect = FlxRect.get();

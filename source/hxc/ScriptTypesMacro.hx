@@ -46,6 +46,14 @@ class ScriptTypesMacro
 		// (what scripts do to images that are only on the graphics card, and to the window)
 		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildBitmapData())', 'openfl.display.BitmapData');
 		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildWindow())', 'lime.ui.Window');
+		// (and fixes)
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildSprite())', 'flixel.FlxSprite');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildText())', 'flixel.text.FlxText');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildPointer())', 'flixel.input.FlxPointer');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildRenderer())', 'openfl.display.OpenGLRenderer');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildGlow())', 'openfl.filters.GlowFilter');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildGlow())', 'openfl.filters.DropShadowFilter');
+		haxe.macro.Compiler.addMetadata('@:build(backend.macro.LibraryHooks.buildLuaConvert())', 'llua.Convert');
 
 		Context.onAfterTyping(function(types:Array<ModuleType>)
 		{

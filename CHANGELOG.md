@@ -126,6 +126,7 @@
 - V-Slice mods: the accuracy and the rank their scripts show during a song work. They were always 0% or the lowest rank. The song's total of notes is the whole song's from the start, like on V-Slice, so an accuracy made with it goes up as the notes are hit.
 - V-Slice mods: scripts know a video in the middle of the song is playing (`isInCutscene`).
 - V-Slice mods: songs start with the camera already on the opponent, and it stays still until the song's first camera event, like on V-Slice. It was seen going there from Girlfriend during the countdown.
+- Pictures with the Subtract blend only darken what is under them. That part of the screen was completely black, and what was there came back under the long notes and when the song was paused.
 
 ## v1.9
 
